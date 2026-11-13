@@ -807,7 +807,7 @@
       if (/^(Isole|Filippine|Maldive|Comore|Seychelles|Bahamas|Fær|Figi|Antille)/.test(x)) return "delle " + x;
       if (/^[AEIOUÀÈÉÌÒÙ]/i.test(x)) return "d'" + x;
       const w = x.split(/[\s-]/)[0];
-      const noArt = /^(Cuba|Malta|Cipro|Singapore|Monaco|San|Santa|Sant'|Saint|Sint|Taiwan|Gibuti|Hong|Macao|Gibilterra|Tonga|Samoa|Nauru|Tuvalu|Kiribati|Vanuatu|Palau|Timor|Barbados|Guernsey|Jersey|Aruba|Curaçao|Montserrat|Anguilla|Niue|Guam|Mayotte|Grenada|Dominica|Giamaica|Trinidad|Tokelau|Pitcairn|Bonaire|Israele|Gran Bretagna|Rep\.|Terr\.)/;
+      const noArt = /^(Cuba|Malta|Cipro|Singapore|Monaco|San|Santa|Sant'|Saint|Sint|Taiwan|Gibuti|Hong|Macao|Gibilterra|Tonga|Samoa|Nauru|Tuvalu|Kiribati|Vanuatu|Palau|Timor|Barbados|Guernsey|Jersey|Aruba|Curaçao|Montserrat|Anguilla|Niue|Guam|Mayotte|Grenada|Dominica|Giamaica|Trinidad|Tokelau|Pitcairn|Bonaire|Israele|Haiti|Mauritius|Tahiti|Gran Bretagna|Rep\.|Terr\.)/;
       if (noArt.test(x) || /a$/.test(w)) return "di " + x;
       return (/^(Z|S[^aeiou]|Gn|Ps|X|Y)/.test(x) ? "dello " : "del ") + x;
     },
@@ -955,7 +955,7 @@
       let r = this.rel(ao, d0);
       if (r && r.t !== "war") {
         const what = { ally: any(["tradisce l'alleanza", "rinnega l'alleanza"]), peace: "viola il trattato di pace", truce: "viola l'armistizio" }[r.t] || "rompe il patto";
-        out.push({ type: "breach", o: ao, ids: [f.a, f.d], text: `${N(ao)} ${what} e attacc${this.prep("a", N(d0))}` });
+        out.push({ type: "breach", o: ao, ids: [f.a, f.d], text: `${N(ao)} ${what} e attacca ${this.ar(N(d0))}` });
         r = null;
       }
       if (!r) {

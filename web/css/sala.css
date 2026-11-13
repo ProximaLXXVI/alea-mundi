@@ -49,6 +49,8 @@ button { font: inherit; color: inherit; }
 .meta { color: var(--muted); font-size: 12px; }
 .next { margin-left: auto; color: var(--muted); font-size: 12px; opacity: 0.85; }
 .next b { color: var(--text); font-weight: 500; }
+.lang { pointer-events: auto; background: none; border: 1px solid var(--panel-line); color: var(--muted); border-radius: 99px; padding: 4px 10px; font-size: 11px; letter-spacing: 0.12em; cursor: pointer; }
+.lang:hover, .lang:focus-visible { color: var(--text); border-color: var(--accent); outline: none; }
 
 /* ---------- pannelli ---------- */
 .panel { position: fixed; background: var(--panel); border: 1px solid var(--panel-line); border-radius: var(--r); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }

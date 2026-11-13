@@ -21,6 +21,7 @@ cp("web/css/sala.css", "css/sala.css");
 cp("js/map.js", "js/map.js"); // mappa dell'app, stessa grafica del gioco sul PC
 cp("web/js/sito.js", "js/sito.js");
 cp("web/js/rotte.js", "js/rotte.js"); // tratte commerciali sulla mappa
+cp("web/js/en.js", "js/en.js"); // traduttore inglese dei testi del motore
 cp("icon.png", "icon.png");
 // motore del gioco (stessi file dell'app) e librerie, servite dal sito stesso: niente CDN esterni
 for (const f of ["data.js", "flagcolors.js", "flaggen.js", "names.js", "storici.js", "politica.js", "lore.js", "game.js", "centri.js", "economia.js"]) cp("js/" + f, "js/" + f);

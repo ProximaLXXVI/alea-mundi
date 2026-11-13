@@ -1,0 +1,320 @@
+// Alea Mundi — traduttore inglese dei testi del motore (che li genera in italiano).
+// Gira solo nel sito, al momento di mostrarli: motore, episodi e app sul PC restano in italiano.
+// nome(it) traduce un nome di stato (territori dai dati della mappa, titoli parola per parola con gli aggettivi
+// riordinati all'inglese); frase(it) riconosce il modello della notizia, del casus belli o della cronaca e traduce i
+// nomi che contiene. Se un testo non è riconosciuto resta in italiano (build/test-en.js misura la copertura).
+(function () {
+  "use strict";
+  const META = (window.GEO_DATA && window.GEO_DATA.meta) || {};
+
+  // ---------- nomi ----------
+  const PLACE = {}; // nome italiano del territorio → inglese
+  for (const id in META) if (META[id].n && META[id].en) PLACE[META[id].n] = META[id].en;
+  // territori che nei dati hanno il nome inglese uguale a quello italiano, o troppo lungo per un titolo
+  Object.assign(PLACE, {
+    Abcasia: "Abkhazia", "Ossezia del Sud": "South Ossetia", "Rep. Pop. di Doneck": "Donetsk PR", "Rep. Pop. di Lugansk": "Luhansk PR", Doneck: "Donetsk", Lugansk: "Luhansk",
+    Scozia: "Scotland", Galles: "Wales", Catalogna: "Catalonia", "Paesi Baschi": "Basque Country", Fiandre: "Flanders", Bretagna: "Brittany", Sardegna: "Sardinia",
+    "Turkestan Orientale": "East Turkestan", Belucistan: "Balochistan", "Australia Occidentale": "Western Australia", "Guyana francese": "French Guiana",
+    Martinica: "Martinique", Guadalupa: "Guadeloupe", Riunione: "Réunion", Canarie: "Canary Islands", "Ceuta e Melilla": "Ceuta and Melilla", Azzorre: "Azores",
+    "Caraibi olandesi": "Caribbean Netherlands", Cina: "China", "Stati Uniti": "United States", "RD del Congo": "DR Congo", Congo: "Congo",
+    Micronesia: "Micronesia", Terra: "the Earth", Mondo: "the World", Monaco: "Monaco", "Cipro del Nord": "Northern Cyprus",
+    "Isole Vergini americane": "US Virgin Islands", "Terr. britannico Oceano Indiano": "British Indian Ocean Territory",
+  });
+  Object.assign(PLACE, {
+    Americhe: "the Americas", Europa: "Europe", Asia: "Asia", Africa: "Africa", Oceania: "Oceania", Caraibi: "the Caribbean",
+    "Nord America": "North America", Nordamerica: "North America", "Centro America": "Central America", "America Centrale": "Central America",
+    "Sud America": "South America", Sudamerica: "South America", "Europa Occidentale": "Western Europe", "Nord Europa": "Northern Europe",
+    Mediterraneo: "the Mediterranean", "Europa Orientale": "Eastern Europe", "Europa Meridionale": "Southern Europe", "Medio Oriente": "the Middle East",
+    "Vicino Oriente": "the Near East", "Asia Centrale": "Central Asia", "Asia Meridionale": "South Asia", "Asia Orientale": "East Asia",
+    "Sud-Est Asiatico": "Southeast Asia", "Sud-est Asiatico": "Southeast Asia", "Nord Africa": "North Africa", Nordafrica: "North Africa",
+    "Africa Occidentale": "West Africa", "Africa Centrale": "Central Africa", "Africa Orientale": "East Africa", "Africa Australe": "Southern Africa",
+    Australasia: "Australasia", Melanesia: "Melanesia", Micronesia: "Micronesia", Polinesia: "Polynesia", "Popoli Liberi": "the Free Peoples",
+    Golfo: "the Gulf", "Maghreb Arabo": "the Arab Maghreb", "Valle del Nilo": "the Nile Valley", Siam: "Siam", Turan: "Turan", Koryo: "Koryo",
+    Jugoslavia: "Yugoslavia", Algarve: "the Algarves", "Río de la Plata": "the Río de la Plata", "Indie Occidentali": "the West Indies",
+    Sahel: "Sahel", Kalmar: "Kalmar", Senegambia: "Senegambia", Cecoslovacchia: "Czechoslovakia", "Gran Bretagna": "Great Britain",
+  });
+  // nomi fissi che le regole renderebbero male
+  const FIXED = {
+    "Repubblica Popolare Cinese": "People's Republic of China", "Repubblica Socialista del Vietnam": "Socialist Republic of Vietnam",
+    "Gran Colombia": "Gran Colombia", "India Indivisa": "Undivided India", "Impero Qing": "Qing Empire", "Impero Maurya": "Maurya Empire",
+    "Impero Inca": "Inca Empire", "Impero Khmer": "Khmer Empire", "Regno Unito": "United Kingdom", "Stati Uniti": "United States",
+    "Serbia e Montenegro": "Serbia and Montenegro", "Danimarca-Norvegia": "Denmark-Norway", "Austria-Ungheria": "Austria-Hungary",
+    Cecoslovacchia: "Czechoslovakia", Maphilindo: "Maphilindo", Malaysia: "Malaysia", Corea: "Korea", Pakistan: "Pakistan",
+    "Partito unico comunista": "Communist one-party state",
+  };
+  const NOUN = {
+    Repubblica: "Republic", Repubbliche: "Republics", Impero: "Empire", Regno: "Kingdom", Regni: "Kingdoms", Unione: "Union", Federazione: "Federation",
+    Confederazione: "Confederation", Stato: "State", Stati: "States", Califfato: "Caliphate", Emirato: "Emirate", Sultanato: "Sultanate", Zarato: "Tsardom",
+    Commonwealth: "Commonwealth", Comunità: "Community", Lega: "League", Direttorio: "Directorate", Consiglio: "Council", Governo: "Government",
+    Giunta: "Junta", Comune: "Commune", Province: "Provinces", Granducato: "Grand Duchy", Principato: "Principality", Fronte: "Front",
+    Monarchia: "Monarchy", Kampuchea: "Kampuchea", Khanato: "Khanate", Ducato: "Duchy", Protettorato: "Protectorate", Dominio: "Dominion", Alleanza: "Alliance",
+  };
+  const PRE = { Nuovo: "New", Nuova: "New", Sacro: "Holy", Sacra: "Holy", Gran: "Grand" };
+  const ADJ = {
+    Federale: "Federal", Federativa: "Federative", Popolare: "People's", Socialista: "Socialist", Socialiste: "Socialist", Islamica: "Islamic", Islamico: "Islamic",
+    Unito: "United", Unita: "United", Uniti: "United", Unite: "United", Universale: "Universal", Mondiale: "World", Democratica: "Democratic", Democratico: "Democratic",
+    Sovietica: "Soviet", Sovietiche: "Soviet", Araba: "Arab", Arabe: "Arab", Arabo: "Arab", Libera: "Free", Libero: "Free", Indipendente: "Independent",
+    Rivoluzionaria: "Revolutionary", Provvisorio: "Provisional", Militare: "Military", Confederale: "Confederal", Orientale: "Eastern", Occidentale: "Western",
+    Settentrionale: "Northern", Meridionale: "Southern", Nuovo: "New", Imperiale: "Imperial", Reale: "Royal", Costituzionale: "Constitutional", Assoluta: "Absolute",
+    Europea: "European", Africana: "African", Asiatica: "Asian", Americana: "American", Eurasiatica: "Eurasian", Nordamericana: "North American", Iberica: "Iberian",
+    Iberoamericana: "Ibero-American", Lusofona: "Lusophone", Danubiana: "Danubian", Germanica: "Germanic", Britannico: "British", Francese: "French",
+    Tedesco: "German", Tedesca: "German", Russo: "Russian", Russa: "Russian", Ottomano: "Ottoman", "Austro-Ungarico": "Austro-Hungarian", Persiano: "Persian",
+    Spagnolo: "Spanish", Spagnola: "Spanish", Portoghese: "Portuguese", Messicano: "Mexican", Bizantino: "Byzantine", Romano: "Roman", Coreano: "Korean",
+    Americano: "American", Svedese: "Swedish", Olandese: "Dutch", Mongolo: "Mongol", Mongola: "Mongolian", Serbo: "Serbian", Sceriffiano: "Sharifian",
+    Somala: "Somali", Turchi: "Turkic", Indocinese: "Indochinese", Cinese: "Chinese", Ellenica: "Hellenic", Italiana: "Italian", Cecoslovacca: "Czechoslovak",
+    Ucraina: "Ukrainian", Bielorussa: "Byelorussian", Finlandese: "Finnish", "Polacco-Lituana": "Polish-Lithuanian", "Perù-Boliviana": "Peru-Bolivian",
+    Indivisa: "Undivided", Arabi: "Arab", Africani: "African", Liberazione: "Liberation", Unico: "One-Party", Comunista: "Communist", Nazionale: "National",
+    Autonoma: "Autonomous", Autonomo: "Autonomous", Centrale: "Central", Atlantica: "Atlantic", Pacifica: "Pacific", Baltica: "Baltic", Balcanica: "Balkan",
+    Caucasica: "Caucasian", Scandinava: "Scandinavian", Slava: "Slavic", Latina: "Latin", Andina: "Andean", Sahariana: "Saharan", Equatoriale: "Equatorial",
+  };
+  const DIR = { Orientale: "Eastern", Occidentale: "Western", Settentrionale: "Northern", Meridionale: "Southern" };
+  const CONN = /^(di|del|dello|della|dei|degli|delle|dell'|d')$/;
+  const THE_PLACE = /^(United |Philippines|Netherlands|Bahamas|Maldives|Comoros|Seychelles|Solomon|Marshall|Central African|Dominican|Czech|Cayman|Falkland|Faroe|Cook|British |U\.S\.|Turks|Gambia|Northern Mariana|Democratic Republic|Republic of)/;
+
+  const cache = new Map();
+  // restituisce { en, the } oppure null se il nome non è riconosciuto
+  function parse(s) {
+    if (cache.has(s)) return cache.get(s);
+    const r = parse0(s);
+    cache.set(s, r);
+    return r;
+  }
+  function stripConn(s) { return s.replace(/^(di |del |dello |della |dei |degli |delle |dell'|d')/, ""); }
+  function places(s) {
+    s = stripConn(s.trim());
+    const one = parse(s);
+    if (one) return one;
+    // elenco "A, B e C" / "A e B" / "A ed B": ogni parte dev'essere riconosciuta
+    const parts = splitList(s);
+    if (parts) return { en: joinEn(parts.map((p) => (p.the ? "the " : "") + p.en)), the: false, list: true };
+    return null;
+  }
+  function splitList(s) {
+    const tries = [];
+    for (const sep of [" e ", " ed ", ", "]) { let i = s.indexOf(sep); while (i > 0) { tries.push([i, sep.length]); i = s.indexOf(sep, i + 1); } }
+    tries.sort((a, b) => a[0] - b[0]);
+    for (const [i, l] of tries) {
+      const a = parse(stripConn(s.slice(0, i))), rest = s.slice(i + l);
+      if (!a) continue;
+      const b = parse(stripConn(rest));
+      if (b) return [a, b];
+      const more = splitList(rest);
+      if (more) return [a, ...more];
+    }
+    return null;
+  }
+  const joinEn = (l) => (l.length > 1 ? l.slice(0, -1).join(", ") + " and " + l[l.length - 1] : l[0]);
+  function parse0(s) {
+    if (!s) return null;
+    if (FIXED[s]) return { en: FIXED[s], the: /^(United|Undivided)/.test(FIXED[s]) && !/^Undivided/.test(FIXED[s]) };
+    if (PLACE[s]) return { en: PLACE[s], the: THE_PLACE.test(PLACE[s]) };
+    const w = s.split(" ");
+    // "Grande Marocco" → Greater Morocco
+    if (w[0] === "Grande" && w.length > 1) { const p = parse(w.slice(1).join(" ")); return p ? { en: "Greater " + p.en.replace(/^the /, ""), the: false } : null; }
+    // "Brasile Orientale" → Eastern Brazil
+    if (w.length > 1 && DIR[w[w.length - 1]] && PLACE[w.slice(0, -1).join(" ")]) { const p = parse(w.slice(0, -1).join(" ")); if (p) return { en: DIR[w[w.length - 1]] + " " + p.en.replace(/^the /, ""), the: false }; }
+    // titolo: [prefissi] sostantivo [aggettivi] [connettore luogo]
+    let i = 0;
+    const pre = [];
+    while (i < w.length && PRE[w[i]] && NOUN[w[i + 1]]) pre.push(PRE[w[i++]]);
+    if (NOUN[w[i]] || (w[i] === "Fronte" && w[i + 1] === "di" && w[i + 2] === "Liberazione")) {
+      let noun = NOUN[w[i]];
+      i++;
+      if (noun === "Front" && w[i] === "di" && w[i + 1] === "Liberazione") { noun = "Liberation Front"; i += 2; }
+      const adj = [];
+      while (i < w.length && ADJ[w[i]]) adj.push(ADJ[w[i++]]);
+      // "Partito unico comunista" e simili in minuscolo: non sono nomi di stato
+      let place = null;
+      if (i < w.length) {
+        const rest = w.slice(i).join(" ");
+        if (CONN.test(w[i]) || /^(dell'|d')/.test(w[i])) place = places(rest);
+        else return null;
+        if (!place) return null;
+      }
+      const title = [...pre, ...adj.reverse(), noun].join(" ");
+      return { en: place ? `${title} of ${place.the ? "the " : ""}${place.en}` : title, the: true };
+    }
+    // "Italia-Francia" (unioni con il trattino)
+    if (s.includes("-")) {
+      const p = s.split("-");
+      if (p.length === 2) { const a = parse(p[0]), b = parse(p[1]); if (a && b) return { en: a.en.replace(/^the /, "") + "-" + b.en.replace(/^the /, ""), the: false }; }
+    }
+    return null;
+  }
+  // nome nudo (pannelli, schede, mappa) e nome dentro una frase (con "the" quando serve)
+  const nome = (s) => { const p = parse(s); return p ? p.en : s; };
+  const P = (s) => { s = s.trim(); const p = parse(s); return p ? (p.the ? "the " : "") + p.en : s; };
+
+  // ---------- vocabolario delle frasi ----------
+  const IDEO = { Liberali: "Liberals", Conservatori: "Conservatives", Socialdemocratici: "Social Democrats", Nazionalisti: "Nationalists", Comunisti: "Communists", Islamisti: "Islamists", Militari: "Military", Monarchici: "Monarchists" };
+  const IDEO1 = { liberale: "liberal", conservatore: "conservative", socialdemocratico: "social democratic", nazionalista: "nationalist", comunista: "communist", islamista: "Islamist", militare: "military", monarchico: "monarchist" };
+  const GOV = { "Repubblica democratica": "Democratic republic", "Repubblica federale": "Federal republic", "Monarchia costituzionale": "Constitutional monarchy", "Monarchia assoluta": "Absolute monarchy", "Repubblica islamica": "Islamic republic", "Emirato islamico": "Islamic emirate", "Partito unico comunista": "Communist one-party state", "Regime autoritario": "Authoritarian regime", "Giunta militare": "Military junta" };
+  const FORT = {
+    "Età dell'oro": "Golden age", "Boom economico": "Economic boom", "Riforma militare": "Military reform", "Scoperta del petrolio": "Oil discovered",
+    "Mobilitazione generale": "General mobilisation", "Svolta tecnologica": "Technological breakthrough", "Aiuti internazionali": "International aid",
+    Epidemia: "Epidemic", Carestia: "Famine", "Crisi economica": "Economic crisis", Terremoto: "Earthquake", "Scandalo di Stato": "State scandal",
+    "Ammutinamento nell'esercito": "Army mutiny", "Crollo della valuta": "Currency collapse", "Siccità": "Drought", "Nuova dinastia": "New dynasty", "Scandalo a corte": "Court scandal",
+  };
+  const REG = {
+    "Colpo di stato militare": "Military coup", "Golpe militare": "Military coup", "Pronunciamento militare": "Military pronunciamiento",
+    "Svolta autoritaria": "Authoritarian turn", "Pieni poteri al capo del governo": "Full powers to the head of government", "Sospesa la costituzione": "Constitution suspended",
+    "Rivoluzione comunista": "Communist revolution", "Presa del potere comunista": "Communist seizure of power", "Cade la monarchia": "Fall of the monarchy",
+    "Abdicazione del sovrano": "The monarch abdicates", "Rivoluzione democratica": "Democratic revolution", "Transizione democratica": "Democratic transition",
+    "Rivoluzione islamica": "Islamic revolution", "Presa del potere islamista": "Islamist seizure of power", "Sovraestensione e golpe militare": "Overextension and military coup",
+    "Sovraestensione e pieni poteri al governo": "Overextension and full powers to the government", "Il Partito Comunista prende tutto il potere": "The Communist Party seizes total power",
+    "Il generale si proclama presidente": "The general proclaims himself president", "La giunta cede il potere, elezioni libere": "The junta hands over power: free elections",
+    "Conquista troppo grande: i militari prendono il potere": "Overreach: the military seizes power", "Conquista troppo grande: il capo di governo si fa dittatore": "Overreach: the head of government becomes a dictator",
+  };
+  const WHY = {
+    "Ostilità in corso": "Ongoing hostilities", "Riapertura del fronte": "Front reopened", "Nuova offensiva": "New offensive", "Recupero dei territori perduti": "Recovery of lost territories",
+    Revanscismo: "Revanchism", "Rivendicazione storica": "Historical claim", "Pretese territoriali": "Territorial claims", Irredentismo: "Irredentism",
+    "Missione per la democrazia": "Mission for democracy", "Bersaglio vulnerabile": "Vulnerable target", "Opportunità strategica": "Strategic opportunity",
+    "Difese al collasso": "Collapsing defences", "Politica espansionistica": "Expansionist policy", "Contenzioso di frontiera": "Border dispute",
+    "Incidente di confine": "Border incident", "Mire espansionistiche": "Expansionist designs", "Ambizioni egemoniche": "Hegemonic ambitions",
+    "Ambasciatore assassinato": "Ambassador assassinated", "Rete di spionaggio smascherata": "Spy ring exposed", "Gasdotto sabotato": "Pipeline sabotaged",
+    "Mercantile affondato": "Merchant ship sunk", "Giacimento conteso al confine": "Disputed border oilfield", "Incidente diplomatico": "Diplomatic incident",
+    "Ultimatum respinto": "Ultimatum rejected", "Rapimento di un erede al trono": "Heir to the throne kidnapped", "Disordini dopo una finale di calcio": "Riots after a football final",
+    "Profanazione di un santuario nazionale": "National shrine desecrated", "Diga contesa": "Disputed dam", "Rappresaglia per il dirottamento": "Retaliation for the hijacking",
+    "Ritorsione per il cargo sequestrato": "Retaliation for the seized cargo", "Rottura del blocco navale": "Breaking the naval blockade",
+    "Rappresaglia per il blocco navale": "Retaliation for the naval blockade", "Ritorsione contro l'embargo": "Retaliation against the embargo",
+    "Guerra commerciale degenerata": "Trade war escalates", "Scontro ideologico": "Ideological clash", "Regime in crisi": "Regime in crisis", "Crisi interna": "Domestic crisis",
+  };
+  const WHYFIX = {
+    "Regime in crisi: guerra per il consenso": "Regime in crisis: war to rally support", "Crisi interna: si cerca un nemico esterno": "Domestic crisis: seeking a foreign enemy",
+    "Dottrina dello spazio vitale": "Doctrine of living space",
+  };
+  const KIND = { "rotta navale": "sea route", "rotta": "route", corridoio: "corridor", "ponte aereo": "air bridge", tratta: "route" };
+
+  // ---------- modelli ----------
+  const ART = "(?:il |lo |la |l'|i |gli |le )?";
+  const IN = "(?:in |nel |nello |nella |nell'|nei |negli |nelle )";
+  const DA = "(?:da |dal |dallo |dalla |dall'|dai |dagli |dalle )";
+  const A = "(?:a |al |allo |alla |all'|ai |agli |alle )";
+  const DI = "(?:di |del |dello |della |dell'|dei |degli |delle |d')";
+  const pair = (s) => { const l = splitList(s.trim()); return l && l.length === 2 ? l.map((x) => (x.the ? "the " : "") + x.en) : null; };
+  const list = (s) => { const l = splitList(s.trim()); return l ? joinEn(l.map((x) => (x.the ? "the " : "") + x.en)) : P(s); };
+  const route = (s) => s.split("–").map((x) => nome(x.trim())).join("–");
+  const ideo = (s) => IDEO[s] || s;
+  const born = (s) => (s ? `: ${P(s)} is proclaimed` : "");
+  const R = [];
+  const rule = (re, fn) => R.push([new RegExp("^" + re + "$"), fn]);
+
+  // fortuna e sventura
+  rule(`(${Object.keys(FORT).map(esc).join("|")}) ${IN}(.+): forza ([+−-]\\d+%) per (\\d+) round`, (m) => `${FORT[m[1]]} in ${P(m[2])}: strength ${m[3]} for ${m[4]} rounds`);
+  rule(`(${Object.keys(FORT).map(esc).join("|")}) ${IN}(.+): forza ×([\\d.]+) per (\\d+) round`, (m) => `${FORT[m[1]]} in ${P(m[2])}: strength ×${m[3]} for ${m[4]} rounds`);
+  // cambi di regime
+  rule(`Svolta autoritaria: (?:i |gli )(\\w+) sospendono le elezioni ${IN}(.+?)(?:: nasce (.+))?`, (m) => `Authoritarian turn: the ${ideo(m[1])} suspend elections in ${P(m[2])}${born(m[3])}`);
+  rule(`(${Object.keys(REG).map(esc).join("|")}) ${IN}(.+?)(?:: nasce (.+))?`, (m) => `${REG[m[1]]} in ${P(m[2])}${born(m[3])}`);
+  // elezioni
+  rule(`(Elezioni anticipate|Elezioni) ${IN}(.+?): (vincono|confermati) (?:i |gli )(\\w+)(?:, che proclamano (.+))?`, (m) => `${m[1] === "Elezioni" ? "Elections" : "Snap elections"} in ${P(m[2])}: ${m[3] === "vincono" ? "victory for" : "confirmed:"} the ${ideo(m[4])}${m[5] ? `, who proclaim ${P(m[5])}` : ""}`);
+  rule(`Crisi di governo · (.+)`, (m) => `Government crisis · ${frase(m[1])}`);
+  rule(`Crisi di governo ${IN}(.+?): elezioni anticipate, confermati (?:i |gli )(\\w+)`, (m) => `Government crisis in ${P(m[1])}: snap elections, the ${ideo(m[2])} confirmed`);
+  // guerre civili, insurrezioni, indipendenze
+  rule(`Guerra civile ${IN}(.+?): (?:i |gli )(\\w+) proclamano (.+)`, (m) => `Civil war in ${P(m[1])}: the ${ideo(m[2])} proclaim ${P(m[3])}`);
+  rule(`Guerra civile ${IN}(.+?): (?:i |gli )(\\w+) prendono (\\d+) territori e proclamano (.+)`, (m) => `Civil war in ${P(m[1])}: the ${ideo(m[2])} seize ${m[3]} territories and proclaim ${P(m[4])}`);
+  rule(`Guerra civile ${IN}(.+?): nasce (.+?)(?: \\((\\d+) territori\\))?`, (m) => `Civil war in ${P(m[1])}: ${P(m[2])} is proclaimed`);
+  rule(`Paese spaccato ${IN}(.+?): nasce (.+)`, (m) => `Nation split in ${P(m[1])}: ${P(m[2])} is proclaimed`);
+  rule(`(?:Insurrezione|Rivolta) (?:dei|degli) (\\w+) ${IN}(.+?)(?: contro (.+?))?: nasce (.+)`, (m) => `Uprising of the ${ideo(m[1])} in ${P(m[2])}: ${P(m[4])} is proclaimed`);
+  rule(`(?:Insurrezione|Rivolta): (.+?) si libera ${DA}(.+)`, (m) => `Uprising: ${P(m[1])} breaks free from ${P(m[2])}`);
+  rule(`(.+?) insorge e si libera ${DA}(.+)`, (m) => `${P(m[1])} rises up and breaks free from ${P(m[2])}`);
+  rule(`(.+?) (?:dichiara|proclama) l'indipendenza ${DA}(.+)`, (m) => `${P(m[1])} declares independence from ${P(m[2])}`);
+  rule(`(.+?) si separa ${DA}(.+)`, (m) => `${P(m[1])} secedes from ${P(m[2])}`);
+  rule(`(.+?) esce ${DA}(.+)`, (m) => `${P(m[1])} leaves ${P(m[2])}`);
+  rule(`(.+?) si ritira ${DA}(.+)`, (m) => `${P(m[1])} withdraws from ${P(m[2])}`);
+  // unioni e titoli
+  rule(`(.+) si uniscono: nasce (.+)`, (m) => `${list(m[1])} unite: ${P(m[2])} is proclaimed`);
+  rule(`Unione tra (.+): nasce (.+)`, (m) => `Union of ${list(m[1])}: ${P(m[2])} is proclaimed`);
+  rule(`(.+) (?:proclamano l'unione|si fondono in un unico stato): nasce (.+?)(?: \\((\\d+) territori\\))?`, (m) => `${list(m[1])} proclaim union: ${P(m[2])} is born`);
+  rule(`Unificazione: (.+) formano (.+)`, (m) => `Unification: ${list(m[1])} form ${P(m[2])}`);
+  rule(`Dissolta l'unione (.+): torna (.+)`, (m) => `Union dissolved: ${P(m[1])} becomes ${P(m[2])} again`);
+  rule(`(.+) si scioglie: torna (.+)`, (m) => `${P(m[1])} dissolves: ${P(m[2])} returns`);
+  rule(`(.+) (?:si sfalda|si disgrega): (?:torna|resta) (.+)`, (m) => `${P(m[1])} crumbles: ${P(m[2])} remains`);
+  rule(`(.+) si proclama (.+)`, (m) => `${P(m[1])} proclaims itself ${P(m[2])}`);
+  rule(`(.+) diventa (.+)`, (m) => `${P(m[1])} becomes ${P(m[2])}`);
+  rule(`(?:Restaurazione: rinasce|Rinasce) (.+)`, (m) => `Restoration: ${P(m[1])} is reborn`);
+  rule(`(.+) riconquista (.+) e ne restaura lo Stato`, (m) => `${P(m[1])} reconquers ${P(m[2])} and restores its statehood`);
+  rule(`(.+) riconquista (.+) e la fa rinascere`, (m) => `${P(m[1])} reconquers ${P(m[2])} and restores it`);
+  rule(`(.+) riconquista (.+) (?:sotto il proprio regime|e la riunifica sotto il suo regime)`, (m) => `${P(m[1])} reconquers ${P(m[2])} under its own regime`);
+  // guerra e diplomazia
+  rule(`(.+?) (?:dichiara|muove) guerra ${A}(.+)`, (m) => `${P(m[1])} declares war on ${P(m[2])}`);
+  rule(`Stato di guerra tra (.+)`, (m) => { const p = pair(m[1]); return p ? `State of war between ${p[0]} and ${p[1]}` : null; });
+  rule(`(.+?) (tradisce l'alleanza|rinnega l'alleanza|viola il trattato di pace|viola l'armistizio|rompe l'armistizio|rompe il patto) e attacc(?:a |al |allo |alla |all'|ai |agli |alle )${ART}(.+)`, (m) => `${P(m[1])} ${{ "tradisce l'alleanza": "betrays the alliance", "rinnega l'alleanza": "renounces the alliance", "viola il trattato di pace": "breaks the peace treaty", "viola l'armistizio": "breaks the armistice", "rompe l'armistizio": "breaks the armistice", "rompe il patto": "breaks the pact" }[m[2]]} and attacks ${P(m[3])}`);
+  rule(`(.+): intervento militare a difesa ${DI}(.+)`, (m) => `${list(m[1])}: military intervention in defence of ${P(m[2])}`);
+  rule(`(.+) (?:entra|entrano) in guerra contro (.+?) al fianco di (.+)`, (m) => `${list(m[1])} join the war against ${P(m[2])} on the side of ${P(m[3])}`);
+  rule(`(.+) (?:si alleano|firmano un'alleanza) contro ${ART}(.+)`, (m) => `${list(m[1])} ally against ${P(m[2])}`);
+  rule(`Patto di difesa tra (.+) contro ${ART}(.+)`, (m) => `Defence pact between ${list(m[1])} against ${P(m[2])}`);
+  rule(`(?:Scade l'alleanza|Alleanza non rinnovata) tra (.+)`, (m) => `Alliance between ${list(m[1])} expires`);
+  rule(`(.+) rompono l'alleanza: (?:regimi incompatibili|i governi sono troppo lontani)`, (m) => `${list(m[1])} break their alliance: incompatible regimes`);
+  rule(`Alleanza sciolta tra (.+): divergenze ideologiche`, (m) => `Alliance between ${list(m[1])} dissolved: ideological rift`);
+  rule(`(.+?) capitola: pace con (.+) dopo (\\d+) battaglie`, (m) => `${P(m[1])} capitulates: peace with ${P(m[2])} after ${m[3]} battles`);
+  rule(`Resa incondizionata: (.+?) firma la pace con (.+)`, (m) => `Unconditional surrender: ${P(m[1])} signs peace with ${P(m[2])}`);
+  rule(`Trattato di pace: (.+?) si arrende ${A}(.+) dopo (\\d+) battaglie`, (m) => `Peace treaty: ${P(m[1])} surrenders to ${P(m[2])} after ${m[3]} battles`);
+  rule(`Trattato di pace tra (.+?): (.+) rinuncia alla guerra dopo (\\d+) battaglie`, (m) => `Peace treaty between ${list(m[1])} after ${m[3]} battles`);
+  rule(`Trattato di pace tra (.+) dopo (\\d+) battaglie`, (m) => `Peace treaty between ${list(m[1])} after ${m[2]} battles`);
+  rule(`Pace tra (.+): cessano le ostilità`, (m) => `Peace between ${list(m[1])}: hostilities cease`);
+  rule(`Armistizio tra (.+) dopo (\\d+) battaglie`, (m) => `Armistice between ${list(m[1])} after ${m[2]} battles`);
+  rule(`Cessate il fuoco tra (.+)`, (m) => `Ceasefire between ${list(m[1])}`);
+  rule(`(?:Guerra finale|Inizia la guerra finale): restano (\\d+) imperi, .+`, (m) => `Final war: ${m[1]} empires remain, all treaties void`);
+  // disordini dopo le conquiste
+  rule(`Territori occupati in rivolta contro ${ART}(.+)`, (m) => `Occupied territories revolt against ${P(m[1])}`);
+  rule(`Occupazione insostenibile: insurrezioni contro ${ART}(.+)`, (m) => `Untenable occupation: uprisings against ${P(m[1])}`);
+  rule(`Disordini nei territori annessi ${DA}(.+)`, (m) => `Unrest in the lands annexed by ${P(m[1])}`);
+  rule(`(.+) non riesce a governare le terre conquistate: disordini e rivolte`, (m) => `${P(m[1])} cannot govern its conquests: unrest and revolts`);
+  // cronaca
+  rule(`Cade (.+) \\(fino a (\\d+) territori\\), eliminato da (.+)`, (m) => `Fall of ${P(m[1])} (peak of ${m[2]} territories), eliminated by ${P(m[3])}`);
+  // commercio
+  rule(`Accordo commerciale: nuova rotta navale (.+)`, (m) => `Trade agreement: new sea route ${route(m[1])}`);
+  rule(`Aperta la rotta navale (.+)`, (m) => `Sea route ${route(m[1])} opened`);
+  rule(`Aperto il corridoio commerciale (.+)`, (m) => `Trade corridor ${route(m[1])} opened`);
+  rule(`Accordo doganale: corridoio (.+)`, (m) => `Customs agreement: corridor ${route(m[1])}`);
+  rule(`Inaugurato il ponte aereo (.+)`, (m) => `Air bridge ${route(m[1])} inaugurated`);
+  rule(`Accordo aereo: nuova tratta (.+)`, (m) => `Air agreement: new route ${route(m[1])}`);
+  rule(`Blocco navale ${DI}(.+?): chiusa la rotta (.+)`, (m) => `Naval blockade by ${P(m[1])}: route ${route(m[2])} closed`);
+  rule(`La flotta ${DI}(.+?) blocca la rotta (.+)`, (m) => `The fleet of ${P(m[1])} blockades route ${route(m[2])}`);
+  rule(`Porti assediati: (.+?) chiude la rotta (.+)`, (m) => `Ports besieged: ${P(m[1])} closes route ${route(m[2])}`);
+  rule(`(?:Mercantile dirottato|Cargo sequestrato) sulla rotta (.+?): accuse a (.+)`, (m) => `Freighter seized on route ${route(m[1])}: ${P(m[2])} blamed`);
+  rule(`Volo cargo dirottato sulla tratta (.+?): accuse a (.+)`, (m) => `Cargo flight hijacked on route ${route(m[1])}: ${P(m[2])} blamed`);
+  rule(`Pirati sequestrano un cargo sulla rotta (.+)`, (m) => `Pirates seize a freighter on route ${route(m[1])}`);
+  rule(`Attacco pirata sulla rotta (.+)`, (m) => `Pirate attack on route ${route(m[1])}`);
+  rule(`Petroliera dirottata sulla rotta (.+)`, (m) => `Tanker hijacked on route ${route(m[1])}`);
+  rule(`(?:Dirottamento aereo|Volo cargo dirottato) sulla tratta (.+)`, (m) => `Cargo flight hijacked on route ${route(m[1])}`);
+  rule(`Sabotaggio della ferrovia (.+)`, (m) => `Railway ${route(m[1])} sabotaged`);
+  rule(`Attentato al valico di frontiera (.+)`, (m) => `Bombing at the ${route(m[1])} border crossing`);
+  rule(`Oleodotto (.+) sabotato`, (m) => `Pipeline ${route(m[1])} sabotaged`);
+  rule(`Ponte di confine distrutto: corridoio (.+) chiuso`, (m) => `Border bridge destroyed: corridor ${route(m[1])} closed`);
+  rule(`Embargo: (.+?) sospende i commerci con ${ART}(.+)`, (m) => `Embargo: ${P(m[1])} suspends trade with ${P(m[2])}`);
+  rule(`Sanzioni ${DI}(.+?) contro ${ART}(.+): tratte chiuse`, (m) => `Sanctions by ${P(m[1])} against ${P(m[2])}: routes closed`);
+  rule(`Uragano sulla rotta (.+): traffico sospeso`, (m) => `Hurricane on route ${route(m[1])}: traffic suspended`);
+  rule(`Sciopero dei portuali: rotta (.+) ferma`, (m) => `Dockworkers' strike: route ${route(m[1])} halted`);
+  rule(`Attacco informatico ai porti: rotta (.+) ferma`, (m) => `Cyberattack on the ports: route ${route(m[1])} halted`);
+  rule(`Portacontainer incagliata: rotta (.+) bloccata`, (m) => `Container ship aground: route ${route(m[1])} blocked`);
+  // casus belli "Motivo: valore"
+  rule(`Scontro ideologico: (\\w+) contro (\\w+)`, (m) => `Ideological clash: ${ideo(m[1])} versus ${ideo(m[2])}`);
+  rule(`Intervento contro il regime (\\w+): (.+)`, (m) => `Intervention against the ${IDEO1[m[1]] || m[1]} regime: ${list(m[2])}`);
+  rule(`Politica espansionistica: governo (\\w+)`, (m) => `Expansionist policy: ${IDEO1[m[1]] || m[1]} government`);
+  rule(`(${Object.keys(WHY).map(esc).join("|")}): accuse a (.+)`, (m) => `${WHY[m[1]]}: ${P(m[2])} blamed`);
+  rule(`(${Object.keys(WHY).map(esc).join("|")}): (.+)`, (m) => `${WHY[m[1]]}: ${list(m[2])}`);
+  rule(`(${Object.keys(WHY).map(esc).join("|")})`, (m) => WHY[m[1]]);
+
+  function esc(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
+  const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+  const fcache = new Map();
+  // traduce una frase; se non la riconosce restituisce null (frase) o il testo originale (t)
+  function frase(s) {
+    if (s == null) return s;
+    if (fcache.has(s)) return fcache.get(s);
+    let out = WHYFIX[s] || null;
+    if (!out) for (const [re, fn] of R) { const m = s.match(re); if (m) { out = fn(m); if (out) break; } }
+    if (out) out = cap(out);
+    fcache.set(s, out);
+    return out;
+  }
+  window.GD_EN = {
+    nome, P, frase,
+    t: (s) => frase(s) || nome(s),
+    gov: (s) => GOV[s] || s,
+    ideo, known: (s) => !!parse(s),
+    // etichette dei fattori di forza (fortuna, sventura, eventi sulle tratte)
+    label: (s) => FORT[s] || { "Blocco navale": "Naval blockade", Dirottamento: "Hijacking", Sabotaggio: "Sabotage", Embargo: "Embargo" }[s] || s,
+  };
+})();
