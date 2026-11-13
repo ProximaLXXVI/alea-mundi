@@ -59,6 +59,31 @@
     }
     return { p: out, c: cum, L: tot };
   }
+  // l'ortodromica tra due punti sale oltre i 68° di latitudine?
+  function polar(a, b) {
+    const f = d3.geoInterpolate(a, b);
+    for (let i = 1; i < 20; i++) if (Math.abs(f(i / 20)[1]) > 68) return true;
+    return false;
+  }
+  // arco sulla mappa (curva verso l'alto); se la via più corta passa dal bordo, esce da un lato e rientra dall'altro
+  function arcWrap(la, lb) {
+    const W = (M.state && M.state().W0) || 2000;
+    const a = M.project(la), b0 = M.project(lb);
+    if (!a || !b0) return null;
+    const d = lb[0] - la[0], b = Math.abs(d) > 180 ? [b0[0] + (d > 0 ? -W : W), b0[1]] : b0;
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]), c = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - len * 0.18];
+    const p = [], cum = [0];
+    let tot = 0;
+    for (let i = 0; i <= 40; i++) {
+      const u = i / 40, v = 1 - u;
+      const x0 = v * v * a[0] + 2 * v * u * c[0] + u * u * b[0], y = v * v * a[1] + 2 * v * u * c[1] + u * u * b[1];
+      const x = ((x0 % W) + W) % W;
+      const brk = p.length > 0 && Math.abs(x - p[p.length - 1][0]) > W / 2;
+      if (p.length) { tot += brk ? 0 : Math.hypot(x - p[p.length - 1][0], y - p[p.length - 1][1]); cum.push(tot); }
+      p.push([x, y, brk]);
+    }
+    return { p, c: cum, L: tot };
+  }
   const cache = new Map();
   function geom(t) {
     const key = t.id + "|" + t.a + "|" + t.b + "|" + t.k;
@@ -70,8 +95,9 @@
       for (const pa of PORTI[t.a]) for (const pb of PORTI[t.b]) { const r = seaRoute(pa, pb); if (!best || r.d < best.d) best = r; }
       g = build(best.pts);
     } else if (CEN[t.a] && CEN[t.b]) {
-      // aerei: ortodromica; convogli e navi senza porto: da centro a centro
-      g = build(t.k === "aria" ? [CEN[t.a], CEN[t.b]] : [CEN[t.a], CEN[t.b]]);
+      // aerei: ortodromica; se passa vicino al polo (che su questa mappa è tutto il bordo alto) un arco disegnato
+      // sulla mappa, che esce da un lato e rientra dall'altro quando serve. Convogli: da centro a centro.
+      g = t.k === "aria" && polar(CEN[t.a], CEN[t.b]) ? arcWrap(CEN[t.a], CEN[t.b]) : build([CEN[t.a], CEN[t.b]]);
       if (t.k === "terra") { const a = GD.centroid(t.a), b = GD.centroid(t.b); if (a && b) g = { p: [[a[0], a[1], false], [b[0], b[1], false]], c: [0, Math.hypot(b[0] - a[0], b[1] - a[1])], L: Math.hypot(b[0] - a[0], b[1] - a[1]) }; }
     }
     if (g && g.p.length < 2) g = null;
@@ -151,7 +177,9 @@
           let prev = at(g, back(trail));
           for (let i = 1; i <= N; i++) {
             const sx = back(trail * (1 - i / N)), cur = at(g, sx);
-            if (!cur[3] && !prev[3] && sx > 0 && sx < g.L) {
+            // un pezzo di scia molto più lungo del normale è il salto da un bordo all'altro della mappa (Pacifico): non si disegna
+            const jump = Math.hypot(cur[0] - prev[0], cur[1] - prev[1]) > (3 * trail) / N + 2 / k;
+            if (!cur[3] && !prev[3] && !jump && sx > 0 && sx < g.L) {
               const f = i / N;
               X.strokeStyle = `rgba(${COL[t.k]},${(0.7 * f * f).toFixed(3)})`;
               X.lineWidth = lw * (0.35 + 0.9 * f);
