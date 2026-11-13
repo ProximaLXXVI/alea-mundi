@@ -8,7 +8,15 @@
   const fmtN = (n) => nf.format(Math.round(n));
   const fmtPts = (n) => n.toLocaleString("it-IT", { maximumFractionDigits: 2 });
   const fmtBig = (n) => (n >= 1e9 ? (n / 1e9).toLocaleString("it-IT", { maximumFractionDigits: 2 }) + " Mld" : n >= 1e6 ? (n / 1e6).toLocaleString("it-IT", { maximumFractionDigits: 1 }) + " M" : n >= 1e3 ? Math.round(n / 1e3) + " k" : fmtN(n));
-  const flagBg = (el, id) => { el.style.backgroundImage = `url("${G.flagSrc(id)}")`; };
+  const flagBg = (el, id) => {
+    const src = G.flagSrc(id);
+    el.style.backgroundImage = `url("${src}")`;
+    if (el.classList.contains("bigflag") && src) {
+      const im = new Image();
+      im.onload = () => { const r = im.naturalWidth / im.naturalHeight; if (r > 0) el.style.aspectRatio = String(Math.max(1, Math.min(2.2, r))); };
+      im.src = src;
+    }
+  };
   const flagDiv = (id, cls = "flag") => `<div class="${cls}" style='background-image:url("${G.flagSrc(id)}")'></div>`;
   const CAT = { dep: "Territorio dipendente", df: "Stato de facto", nr: "Stato non riconosciuto", ind: "Regione indipendentista" };
 
@@ -817,7 +825,7 @@
     el.innerHTML = `<button class="btn small x" data-close>✕</button>
       <div class="label">${isC ? (m.cat ? CAT[m.cat] : "Paese") : "Nazione nata in partita"}${nat && nat.born ? ` · round ${nat.born}` : ""}</div>
       <div class="flag bigflag" id="cpFlag"></div>
-      <input class="namein" id="cpName" value="${esc(G.name(id))}" spellcheck="false" title="Clicca per rinominare">
+      <input class="namein" id="cpName" style="font-size:${G.name(id).length > 34 ? 15 : G.name(id).length > 24 ? 18 : 22}px" value="${esc(G.name(id))}" spellcheck="false" title="Clicca per rinominare">
       <div class="note" style="margin-top:4px">${isC && G.name(id) !== m.n ? `Nome originale: ${esc(m.n)}` : isC && m.en !== m.n ? esc(m.en) : ""}</div>
       <div class="btnrow" style="margin-top:10px"><button class="btn small" id="cpUp">Carica bandiera</button><button class="btn small" id="cpGen">Crea bandiera</button><button class="btn small" id="cpRst">Ripristina</button><button class="btn small${G.settings.fav === id ? " on" : ""}" id="cpFav">${G.settings.fav === id ? "★ Seguito" : "☆ Segui"}</button></div>
       <div id="genBox"></div>

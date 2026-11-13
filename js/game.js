@@ -476,6 +476,7 @@
       }
       // conquista troppo grande per chi vince (es. Dominica che inghiotte mezzo mondo): disordini per qualche round
       // e a volte il potere passa ai militari o a un dittatore
+      const nWin0 = this.name(win), nElim0 = elim ? this.name(elim) : null; // nomi prima di cambi di regime e titoli
       if (E.on && taken.length >= 4 && win !== lose && !(st.unrest && st.unrest[win] >= st.round)) {
         const popOf = (ids) => ids.reduce((s0, x) => s0 + ((META[x] && META[x].pop) || 0), 0);
         const tp = popOf(taken), wp = popOf(this.ownedBy(win).filter((x) => !taken.includes(x)));
@@ -505,7 +506,7 @@
       const asc = taken.length ? this.updateTitle(win) : null;
       if (asc) this.chron(asc.o, asc.text, "rise");
       for (const e of dip) if (!e.minor && e.type === "breach") this.chron(e.o, e.text, e.type);
-      if (elim && ((st.peak && st.peak[elim]) || 0) >= 5) this.chron(win, `Cade ${this.sog(this.name(elim))} (fino a ${st.peak[elim]} territori), eliminato ${this.prep("da", this.name(win))}`, "elim");
+      if (elim && ((st.peak && st.peak[elim]) || 0) >= 5) this.chron(win, `Cade ${this.sog(nElim0)} (fino a ${st.peak[elim]} territori), eliminato ${this.prep("da", nWin0)}`, "elim");
       if (taken.length && !elim) this.updateTitle(lose);
       if (taken.length) this.save();
       return { win, lose, taken, prev, elim, asc, dip };

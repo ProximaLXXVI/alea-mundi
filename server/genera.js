@@ -1,0 +1,45 @@
+// Gioca alcuni round sul motore e li registra come episodio: stato iniziale + ogni scontro e fine round con le sole differenze.
+// Stesso file per il server (Node, partita pubblica) e per il sito (browser, modalità libera): window.GD_GENERA.
+(function (root) {
+  "use strict";
+  // G = motore (GD.game) con lo stato già caricato; P = funzioni delle differenze (patch.js); round = quanti round giocare
+  function genera(G, P, round) {
+    const s = G.settings;
+    const inizio = P.clone(G.state);
+    const passi = [];
+    const r0 = G.state.round;
+    for (let r = 0; r < round && !G.state.over; r++) {
+      while (G.state.fight < s.fightsPerRound && !G.state.over) {
+        const prima = P.clone(G.state);
+        const f = G.pickFight();
+        if (!f) { G.state.over = { winner: G.owners()[0], round: G.state.round, total: G.state.total }; break; }
+        const lanci = [];
+        let res;
+        for (;;) {
+          res = G.roll(f);
+          lanci.push(res);
+          if (res.winner !== "tie") break;
+          if (s.tieRule !== "reroll" || lanci.length >= 10) { res.winner = s.tieRule === "attacker" ? "a" : "d"; break; }
+        }
+        const out = G.apply(f, res);
+        passi.push({
+          k: "scontro",
+          f: { a: f.a, d: f.d, ao: f.ao, do: f.do, breach: f.breach || undefined, why: f.why || undefined },
+          lanci, // tutti i lanci (i pareggi si rilanciano): l'ultimo è quello che conta
+          out: { win: out.win, lose: out.lose, taken: out.taken, prev: out.prev, elim: out.elim, asc: out.asc, dip: out.dip },
+          patch: P.diff(prima, G.state),
+        });
+      }
+      if (!G.state.over) {
+        const prima = P.clone(G.state);
+        const eventi = G.endRound();
+        passi.push({ k: "fineRound", round: G.state.round - 1, eventi, patch: P.diff(prima, G.state) });
+      }
+    }
+    const fine = G.state.over ? { vincitore: G.state.over.winner, nome: G.name(G.state.over.winner), round: G.state.over.round } : null;
+    const r1 = G.state.over && passi.length && passi[passi.length - 1].k === "scontro" ? G.state.round : G.state.round - 1;
+    return { inizio, passi, round: [r0, r1], fine };
+  }
+  if (typeof module !== "undefined" && module.exports) module.exports = genera;
+  else root.GD_GENERA = genera;
+})(typeof window !== "undefined" ? window : this);

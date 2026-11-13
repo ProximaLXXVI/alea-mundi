@@ -53,6 +53,11 @@
 
   // ---------- dati ----------
   let ultimo = null, ep = null, startCounts = {};
+  // modalità libera (Andrea 13/11): partita personale che va avanti quando vuoi, giocata nel browser con lo stesso
+  // codice del server (js/genera.js). Si salva solo su questo dispositivo. Accesso libero per ora: lo sblocco con
+  // token o donazione si aggiunge quando Andrea sceglie il servizio di pagamento.
+  let libera = null; // { stagione, episodio } quando si gioca in modalità libera
+  const FREE_KEY = "alea.libera";
   async function getJSON(url) {
     const r = await fetch(url, { cache: "no-store", credentials: "omit" });
     if (!r.ok) throw new Error(url + " " + r.status);
@@ -176,6 +181,7 @@
   }
   const B = (t) => el("b", null, t);
   function setMeta(r = G.state.round) {
+    if (libera) { $("#epMeta").textContent = L(`LA TUA PARTITA · STAGIONE ${ep.stagione} · ROUND ${Math.min(r, ep.round[1])}`, `YOUR GAME · SEASON ${ep.stagione} · ROUND ${Math.min(r, ep.round[1])}`); return; }
     $("#epMeta").textContent = L(`STAGIONE ${ep.stagione} · EPISODIO ${ep.episodio} · ROUND ${Math.min(r, ep.round[1])}`, `SEASON ${ep.stagione} · EPISODE ${ep.episodio} · ROUND ${Math.min(r, ep.round[1])}`);
   }
   function setProgress(i) { $("#progBar").style.width = Math.round((i / ep.passi.length) * 100) + "%"; }
@@ -423,9 +429,14 @@
     $("#sumH").textContent = ep.fine ? L(`${ep.fine.nome} conquista il mondo`, `${cap(EN ? EN.P(ep.fine.nome) : ep.fine.nome)} conquers the world`) : L("Com'è cambiato il mondo", "How the world has changed");
     let sn = $("#sumNext");
     if (!sn) { sn = el("p", "sumnext mono"); sn.id = "sumNext"; $("#summary .btns").before(sn); }
-    sn.textContent = nextText();
+    sn.textContent = libera ? "" : nextText();
+    $("#bFreeNext").classList.toggle("hidden", !libera);
+    $("#bLive").classList.toggle("hidden", !libera);
+    $("#bExplore").classList.toggle("primary", !libera);
+    if (libera) $("#bFreeNext").textContent = ep.fine ? L("▶ Nuovo mondo", "▶ New world") : L("▶ Avanti: altri 3 round", "▶ Continue: 3 more rounds");
+    if (libera) $("#sumK").textContent = ep.fine ? L("FINE DELLA TUA STAGIONE ", "END OF YOUR SEASON ") + ep.stagione : L(`LA TUA PARTITA · ROUND ${ep.round[0]}–${ep.round[1]}`, `YOUR GAME · ROUNDS ${ep.round[0]}–${ep.round[1]}`);
     $("#summary").classList.remove("hidden");
-    $("#bExplore").focus();
+    (libera ? $("#bFreeNext") : $("#bExplore")).focus();
     void now;
   }
 
@@ -439,6 +450,13 @@
     $("#bMap").onclick = () => { if (!ep) return; $("#intro").classList.add("hidden"); explore(); };
     $("#bExplore").onclick = () => { $("#summary").classList.add("hidden"); };
     $("#bReplay").onclick = () => { $("#summary").classList.add("hidden"); play(); };
+    $("#bFree").onclick = () => { $("#intro").classList.add("hidden"); freeMenu(); };
+    $("#fBack").onclick = () => { $("#freeBox").classList.add("hidden"); $("#intro").classList.remove("hidden"); };
+    $("#fResume").onclick = () => freeStart("resume");
+    $("#fCont").onclick = () => freeStart("cont");
+    $("#fNew").onclick = () => freeStart("new");
+    $("#bFreeNext").onclick = () => { $("#summary").classList.add("hidden"); freeNext(); };
+    $("#bLive").onclick = () => location.reload();
     // barra laterale: clic sulla linguetta apre il pannello, di nuovo clic lo chiude; N apre/chiude (come in Blender)
     for (const t of document.querySelectorAll(".tab")) t.onclick = () => openPane(t.dataset.pane === openPaneId ? null : t.dataset.pane);
     try { const last = localStorage.getItem("alea.pane"); if (["board", "feedBox", "trade", "hist"].includes(last)) openPane(last, true); } catch (e) { /* senza memoria: parte chiusa */ }
@@ -458,7 +476,7 @@
       if (e.target.closest && e.target.closest("button") && (e.key === " " || e.key === "Enter")) return;
       if (!ep) return;
       if (!$("#intro").classList.contains("hidden")) { if (e.key === " " || e.key === "Enter") { e.preventDefault(); $("#bWatch").click(); } return; }
-      if (!$("#roundCard").classList.contains("hidden")) return;
+      if (!$("#roundCard").classList.contains("hidden") || !$("#freeBox").classList.contains("hidden")) return;
       if (e.key === " ") { e.preventDefault(); $("#bPlay").click(); }
       if (e.key === "Escape") { $("#summary").classList.add("hidden"); }
       if ((e.key === "n" || e.key === "N") && !e.ctrlKey && !e.metaKey && !e.altKey) openPane(openPaneId ? null : lastPaneId || "board");
@@ -511,7 +529,7 @@
   let nuovo = false, lastCheck = 0;
   function tickNext() {
     const n = $("#next");
-    if (nuovo) return; // l'avviso del nuovo episodio resta finché non si ricarica
+    if (nuovo || libera) return; // l'avviso del nuovo episodio resta finché non si ricarica
     if (!ultimo || !ultimo.prossimo) { n.textContent = ""; return; }
     const ms = new Date(ultimo.prossimo).getTime() - Date.now();
     if (ms <= 0) {
@@ -524,6 +542,7 @@
     n.replaceChildren(document.createTextNode(L("prossimo episodio ", "next episode ")), B(`${pad2(Math.floor(s / 3600))}:${pad2(Math.floor((s % 3600) / 60))}:${pad2(s % 60)}`));
   }
   async function checkNew() {
+    if (libera) return;
     try {
       const u = await getJSON("dati/ultimo.json");
       if (u && ultimo && u.id !== ultimo.id) {
@@ -533,6 +552,50 @@
         $("#next").replaceChildren(b);
       }
     } catch (e) { /* rete assente: si riprova */ }
+  }
+
+  // ---------- modalità libera ----------
+  function freeLoad() { try { const s = JSON.parse(localStorage.getItem(FREE_KEY)); return s && s.state && s.state.owner ? s : null; } catch (e) { return null; } }
+  function freeSave() { try { localStorage.setItem(FREE_KEY, JSON.stringify({ stagione: libera.stagione, episodio: libera.episodio, state: G.state })); } catch (e) { /* memoria piena o bloccata: si gioca senza salvare */ } }
+  function freeMenu() {
+    const s = freeLoad();
+    $("#fResume").classList.toggle("hidden", !s);
+    $("#fCont").classList.toggle("primary", !s);
+    if (s) $("#fResume").textContent = L(`Riprendi la tua partita (stagione ${s.stagione}, round ${s.state.round - 1})`, `Resume your game (season ${s.stagione}, round ${s.state.round - 1})`);
+    $("#freeBox").classList.remove("hidden");
+    (s ? $("#fResume") : $("#fCont")).focus();
+  }
+  async function freeStart(kind) {
+    if (playing) return;
+    if (kind === "resume") {
+      const s = freeLoad(); if (!s) return;
+      libera = { stagione: s.stagione, episodio: s.episodio }; G.state = s.state;
+    } else if (kind === "cont") {
+      // stato alla fine dell'episodio ufficiale di oggi
+      G.state = P.clone(ep.inizio); for (const p of ep.passi) P.apply(G.state, p.patch);
+      libera = { stagione: ep.stagione, episodio: 0 };
+    } else {
+      G.newGame("storia"); libera = { stagione: 1, episodio: 0 };
+    }
+    $("#freeBox").classList.add("hidden");
+    $("#live").classList.remove("on"); $("#liveTxt").textContent = L("GIOCHI TU", "YOU PLAY");
+    const b = el("button", "newep", L("Torna alla diretta", "Back to the live show")); b.type = "button"; b.onclick = () => location.reload();
+    $("#next").replaceChildren(b);
+    await freeNext();
+  }
+  async function freeNext() {
+    if (playing) return;
+    if (G.state.over) { G.newGame("storia"); libera.stagione++; libera.episodio = 0; } // stagione finita: mondo nuovo
+    G.settings.showNames = "never"; G.settings.events.economy = true;
+    G.buildAdj();
+    $("#epMeta").textContent = L("I dadi rotolano…", "Rolling the dice…");
+    await new Promise((r) => setTimeout(r, 30)); // lascia disegnare la pagina prima dei calcoli
+    const g = window.GD_GENERA(G, P, 3);
+    libera.episodio++;
+    ep = { v: 1, id: "libera", stagione: libera.stagione, episodio: libera.episodio, at: new Date().toISOString(), round: g.round, inizio: g.inizio, passi: g.passi, fine: g.fine };
+    freeSave(); // G.state qui è la fine dei tre round: si riparte da lì
+    await preloadFlags(3000);
+    play();
   }
 
   // carica le bandiere degli imperi in gioco (dal pacchetto unico o dai file separati) e aspetta che siano pronte
@@ -567,7 +630,10 @@
     set("#bWatch", "▶ Watch the episode"); set("#bMap", "Go to the map");
     set("#sumK", "END OF EPISODE"); set("#sumH", "How the world has changed");
     const h3 = document.querySelectorAll("#summary h3"); if (h3[0]) h3[0].textContent = "Most territories"; if (h3[1]) h3[1].textContent = "Key moments";
-    set("#bExplore", "Explore the map"); set("#bReplay", "Replay");
+    set("#bExplore", "Explore the map"); set("#bReplay", "Replay"); set("#bFree", "🎲 Play yourself"); set("#bLive", "Back to the live show");
+    set("#freeK", "FREE PLAY"); set("#freeH", "Play yourself: go as far as you like");
+    set("#freeP", "You roll the dice: three new rounds each time, played right here on your device. The official game does not change.");
+    set("#fCont", "Continue from this episode"); set("#fNew", "New world"); set("#fBack", "Cancel");
   }
   async function start() {
     document.title = NOME;
@@ -606,7 +672,7 @@
     M.rebuild(); // disegna gli imperi a bandiere già pronte (senza, la mappa restava vuota fino al primo scontro)
     const quando = oggi ? L("OGGI", "TODAY") : at.toLocaleDateString(LOC, { day: "numeric", month: "short", ...ROMA }).toUpperCase();
     $("#introK").textContent = L(`STAGIONE ${ep.stagione} · EPISODIO ${ep.episodio} · ${quando} ALLE ${ora}`, `SEASON ${ep.stagione} · EPISODE ${ep.episodio} · ${quando} AT ${ora}`);
-    $("#bWatch").disabled = false; $("#bMap").disabled = false;
+    $("#bWatch").disabled = false; $("#bMap").disabled = false; $("#bFree").disabled = !window.GD_GENERA;
     $("#bWatch").focus();
     tickNext(); setInterval(tickNext, 1000); setInterval(checkNew, 5 * 60 * 1000);
   }

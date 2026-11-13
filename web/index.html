@@ -90,7 +90,23 @@
     <p id="introP">Ogni giorno alle 9, alle 14 e alle 20 va in onda un nuovo episodio: imperi che nascono, rivoluzioni, alleanze e tradimenti.</p>
     <div class="btns">
       <button type="button" class="primary" id="bWatch" disabled>▶ Guarda l'episodio</button>
+      <button type="button" id="bFree" disabled>🎲 Gioca tu</button>
       <button type="button" id="bMap" disabled>Vai alla mappa</button>
+    </div>
+  </div>
+</div>
+
+<!-- modalità libera: la partita va avanti quando vuoi tu, giocata nel browser (niente server) -->
+<div class="overlay hidden" id="freeBox">
+  <div class="box">
+    <div class="k mono" id="freeK">MODALITÀ LIBERA</div>
+    <h2 id="freeH">Gioca tu: vai avanti quanto vuoi</h2>
+    <p id="freeP">I dadi li tiri tu: ogni volta tre round nuovi, giocati qui sul tuo dispositivo. La partita ufficiale non cambia.</p>
+    <div class="btns col">
+      <button type="button" class="primary" id="fResume">Riprendi la tua partita</button>
+      <button type="button" id="fCont">Continua da questo episodio</button>
+      <button type="button" id="fNew">Nuovo mondo</button>
+      <button type="button" class="lnk" id="fBack">Annulla</button>
     </div>
   </div>
 </div>
@@ -118,7 +134,9 @@
     </div>
     <div class="btns">
       <button type="button" class="primary" id="bExplore">Esplora la mappa</button>
+      <button type="button" class="primary hidden" id="bFreeNext">▶ Avanti: altri 3 round</button>
       <button type="button" id="bReplay">Rivedi</button>
+      <button type="button" class="hidden" id="bLive">Torna alla diretta</button>
     </div>
   </div>
 </div>
@@ -140,6 +158,7 @@
 <script src="js/mare-rotta.js"></script>
 <script src="js/economia.js"></script>
 <script src="js/patch.js"></script>
+<script src="js/genera.js"></script>
 <script src="js/map.js"></script>
 <script src="js/rotte.js"></script>
 <script src="js/en.js"></script>

@@ -74,7 +74,7 @@ button { font: inherit; color: inherit; }
 .board li .v { font: 12px var(--mono); color: var(--muted); }
 .board li .bar { grid-column: 3 / 5; height: 2px; background: rgba(255, 255, 255, 0.06); border-radius: 2px; margin-top: -2px; }
 .board li .bar i { display: block; height: 100%; border-radius: 2px; }
-.flag { width: 30px; height: 20px; border-radius: 2px; object-fit: cover; background: #1a2433; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12); }
+.flag { width: 30px; height: 20px; border-radius: 2px; object-fit: fill; background: #1a2433; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12); }
 
 .feed ul { list-style: none; margin: 0; padding: 6px 0; overflow-y: auto; font-size: 12px; }
 .feed li { padding: 4px 12px; color: var(--muted); display: grid; grid-template-columns: 34px 1fr; gap: 6px; }
@@ -265,4 +265,6 @@ button { font: inherit; color: inherit; }
   .tally b { font-size: 22px; }
   .tally .win b { font-size: 26px; }
 }
+.overlay .btns.col { flex-direction: column; align-items: stretch; }
+.overlay .btns.col .lnk { margin-top: 4px; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

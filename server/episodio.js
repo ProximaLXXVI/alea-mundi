@@ -12,6 +12,7 @@ const fs = require("fs");
 const path = require("path");
 const { caricaMotore } = require("./motore");
 const P = require("./patch");
+const genera = require("./genera");
 
 const ORARI = [9, 14, 20]; // ora italiana degli episodi
 const VERSIONE = 1;
@@ -91,46 +92,18 @@ function main() {
   const s = G.settings;
   s.events.economy = true; // tratte commerciali e loro eventi (js/economia.js): solo nella partita pubblica
 
-  const inizio = P.clone(G.state);
-  const passi = [];
-  const r0 = G.state.round;
-  for (let r = 0; r < ROUND && !G.state.over; r++) {
-    while (G.state.fight < s.fightsPerRound && !G.state.over) {
-      const prima = P.clone(G.state);
-      const f = G.pickFight();
-      if (!f) { G.state.over = { winner: G.owners()[0], round: G.state.round, total: G.state.total }; break; }
-      const lanci = [];
-      let res;
-      for (;;) {
-        res = G.roll(f);
-        lanci.push(res);
-        if (res.winner !== "tie") break;
-        if (s.tieRule !== "reroll" || lanci.length >= 10) { res.winner = s.tieRule === "attacker" ? "a" : "d"; break; }
-      }
-      const out = G.apply(f, res);
-      passi.push({
-        k: "scontro",
-        f: { a: f.a, d: f.d, ao: f.ao, do: f.do, breach: f.breach || undefined, why: f.why || undefined },
-        lanci, // tutti i lanci (i pareggi si rilanciano): l'ultimo è quello che conta
-        out: { win: out.win, lose: out.lose, taken: out.taken, prev: out.prev, elim: out.elim, asc: out.asc, dip: out.dip },
-        patch: P.diff(prima, G.state),
-      });
-    }
-    if (!G.state.over) {
-      const prima = P.clone(G.state);
-      const eventi = G.endRound();
-      passi.push({ k: "fineRound", round: G.state.round - 1, eventi, patch: P.diff(prima, G.state) });
-    }
-  }
+  // i round si giocano con lo stesso codice della modalità libera del sito (server/genera.js)
+  const { inizio, passi, round, fine: fineG } = genera(G, P, ROUND);
+  const r0 = round[0];
 
   partita.episodio++;
   partita.state = G.state;
   const ora = new Date();
   const id = `S${String(partita.stagione).padStart(2, "0")}E${String(partita.episodio).padStart(3, "0")}`;
-  const fine = G.state.over ? { vincitore: G.state.over.winner, nome: G.name(G.state.over.winner), round: G.state.over.round } : null;
+  const fine = fineG;
   const episodio = {
     v: VERSIONE, id, stagione: partita.stagione, episodio: partita.episodio, at: ora.toISOString(),
-    round: [r0, G.state.over && passi.length && passi[passi.length - 1].k === "scontro" ? G.state.round : G.state.round - 1], inizio, passi, classifica: classifica(G), fine,
+    round, inizio, passi, classifica: classifica(G), fine,
   };
 
   scrivi(path.join("episodi", id + ".json"), episodio);
