@@ -20,6 +20,7 @@
   </div>
   <div class="meta mono" id="epMeta">—</div>
   <div class="next mono" id="next" title="Prossimo episodio">—</div>
+  <button type="button" class="mio" id="bMio" aria-haspopup="dialog">★ Il tuo paese</button>
   <button type="button" class="lang mono" id="bLang" aria-label="Switch to English">EN</button>
 </header>
 
@@ -124,6 +125,21 @@
   </div>
 </div>
 
+<!-- il tuo paese: scelta e situazione -->
+<div class="overlay hidden" id="mioBox" role="dialog" aria-labelledby="mioH">
+  <div class="box">
+    <div class="k mono" id="mioK">IL TUO PAESE</div>
+    <h2 id="mioH">Segui un paese</h2>
+    <p id="mioP">Scegli un paese: a ogni episodio ti diciamo cosa gli succede, chi lo conquista e quando torna libero.</p>
+    <select id="mioSel" aria-label="Paese da seguire"></select>
+    <p class="mioStato" id="mioStato"></p>
+    <div class="btns">
+      <button type="button" class="primary" id="mioOk">Segui questo paese</button>
+      <button type="button" id="mioNo">Chiudi</button>
+    </div>
+  </div>
+</div>
+
 <div class="overlay hidden" id="summary">
   <div class="box">
     <div class="k mono" id="sumK">FINE EPISODIO</div>
@@ -132,6 +148,7 @@
       <div><h3>Più territori</h3><ol id="sumTop"></ol></div>
       <div><h3>Momenti chiave</h3><ul id="sumKey"></ul></div>
     </div>
+    <p class="sumMio hidden" id="sumMio"></p>
     <div class="btns">
       <button type="button" class="primary" id="bExplore">Esplora la mappa</button>
       <button type="button" class="primary hidden" id="bFreeNext">▶ Avanti: altri 3 round</button>

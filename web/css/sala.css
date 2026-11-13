@@ -49,6 +49,12 @@ button { font: inherit; color: inherit; }
 .meta { color: var(--muted); font-size: 12px; }
 .next { margin-left: auto; color: var(--muted); font-size: 12px; opacity: 0.85; }
 .next b { color: var(--text); font-weight: 500; }
+.mio { pointer-events: auto; background: none; border: 1px solid rgba(255, 211, 107, 0.45); color: #ffd36b; border-radius: 99px; padding: 4px 12px; font-size: 12px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; max-width: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mio:hover, .mio:focus-visible { background: rgba(255, 211, 107, 0.12); }
+.mio .flag { width: 21px; height: 14px; }
+#mioSel { width: 100%; margin: 10px 0 4px; padding: 9px 10px; font-size: 15px; background: #0d1a26; color: var(--text); border: 1px solid var(--panel-line); border-radius: 8px; }
+.mioStato { min-height: 2.6em; color: var(--text); font-size: 14px; line-height: 1.45; }
+.sumMio { margin: 14px 0 0; padding: 10px 14px; border-left: 3px solid #ffd36b; background: rgba(255, 211, 107, 0.08); border-radius: 6px; font-size: 14px; line-height: 1.45; }
 .lang { pointer-events: auto; background: none; border: 1px solid var(--panel-line); color: var(--muted); border-radius: 99px; padding: 4px 10px; font-size: 11px; letter-spacing: 0.12em; cursor: pointer; }
 .lang:hover, .lang:focus-visible { color: var(--text); border-color: var(--accent); outline: none; }
 

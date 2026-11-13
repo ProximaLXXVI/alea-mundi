@@ -275,8 +275,8 @@
     if (!last) { await W(900); $("#why").replaceChildren(B(L("Parità", "Stalemate")), L("Le forze si equivalgono: lo scontro riprende", "The forces are evenly matched: fighting resumes")); await W(900); }
   }
 
-  const KIT = { secession: "Indipendenza", revolt: "Insurrezione", civil: "Guerra civile", merge: "Unione", coup: "Cambio di regime", boom: "Congiuntura favorevole", crisis: "Calamità", rise: "Proclamazione", fall: "Collasso", election: "Elezioni", govcrisis: "Crisi di governo", war: "Guerra", ally: "Diplomazia", peace: "Pace", truce: "Armistizio", breach: "Violazione dei trattati", fed: "Unificazione", exit: "Secessione", unrest: "Disordini", reborn: "Restaurazione", trade: "Commercio", blockade: "Blocco navale", hijack: "Dirottamento", sabotage: "Sabotaggio", embargo: "Embargo", storm: "Rotte interrotte", tradeclose: "Commercio interrotto" };
-  const KEN = { secession: "Independence", revolt: "Uprising", civil: "Civil war", merge: "Union", coup: "Regime change", boom: "Windfall", crisis: "Calamity", rise: "Proclamation", fall: "Collapse", election: "Elections", govcrisis: "Government crisis", war: "War", ally: "Diplomacy", peace: "Peace", truce: "Armistice", breach: "Treaty violation", fed: "Unification", exit: "Secession", unrest: "Unrest", reborn: "Restoration", trade: "Trade", blockade: "Naval blockade", hijack: "Hijacking", sabotage: "Sabotage", embargo: "Embargo", storm: "Routes disrupted", tradeclose: "Trade halted" };
+  const KIT = { secession: "Indipendenza", revolt: "Insurrezione", civil: "Guerra civile", merge: "Unione", coup: "Cambio di regime", boom: "Congiuntura favorevole", crisis: "Calamità", rise: "Proclamazione", fall: "Collasso", election: "Elezioni", govcrisis: "Crisi di governo", war: "Guerra", ally: "Diplomazia", peace: "Pace", truce: "Armistizio", breach: "Violazione dei trattati", fed: "Unificazione", exit: "Secessione", unrest: "Disordini", reborn: "Restaurazione", trade: "Commercio", blockade: "Blocco navale", hijack: "Dirottamento", sabotage: "Sabotaggio", embargo: "Embargo", storm: "Rotte interrotte", tradeclose: "Commercio interrotto", mio: "★ Il tuo paese" };
+  const KEN = { secession: "Independence", revolt: "Uprising", civil: "Civil war", merge: "Union", coup: "Regime change", boom: "Windfall", crisis: "Calamity", rise: "Proclamation", fall: "Collapse", election: "Elections", govcrisis: "Government crisis", war: "War", ally: "Diplomacy", peace: "Peace", truce: "Armistice", breach: "Treaty violation", fed: "Unification", exit: "Secession", unrest: "Unrest", reborn: "Restoration", trade: "Trade", blockade: "Naval blockade", hijack: "Hijacking", sabotage: "Sabotage", embargo: "Embargo", storm: "Routes disrupted", tradeclose: "Trade halted", mio: "★ Your country" };
   // tempo di lettura: più lungo per i testi lunghi; Invio, → o un clic passano subito alla notizia dopo
   const readMs = (s) => Math.max(4500, Math.min(9000, 3000 + 45 * String(s || "").length));
   let newsNext = null;
@@ -289,7 +289,7 @@
     const z = ids.length ? M.focus(ids, REDUCE ? 0 : 800 / speed, { top: ph ? 230 : 190, bottom: ph ? 90 : 110, maxZoom: 10 }) : Promise.resolve();
     const n = $("#news"); n.classList.remove("hidden"); n.style.animation = "none"; void n.offsetWidth; n.style.animation = "";
     await z;
-    const col = ["crisis", "war", "breach", "civil", "unrest", "blockade", "hijack", "sabotage", "embargo", "tradeclose"].includes(e.type) ? "#ff6b6b" : ["ally", "peace", "truce", "trade"].includes(e.type) ? "#7fc8ff" : "#ffd36b";
+    const col = e.type === "mio" ? "#ffd36b" : ["crisis", "war", "breach", "civil", "unrest", "blockade", "hijack", "sabotage", "embargo", "tradeclose"].includes(e.type) ? "#ff6b6b" : ["ally", "peace", "truce", "trade"].includes(e.type) ? "#7fc8ff" : "#ffd36b";
     M.flash(ids, col, 2200 / speed);
     for (const r of e.routes || (e.route ? [e.route] : [])) if (window.GD_ROTTE) window.GD_ROTTE.hot(r, col);
     const ms = readMs($("#newsT").textContent);
@@ -372,6 +372,7 @@
     if (o.elim) feed(G.state.round, [B(cap(EN ? nLose : G.sog(nLose))), EN ? " capitulates" : G.plur(nLose) ? " capitolano" : " capitola"], "ev");
     updateBoard(); setMeta();
     await W(3500); // tempo per leggere il verdetto
+    await mioDopo(o);
     for (const e of (o.dip || []).filter((x) => !x.minor)) { roundLog.e.push(T(e.text)); feed(G.state.round, [T(e.text)], "ev"); await news(e, 3000); }
     if (o.asc) { M.rebuild(); roundLog.e.push(T(o.asc.text)); feed(G.state.round, [T(o.asc.text)], "ev"); await news(o.asc, 3000); }
     $("#fight").classList.add("hidden");
@@ -390,6 +391,7 @@
     else if (tr.length > 1) show.push({ type: "trade", tx: L(`${tr.length} accordi commerciali: `, `${tr.length} trade deals: `) + tr.slice(0, 3).map((e) => T(e.text)).join(" · ") + (tr.length > 3 ? " …" : ""), ids: [...new Set(tr.flatMap((e) => (e.o != null ? G.ownedBy(e.o) : [])))], routes: tr.map((e) => e.route).filter(Boolean) });
     for (const e of evs) feed(p.round, [T(e.text)], "ev");
     for (const e of show) await news(e);
+    await mioDopo(null);
     if (show.length) await M.home(REDUCE ? 0 : 700 / speed);
     for (const e of evs) roundLog.e.push(T(e.text));
     if (!last) await roundCard(p.round); else roundLog = { f: [], e: [] }; // dopo l'ultimo round c'è già il riepilogo
@@ -439,6 +441,7 @@
   function resetToStart() {
     roundLog = { f: [], e: [] };
     G.state = P.clone(ep.inizio);
+    mioPrima = mioInizio = mioOk() ? G.state.owner[mio] : null;
     startCounts = counts();
     G.buildAdj(); M.rebuild(); M.home(0);
     $("#feed").replaceChildren(); updateBoard(); setMeta(); setProgress(0);
@@ -461,6 +464,7 @@
       if (d) li.append(el("span", "d", (d > 0 ? "+" : "") + d));
       ol.append(li);
     }
+    mioRiepilogo();
     const key = $("#sumKey"); key.replaceChildren();
     const k = (G.state.chron || []).filter((c) => c.r >= ep.round[0] && c.r <= ep.round[1]).slice(-6);
     for (const c of k) key.append(el("li", null, T(c.t)));
@@ -491,6 +495,9 @@
     $("#bExplore").onclick = () => { $("#summary").classList.add("hidden"); };
     $("#bReplay").onclick = () => { $("#summary").classList.add("hidden"); play(); };
     $("#bFree").onclick = () => { $("#intro").classList.add("hidden"); freeMenu(); };
+    $("#bMio").onclick = () => { if (G.state) mioMenu(); };
+    $("#mioOk").onclick = () => { $("#mioBox").classList.add("hidden"); mioSet($("#mioSel").value); };
+    $("#mioNo").onclick = () => $("#mioBox").classList.add("hidden");
     $("#fBack").onclick = () => { $("#freeBox").classList.add("hidden"); $("#intro").classList.remove("hidden"); };
     $("#fResume").onclick = () => freeStart("resume");
     $("#fCont").onclick = () => freeStart("cont");
@@ -516,6 +523,7 @@
       if (e.target.closest && e.target.closest("button") && (e.key === " " || e.key === "Enter")) return;
       if (!ep) return;
       if (!$("#intro").classList.contains("hidden")) { if (e.key === " " || e.key === "Enter") { e.preventDefault(); $("#bWatch").click(); } return; }
+      if (!$("#mioBox").classList.contains("hidden")) { if (e.key === "Escape") $("#mioBox").classList.add("hidden"); return; }
       if (!$("#roundCard").classList.contains("hidden") || !$("#freeBox").classList.contains("hidden")) return;
       if (newsNext && (e.key === "Enter" || e.key === "ArrowRight")) { e.preventDefault(); newsNext(); return; }
       if (e.key === " ") { e.preventDefault(); $("#bPlay").click(); }
@@ -595,6 +603,75 @@
     } catch (e) { /* rete assente: si riprova */ }
   }
 
+  // ---------- il tuo paese ----------
+  let mio = null;
+  try { mio = localStorage.getItem("alea.mio") || null; } catch (e) { /* senza memoria */ }
+  const mioOk = () => mio && G.state && G.state.owner[mio] != null;
+  const mioNome = () => G.origName(mio);
+  // situazione del paese ora: libero, capitale o parte di un impero
+  function mioStato() {
+    if (!mioOk()) return "";
+    const o = G.state.owner[mio], n = G.ownedBy(o).length, rank = G.ranking("count").findIndex((r) => r.o === o) + 1;
+    const pos = rank ? L(` · ${rank}° per territori`, ` · #${rank} by territory`) : "";
+    const since = G.state.since && G.state.since[mio];
+    if (o === mio && n === 1) return L(`${cap(G.sog(mioNome()))} è indipendente${pos}.`, `${cap(mioNome())} is independent${pos}.`);
+    if ((o === mio || G.capital(o) === mio) && nameIt(o) === origIt(mio)) return L(`${cap(G.sog(mioNome()))} controlla ${terr(n)}${pos}.`, `${cap(mioNome())} controls ${terr(n)}${pos}.`);
+    if (o === mio || G.capital(o) === mio) return L(`${cap(G.sog(mioNome()))} guida ${G.sog(nameIt(o))}: ${terr(n)}${pos}.`, `${cap(mioNome())} leads ${NP(o)}: ${terr(n)}${pos}.`);
+    return L(`${cap(G.sog(mioNome()))} fa parte ${G.pa("di", nameIt(o))} (${terr(n)}${pos})${since ? ` dal round ${since}` : ""}.`, `${cap(mioNome())} is part of ${NP(o)} (${terr(n)}${pos})${since ? ` since round ${since}` : ""}.`);
+  }
+  function mioBtn() {
+    const b = $("#bMio");
+    if (!mioOk()) { b.replaceChildren("★ " + L("Il tuo paese", "Your country")); b.title = L("Scegli un paese da seguire", "Pick a country to follow"); return; }
+    b.replaceChildren("★ ", flagImg(G.state.owner[mio]), mioNome());
+    b.title = mioStato();
+  }
+  function mioMenu() {
+    const sel = $("#mioSel");
+    if (!sel.options.length) {
+      const ids = Object.keys(G.state.owner).sort((a, b) => G.origName(a).localeCompare(G.origName(b), LOC));
+      sel.append(new Option(L("— nessuno —", "— none —"), ""));
+      for (const id of ids) sel.append(new Option(G.origName(id), id));
+      sel.onchange = () => { const v = sel.value, keep = mio; mio = v || null; $("#mioStato").textContent = mioStato(); mio = keep; };
+    }
+    sel.value = mio || "";
+    $("#mioStato").textContent = mioStato();
+    $("#mioBox").classList.remove("hidden");
+    sel.focus();
+  }
+  function mioSet(v) {
+    mio = v || null;
+    try { if (mio) localStorage.setItem("alea.mio", mio); else localStorage.removeItem("alea.mio"); } catch (e) { /* senza memoria */ }
+    mioBtn();
+    if (mioOk()) { M.focus([mio], REDUCE ? 0 : 900, { top: 90, bottom: 120, maxZoom: 8 }); M.pulse(mio, "#ffd36b"); }
+  }
+  // dopo ogni passo dell'episodio: cosa è successo al tuo paese (cambio di padrone, il suo impero che conquista)
+  let mioPrima = null, mioInizio = null;
+  async function mioDopo(o) {
+    if (!mioOk()) return;
+    const now = G.state.owner[mio], prima = mioPrima;
+    mioPrima = now;
+    let tx = null;
+    if (prima != null && now !== prima) {
+      tx = now === mio ? L(`${cap(G.sog(mioNome()))} torna ${G.plur(mioNome()) ? "liberi" : "libero"}`, `${cap(mioNome())} is free again`)
+        : L(`${cap(G.sog(mioNome()))} passa sotto ${G.sog(nameIt(now))}`, `${cap(mioNome())} falls under ${NP(now)}`);
+    } else if (o && o.win === now && o.taken && o.taken.length && !o.taken.includes(mio)) {
+      const n = o.taken.length;
+      tx = L(`L'impero ${G.pa("di", mioNome())} conquista ${n > 1 ? terr(n) : G.sog(G.origName(o.taken[0]))}`, `The empire of ${mioNome()} conquers ${n > 1 ? terr(n) : G.origName(o.taken[0])}`);
+    } else if (o && o.lose === now && o.taken && o.taken.length && !o.taken.includes(mio)) {
+      tx = L(`L'impero ${G.pa("di", mioNome())} perde ${terr(o.taken.length)}`, `The empire of ${mioNome()} loses ${terr(o.taken.length)}`);
+    }
+    mioBtn();
+    if (tx && !skipping) { roundLog.e.push("★ " + tx); await news({ type: "mio", tx, ids: [mio] }); }
+  }
+  function mioRiepilogo() {
+    const p = $("#sumMio");
+    if (!mioOk()) { p.classList.add("hidden"); return; }
+    const was = mioInizio, now = G.state.owner[mio];
+    const cambio = was != null && was !== now ? L(` All'inizio dell'episodio era con ${G.sog(nameIt(was))}.`, ` At the start of the episode it was with ${NP(was)}.`) : "";
+    p.textContent = "★ " + mioStato() + cambio;
+    p.classList.remove("hidden");
+  }
+
   // ---------- modalità libera ----------
   function freeLoad() { try { const s = JSON.parse(localStorage.getItem(FREE_KEY)); return s && s.state && s.state.owner ? s : null; } catch (e) { return null; } }
   function freeSave() { try { localStorage.setItem(FREE_KEY, JSON.stringify({ stagione: libera.stagione, episodio: libera.episodio, state: G.state })); } catch (e) { /* memoria piena o bloccata: si gioca senza salvare */ } }
@@ -672,7 +749,9 @@
     set("#bWatch", "▶ Watch the episode"); set("#bMap", "Go to the map");
     set("#sumK", "END OF EPISODE"); set("#sumH", "How the world has changed");
     const h3 = document.querySelectorAll("#summary h3"); if (h3[0]) h3[0].textContent = "Most territories"; if (h3[1]) h3[1].textContent = "Key moments";
-    set("#bExplore", "Explore the map"); set("#bReplay", "Replay"); set("#bFree", "🎲 Play yourself"); set("#bLive", "Back to the live show");
+    set("#bExplore", "Explore the map"); set("#mioK", "YOUR COUNTRY"); set("#mioH", "Follow a country"); set("#mioOk", "Follow this country"); set("#mioNo", "Close");
+    set("#mioP", "Pick a country: every episode we tell you what happens to it, who conquers it and when it is free again.");
+    const ms = $("#mioSel"); if (ms) ms.setAttribute("aria-label", "Country to follow"); set("#bReplay", "Replay"); set("#bFree", "🎲 Play yourself"); set("#bLive", "Back to the live show");
     set("#freeK", "FREE PLAY"); set("#freeH", "Play yourself: go as far as you like");
     set("#freeP", "You roll the dice: three new rounds each time, played right here on your device. The official game does not change.");
     set("#fCont", "Continue from this episode"); set("#fNew", "New world"); set("#fBack", "Cancel");
@@ -703,7 +782,7 @@
     // mappa dell'app (js/map.js): stessa grafica del gioco sul PC
     const tipOf = (id, e) => showTip(id && G.state.owner[id], e ? e.clientX : 0, e ? e.clientY : 0);
     M.init($("#map"), tipOf, tipOf);
-    updateBoard(); setMeta();
+    updateBoard(); setMeta(); mioBtn();
     const at = new Date(ep.at), fresh = Date.now() - at.getTime() < 20 * 60 * 1000;
     $("#live").classList.toggle("on", fresh); $("#liveTxt").textContent = fresh ? L("IN ONDA", "ON AIR") : L("REPLICA", "REPLAY");
     const ROMA = { timeZone: "Europe/Rome" };
