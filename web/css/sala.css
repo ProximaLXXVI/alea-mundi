@@ -174,9 +174,9 @@ button { font: inherit; color: inherit; }
 .verdict .vs2 { font-size: 14px; color: var(--text); margin-top: 2px; }
 
 /* ---------- notizie ---------- */
-.news { position: fixed; left: 50%; top: 64px; transform: translateX(-50%); width: min(560px, calc(100% - 2 * var(--gut))); background: var(--panel); border: 1px solid var(--panel-line); border-left: 3px solid var(--win); border-radius: var(--r); padding: 10px 14px; animation: drop 0.35s ease-out; }
-.news .nk { font-size: 10px; letter-spacing: 0.16em; color: var(--win); text-transform: uppercase; }
-.news .nt { font-size: 14px; margin-top: 2px; }
+.news { position: fixed; left: 50%; top: 64px; transform: translateX(-50%); width: min(700px, calc(100% - 2 * var(--gut))); background: rgba(9, 16, 28, 0.95); border: 1px solid var(--panel-line); border-left: 4px solid var(--win); border-radius: var(--r); padding: 14px 20px; animation: drop 0.35s ease-out; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.45); }
+.news .nk { font-size: 12px; letter-spacing: 0.16em; color: var(--win); text-transform: uppercase; }
+.news .nt { font-size: 20px; line-height: 1.3; font-weight: 600; margin-top: 4px; }
 @keyframes drop { from { opacity: 0; transform: translate(-50%, -8px); } }
 
 /* ---------- controlli ---------- */
@@ -222,8 +222,8 @@ button { font: inherit; color: inherit; }
 @media (min-width: 1700px) {
   .fight { width: min(1000px, calc(100% - 2 * var(--gut))); }
   .cb { font-size: 17px; }
-  .news { width: min(760px, calc(100% - 2 * var(--gut))); }
-  .news .nt { font-size: 18px; }
+  .news { width: min(900px, calc(100% - 2 * var(--gut))); }
+  .news .nt { font-size: 24px; }
   .cb .fr { font-size: 15px; }
 }
 /* schermi molto grandi (TV, 2K/4K): pannelli e testi in proporzione, la mappa resta a piena risoluzione */
@@ -255,7 +255,8 @@ button { font: inherit; color: inherit; }
   .card .nm { font-size: 14px; }
   .cb { font-size: 12px; }
   .cols { grid-template-columns: 1fr; }
-  .news { top: 104px; }
+  .news { top: 104px; padding: 10px 14px; }
+  .news .nt { font-size: 16px; }
   .cb .fr { font-size: 11px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

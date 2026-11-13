@@ -242,8 +242,11 @@
     const K = EN ? KEN : KIT;
     $("#newsK").textContent = L("Ultim'ora · ", "Breaking · ") + (K[e.type] || L("Notizia", "News"));
     $("#newsT").textContent = e.tx || T(e.text);
-    const n = $("#news"); n.classList.remove("hidden"); n.style.animation = "none"; void n.offsetWidth; n.style.animation = "";
     const ids = e.ids || (e.o != null ? G.ownedBy(e.o) : []);
+    const ph = window.innerWidth < 760;
+    const z = ids.length ? M.focus(ids, REDUCE ? 0 : 800 / speed, { top: ph ? 230 : 190, bottom: ph ? 90 : 110, maxZoom: 10 }) : Promise.resolve();
+    const n = $("#news"); n.classList.remove("hidden"); n.style.animation = "none"; void n.offsetWidth; n.style.animation = "";
+    await z;
     const col = ["crisis", "war", "breach", "civil", "unrest", "blockade", "hijack", "sabotage", "embargo", "tradeclose"].includes(e.type) ? "#ff6b6b" : ["ally", "peace", "truce", "trade"].includes(e.type) ? "#7fc8ff" : "#ffd36b";
     M.flash(ids, col, 2200 / speed);
     for (const r of e.routes || (e.route ? [e.route] : [])) if (window.GD_ROTTE) window.GD_ROTTE.hot(r, col);
@@ -333,7 +336,6 @@
     M.rebuild();
     updateBoard(); setMeta(p.round);
     const evs = (p.eventi || []).filter((e) => !e.minor);
-    if (evs.length) await M.home(REDUCE ? 0 : 900 / speed);
     // le notizie di commercio non tolgono spazio a guerre e rivoluzioni: se sono più d'una diventano un solo dispaccio
     const tr = evs.filter((e) => e.type === "trade"), other = evs.filter((e) => e.type !== "trade");
     const show = other.slice(0, tr.length > 1 ? 4 : 5);
@@ -341,6 +343,7 @@
     else if (tr.length > 1) show.push({ type: "trade", tx: L(`${tr.length} accordi commerciali: `, `${tr.length} trade deals: `) + tr.slice(0, 3).map((e) => T(e.text)).join(" · ") + (tr.length > 3 ? " …" : ""), ids: [...new Set(tr.flatMap((e) => (e.o != null ? G.ownedBy(e.o) : [])))], routes: tr.map((e) => e.route).filter(Boolean) });
     for (const e of evs) feed(p.round, [T(e.text)], "ev");
     for (const e of show) await news(e, 3000);
+    if (show.length) await M.home(REDUCE ? 0 : 700 / speed);
     for (const e of evs) roundLog.e.push(T(e.text));
     if (!last) await roundCard(p.round); else roundLog = { f: [], e: [] }; // dopo l'ultimo round c'è già il riepilogo
     setMeta();
@@ -570,6 +573,7 @@
     $(".logo").textContent = NOME;
     if (EN) staticEN();
     const bl = $("#bLang"); bl.textContent = EN ? "IT" : "EN"; bl.setAttribute("aria-label", EN ? "Passa all'italiano" : "Switch to English"); bl.title = bl.getAttribute("aria-label");
+    G.settings.showNames = "never";
     G.settings.events.economy = true; // economia accesa come nella partita pubblica (forza da commercio nelle schede)
     bindControls();
     try {
