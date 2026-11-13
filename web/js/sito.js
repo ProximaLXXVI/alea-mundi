@@ -73,28 +73,54 @@
   }
   function setProgress(i) { $("#progBar").style.width = Math.round((i / ep.passi.length) * 100) + "%"; }
 
-  // ---------- carte e dadi ----------
-  function card(sel, o, role) {
+  // ---------- scontro: carte, dadi, conteggio ----------
+  const fmtN = (n) => String(Math.round(n * 100) / 100).replace(".", ",");
+  function card(sel, o, role, mult, allies) {
     const c = $(sel); c.className = "card " + (role === "Attaccante" ? "atk" : "def");
     const t = G.totals(o);
-    c.replaceChildren(el("div", "role", role), flagImg(o), el("div", "nm", G.name(o)), el("div", "st", `${t.count} terr. · ${fmtPop(t.pop)} · ${govName(o)}`));
+    const forza = el("div", "st"); forza.append("Forza militare ", B("×" + fmtN(mult)), allies ? ` (con ${allies} alleat${allies > 1 ? "i" : "o"})` : "");
+    c.replaceChildren(flagImg(o), el("div", "role", role), el("div", "nm", G.name(o)),
+      el("div", "st", `${govName(o)} · ${t.count} ${t.count === 1 ? "territorio" : "territori"} · ${fmtPop(t.pop)} ab.`), forza);
   }
-  function dieRow(sel, vals, side, res) {
-    const row = $(sel); row.className = "drow " + side; row.replaceChildren();
-    vals.forEach((v, i) => { const d = el("div", "die" + (res && res[i] === side ? " w" : ""), String(v)); row.append(d); });
+  function stage(n) {
+    $("#fight").dataset.stage = String(n);
+    $("#stage").textContent = ["", "I · Dichiarazione di guerra", "II · Battaglia", "III · Esito"][n];
   }
-  async function rollDice(l) {
-    const rnd = () => Array.from({ length: 3 }, () => 1 + Math.floor(Math.random() * 6));
-    for (let k = 0; k < 5 && !skipping; k++) {
-      dieRow("#diceA", rnd(), "a"); dieRow("#diceD", rnd(), "d");
-      for (const d of document.querySelectorAll(".die")) d.classList.add("roll");
-      await W(90);
+  // i dadi si confrontano a coppie (il più alto con il più alto): chi vince la coppia guadagna la differenza
+  function duelRows(l, upto, rolling) {
+    const box = $("#duels"); box.replaceChildren();
+    for (let i = 0; i < l.A.length; i++) {
+      const row = el("div", "drow2");
+      const shown = i < upto;
+      const rnd = () => String(1 + Math.floor(Math.random() * 6));
+      const a = el("div", "die a" + (rolling && !shown ? " roll" : ""), shown ? String(l.A[i]) : rolling ? rnd() : "·");
+      const d = el("div", "die d" + (rolling && !shown ? " roll" : ""), shown ? String(l.D[i]) : rolling ? rnd() : "·");
+      let pip = el("div", "pip", "");
+      if (shown) {
+        const r = l.res[i], v = l.val[i];
+        if (r === "a") { a.classList.add("w"); d.classList.add("dim"); pip = el("div", "pip a", "◀ +" + v); }
+        else if (r === "d") { d.classList.add("w"); a.classList.add("dim"); pip = el("div", "pip d", "+" + v + " ▶"); }
+        else pip = el("div", "pip", "pari");
+      }
+      row.append(a, pip, d); box.append(row);
     }
-    dieRow("#diceA", l.A, "a", l.res); dieRow("#diceD", l.D, "d", l.res);
-    const sc = $("#score"); sc.replaceChildren(B(fmtN(l.apts)), document.createTextNode(" : "), B(fmtN(l.dpts)));
-    sc.title = `Attaccante ${l.ap} × ${l.ma} · Difensore ${l.dp} × ${l.md}`;
   }
-  const fmtN = (n) => String(Math.round(n * 100) / 100).replace(".", ",");
+  function tally(l, final) {
+    const t = $("#tally"); t.replaceChildren();
+    if (!final) return;
+    const ta = el("div", "ta"), td = el("div", "td");
+    ta.append(`${fmtN(l.ap)} punti × ${fmtN(l.ma)} = `, B(fmtN(l.apts)));
+    td.append(B(fmtN(l.dpts)), ` = ${fmtN(l.dp)} punti × ${fmtN(l.md)}`);
+    const bar = el("div", "bar"), fill = el("i"), tot = l.apts + l.dpts;
+    fill.style.width = (tot ? Math.round((l.apts / tot) * 100) : 50) + "%"; bar.append(fill);
+    t.append(ta, el("div", null, "punteggio"), td, bar);
+  }
+  async function battle(l, last) {
+    for (let k = 0; k < 6 && !skipping; k++) { duelRows(l, 0, true); await W(80); }
+    for (let i = 1; i <= l.A.length; i++) { duelRows(l, i, true); await W(550); }
+    tally(l, true);
+    if (!last) { await W(900); $("#why").replaceChildren(B("Parità"), "Le forze si equivalgono: lo scontro riprende"); await W(900); }
+  }
 
   async function news(e, ms) {
     const K = { secession: "Indipendenza", revolt: "Rivolta", civil: "Guerra civile", merge: "Unione", coup: "Cambio di regime", boom: "Fortuna", crisis: "Sventura", rise: "Nuovo nome", fall: "Crollo", election: "Elezioni", govcrisis: "Crisi di governo", war: "Guerra", ally: "Alleanza", peace: "Pace", truce: "Armistizio", breach: "Tradimento", fed: "Nasce un'unione", exit: "Uscita dall'unione", unrest: "Disordini", reborn: "Rinascita" };
@@ -115,36 +141,45 @@
   }
 
   // ---------- riproduzione ----------
+  // verdetto in tono formale, con i nomi di prima dell'esito
+  function verdict(o, wA, nA, nD) {
+    const nWin = wA ? nA : nD, nLose = wA ? nD : nA, n = o.taken.length;
+    const what = n > 1 ? `${n} territori di ${nLose}` : n ? G.origName(o.taken[0]) : "";
+    if (!n) return [`Offensiva respinta`, `${nD} mantiene le proprie posizioni`];
+    if (o.elim) return [`${nLose} capitola`, wA ? `${nWin} ne annette l'intero territorio` : `La controffensiva di ${nWin} travolge l'aggressore`];
+    return wA ? [`Vittoria di ${nWin}`, `${nWin} annette ${what}`] : [`Controffensiva di ${nWin}`, `${nWin} occupa ${what}`];
+  }
   async function playFight(p) {
     const f = p.f, l = p.lanci[p.lanci.length - 1];
-    $("#fight").classList.remove("hidden"); $("#result").classList.add("hidden");
-    card("#cardA", f.ao, "Attaccante"); card("#cardD", f.do, "Difensore");
-    $("#diceA").replaceChildren(); $("#diceD").replaceChildren(); $("#score").textContent = "—";
-    const why = $("#why");
-    if (f.why) { why.textContent = f.why; why.classList.remove("hidden"); } else why.classList.add("hidden");
+    const help = (l.help && l.help.length) || 0;
+    // I · dichiarazione di guerra
+    stage(1);
+    $("#fight").classList.remove("hidden");
+    card("#cardA", f.ao, "Attaccante", l.ma, 0); card("#cardD", f.do, "Difensore", l.md, help);
+    $("#duels").replaceChildren(); tally(l, false);
+    $("#why").replaceChildren(...(f.why ? [B(f.breach ? "Violazione dei trattati" : "Casus belli"), f.why] : f.breach ? [B("Violazione dei trattati"), `${G.name(f.ao)} rompe gli accordi con ${G.name(f.do)}`] : []));
     M.setFight({ a: f.a, d: f.d });
-    await M.focus([...G.takeBlock(f.a, f.ao), ...G.takeBlock(f.d, f.do)], 1100 / speed, { top: 80, bottom: window.innerWidth < 760 ? 280 : 240, maxZoom: 14 });
-    await W(900);
-    for (let i = 0; i < p.lanci.length; i++) {
-      await rollDice(p.lanci[i]);
-      if (i < p.lanci.length - 1) { await W(700); $("#score").textContent = "pareggio · si rilancia"; await W(600); }
-    }
-    await W(700);
-    // nomi presi prima dell'esito: chi vince può ereditare il nome dell'impero sconfitto
+    await M.focus([...G.takeBlock(f.a, f.ao), ...G.takeBlock(f.d, f.do)], 1100 / speed, { top: 80, bottom: window.innerWidth < 760 ? 300 : 280, maxZoom: 14 });
+    await W(1800);
+    // II · battaglia
+    stage(2);
+    for (let i = 0; i < p.lanci.length; i++) await battle(p.lanci[i], i === p.lanci.length - 1);
+    await W(1100);
+    // III · esito (nomi presi prima: chi vince può ereditare il nome dell'impero sconfitto)
     const nA = G.name(f.ao), nD = G.name(f.do);
-    const o = p.out, wA = o.win === f.ao, nWin = wA ? nA : nD, nLose = wA ? nD : nA;
+    const o = p.out, wA = o.win === f.ao, nLose = wA ? nD : nA;
     const rects = M.snapshot([f.a, f.d]);
     applyPatch(p.patch);
     M.rebuild();
     M.conquestFrom(o.taken, o.prev, rects, 1000 / speed);
     $("#cardA").classList.add(wA ? "win" : "lose"); $("#cardD").classList.add(wA ? "lose" : "win");
-    const res = $("#result");
-    res.replaceChildren(B(nWin), document.createTextNode(o.taken.length ? (o.elim ? " conquista tutto: " + nLose + " è eliminato" : ` conquista ${o.taken.length > 1 ? o.taken.length + " territori" : G.origName(o.taken[0])}`) : " respinge l'attacco"));
-    res.classList.remove("hidden");
-    feed(G.state.round, [B(nA), " → ", B(nD), o.taken.length ? (wA ? " · conquista" : " · contrattacco riuscito") : " · respinto"]);
-    if (o.elim) feed(G.state.round, [B(nLose), " eliminato"], "ev");
+    const [vh, vs] = verdict(o, wA, nA, nD);
+    $("#vHead").textContent = vh; $("#vSub").textContent = vs;
+    stage(3);
+    feed(G.state.round, [B(nA), " ⚔ ", B(nD), o.taken.length ? (wA ? " · annessione" : " · controffensiva") : " · offensiva respinta"]);
+    if (o.elim) feed(G.state.round, [B(nLose), " capitola"], "ev");
     updateBoard(); setMeta();
-    await W(1800);
+    await W(2600);
     for (const e of (o.dip || []).filter((x) => !x.minor)) { feed(G.state.round, [e.text], "ev"); await news(e, 2200); }
     if (o.asc) { M.rebuild(); feed(G.state.round, [o.asc.text], "ev"); await news(o.asc, 2400); }
     $("#fight").classList.add("hidden");

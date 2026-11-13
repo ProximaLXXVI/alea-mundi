@@ -40,18 +40,20 @@
   </div>
 </aside>
 
-<section class="fight hidden" id="fight" aria-live="polite">
-  <div class="why mono hidden" id="why"></div>
-  <div class="duel">
+<!-- scontro in tre fasi: I dichiarazione di guerra · II battaglia · III esito -->
+<section class="fight hidden" id="fight" aria-live="polite" data-stage="1">
+  <div class="stage mono" id="stage">I · Dichiarazione di guerra</div>
+  <div class="vs">
     <div class="card atk" id="cardA"></div>
-    <div class="dice" id="dice">
-      <div class="drow" id="diceA"></div>
-      <div class="score mono" id="score">—</div>
-      <div class="drow" id="diceD"></div>
+    <div class="mid" id="mid">
+      <div class="vsx mono">VS</div>
+      <div class="duels" id="duels"></div>
     </div>
     <div class="card def" id="cardD"></div>
   </div>
-  <div class="result hidden" id="result"></div>
+  <div class="cb" id="why"></div>
+  <div class="tally mono" id="tally"></div>
+  <div class="verdict" id="result"><div class="vh" id="vHead"></div><div class="vs2" id="vSub"></div></div>
 </section>
 
 <div class="news hidden" id="news" aria-live="polite"><div class="nk mono" id="newsK"></div><div class="nt" id="newsT"></div></div>
