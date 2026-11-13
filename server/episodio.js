@@ -137,16 +137,30 @@ async function main() {
     for (const f of fs.readdirSync(path.join(DATI, "episodi"))) if (f !== id + ".json") fs.unlinkSync(path.join(DATI, "episodi", f));
     pulisci(DATI, episodio.bandiere || {});
   }
+  // scommesse sulla stagione (Andrea 13/11): quota di ogni impero tra i primi 30, da quanto è grande adesso.
+  // Probabilità stimata ~ territori^1.5 (le simulazioni: vincono quasi sempre i grandi); quota = 0,9 / probabilità, tra 1,1 e 50.
+  const quote = fine ? null : quoteStagione(G);
+  const vincitore = fine ? { o: fine.vincitore, f: G.founder(fine.vincitore), nome: fine.nome } : null;
   if (fine) {
-    albo.push({ stagione: partita.stagione, vincitore: fine.nome, o: fine.vincitore, round: fine.round, fine: ora.toISOString() });
+    albo.push({ stagione: partita.stagione, vincitore: fine.nome, o: fine.vincitore, f: vincitore.f, round: fine.round, fine: ora.toISOString() });
     scrivi("albo.json", albo);
   }
   scrivi("stato.json", partita);
-  scrivi("ultimo.json", { id, file: `episodi/${id}.json`, at: ora.toISOString(), prossimo: prossimoOrario(ora), stagione: partita.stagione, episodio: partita.episodio, stagioneFinita: !!fine, crescita, interventi: fatti.eseguiti, scartati: fatti.scartati });
+  scrivi("ultimo.json", { id, file: `episodi/${id}.json`, at: ora.toISOString(), prossimo: prossimoOrario(ora), stagione: partita.stagione, episodio: partita.episodio, stagioneFinita: !!fine, vincitore, quote, crescita, interventi: fatti.eseguiti, scartati: fatti.scartati });
 
   const scontri = passi.filter((p) => p.k === "scontro").length;
   if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, "fatto=1\n");
   console.log(`${id}: round ${r0}–${G.state.round - 1}, ${scontri} scontri, ${classifica(G).imperi} imperi` + (fine ? ` · STAGIONE FINITA, vince ${fine.nome}` : ""));
+}
+
+function quoteStagione(G) {
+  const c = {};
+  for (const id in G.state.owner) { const o = G.state.owner[id]; c[o] = (c[o] || 0) + 1; }
+  const top = Object.keys(c).sort((a, b) => c[b] - c[a]).slice(0, 30);
+  const W = (o) => Math.pow(c[o], 1.5), tot = Object.keys(c).reduce((s, o) => s + W(o), 0);
+  const out = {};
+  for (const o of top) out[o] = { f: G.founder(o), n: G.name(o), t: c[o], q: Math.max(1.1, Math.min(50, Math.round((0.9 / (W(o) / tot)) * 10) / 10)) };
+  return out;
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });

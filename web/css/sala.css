@@ -77,6 +77,10 @@ button { font: inherit; color: inherit; }
 .spbody select { width: 100%; margin: 8px 0 6px; padding: 7px 8px; background: #0d1a26; color: var(--text); border: 1px solid var(--panel-line); border-radius: 8px; font-size: 13px; }
 .spok { width: 100%; padding: 8px; border-radius: 8px; border: 0; background: #ffd36b; color: #1a1405; font-weight: 700; cursor: pointer; }
 .spok:disabled { opacity: 0.5; cursor: default; }
+.spbet { display: flex; gap: 6px; margin-top: 6px; }
+.spbet input { width: 80px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--panel-line); background: rgba(255, 255, 255, 0.04); color: var(--text); font-family: var(--mono); }
+.spbet .spok { flex: 1; margin-top: 0; }
+.spmsg.ok { color: #ffd36b; }
 .spmsg { min-height: 1.2em; margin-top: 6px; color: var(--muted); font-size: 12px; }
 .splist { list-style: none; margin: 0; padding: 0; font-size: 12px; }
 .splist li { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.05); }

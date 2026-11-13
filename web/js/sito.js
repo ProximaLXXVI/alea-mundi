@@ -840,6 +840,7 @@
         for (const x of io.interventi) { const li = el("li"), T0 = INTV.TIPI[x.tipo]; li.append(el("span", null, T0 ? (EN ? T0.en : T0.it).split(":")[0] : x.tipo), el("span", null, ST[x.stato] || x.stato)); ul.append(li); }
         kids.push(ul);
       }
+      kids.push(...scommessaBox());
       const cl = await api("classifica");
       if (cl && cl.classifica && cl.classifica.length) {
         kids.push(el("h4", null, L("Classifica", "Leaderboard")));
@@ -849,6 +850,50 @@
       }
     }
     body.replaceChildren(...kids);
+  }
+
+  // scommessa sul vincitore della stagione: quote dal server (ultimo.json), punti bloccati fino alla fine
+  let scO = null;
+  function scommessaBox() {
+    const out = [el("h4", null, L("Chi vince la stagione?", "Who wins the season?"))];
+    const x = io.scommessaEsito;
+    if (x) {
+      const nm = EN ? EN.nome(x.n) : x.n, vw = x.vincitore ? (EN ? EN.nome(x.vincitore) : x.vincitore) : null;
+      const testa = vw ? L(`Stagione ${x.stagione}: ha vinto ${vw}`, `Season ${x.stagione}: ${vw} won`) : L(`Stagione ${x.stagione}`, `Season ${x.stagione}`);
+      out.push(el("p", "spmsg" + (x.vinta ? " ok" : ""), x.vinta ? L(`${testa}! La tua scommessa su ${nm} ti frutta ${x.punti} punti.`, `${testa}! Your bet on ${nm} pays ${x.punti} points.`)
+        : L(`${testa}. La scommessa su ${nm} è persa (${x.posta} punti).`, `${testa}. Your bet on ${nm} is lost (${x.posta} points).`)));
+    }
+    const s = io.scommessa;
+    if (s) {
+      const nm = EN ? EN.nome(s.n) : s.n;
+      out.push(el("p", null, L(`Hai puntato ${s.posta} punti su ${nm} a quota ${dec(String(s.quota))}: se vince la stagione (anche con un altro nome) ne ricevi ${Math.round(s.posta * s.quota)}.`, `You bet ${s.posta} points on ${nm} at ${s.quota} odds: if it wins the season (even under another name) you get ${Math.round(s.posta * s.quota)}.`)));
+      return out;
+    }
+    const Q = ultimo && ultimo.quote;
+    if (!Q || (ultimo && ultimo.stagioneFinita)) { out.push(el("p", "spmsg", ultimo && ultimo.stagioneFinita ? L("Le scommesse riaprono con la prossima stagione.", "Bets reopen with the next season.") : L("Le scommesse aprono con il prossimo episodio.", "Bets open with the next episode."))); return out; }
+    const [pMin, pMax] = io.posta || [10, 500];
+    out.push(el("p", null, L(`Punta da ${pMin} a ${pMax} punti su un impero: restano bloccati fino alla fine della stagione. Accanto a ogni impero la quota (×) e i territori: più è piccolo, più paga. Una scommessa a stagione.`, `Stake ${pMin} to ${pMax} points on an empire: they stay locked until the season ends. Next to each empire: odds (×) and territories. The smaller it is, the more it pays. One bet per season.`)));
+    const sel = el("select"); sel.setAttribute("aria-label", L("Impero", "Empire"));
+    const lista = Object.keys(Q).sort((a, b) => Q[a].q - Q[b].q);
+    for (const o of lista) sel.append(new Option(`×${dec(String(Q[o].q))} · ${EN ? EN.nome(Q[o].n) : Q[o].n} (${Q[o].t})`, o));
+    if (scO && lista.includes(scO)) sel.value = scO;
+    sel.onchange = () => { scO = sel.value; upd(); };
+    const posta = el("input"); posta.type = "number"; posta.min = String(pMin); posta.max = String(Math.min(pMax, io.punti)); posta.step = "5";
+    posta.value = String(Math.max(pMin, Math.min(50, io.punti))); posta.setAttribute("aria-label", L("Punti da puntare", "Points to stake"));
+    const ok = el("button", "spok"); ok.type = "button";
+    const msg = el("p", "spmsg");
+    const upd = () => { const p = Math.floor(+posta.value || 0), q = Q[sel.value] ? Q[sel.value].q : 1; ok.textContent = L(`Scommetti ${p} punti (vincita ${Math.round(p * q)})`, `Bet ${p} points (pays ${Math.round(p * q)})`); ok.disabled = !(p >= pMin && p <= pMax && p <= io.punti); };
+    posta.oninput = upd; upd();
+    ok.onclick = async () => {
+      ok.disabled = true;
+      const r = await api("scommessa", { id: myId, o: sel.value, posta: Math.floor(+posta.value) });
+      if (r && r.ok) { scO = null; await spRender(true); return; }
+      msg.textContent = L("Non riuscito: ", "Failed: ") + ((r && r.errore) || ""); ok.disabled = false;
+    };
+    if (io.punti < pMin) { out.push(el("p", "spmsg", L(`Servono almeno ${pMin} punti: fai i pronostici per guadagnarli.`, `You need at least ${pMin} points: make predictions to earn them.`))); return out; }
+    const riga = el("div", "spbet"); riga.append(posta, ok);
+    out.push(sel, riga, msg);
+    return out;
   }
 
   // ---------- il tuo paese ----------
