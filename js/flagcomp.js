@@ -28,11 +28,18 @@
     elephant: "THA CIV LAO IND MMR KHM", camel: "MLI NER TCD SAH SOL SOM DJI", wolfRampant: "ITA SMR", bearRampant: "GRL",
     horseRampant: "MNG KGZ", castle: "ESP PRT AND", crown: "LIE MCO", lionPassant: "LSO SWZ", griffinRampant: "GTM", tower: "DOM NIC",
   };
-  const ARM_REG = (sub) => /Northern Africa/.test(sub) ? ["camel", "crescent", "falcon"] : /Africa/.test(sub) ? ["lionRampant", "elephant", "heron", "tree", "lionPassant"]
-    : /Eastern Asia/.test(sub) ? ["dragonRampant", "heron"] : /South-Eastern Asia/.test(sub) ? ["elephant", "dragonRampant", "heron"] : /Southern Asia/.test(sub) ? ["elephant", "lionRampant", "tower"]
-    : /Western Asia|Central Asia/.test(sub) ? ["falcon", "lionRampant", "horseRampant", "eagle"] : /Europe/.test(sub) ? ["lionRampant", "eagle", "eagleTwoHeads", "tower", "fleurDeLis", "crossPattee", "griffinRampant", "stagPassant", "castle"]
-    : /South America/.test(sub) ? ["eagle", "tree", "horseRampant"] : /America|Caribbean/.test(sub) ? ["palmTree", "heron", "falcon", "eagle"]
-    : /Australia|Melanesia|Micronesia|Polynesia/.test(sub) ? ["swan", "heron", "palmTree", "dolphin"] : ["lionRampant", "eagle", "tower"];
+  const ARM_REG = (sub) => /Northern Africa/.test(sub) ? ["camel", "crescent", "falcon", "palmTree", "horseRampant", "lionPassant", "scorpion", "palace", "column", "lymphad"]
+    : /Africa/.test(sub) ? ["lionRampant", "elephant", "heron", "tree", "lionPassant", "rhinoceros", "crocodile", "falcon", "palmTree", "spear", "bowWithArrow", "garb", "sun", "goat", "parrot"]
+    : /Eastern Asia/.test(sub) ? ["dragonRampant", "dragonPassant", "heron", "pegasus", "sunInSplendour", "pineTree", "bell", "palace", "cock", "snake"]
+    : /South-Eastern Asia/.test(sub) ? ["elephant", "dragonRampant", "heron", "palace", "peacock", "palmTree", "crocodile", "lymphad", "rhinoceros", "sun"]
+    : /Southern Asia/.test(sub) ? ["elephant", "lionRampant", "tower", "peacock", "rhinoceros", "palace", "sunInSplendour", "serpent", "horseRampant", "column"]
+    : /Western Asia|Central Asia/.test(sub) ? ["falcon", "lionRampant", "horseRampant", "eagle", "camel", "palace", "crescent", "lionPassant", "griffinRampant", "sabresCrossed", "bowWithArrow", "column"]
+    : /Europe/.test(sub) ? ["lionRampant", "eagle", "eagleTwoHeads", "tower", "fleurDeLis", "crossPattee", "griffinRampant", "stagPassant", "castle", "bearRampant", "wolfRampant", "boarRampant", "unicornRampant", "lymphad", "drakkar", "key", "oak", "owl", "rose", "harp", "bullPassant", "horseRampant", "raven", "dolphin"]
+    : /South America/.test(sub) ? ["eagle", "tree", "horseRampant", "sunInSplendour", "palmTree", "parrot", "falcon", "caravel", "garb", "compassRose"]
+    : /America|Caribbean/.test(sub) ? ["palmTree", "heron", "falcon", "eagle", "caravel", "dolphin", "parrot", "anchor", "lighthouse", "sun", "shipWheel"]
+    : /Australia|Melanesia|Micronesia|Polynesia/.test(sub) ? ["swan", "heron", "palmTree", "dolphin", "drakkar", "compassRose", "shipWheel", "anchor", "estoile", "salmon"]
+    : ["lionRampant", "eagle", "tower", "griffinRampant", "castle", "stagPassant"];
+  const ARM_ANY = ["lionRampant", "eagle", "griffinRampant", "tower", "stagPassant", "horseRampant", "falcon", "castle", "dolphin", "owl", "key", "oak", "pegasus", "unicornRampant", "bullPassant", "anchor", "bell", "compassRose"];
   const armName = (iso, t) => {
     for (const k in ARM) if (iso && ARM[k].split(" ").includes(iso)) return k;
     const md = iso && GD.META && GD.META[iso];
@@ -42,8 +49,9 @@
 
   // ---------- ricetta (piccola, salvabile) ----------
   const POOLS = {
-    union: [8, 3, 4, 12, 2, 1, 8], com: [11, 3, 4, 12, 11], isl: [6, 7, 11, 4], mil: [10, 3, 11, 12], naz: [1, 10, 6, 5, 10, 9],
-    mon: [1, 2, 5, 6, 1, 9], rep: [2, 4, 5, 12, 7, 3, 9],
+    union: [8, 3, 4, 12, 2, 1, 8, 15, 21, 24, 18, 15, 21, 24], com: [11, 3, 4, 12, 11, 13, 20, 22, 14], isl: [6, 7, 11, 4, 17, 16, 20, 17, 19],
+    mil: [10, 3, 11, 12, 13, 22, 23, 18], naz: [1, 10, 6, 5, 10, 9, 13, 23, 22, 16],
+    mon: [1, 2, 5, 6, 1, 9, 16, 18, 23, 17, 14], rep: [2, 4, 5, 12, 7, 3, 9, 14, 16, 19, 20, 22, 18],
   };
   function typeOf(name, gov, ideo) {
     if (gov === "C") return "com";
@@ -78,11 +86,29 @@
     const C = rec.cols.slice();
     const a = C[0], b = C[1] || "#ffffff", c = C[2] || GOLD, d = C[3] || shade(a, -0.35);
     const light = (x) => lum(x) > 0.6;
-    const img = (iso, x, y, w, h, clip) => { const s = flagSrcOf(iso); return s ? `<image href="${s}" x="${f1(x)}" y="${f1(y)}" width="${f1(w)}" height="${f1(h)}" preserveAspectRatio="xMidYMid slice"${clip ? ` clip-path="url(#${clip})"` : ""}/>` : `<rect x="${f1(x)}" y="${f1(y)}" width="${f1(w)}" height="${f1(h)}" fill="${a}"${clip ? ` clip-path="url(#${clip})"` : ""}/>`; };
+    const img = (iso, x, y, w, h, clip) => { const s = flagSrcOf(iso); return s ? `<image href="${s}" x="${f1(x)}" y="${f1(y)}" width="${f1(w)}" height="${f1(h)}" preserveAspectRatio="none"${clip ? ` clip-path="url(#${clip})"` : ""}/>` : `<rect x="${f1(x)}" y="${f1(y)}" width="${f1(w)}" height="${f1(h)}" fill="${a}"${clip ? ` clip-path="url(#${clip})"` : ""}/>`; };
     const clip = (inner) => { const k = id("c"); defs.push(`<clipPath id="${k}">${inner}</clipPath>`); return k; };
     const rect = (x, y, w, h, fill, extra = "") => `<rect x="${f1(x)}" y="${f1(y)}" width="${f1(w)}" height="${f1(h)}" fill="${fill}"${extra}/>`;
     const stripesH = (cols, y0 = 0, h = H, x0 = 0, w = W) => cols.map((col, i) => rect(x0, y0 + (i * h) / cols.length, w, h / cols.length + 0.6, col)).join("");
     const goldLine = (x1, y1, x2, y2, wd = 10) => `<path d="M${f1(x1)} ${f1(y1)}L${f1(x2)} ${f1(y2)}" stroke="${GOLD_D}" stroke-width="${wd + 4}"/><path d="M${f1(x1)} ${f1(y1)}L${f1(x2)} ${f1(y2)}" stroke="${GOLD}" stroke-width="${wd}"/>`;
+
+    // figura Armoria per un membro dentro QUESTA bandiera: ogni figura una volta sola (prima: quattro elefanti).
+    // chiave "ISO" o "ISO#2" (lo stesso membro ripetuto in un altro quarto prende un'altra figura della sua regione)
+    const armFig = new Map(), armUsed = new Set();
+    const armOf = (key) => {
+      if (key == null) return armName(null, rec.t);
+      if (armFig.has(key)) return armFig.get(key);
+      const iso = String(key).split("#")[0], md = GD.META && GD.META[iso];
+      let nm = armName(iso, rec.t);
+      if (armUsed.has(nm) || key !== iso) {
+        const pool = (md ? ARM_REG(md.sub || "") : []).concat(ARM_ANY), h = hash(key);
+        nm = null;
+        for (let i = 0; i < pool.length && !nm; i++) { const c = pool[(h + i) % pool.length]; if (!armUsed.has(c)) nm = c; }
+        nm = nm || armName(iso, rec.t);
+      }
+      armFig.set(key, nm); armUsed.add(nm);
+      return nm;
+    };
 
     // --- figure araldiche: stemma vero del paese (a colori) o figura simbolica ricolorata (duotono, con i dettagli) ---
     const EMB = window.GD_EMBLEMS || { own: {}, fig: {} };
@@ -118,7 +144,7 @@
     function charge(iso, x, y, w, h, col, opt = {}) {
       const AC = window.ARMORIA_CHARGES;
       if (AC && !(opt.own && EMB.own[iso])) {
-        const nm = opt.arm || armName(iso, rec.t), g = AC[nm];
+        const nm = opt.arm || armOf(opt.key || iso), g = AC[nm];
         if (g) {
           // ingombro vero della figura (armoria-bbox.js): riempie il riquadro senza uscire
           const bb = (window.ARMORIA_BBOX || {})[nm] || [50, 50, 100, 100], pad = Math.max(bb[2], bb[3]) * 0.04;
@@ -163,7 +189,7 @@
       if (!A || !window.ARMORIA_CHARGES) return null;
       const L = list.filter(Boolean).slice(0, 4);
       if (!L.length) return null;
-      const tc = L.map(tinct), nm = L.map((iso) => armName(iso, rec.t));
+      const tc = L.map(tinct), nm = L.map((iso) => armOf(iso));
       const LINES = ["straight", "straight", "straight", "wavy", "indented", "embattled", "engrailed", "dancetty", "invecked"];
       const line = LINES[Math.floor(R() * LINES.length)];
       const alt = (iso, bg) => { const p = palette(iso).find((x) => dist(x, bg) > 90); return p || (dist("#ffffff", bg) > 90 ? "#ffffff" : GOLD); };
@@ -176,7 +202,7 @@
         const v = R(), dv = v < 0.55 ? "perPale" : v < 0.8 ? "perFess" : "perBend", ps = dv === "perPale" ? ["p", "q"] : dv === "perFess" ? ["b", "h"] : ["l", "m"];
         coa = { t1: tc[0].field, shield: shieldType, division: { division: dv, t: t2, line }, charges: [{ charge: nm[0], t: contra(L[0], tc[0].field), p: ps[0], size: dv === "perPale" ? 0.7 : 0.6 }, { charge: nm[1], t: contra(L[1], t2), p: ps[1], size: dv === "perPale" ? 0.7 : 0.6 }] };
       } else {
-        const L4 = [L[0], L[1], L[2], L[3] || L[0]], n4 = L4.map((iso) => armName(iso, rec.t));
+        const L4 = [L[0], L[1], L[2], L[3] || L[0]], n4 = L4.map((iso, i) => armOf(i === 3 && !L[3] ? iso + "#2" : iso));
         const t2 = dist(tc[1].field, tc[0].field) > 60 ? tc[1].field : alt(L[1], tc[0].field);
         coa = { t1: tc[0].field, shield: shieldType, division: { division: "perCross", t: t2, line: "straight" }, charges: [
           { charge: n4[0], t: contra(L4[0], tc[0].field), p: "j", size: 0.6 }, { charge: n4[1], t: contra(L4[1], t2), p: "l", size: 0.6 },
@@ -344,12 +370,27 @@
       case 6: { // bordo ornamentale
         const bw = 64;
         body = rect(0, 0, W, H, b) + rect(bw, bw, W - 2 * bw, H - 2 * bw, a);
-        const tooth = (x, y, dx, dy, nx, ny) => `M${f1(x)} ${f1(y)}L${f1(x + dx / 2 + nx)} ${f1(y + dy / 2 + ny)}L${f1(x + dx)} ${f1(y + dy)}Z`;
+        const kind = Math.floor(R() * 4), bc = c === a ? GOLD : c;
         let p = "";
-        const n = 14, nv = 9;
-        for (let i = 0; i < n; i++) { const x = (i * W) / n; p += tooth(x, 0, W / n, 0, 0, bw * 0.85) + tooth(x, H, W / n, 0, 0, -bw * 0.85); }
-        for (let i = 0; i < nv; i++) { const y = (i * H) / nv; p += tooth(0, y, 0, H / nv, bw * 0.85, 0) + tooth(W, y, 0, H / nv, -bw * 0.85, 0); }
-        body += `<path d="${p}" fill="${c === a ? GOLD : c}"/>` + `<rect x="${bw}" y="${bw}" width="${W - 2 * bw}" height="${H - 2 * bw}" fill="none" stroke="${GOLD}" stroke-width="8"/>`;
+        if (kind === 0) { // dentato
+          const tooth = (x, y, dx, dy, nx, ny) => `M${f1(x)} ${f1(y)}L${f1(x + dx / 2 + nx)} ${f1(y + dy / 2 + ny)}L${f1(x + dx)} ${f1(y + dy)}Z`;
+          const n = 14, nv = 9;
+          for (let i = 0; i < n; i++) { const x = (i * W) / n; p += tooth(x, 0, W / n, 0, 0, bw * 0.85) + tooth(x, H, W / n, 0, 0, -bw * 0.85); }
+          for (let i = 0; i < nv; i++) { const y = (i * H) / nv; p += tooth(0, y, 0, H / nv, bw * 0.85, 0) + tooth(W, y, 0, H / nv, -bw * 0.85, 0); }
+          body += `<path d="${p}" fill="${bc}"/>`;
+        } else if (kind === 1) { // merlato
+          const n = 12, nv = 8, mw = W / n, mh = H / nv;
+          for (let i = 0; i < n; i += 2) body += rect(i * mw, 0, mw, bw * 0.55, bc) + rect(i * mw, H - bw * 0.55, mw, bw * 0.55, bc);
+          for (let i = 0; i < nv; i += 2) body += rect(0, i * mh, bw * 0.55, mh, bc) + rect(W - bw * 0.55, i * mh, bw * 0.55, mh, bc);
+        } else if (kind === 2) { // a scacchi (compone), due colori dei membri
+          const n = 15, nv = 10, mw = W / n, mh = H / nv, k2 = tinct(m[1] || m[0]).field;
+          const alt = dist(k2, b) > 60 ? k2 : bc;
+          for (let i = 0; i < n; i++) body += rect(i * mw, 0, mw, bw, i % 2 ? alt : b) + rect(i * mw, H - bw, mw, bw, (i + nv) % 2 ? alt : b);
+          for (let i = 1; i < nv - 1; i++) body += rect(0, i * mh, bw, mh, i % 2 ? alt : b) + rect(W - bw, i * mh, bw, mh, (i + n) % 2 ? alt : b);
+        } else { // doppio filetto
+          body += `<rect x="${bw * 0.3}" y="${bw * 0.3}" width="${W - bw * 0.6}" height="${H - bw * 0.6}" fill="none" stroke="${bc}" stroke-width="${bw * 0.22}"/>`;
+        }
+        body += `<rect x="${bw}" y="${bw}" width="${W - 2 * bw}" height="${H - 2 * bw}" fill="none" stroke="${GOLD}" stroke-width="8"/>`;
         if (R() < 0.5) body += charge(m[0], W * 0.28, H * 0.22, W * 0.44, H * 0.56, light(a) ? (tinct(m[0]).fig === "#ffffff" ? GOLD : tinct(m[0]).fig) : GOLD);
         else body += emblem(W / 2, H / 2, H * 0.4);
         break;
@@ -366,9 +407,13 @@
       case 8: { // bandiera d'arme inquartata: in ogni quarto il colore e la figura di un membro (come gli stendardi reali)
         const L = m.length >= 4 ? m.slice(0, 4) : m.length === 3 ? [m[0], m[1], m[2], m[0]] : [m[0], m[1], m[1], m[0]];
         const q = [[0, 0], [W / 2, 0], [0, H / 2], [W / 2, H / 2]];
-        L.forEach((iso, i) => { const t = tinct(iso); body += rect(q[i][0], q[i][1], W / 2, H / 2, t.field) + charge(iso, q[i][0] + W * 0.07, q[i][1] + H * 0.06, W * 0.36, H * 0.38, t.fig); });
+        L.forEach((iso, i) => { const t = tinct(iso), dup = L.indexOf(iso) < i; body += rect(q[i][0], q[i][1], W / 2, H / 2, t.field) + charge(iso, q[i][0] + W * 0.07, q[i][1] + H * 0.06, W * 0.36, H * 0.38, t.fig, { key: dup ? iso + "#2" : iso }); });
         body += goldLine(W / 2, 0, W / 2, H, 16) + goldLine(0, H / 2, W, H / 2, 16);
-        if (R() < 0.5) body += emblem(W / 2, H / 2, H * 0.3, { list: [m[0]], rich: false });
+        if (R() < 0.6) {
+          const r0 = H * 0.13;
+          body += `<circle cx="${W / 2}" cy="${H / 2}" r="${f1(r0 + 8)}" fill="${GOLD_D}"/><circle cx="${W / 2}" cy="${H / 2}" r="${f1(r0 + 3)}" fill="${GOLD}"/><circle cx="${W / 2}" cy="${H / 2}" r="${f1(r0)}" fill="${shade(tinct(m[0]).field, -0.35)}"/>`;
+          body += rec.t === "mon" ? crown(W / 2, H / 2 + r0 * 0.5, r0 * 1.3) : rec.t === "com" ? cog(W / 2, H / 2, r0 * 0.6) : rec.t === "isl" ? crescent(W / 2 - r0 * 0.05, H / 2, r0 * 0.62, GOLD) : charge(null, W / 2 - r0 * 0.7, H / 2 - r0 * 0.7, r0 * 1.4, r0 * 1.4, GOLD, { arm: rec.t === "mil" ? "sabresCrossed" : rec.t === "naz" ? "eagle" : "oak" });
+        }
         break;
       }
       case 10: { // bandiera di guerra: fronte seghettato, spade
@@ -391,6 +436,112 @@
         band.forEach((col, i) => (body += rect(0, H - 70 * (band.length - i), W, 70, col)));
         body += goldLine(0, H - 70 * band.length - 4, W, H - 70 * band.length - 4, 6);
         body += emblem(W * 0.24, H * 0.36, H * 0.34);
+        break;
+      }
+      case 13: { // sole nascente: raggi dal punto all'asta o dal centro, disco con figura
+        const cx = R() < 0.5 ? W * 0.32 : W / 2, cy = H / 2, n = 16, rays = rec.t === "com" ? ["#b3141c", GOLD] : [a, light(b) ? b : "#ffffff"];
+        body = rect(0, 0, W, H, rays[0]);
+        for (let i = 0; i < n; i += 2) {
+          const a1 = (i / n) * Math.PI * 2, a2 = ((i + 1) / n) * Math.PI * 2, L2 = W * 1.5;
+          body += `<path d="M${f1(cx)} ${f1(cy)}L${f1(cx + Math.cos(a1) * L2)} ${f1(cy + Math.sin(a1) * L2)}L${f1(cx + Math.cos(a2) * L2)} ${f1(cy + Math.sin(a2) * L2)}Z" fill="${rays[1]}"/>`;
+        }
+        const r0 = H * 0.24, dc = rec.t === "com" ? GOLD : c === a ? GOLD : c;
+        body += `<circle cx="${f1(cx)}" cy="${f1(cy)}" r="${f1(r0 + 12)}" fill="${GOLD_D}"/><circle cx="${f1(cx)}" cy="${f1(cy)}" r="${f1(r0 + 6)}" fill="${GOLD}"/><circle cx="${f1(cx)}" cy="${f1(cy)}" r="${f1(r0)}" fill="${dc}"/>`;
+        const fc = light(dc) ? (light(a) ? "#1c1c1c" : a) : GOLD;
+        body += rec.t === "com" ? cog(cx, cy, r0 * 0.6, "#b3141c") : charge(m[0], cx - r0 * 0.72, cy - r0 * 0.72, r0 * 1.44, r0 * 1.44, fc);
+        break;
+      }
+      case 14: { // pall (Y): tre campi e una banda dorata che si apre dall'asta
+        body = rect(0, 0, W, H / 2, b) + rect(0, H / 2, W, H / 2, c === b ? d : c);
+        const y = `M-20 -20L${f1(W * 0.36)} ${H / 2}L${W + 20} ${H / 2}M-20 ${H + 20}L${f1(W * 0.36)} ${H / 2}`;
+        body += `<path d="${y}" fill="none" stroke="${GOLD_D}" stroke-width="170" stroke-linejoin="miter"/><path d="${y}" fill="none" stroke="${GOLD}" stroke-width="150" stroke-linejoin="miter"/><path d="${y}" fill="none" stroke="${a}" stroke-width="104" stroke-linejoin="miter"/>`;
+        body += `<path d="M0 ${f1(H * 0.2)}L${f1(W * 0.24)} ${H / 2}L0 ${f1(H * 0.8)}Z" fill="${shade(d, -0.2)}"/>`;
+        body += emblem(W * 0.08, H / 2, H * 0.2, { rich: false });
+        break;
+      }
+      case 15: { // croce nordica con le bandiere vere dei membri nei quattro quarti
+        const L = [m[0], m[1] || m[0], m[2] || m[1] || m[0], m[3] || m[0]], cx = W / 2, cy = H / 2, cw = 80, g = 18; // quarti 3:2 come le bandiere
+        const q = [[0, 0, cx, cy], [cx, 0, W - cx, cy], [0, cy, cx, H - cy], [cx, cy, W - cx, H - cy]];
+        L.forEach((iso, i) => (body += img(iso, q[i][0], q[i][1], q[i][2], q[i][3])));
+        body += rect(cx - cw / 2 - g, 0, cw + 2 * g, H, GOLD) + rect(0, cy - cw / 2 - g, W, cw + 2 * g, GOLD) + rect(cx - cw / 2, 0, cw, H, a) + rect(0, cy - cw / 2, W, cw, a);
+        if (R() < 0.6) body += emblem(cx, cy, H * 0.26, { rich: false, list: [m[0]] });
+        break;
+      }
+      case 16: { // palo centrale largo (alla canadese) con la figura del fondatore
+        const pc = light(b) && dist(b, a) > 60 ? b : dist("#ffffff", a) > 60 ? "#ffffff" : GOLD;
+        body = rect(0, 0, W, H, a) + rect(W / 4, 0, W / 2, H, pc) + goldLine(W / 4, 0, W / 4, H, 8) + goldLine((3 * W) / 4, 0, (3 * W) / 4, H, 8);
+        if (R() < 0.6) body += charge(m[0], W * 0.3, H * 0.14, W * 0.4, H * 0.72, light(a) ? "#1c1c1c" : a, { own: true });
+        else body += emblem(W / 2, H / 2, H * 0.48);
+        break;
+      }
+      case 17: { // asta dentellata (alla maniera del Golfo) con figura sul battente
+        const hc = light(b) && dist(b, a) > 60 ? b : dist("#ffffff", a) > 60 ? "#ffffff" : d, x = W * 0.28, n = 9, th = H / n;
+        body = rect(0, 0, W, H, a);
+        let p = `M0 0H${f1(x)}`;
+        for (let i = 0; i < n; i++) p += `L${f1(x + 46)} ${f1(i * th + th / 2)}L${f1(x)} ${f1((i + 1) * th)}`;
+        body += `<path d="${p}H0Z" fill="${hc}"/>`;
+        if (rec.t === "isl") body += crescent(W * 0.66, H * 0.5, H * 0.2, light(a) ? "#1c1c1c" : hc);
+        else body += charge(m[0], W * 0.5, H * 0.22, W * 0.32, H * 0.56, light(a) ? "#1c1c1c" : hc === "#ffffff" ? GOLD : hc);
+        break;
+      }
+      case 18: { // croce di Sant'Andrea: triangoli di due colori e disco centrale con la figura
+        const k2 = m[1] ? tinct(m[1]).field : c, side = dist(k2, a) > 60 ? k2 : d;
+        body = `<path d="M0 0H${W}L${W / 2} ${H / 2}Z" fill="${a}"/><path d="M0 ${H}H${W}L${W / 2} ${H / 2}Z" fill="${a}"/><path d="M0 0V${H}L${W / 2} ${H / 2}Z" fill="${side}"/><path d="M${W} 0V${H}L${W / 2} ${H / 2}Z" fill="${side}"/>`;
+        const sc = light(b) ? b : GOLD;
+        body += `<path d="M0 0L${W} ${H}M${W} 0L0 ${H}" stroke="${sc}" stroke-width="80"/>`;
+        const r0 = H * 0.22;
+        body += `<circle cx="${W / 2}" cy="${H / 2}" r="${f1(r0 + 8)}" fill="${GOLD}"/><circle cx="${W / 2}" cy="${H / 2}" r="${f1(r0)}" fill="#ffffff"/>`;
+        body += charge(m[0], W / 2 - r0 * 0.75, H / 2 - r0 * 0.75, r0 * 1.5, r0 * 1.5, tinct(m[0]).field === "#ffffff" ? GOLD : tinct(m[0]).field);
+        break;
+      }
+      case 19: { // onde: fasce ondulate (paesi di mare e di fiumi) e figura in alto all'asta
+        body = rect(0, 0, W, H, a);
+        const wave = (y0, amp, col) => {
+          let p = `M0 ${f1(y0)}`;
+          for (let x = 0; x < W; x += W / 6) p += `Q${f1(x + W / 24)} ${f1(y0 - amp)} ${f1(x + W / 12)} ${f1(y0)}T${f1(x + W / 6)} ${f1(y0)}`;
+          return `<path d="${p}V${H}H0Z" fill="${col}"/>`;
+        };
+        const wc = [light(b) ? b : "#ffffff", c === a ? d : c, light(b) ? b : "#ffffff"];
+        body += wave(H * 0.52, 26, wc[0]) + wave(H * 0.66, 26, wc[1]) + wave(H * 0.8, 26, wc[2]) + wave(H * 0.92, 20, wc[1]);
+        body += charge(m[0], W * 0.06, H * 0.06, W * 0.3, H * 0.38, light(a) ? "#1c1c1c" : GOLD);
+        break;
+      }
+      case 20: { // disco spostato verso l'asta su campo unito, con la figura dentro
+        const field = rec.t === "com" ? "#b3141c" : rec.t === "isl" ? "#0f6a38" : d, disc = dist(a, field) > 60 ? a : light(b) ? b : GOLD;
+        const cx = W * 0.44, r0 = H * 0.3;
+        body = rect(0, 0, W, H, field) + `<circle cx="${f1(cx)}" cy="${H / 2}" r="${f1(r0)}" fill="${disc}"/>`;
+        body += charge(m[0], cx - r0 * 0.7, H / 2 - r0 * 0.7, r0 * 1.4, r0 * 1.4, light(disc) ? field : GOLD);
+        break;
+      }
+      case 21: { // banda diagonale dorata tra le bandiere vere di due membri
+        const k1 = clip(`<path d="M0 0H${W}L0 ${H}Z"/>`), k2 = clip(`<path d="M${W} 0V${H}H0Z"/>`);
+        body = img(m[0], 0, 0, W, H, k1) + img(m[1] || m[0], 0, 0, W, H, k2);
+        body += `<path d="M0 ${H}L${W} 0" stroke="${GOLD_D}" stroke-width="120"/><path d="M0 ${H}L${W} 0" stroke="${GOLD}" stroke-width="104"/><path d="M0 ${H}L${W} 0" stroke="${a}" stroke-width="64"/>`;
+        if (m.length > 2) body += emblem(W / 2, H / 2, H * 0.24, { rich: false, list: m.slice(2) });
+        break;
+      }
+      case 22: { // scaglioni all'asta, uno dentro l'altro, nei colori dei membri
+        body = stripesH(fly.length >= 2 ? [fly[0], fly[1]] : [b, c]);
+        const cs = [GOLD, c === a ? d : c, light(b) ? shade(a, -0.3) : "#ffffff", a];
+        [0.62, 0.52, 0.42, 0.3].forEach((x, i) => (body += `<path d="M0 0L${f1(W * x)} ${H / 2}L0 ${H}Z" fill="${cs[i]}"/>`));
+        body += emblem(W * 0.1, H / 2, H * 0.2, { rich: false });
+        break;
+      }
+      case 23: { // gironato: otto spicchi alternati dal centro, stemma grande
+        const pts = [[0, 0], [W / 2, 0], [W, 0], [W, H / 2], [W, H], [W / 2, H], [0, H], [0, H / 2]];
+        const g2 = dist(b, a) > 60 ? b : GOLD;
+        pts.forEach((p, i) => { const q = pts[(i + 1) % 8]; body += `<path d="M${W / 2} ${H / 2}L${p[0]} ${p[1]}L${q[0]} ${q[1]}Z" fill="${i % 2 ? g2 : a}"/>`; });
+        body += `<circle cx="${W / 2}" cy="${H / 2}" r="${f1(H * 0.33)}" fill="${shade(a, -0.35)}" stroke="${GOLD}" stroke-width="10"/>`;
+        body += emblem(W / 2, H * 0.5, H * 0.4, { rich: false });
+        break;
+      }
+      case 24: { // fascia all'asta con le bandiere vere dei membri una sopra l'altra, figura sul battente
+        const k = Math.max(1, Math.min(4, m.length)), x = W * 0.3;
+        body = rect(0, 0, W, H, a);
+        for (let i = 0; i < k; i++) body += img(m[i], 0, (i * H) / k, x, H / k);
+        for (let i = 1; i < k; i++) body += goldLine(0, (i * H) / k, x, (i * H) / k, 5);
+        body += goldLine(x, 0, x, H, 10);
+        body += charge(m[0], W * 0.44, H * 0.18, W * 0.44, H * 0.64, light(a) ? "#1c1c1c" : GOLD, { own: true });
         break;
       }
       default: { // 12: geometria pura con fimbriature
