@@ -117,7 +117,7 @@
   }
   async function battle(l, last) {
     for (let k = 0; k < 6 && !skipping; k++) { duelRows(l, 0, true); await W(80); }
-    for (let i = 1; i <= l.A.length; i++) { duelRows(l, i, true); await W(550); }
+    for (let i = 1; i <= l.A.length; i++) { duelRows(l, i, true); await W(750); }
     tally(l, true);
     if (!last) { await W(900); $("#why").replaceChildren(B("Parità"), "Le forze si equivalgono: lo scontro riprende"); await W(900); }
   }
@@ -160,11 +160,11 @@
     $("#why").replaceChildren(...(f.why ? [B(f.breach ? "Violazione dei trattati" : "Casus belli"), f.why] : f.breach ? [B("Violazione dei trattati"), `${G.name(f.ao)} rompe gli accordi con ${G.name(f.do)}`] : []));
     M.setFight({ a: f.a, d: f.d });
     await M.focus([...G.takeBlock(f.a, f.ao), ...G.takeBlock(f.d, f.do)], 1100 / speed, { top: 80, bottom: window.innerWidth < 760 ? 300 : 280, maxZoom: 14 });
-    await W(1800);
+    await W(2800); // tempo per leggere bandiere e casus belli
     // II · battaglia
     stage(2);
     for (let i = 0; i < p.lanci.length; i++) await battle(p.lanci[i], i === p.lanci.length - 1);
-    await W(1100);
+    await W(1800); // tempo per leggere il punteggio
     // III · esito (nomi presi prima: chi vince può ereditare il nome dell'impero sconfitto)
     const nA = G.name(f.ao), nD = G.name(f.do);
     const o = p.out, wA = o.win === f.ao, nLose = wA ? nD : nA;
@@ -179,9 +179,9 @@
     feed(G.state.round, [B(nA), " ⚔ ", B(nD), o.taken.length ? (wA ? " · annessione" : " · controffensiva") : " · offensiva respinta"]);
     if (o.elim) feed(G.state.round, [B(nLose), " capitola"], "ev");
     updateBoard(); setMeta();
-    await W(2600);
-    for (const e of (o.dip || []).filter((x) => !x.minor)) { feed(G.state.round, [e.text], "ev"); await news(e, 2200); }
-    if (o.asc) { M.rebuild(); feed(G.state.round, [o.asc.text], "ev"); await news(o.asc, 2400); }
+    await W(3500); // tempo per leggere il verdetto
+    for (const e of (o.dip || []).filter((x) => !x.minor)) { feed(G.state.round, [e.text], "ev"); await news(e, 3000); }
+    if (o.asc) { M.rebuild(); feed(G.state.round, [o.asc.text], "ev"); await news(o.asc, 3000); }
     $("#fight").classList.add("hidden");
     M.setFight(null);
     await W(500);
@@ -192,7 +192,7 @@
     updateBoard(); setMeta();
     const evs = (p.eventi || []).filter((e) => !e.minor);
     if (evs.length) await M.home(900 / speed);
-    for (const e of evs.slice(0, 5)) { feed(p.round, [e.text], "ev"); await news(e, 2300); }
+    for (const e of evs.slice(0, 5)) { feed(p.round, [e.text], "ev"); await news(e, 3000); }
     for (const e of evs.slice(5)) feed(p.round, [e.text], "ev");
   }
 

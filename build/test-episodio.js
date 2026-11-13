@@ -25,6 +25,6 @@ for (let i = 0; i < N; i++) {
 }
 console.log(`\n${N} episodi in ${((Date.now() - t0) / 1000).toFixed(1)} s · stagioni finite ${stagioni} · errori ${errori}`);
 console.log(`peso medio episodio ${(peso / N / 1024).toFixed(0)} KB, compresso dal server ${(pesoZ / N / 1024).toFixed(0)} KB`);
-console.log("albo:", fs.readFileSync(path.join(dati, "albo.json"), "utf8").slice(0, 300));
+if (fs.existsSync(path.join(dati, "albo.json"))) console.log("albo:", fs.readFileSync(path.join(dati, "albo.json"), "utf8").slice(0, 300));
 fs.rmSync(dati, { recursive: true, force: true });
 process.exit(errori ? 1 : 0);

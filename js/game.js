@@ -595,25 +595,34 @@
       return w;
     },
     // perche si attacca (modalita Storia): il motivo piu forte, scritto in breve
+    // casus belli in stile dispaccio militare: brevi (si leggono in un colpo d'occhio), formali, più varianti
+    // per motivo così lo spettatore non legge sempre la stessa frase. Formato "Motivo: Paese" per evitare articoli sbagliati.
+    // Ogni tanto (6%) un incidente raro e sorprendente prende il posto del motivo normale.
     why(o, q, ed, want, agg) {
-      const L = window.GD_LORE, N = this.name(q), dN = this.prep("di", N);
+      const L = window.GD_LORE, N = this.name(q);
       if (!L) return "";
+      const any = (l) => l[rnd(l.length)];
       const io0 = this.ideo(o), iq = this.ideo(q), demO = "RFM".includes(this.gov(o)), demQ = "RFM".includes(this.gov(q));
       const X = (i) => L.IDEO[i] || { n: i, s: i, a: "i" }, p = this.pol(o);
-      const cap = (t) => t[0].toUpperCase() + t.slice(1);
-      if (this.atWar(o, q)) return `Guerra in corso con ${N}`;
+      if (this.atWar(o, q)) return any([`Ostilità in corso: ${N}`, `Riapertura del fronte: ${N}`, `Nuova offensiva: ${N}`]);
       const lost = ed.find(([, d]) => want[d] === 4);
-      if (lost) return `Vuole riprendersi le sue terre: ${this.origName(lost[1])}`;
+      if (lost) return any([`Recupero dei territori perduti: ${this.origName(lost[1])}`, `Revanscismo: ${this.origName(lost[1])}`]);
+      if (Math.random() < 0.06) return any([
+        `Ambasciatore assassinato: accuse a ${N}`, `Rete di spionaggio smascherata: ${N}`, `Gasdotto sabotato: accuse a ${N}`,
+        `Mercantile affondato: accuse a ${N}`, `Giacimento conteso al confine: ${N}`, `Incidente diplomatico: ${N}`,
+        `Ultimatum respinto: ${N}`, `Rapimento di un erede al trono: ${N}`, `Disordini dopo una finale di calcio: ${N}`,
+        `Profanazione di un santuario nazionale: ${N}`, `Diga contesa: ${N}`,
+      ]);
       const cl = ed.find(([, d]) => want[d]);
-      if (cl) return `Rivendicazione storica su ${this.origName(cl[1])}`;
-      if (!demO && p.stab < 35) return "Il regime è in crisi e cerca una guerra per distrarre il popolo";
-      if (demO && !demQ) return `La democrazia contro il regime ${X(iq).s} ${dN}`;
-      if (!demO && io0 !== iq && ["com", "naz", "isl"].includes(io0)) return `${cap(X(io0).a)} ${X(io0).n} contro ${X(iq).a} ${X(iq).n} ${dN}`;
+      if (cl) return any([`Rivendicazione storica: ${this.origName(cl[1])}`, `Pretese territoriali: ${this.origName(cl[1])}`, `Irredentismo: ${this.origName(cl[1])}`]);
+      if (!demO && p.stab < 35) return any(["Regime in crisi: guerra per il consenso", "Crisi interna: si cerca un nemico esterno"]);
+      if (demO && !demQ) return any([`Intervento contro il regime ${X(iq).s}: ${N}`, `Missione per la democrazia: ${N}`]);
+      if (!demO && io0 !== iq && ["com", "naz", "isl"].includes(io0)) return `Scontro ideologico: ${X(io0).n} contro ${X(iq).n}`;
       const r = (agg[o] ? agg[o].pop : 1) / Math.max(1, agg[q] ? agg[q].pop : 1);
-      if (r >= 3) return `${N} è molto più debole: preda facile`;
-      if (["naz", "mil", "mon"].includes(io0)) return `Il governo ${X(io0).s} vuole espandersi`;
-      if (demO && demQ) return `Disputa di confine con ${N}`;
-      return `Espansione verso ${N}`;
+      if (r >= 3) return any([`Bersaglio vulnerabile: ${N}`, `Opportunità strategica: ${N}`, `Difese al collasso: ${N}`]);
+      if (["naz", "mil", "mon"].includes(io0)) return any([`Politica espansionistica: governo ${X(io0).s}`, "Dottrina dello spazio vitale"]);
+      if (demO && demQ) return any([`Contenzioso di frontiera: ${N}`, `Incidente di confine: ${N}`]);
+      return any([`Mire espansionistiche: ${N}`, `Ambizioni egemoniche: ${N}`]);
     },
     // quanto conviene attaccare un certo impero (modalita Storia): nemici ideologici e prede piu deboli
     prey(o, d, popO, popD) {
