@@ -57,7 +57,7 @@ jobs:
         id: ep
         run: |
           if [ "${{ inputs.solo_sito }}" = "true" ]; then echo "pubblica=1" >> "$GITHUB_OUTPUT"; echo "solo il sito: nessun episodio"; exit 0; fi
-          ARGS="--dati dati --solo-ultimo"
+          ARGS="--dati dati --solo-ultimo --interventi"
           if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ inputs.forza }}" != "true" ]; then ARGS="$ARGS --solo-se-orario"; fi
           node server/episodio.js $ARGS
 

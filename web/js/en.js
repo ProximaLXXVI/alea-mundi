@@ -151,7 +151,7 @@
   const IDEO1 = { liberale: "liberal", conservatore: "conservative", socialdemocratico: "social democratic", nazionalista: "nationalist", comunista: "communist", islamista: "Islamist", militare: "military", monarchico: "monarchist" };
   const GOV = { "Repubblica democratica": "Democratic republic", "Repubblica federale": "Federal republic", "Monarchia costituzionale": "Constitutional monarchy", "Monarchia assoluta": "Absolute monarchy", "Repubblica islamica": "Islamic republic", "Emirato islamico": "Islamic emirate", "Partito unico comunista": "Communist one-party state", "Regime autoritario": "Authoritarian regime", "Giunta militare": "Military junta" };
   const FORT = {
-    "Età dell'oro": "Golden age", "Boom economico": "Economic boom", "Riforma militare": "Military reform", "Scoperta del petrolio": "Oil discovered",
+    "Età dell'oro": "Golden age", "Sostegno degli spettatori": "Viewers' support", "Disordini fomentati": "Stirred unrest", "Boom economico": "Economic boom", "Riforma militare": "Military reform", "Scoperta del petrolio": "Oil discovered",
     "Mobilitazione generale": "General mobilisation", "Svolta tecnologica": "Technological breakthrough", "Aiuti internazionali": "International aid",
     Epidemia: "Epidemic", Carestia: "Famine", "Crisi economica": "Economic crisis", Terremoto: "Earthquake", "Scandalo di Stato": "State scandal",
     "Ammutinamento nell'esercito": "Army mutiny", "Crollo della valuta": "Currency collapse", "Siccità": "Drought", "Nuova dinastia": "New dynasty", "Scandalo a corte": "Court scandal",
@@ -254,6 +254,11 @@
   rule(`Trattato di pace tra (.+) dopo (\\d+) battaglie`, (m) => `Peace treaty between ${list(m[1])} after ${m[2]} battles`);
   rule(`Pace tra (.+): cessano le ostilità`, (m) => `Peace between ${list(m[1])}: hostilities cease`);
   rule(`Armistizio tra (.+) dopo (\\d+) battaglie`, (m) => `Armistice between ${list(m[1])} after ${m[2]} battles`);
+  // interventi degli spettatori (server/interventi.js)
+  rule(`Intervento degli spettatori: sostegno (?:a |al |allo |alla |all'|ai |agli |alle )(.+): forza \\+15% per 3 round`, (m) => `Viewers' intervention: support for ${P(m[1])}: strength +15% for 3 rounds`);
+  rule(`Intervento degli spettatori: disordini ${IN}(.+): forza −15% per 3 round`, (m) => `Viewers' intervention: unrest in ${P(m[1])}: strength −15% for 3 rounds`);
+  rule(`Intervento degli spettatori: sabotata la tratta (.+)`, (m) => `Viewers' intervention: route ${route(m[1])} sabotaged`);
+  rule(`Intervento degli spettatori: tregua imposta tra (.+)`, (m) => `Viewers' intervention: truce imposed between ${list(m[1])}`);
   rule(`Cessate il fuoco tra (.+)`, (m) => `Ceasefire between ${list(m[1])}`);
   rule(`Cessano le ostilità tra (.+)`, (m) => `Hostilities cease between ${list(m[1])}`);
   rule(`Fronte silenzioso: tregua di fatto tra (.+)`, (m) => `Quiet front: de facto truce between ${list(m[1])}`);

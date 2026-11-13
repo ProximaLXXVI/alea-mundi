@@ -285,8 +285,8 @@
     if (!last) { await W(900); $("#why").replaceChildren(B(L("Parità", "Stalemate")), L("Le forze si equivalgono: lo scontro riprende", "The forces are evenly matched: fighting resumes")); await W(900); }
   }
 
-  const KIT = { secession: "Indipendenza", revolt: "Insurrezione", civil: "Guerra civile", merge: "Unione", coup: "Cambio di regime", boom: "Congiuntura favorevole", crisis: "Calamità", rise: "Proclamazione", fall: "Collasso", election: "Elezioni", govcrisis: "Crisi di governo", war: "Guerra", ally: "Diplomazia", peace: "Pace", truce: "Armistizio", breach: "Violazione dei trattati", fed: "Unificazione", exit: "Secessione", unrest: "Disordini", reborn: "Restaurazione", trade: "Commercio", blockade: "Blocco navale", hijack: "Dirottamento", sabotage: "Sabotaggio", embargo: "Embargo", storm: "Rotte interrotte", tradeclose: "Commercio interrotto", mio: "★ Il tuo paese" };
-  const KEN = { secession: "Independence", revolt: "Uprising", civil: "Civil war", merge: "Union", coup: "Regime change", boom: "Windfall", crisis: "Calamity", rise: "Proclamation", fall: "Collapse", election: "Elections", govcrisis: "Government crisis", war: "War", ally: "Diplomacy", peace: "Peace", truce: "Armistice", breach: "Treaty violation", fed: "Unification", exit: "Secession", unrest: "Unrest", reborn: "Restoration", trade: "Trade", blockade: "Naval blockade", hijack: "Hijacking", sabotage: "Sabotage", embargo: "Embargo", storm: "Routes disrupted", tradeclose: "Trade halted", mio: "★ Your country" };
+  const KIT = { secession: "Indipendenza", revolt: "Insurrezione", civil: "Guerra civile", merge: "Unione", coup: "Cambio di regime", boom: "Congiuntura favorevole", crisis: "Calamità", rise: "Proclamazione", fall: "Collasso", election: "Elezioni", govcrisis: "Crisi di governo", war: "Guerra", ally: "Diplomazia", peace: "Pace", truce: "Armistizio", breach: "Violazione dei trattati", fed: "Unificazione", exit: "Secessione", unrest: "Disordini", reborn: "Restaurazione", trade: "Commercio", blockade: "Blocco navale", hijack: "Dirottamento", sabotage: "Sabotaggio", embargo: "Embargo", storm: "Rotte interrotte", tradeclose: "Commercio interrotto", mio: "★ Il tuo paese", viewer: "Intervento degli spettatori" };
+  const KEN = { secession: "Independence", revolt: "Uprising", civil: "Civil war", merge: "Union", coup: "Regime change", boom: "Windfall", crisis: "Calamity", rise: "Proclamation", fall: "Collapse", election: "Elections", govcrisis: "Government crisis", war: "War", ally: "Diplomacy", peace: "Peace", truce: "Armistice", breach: "Treaty violation", fed: "Unification", exit: "Secession", unrest: "Unrest", reborn: "Restoration", trade: "Trade", blockade: "Naval blockade", hijack: "Hijacking", sabotage: "Sabotage", embargo: "Embargo", storm: "Routes disrupted", tradeclose: "Trade halted", mio: "★ Your country", viewer: "Viewers' intervention" };
   // tempo di lettura: più lungo per i testi lunghi; Invio, → o un clic passano subito alla notizia dopo
   const readMs = (s) => Math.max(4500, Math.min(9000, 3000 + 45 * String(s || "").length));
   let newsNext = null;
@@ -299,7 +299,7 @@
     const z = ids.length ? M.focus(ids, REDUCE ? 0 : 800 / speed, { top: ph ? 230 : 190, bottom: ph ? 90 : 110, maxZoom: 10 }) : Promise.resolve();
     const n = $("#news"); n.classList.remove("hidden"); n.style.animation = "none"; void n.offsetWidth; n.style.animation = "";
     await z;
-    const col = e.type === "mio" ? "#ffd36b" : ["crisis", "war", "breach", "civil", "unrest", "blockade", "hijack", "sabotage", "embargo", "tradeclose"].includes(e.type) ? "#ff6b6b" : ["ally", "peace", "truce", "trade"].includes(e.type) ? "#7fc8ff" : "#ffd36b";
+    const col = e.type === "mio" || e.type === "viewer" ? "#ffd36b" : ["crisis", "war", "breach", "civil", "unrest", "blockade", "hijack", "sabotage", "embargo", "tradeclose"].includes(e.type) ? "#ff6b6b" : ["ally", "peace", "truce", "trade"].includes(e.type) ? "#7fc8ff" : "#ffd36b";
     M.flash(ids, col, 2200 / speed);
     for (const r of e.routes || (e.route ? [e.route] : [])) if (window.GD_ROTTE) window.GD_ROTTE.hot(r, col);
     const ms = readMs($("#newsT").textContent);
@@ -389,6 +389,12 @@
     M.setFight(null);
     await W(500);
   }
+  // interventi degli spettatori: in onda prima dei round
+  async function playSpettatori(p) {
+    applyPatch(p.patch);
+    M.rebuild(); updateBoard();
+    for (const e of p.eventi || []) { feed(G.state.round, [T(e.text)], "ev"); roundLog.e.push(T(e.text)); await news(e); }
+  }
   async function playRound(p, last) {
     applyPatch(p.patch);
     M.rebuild();
@@ -443,7 +449,9 @@
     for (let i = 0; i < ep.passi.length; i++) {
       const p = ep.passi[i];
       if (skipping) { applyPatch(p.patch); continue; }
-      if (p.k === "scontro") await playFight(p); else await playRound(p, i === ep.passi.length - 1);
+      if (p.k === "scontro") await playFight(p);
+      else if (p.k === "spettatori") await playSpettatori(p);
+      else await playRound(p, i === ep.passi.length - 1);
       setProgress(i + 1);
     }
     finish();
@@ -518,7 +526,7 @@
     $("#bLive").onclick = () => location.reload();
     // barra laterale: clic sulla linguetta apre il pannello, di nuovo clic lo chiude; N apre/chiude (come in Blender)
     for (const t of document.querySelectorAll(".tab")) t.onclick = () => openPane(t.dataset.pane === openPaneId ? null : t.dataset.pane);
-    try { const last = localStorage.getItem("alea.pane"); if (["board", "feedBox", "trade", "hist"].includes(last)) openPane(last, true); } catch (e) { /* senza memoria: parte chiusa */ }
+    try { const last = localStorage.getItem("alea.pane"); if (["board", "feedBox", "trade", "hist", "spect"].includes(last)) openPane(last, true); } catch (e) { /* senza memoria: parte chiusa */ }
     // tratte commerciali sulla mappa: accese di base, il pulsante (o il tasto T) le spegne; la scelta resta
     const setRoutes = (v, quiet) => {
       if (window.GD_ROTTE) window.GD_ROTTE.set(v);
@@ -550,6 +558,7 @@
     for (const p of document.querySelectorAll(".pane")) p.classList.toggle("hidden", p.id !== id);
     for (const t of document.querySelectorAll(".tab")) t.setAttribute("aria-selected", String(t.dataset.pane === id));
     if (id === "hist" && G.state) updateHistory();
+    if (id === "spect" && G.state) spRender(true);
     if (!quiet) try { if (id) localStorage.setItem("alea.pane", id); else localStorage.removeItem("alea.pane"); } catch (e) { /* niente */ }
   }
   function explore() {
@@ -678,6 +687,7 @@
   function pronostico() {
     const box = $("#pron");
     if (libera || !ep || ep.fine) { box.classList.add("hidden"); return; }
+    if (io && io.ep === ep.id) return pronServer();
     const P0 = pronGet(), es = $("#pronEsito");
     es.classList.add("hidden"); es.classList.remove("ok");
     P0.punti = P0.punti || 0; P0.giuste = P0.giuste || 0; P0.serie = P0.serie || 0;
@@ -713,10 +723,131 @@
     pronPunti();
     box.classList.remove("hidden");
   }
+  // pronostici sull'archivio (punti validi per la classifica e per gli interventi): esito calcolato dal server
+  function pronServer() {
+    const box = $("#pron"), es = $("#pronEsito"), x = io.esito;
+    es.classList.add("hidden"); es.classList.remove("ok");
+    if (x) {
+      const nm = EN ? EN.nome(x.n) : x.n, gs = (x.crescita > 0 ? "+" : "") + x.crescita;
+      es.textContent = x.giusto ? L(`Indovinato! ${nm} è l'impero cresciuto di più (${gs}): +10 punti.`, `Spot on! ${nm} grew the most (${gs}): +10 points.`)
+        : x.punti ? L(`${nm} è cresciuto (${gs}) ma non è il primo: +3 punti.`, `${nm} grew (${gs}) but was not the top: +3 points.`)
+        : L(`${nm}: ${gs} territori. Nessun punto questa volta.`, `${nm}: ${gs} territories. No points this time.`);
+      es.classList.toggle("ok", !!x.giusto); es.classList.remove("hidden");
+    }
+    const opt = $("#pronOpt"); opt.replaceChildren();
+    const cur = io.attesa ? io.attesa.o : null;
+    const punti = () => { $("#pronPunti").textContent = L(`${io.nome} · ${io.punti} punti · pronostici giusti: ${io.giuste}${io.serie > 1 ? ` · serie: ${io.serie}` : ""}${io.attesa ? ` · scelta: ${G.name(io.attesa.o)}` : ""}`, `${io.nome} · ${io.punti} points · correct: ${io.giuste}${io.serie > 1 ? ` · streak: ${io.serie}` : ""}${io.attesa ? ` · pick: ${G.name(io.attesa.o)}` : ""}`); };
+    for (const r of G.ranking("count").slice(0, 5)) {
+      const b = el("button"); b.type = "button"; b.append(flagImg(r.o), G.name(r.o)); b.setAttribute("aria-pressed", String(r.o === cur));
+      b.onclick = async () => {
+        const res = await api("pronostico", { id: myId, o: r.o, n: nameIt(r.o) });
+        if (res && res.ok) { io.attesa = { o: r.o, n: nameIt(r.o) }; for (const y of opt.children) y.setAttribute("aria-pressed", String(y === b)); punti(); }
+      };
+      opt.append(b);
+    }
+    punti();
+    box.classList.remove("hidden");
+  }
   function pronPunti() {
     const Q = pronGet(), t = $("#pronPunti");
     const scelta = Q.attesa && Q.attesa.stagione === ep.stagione && Q.attesa.episodio === ep.episodio ? L(` · scelta: ${G.name(Q.attesa.o)}`, ` · pick: ${G.name(Q.attesa.o)}`) : "";
     t.textContent = L(`I tuoi punti: ${Q.punti || 0} · pronostici giusti: ${Q.giuste || 0}${Q.serie > 1 ? ` · serie: ${Q.serie}` : ""}${scelta}`, `Your points: ${Q.punti || 0} · correct: ${Q.giuste || 0}${Q.serie > 1 ? ` · streak: ${Q.serie}` : ""}${scelta}`);
+  }
+
+  // ---------- spettatori: punti, interventi, classifica (functions/api sul sito) ----------
+  // codice anonimo dello spettatore (nessun dato personale): salvato solo nel browser
+  let myId = null;
+  try { myId = localStorage.getItem("alea.id"); if (!/^[0-9a-f]{32}$/.test(myId || "")) { myId = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join(""); localStorage.setItem("alea.id", myId); } } catch (e) { myId = null; }
+  let io = null; // risposta di /api/io: null = archivio non disponibile (si usa la modalità sul dispositivo)
+  async function api(path, body) {
+    try {
+      const r = await fetch("api/" + path, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), credentials: "omit" } : { cache: "no-store", credentials: "omit" });
+      const j = await r.json().catch(() => null);
+      return r.ok ? j : { errore: (j && j.errore) || "errore " + r.status, stato: r.status };
+    } catch (e) { return { errore: "rete", stato: 0 }; }
+  }
+  async function loadIo() {
+    if (!myId) return null;
+    const j = await api("io?id=" + myId);
+    io = j && !j.errore ? j : null;
+    return io;
+  }
+  const INTV = window.GD_INTERVENTI;
+  let spTipo = null, freeCoda = [];
+  // bersagli possibili per il prossimo episodio: sullo stato alla fine dell'episodio (in modalità libera: lo stato attuale)
+  function bersagli(tipo) {
+    const keep = G.state;
+    if (!libera && ep) { const s = P.clone(ep.inizio); for (const p of ep.passi) P.apply(s, p.patch); G.state = s; G.buildAdj(); }
+    let out = [];
+    try {
+      if (tipo === "sostegno" || tipo === "crisi") out = G.owners().map((o) => [G.capital(o), G.name(o)]).sort((a, b) => a[1].localeCompare(b[1], LOC));
+      else if (tipo === "sabotaggio") out = ((G.state.eco && G.state.eco.r) || []).filter((t) => G.routeLive(t) && G.routeState(t) === "ok").sort((a, b) => b.v - a.v).map((t) => [String(t.id), `${G.routeName(t)} · ${t.v} ${MLD}`]);
+      else if (tipo === "tregua") {
+        for (const k in G.state.dip || {}) {
+          const i = k.indexOf("|"), a = k.slice(0, i), b = k.slice(i + 1);
+          if (G.ownedBy(a).length && G.ownedBy(b).length && G.atWar(a, b)) out.push([G.capital(a) + "|" + G.capital(b), `${G.name(a)} – ${G.name(b)}`]);
+        }
+      }
+    } finally { if (G.state !== keep) { G.state = keep; G.buildAdj(); } }
+    return out;
+  }
+  function spPunti() { $("#spPunti").textContent = libera ? L("gratis", "free") : io ? `${io.punti} ${L("punti", "pts")}` : "—"; }
+  async function spRender(refresh) {
+    const body = $("#spBody");
+    if (!body || openPaneId !== "spect") return;
+    if (refresh && !libera) await loadIo();
+    spPunti();
+    const kids = [];
+    if (libera) kids.push(el("p", null, L("Modalità libera: gli interventi sono gratis e vanno in onda all'inizio dei prossimi 3 round.", "Free play: interventions are free and air at the start of your next 3 rounds.")));
+    else if (!io) { kids.push(el("p", null, L("Presto potrai spendere i punti dei pronostici per cambiare la partita: sostenere un impero, fomentare disordini, sabotare una tratta, imporre una tregua.", "Soon you will spend your prediction points to change the game: back an empire, stir unrest, sabotage a route, impose a truce."))); body.replaceChildren(...kids); return; }
+    else kids.push(el("p", null, L(`Sei ${io.nome}. Spendi i punti per cambiare la partita: l'intervento va in onda all'inizio del prossimo episodio (al massimo ${io.max} a episodio).`, `You are ${io.nome}. Spend points to change the game: your intervention airs at the start of the next episode (max ${io.max} per episode).`)));
+    const tipi = el("div", "sptipi");
+    for (const k in INTV.TIPI) {
+      const T = INTV.TIPI[k], b = el("button");
+      b.type = "button"; b.append(EN ? T.en : T.it);
+      if (!libera) b.append(B(String(T.costo)));
+      b.setAttribute("aria-pressed", String(spTipo === k));
+      b.disabled = !libera && io.punti < T.costo;
+      b.onclick = () => { spTipo = k; spRender(false); };
+      tipi.append(b);
+    }
+    kids.push(tipi);
+    if (spTipo) {
+      const opts = bersagli(spTipo), sel = el("select");
+      sel.setAttribute("aria-label", L("Bersaglio", "Target"));
+      if (!opts.length) kids.push(el("p", "spmsg", spTipo === "tregua" ? L("Nessuna guerra in corso adesso.", "No wars right now.") : L("Nessun bersaglio disponibile.", "No target available.")));
+      else {
+        for (const [v, t] of opts) sel.append(new Option(t, v));
+        const ok = el("button", "spok", libera ? L("Fai l'intervento", "Make the intervention") : L(`Conferma (${INTV.TIPI[spTipo].costo} punti)`, `Confirm (${INTV.TIPI[spTipo].costo} points)`)); ok.type = "button";
+        const msg = el("p", "spmsg");
+        ok.onclick = async () => {
+          const v = sel.value, [a, b2] = spTipo === "tregua" ? v.split("|") : [v, null];
+          ok.disabled = true;
+          if (libera) { freeCoda.push({ n: Date.now() + freeCoda.length, tipo: spTipo, a, b: b2 }); msg.textContent = L("Fatto: va in onda all'inizio dei prossimi round.", "Done: it airs at the start of the next rounds."); ok.disabled = false; return; }
+          const r = await api("intervento", { id: myId, tipo: spTipo, a, b: b2 });
+          msg.textContent = r && r.ok ? L("Fatto! Lo vedrai in onda all'inizio del prossimo episodio.", "Done! You will see it on air at the start of the next episode.") : L("Non riuscito: ", "Failed: ") + ((r && r.errore) || "");
+          if (r && r.ok) { spTipo = null; await spRender(true); } else ok.disabled = false;
+        };
+        kids.push(sel, ok, msg);
+      }
+    }
+    if (!libera && io) {
+      if (io.interventi && io.interventi.length) {
+        kids.push(el("h4", null, L("I tuoi interventi", "Your interventions")));
+        const ul = el("ul", "splist");
+        const ST = { coda: L("in attesa", "queued"), eseguito: L("in onda", "aired"), scartato: L("rimborsato", "refunded") };
+        for (const x of io.interventi) { const li = el("li"), T0 = INTV.TIPI[x.tipo]; li.append(el("span", null, T0 ? (EN ? T0.en : T0.it).split(":")[0] : x.tipo), el("span", null, ST[x.stato] || x.stato)); ul.append(li); }
+        kids.push(ul);
+      }
+      const cl = await api("classifica");
+      if (cl && cl.classifica && cl.classifica.length) {
+        kids.push(el("h4", null, L("Classifica", "Leaderboard")));
+        const ol = el("ul", "splist");
+        cl.classifica.slice(0, 10).forEach((r, i) => { const li = el("li"); li.append(el("span", null, `${i + 1}. ${r.nome}${r.nome === io.nome ? L(" (tu)", " (you)") : ""}`), el("span", null, String(r.punti))); ol.append(li); });
+        kids.push(ol);
+      }
+    }
+    body.replaceChildren(...kids);
   }
 
   // ---------- il tuo paese ----------
@@ -825,7 +956,8 @@
     $("#epMeta").textContent = L("I dadi rotolano…", "Rolling the dice…");
     await Promise.race([loadGeneratore(), new Promise((r) => setTimeout(r, 15000))]); // bandiere composte come nell'app
     await new Promise((r) => setTimeout(r, 30)); // lascia disegnare la pagina prima dei calcoli
-    const g = window.GD_GENERA(G, P, 3);
+    const cq = freeCoda; freeCoda = [];
+    const g = window.GD_GENERA(G, P, 3, { pre: () => (INTV && cq.length ? INTV.applica(G, cq).eventi : []) });
     libera.episodio++;
     ep = { v: 1, id: "libera", stagione: libera.stagione, episodio: libera.episodio, at: new Date().toISOString(), round: g.round, inizio: g.inizio, passi: g.passi, fine: g.fine };
     freeSave(); // G.state qui è la fine dei tre round: si riparte da lì
@@ -865,7 +997,7 @@
     set("#bWatch", "▶ Watch the episode"); set("#bMap", "Go to the map");
     set("#sumK", "END OF EPISODE"); set("#sumH", "How the world has changed");
     const h3 = document.querySelectorAll("#summary h3"); if (h3[0]) h3[0].textContent = "Most territories"; if (h3[1]) h3[1].textContent = "Key moments";
-    set("#bExplore", "Explore the map"); set("#pronH", "Your prediction"); set("#pronQ", "Who will gain the most territories in the next episode?"); set("#bShare", "Share"); set("#mioK", "YOUR COUNTRY"); set("#mioH", "Follow a country"); set("#mioOk", "Follow this country"); set("#mioNo", "Close");
+    set("#bExplore", "Explore the map"); set("#tabSpect", "Viewers"); set("#spH", "Viewers"); set("#pronH", "Your prediction"); set("#pronQ", "Who will gain the most territories in the next episode?"); set("#bShare", "Share"); set("#mioK", "YOUR COUNTRY"); set("#mioH", "Follow a country"); set("#mioOk", "Follow this country"); set("#mioNo", "Close");
     set("#mioP", "Pick a country: every episode we tell you what happens to it, who conquers it and when it is free again.");
     const ms = $("#mioSel"); if (ms) ms.setAttribute("aria-label", "Country to follow"); set("#bReplay", "Replay"); set("#bFree", "🎲 Play yourself"); set("#bLive", "Back to the live show");
     set("#freeK", "FREE PLAY"); set("#freeH", "Play yourself: go as far as you like");
@@ -899,6 +1031,7 @@
     const tipOf = (id, e) => showTip(id && G.state.owner[id], e ? e.clientX : 0, e ? e.clientY : 0);
     M.init($("#map"), tipOf, tipOf);
     updateBoard(); setMeta(); mioBtn();
+    loadIo().then(() => { spPunti(); if (openPaneId === "spect") spRender(false); });
     const at = new Date(ep.at), fresh = Date.now() - at.getTime() < 20 * 60 * 1000;
     $("#live").classList.toggle("on", fresh); $("#liveTxt").textContent = fresh ? L("IN ONDA", "ON AIR") : L("REPLICA", "REPLAY");
     const ROMA = { timeZone: "Europe/Rome" };

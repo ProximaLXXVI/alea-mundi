@@ -2,11 +2,16 @@
 // Stesso file per il server (Node, partita pubblica) e per il sito (browser, modalità libera): window.GD_GENERA.
 (function (root) {
   "use strict";
-  // G = motore (GD.game) con lo stato già caricato; P = funzioni delle differenze (patch.js); round = quanti round giocare
-  function genera(G, P, round) {
+  // G = motore (GD.game) con lo stato già caricato; P = funzioni delle differenze (patch.js); round = quanti round giocare;
+  // opt.pre() = cosa succede prima dei round (interventi degli spettatori): restituisce gli eventi da mandare in onda
+  function genera(G, P, round, opt) {
     const s = G.settings;
     const inizio = P.clone(G.state);
     const passi = [];
+    if (opt && opt.pre) {
+      const prima = P.clone(G.state), eventi = opt.pre() || [];
+      if (eventi.length) passi.push({ k: "spettatori", eventi, patch: P.diff(prima, G.state) });
+    }
     const r0 = G.state.round;
     for (let r = 0; r < round && !G.state.over; r++) {
       while (G.state.fight < s.fightsPerRound && !G.state.over) {

@@ -14,6 +14,22 @@ const { caricaMotore } = require("./motore");
 const P = require("./patch");
 const genera = require("./genera");
 const { bandiereEpisodio, pulisci } = require("./bandiere");
+const INT = require("./interventi");
+
+// interventi degli spettatori in attesa (API del sito, functions/api). Con --interventi li chiede al sito pubblicato,
+// con --coda file.json li legge da un file (prove). Se il sito non risponde si gioca senza: la partita non si ferma mai.
+async function leggiCoda() {
+  const f = arg("coda", null);
+  if (f) return JSON.parse(fs.readFileSync(f, "utf8")).coda || [];
+  if (!process.argv.includes("--interventi")) return [];
+  const sito = process.env.ALEA_SITO || "https://aleamundi.pages.dev";
+  try {
+    const r = await fetch(sito + "/api/coda", { signal: AbortSignal.timeout(10000), headers: { "user-agent": "alea-mundi-episodio" } });
+    if (!r.ok) { console.log("coda degli interventi non disponibile:", r.status); return []; }
+    const j = await r.json();
+    return Array.isArray(j.coda) ? j.coda.filter((x) => x && Number.isInteger(x.n) && typeof x.tipo === "string" && typeof x.a === "string") : [];
+  } catch (e) { console.log("coda degli interventi non raggiungibile:", e.message); return []; }
+}
 
 const ORARI = [9, 14, 20]; // ora italiana degli episodi
 const VERSIONE = 1;
@@ -64,7 +80,7 @@ function classifica(G) {
   };
 }
 
-function main() {
+async function main() {
   if (process.argv.includes("--solo-se-orario")) {
     // il timer di GitHub è "al meglio": a volte ritarda o salta. Si prova più volte per fascia e si gioca solo se
     // l'episodio dell'ultimo orario (9, 14 o 20 italiane, al massimo 3 ore fa) non è ancora stato fatto.
@@ -94,7 +110,14 @@ function main() {
   genera.regole(G); // economia, somma dei dadi, difensore che respinge (server/genera.js)
 
   // i round si giocano con lo stesso codice della modalità libera del sito (server/genera.js)
-  const { inizio, passi, round, fine: fineG } = genera(G, P, ROUND);
+  const coda = await leggiCoda();
+  let fatti = { eseguiti: [], scartati: [] };
+  const { inizio, passi, round, fine: fineG } = genera(G, P, ROUND, { pre: () => { fatti = INT.applica(G, coda); return fatti.eventi; } });
+  if (coda.length) console.log(`interventi degli spettatori: ${fatti.eseguiti.length} eseguiti, ${fatti.scartati.length} scartati, ${coda.length - fatti.eseguiti.length - fatti.scartati.length} rinviati`);
+  // crescita di ogni impero nell'episodio (per i pronostici): solo chi è cambiato
+  const conta = (own) => { const c = {}; for (const id in own) c[own[id]] = (c[own[id]] || 0) + 1; return c; };
+  const c0 = conta(inizio.owner), c1 = conta(G.state.owner), crescita = {};
+  for (const o of new Set([...Object.keys(c0), ...Object.keys(c1)])) { const d = (c1[o] || 0) - (c0[o] || 0); if (d) crescita[o] = d; }
   const r0 = round[0];
 
   partita.episodio++;
@@ -104,7 +127,7 @@ function main() {
   const fine = fineG;
   const episodio = {
     v: VERSIONE, id, stagione: partita.stagione, episodio: partita.episodio, at: ora.toISOString(),
-    round, inizio, passi, classifica: classifica(G), fine,
+    round, inizio, passi, classifica: classifica(G), fine, interventi: fatti.eseguiti, scartati: fatti.scartati,
   };
   // bandiere composte degli stati nati in partita, disegnate qui (il sito non scarica le figure araldiche)
   try { episodio.bandiere = bandiereEpisodio(G, P, episodio, DATI); } catch (e) { console.log("bandiere composte non disegnate:", e.message); }
@@ -119,11 +142,11 @@ function main() {
     scrivi("albo.json", albo);
   }
   scrivi("stato.json", partita);
-  scrivi("ultimo.json", { id, file: `episodi/${id}.json`, at: ora.toISOString(), prossimo: prossimoOrario(ora), stagione: partita.stagione, episodio: partita.episodio, stagioneFinita: !!fine });
+  scrivi("ultimo.json", { id, file: `episodi/${id}.json`, at: ora.toISOString(), prossimo: prossimoOrario(ora), stagione: partita.stagione, episodio: partita.episodio, stagioneFinita: !!fine, crescita, interventi: fatti.eseguiti, scartati: fatti.scartati });
 
   const scontri = passi.filter((p) => p.k === "scontro").length;
   if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, "fatto=1\n");
   console.log(`${id}: round ${r0}–${G.state.round - 1}, ${scontri} scontri, ${classifica(G).imperi} imperi` + (fine ? ` · STAGIONE FINITA, vince ${fine.nome}` : ""));
 }
 
-main();
+main().catch((e) => { console.error(e); process.exit(1); });

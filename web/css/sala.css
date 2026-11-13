@@ -65,6 +65,22 @@ button { font: inherit; color: inherit; }
 .pronopt button .flag { width: 21px; height: 14px; }
 .pronopt button[aria-pressed="true"] { border-color: #5fd4ff; background: rgba(95, 212, 255, 0.16); }
 .pronPunti { margin: 8px 0 0; font-size: 12px; color: var(--muted); }
+.tab.spt { color: #ffd36b; }
+.spbody { overflow-y: auto; padding: 10px 12px 12px; font-size: 13px; line-height: 1.45; }
+.spbody p { margin: 0 0 8px; }
+.spbody h4 { margin: 12px 0 6px; font: 600 10px var(--mono); letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted); }
+.sptipi { display: grid; gap: 6px; }
+.sptipi button { text-align: left; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--panel-line); background: rgba(255, 255, 255, 0.04); color: var(--text); cursor: pointer; font-size: 12.5px; }
+.sptipi button[aria-pressed="true"] { border-color: #ffd36b; background: rgba(255, 211, 107, 0.12); }
+.sptipi button b { color: #ffd36b; font-family: var(--mono); font-weight: 700; margin-left: 6px; }
+.sptipi button:disabled { opacity: 0.45; cursor: default; }
+.spbody select { width: 100%; margin: 8px 0 6px; padding: 7px 8px; background: #0d1a26; color: var(--text); border: 1px solid var(--panel-line); border-radius: 8px; font-size: 13px; }
+.spok { width: 100%; padding: 8px; border-radius: 8px; border: 0; background: #ffd36b; color: #1a1405; font-weight: 700; cursor: pointer; }
+.spok:disabled { opacity: 0.5; cursor: default; }
+.spmsg { min-height: 1.2em; margin-top: 6px; color: var(--muted); font-size: 12px; }
+.splist { list-style: none; margin: 0; padding: 0; font-size: 12px; }
+.splist li { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.05); }
+.splist li span:last-child { font-family: var(--mono); color: var(--muted); white-space: nowrap; }
 .lang { pointer-events: auto; background: none; border: 1px solid var(--panel-line); color: var(--muted); border-radius: 99px; padding: 4px 10px; font-size: 11px; letter-spacing: 0.12em; cursor: pointer; }
 .lang:hover, .lang:focus-visible { color: var(--text); border-color: var(--accent); outline: none; }
 

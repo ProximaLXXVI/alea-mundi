@@ -28,7 +28,8 @@ for (const f of ["data.js", "flagcolors.js", "flaggen.js", "names.js", "storici.
 cp("server/patch.js", "js/patch.js");
 // generatore delle bandiere composte come nell'app (scaricato dal sito dopo l'avvio, ~1,5 MB compresso)
 for (const f of ["emblems.js", "armoria-charges.js", "armoria.js", "armoria-bbox.js", "flagcomp.js"]) cp("js/" + f, "js/" + f);
-cp("server/genera.js", "js/genera.js"); // stessi round del server, per la modalità libera
+cp("server/genera.js", "js/genera.js");
+cp("server/interventi.js", "js/interventi.js"); // interventi degli spettatori (stesso codice del server) // stessi round del server, per la modalità libera
 cp("vendor/d3.min.js", "js/vendor/d3.min.js");
 cp("vendor/topojson-client.min.js", "js/vendor/topojson-client.min.js");
 
