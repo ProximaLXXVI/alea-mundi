@@ -300,17 +300,18 @@
     const [vh, vs] = verdict(o, wA, nA, nD);
     $("#vHead").textContent = vh; $("#vSub").textContent = vs;
     stage(3);
+    roundLog.f.push([cap(nA), cap(nD), vs]);
     feed(G.state.round, [B(cap(nA)), " ⚔ ", B(cap(nD)), o.taken.length ? (wA ? L(" · annessione", " · annexation") : L(" · controffensiva", " · counteroffensive")) : L(" · offensiva respinta", " · offensive repelled")]);
     if (o.elim) feed(G.state.round, [B(cap(nLose)), L(" capitola", " capitulates")], "ev");
     updateBoard(); setMeta();
     await W(3500); // tempo per leggere il verdetto
-    for (const e of (o.dip || []).filter((x) => !x.minor)) { feed(G.state.round, [T(e.text)], "ev"); await news(e, 3000); }
-    if (o.asc) { M.rebuild(); feed(G.state.round, [T(o.asc.text)], "ev"); await news(o.asc, 3000); }
+    for (const e of (o.dip || []).filter((x) => !x.minor)) { roundLog.e.push(T(e.text)); feed(G.state.round, [T(e.text)], "ev"); await news(e, 3000); }
+    if (o.asc) { M.rebuild(); roundLog.e.push(T(o.asc.text)); feed(G.state.round, [T(o.asc.text)], "ev"); await news(o.asc, 3000); }
     $("#fight").classList.add("hidden");
     M.setFight(null);
     await W(500);
   }
-  async function playRound(p) {
+  async function playRound(p, last) {
     applyPatch(p.patch);
     M.rebuild();
     updateBoard(); setMeta();
@@ -318,6 +319,34 @@
     if (evs.length) await M.home(900 / speed);
     for (const e of evs.slice(0, 5)) { feed(p.round, [T(e.text)], "ev"); await news(e, 3000); }
     for (const e of evs.slice(5)) feed(p.round, [T(e.text)], "ev");
+    for (const e of evs) roundLog.e.push(T(e.text));
+    if (!last) await roundCard(p.round); else roundLog = { f: [], e: [] }; // dopo l'ultimo round c'è già il riepilogo
+  }
+
+  // ---------- scheda di fine round ----------
+  // raccoglie battaglie ed eventi del round; alla fine del round li mostra per qualche secondo (Andrea 13/11:
+  // "aumenterei lo spazio tra i 3 round per far leggere cosa è successo"); un clic o un tasto la chiude prima
+  let roundLog = { f: [], e: [] };
+  async function roundCard(round) {
+    const f = roundLog.f, e = roundLog.e;
+    roundLog = { f: [], e: [] };
+    if (skipping || (!f.length && !e.length)) return;
+    $("#rcK").textContent = L(`FINE DEL ROUND ${round}`, `END OF ROUND ${round}`);
+    $("#rcH").textContent = L("Il punto della situazione", "Situation report");
+    $("#rcA").textContent = L("Battaglie", "Battles"); $("#rcB").textContent = L("Eventi", "Events");
+    const uf = $("#rcF"), ue = $("#rcE");
+    uf.replaceChildren(...(f.length ? f.map(([a, d, out]) => { const li = el("li"); li.append(B(a), " ⚔ ", B(d), el("span", null, " — " + out)); return li; }) : [el("li", null, L("Nessuna battaglia", "No battles"))]));
+    ue.replaceChildren(...(e.length ? e.slice(0, 8).map((t) => el("li", null, t)) : [el("li", null, L("Nessun evento di rilievo", "No major events"))]));
+    $("#rcN").textContent = L(`Prossimo: round ${round + 1} · clic per continuare`, `Next: round ${round + 1} · click to continue`);
+    const card = $("#roundCard");
+    card.classList.remove("hidden");
+    let stop;
+    const clicked = new Promise((res) => { stop = res; card.onclick = res; window.addEventListener("keydown", res, { once: true }); });
+    await Promise.race([W(Math.min(11000, 4000 + 1100 * (f.length + Math.min(8, e.length)))), clicked]);
+    window.removeEventListener("keydown", stop);
+    card.onclick = null;
+    card.classList.add("hidden");
+    await W(300);
   }
 
   let playing = false;
@@ -329,12 +358,13 @@
     for (let i = 0; i < ep.passi.length; i++) {
       const p = ep.passi[i];
       if (skipping) { applyPatch(p.patch); continue; }
-      if (p.k === "scontro") await playFight(p); else await playRound(p);
+      if (p.k === "scontro") await playFight(p); else await playRound(p, i === ep.passi.length - 1);
       setProgress(i + 1);
     }
     finish();
   }
   function resetToStart() {
+    roundLog = { f: [], e: [] };
     G.state = P.clone(ep.inizio);
     startCounts = counts();
     G.buildAdj(); M.rebuild(); M.home(0);

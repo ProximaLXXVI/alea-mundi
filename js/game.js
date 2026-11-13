@@ -376,7 +376,7 @@
             if (dr[o] == null) dr[o] = this.drive(o, agg[o].ids.length);
             if (!wt[o]) wt[o] = this.wants(o);
             const lost = edges[k].some(([, d]) => wt[o][d] === 4) ? 3 : edges[k].some(([, d]) => wt[o][d]) ? 1.8 : 1;
-            return dr[o] * this.prey(o, q, agg[o].pop, agg[q].pop) * (dipOn && this.atWar(o, q) ? 6 : 1) * lost * Math.sqrt(edges[k].length) * (this.ecoGrudge ? this.ecoGrudge(o, q) : 1);
+            return dr[o] * this.prey(o, q, agg[o].pop, agg[q].pop) * (dipOn && this.atWar(o, q) ? 6 : 1) * lost * Math.sqrt(edges[k].length) * (this.ecoGrudge ? this.ecoGrudge(o, q) : 1) * (this.ecoBond ? this.ecoBond(o, q) : 1);
           };
           const k = pickWeighted(keys, W2), o = k.slice(0, k.indexOf("|")), want = wt[o] || this.wants(o);
           const [a, d] = pickWeighted(edges[k], ([x, y]) => (this.isLand(x, y) ? 3 : 1) * (want[y] || 1));
@@ -1087,7 +1087,7 @@
         else if (li === "isl") n = arab ? "Califfato Arabo" : "Unione Islamica " + reg;
         else if (arab) { n = "Unione Araba"; flag = fl("b-arab"); }
         else if (cn === "Europe" && cc / cnt >= 0.6) { n = dem ? "Unione Europea" : "Confederazione Europea"; if (dem) flag = fl("b-eu"); }
-        else if (cn === "Africa" && cc / cnt >= 0.6) { n = "Unione Africana"; flag = fl("b-af"); }
+        else if (cn === "Africa" && cc / cnt >= 0.6) { n = "Unione Africana"; flag = this.mapOk("b-af", ids) ? fl("b-af") : null; }
         else if (cn === "South America" && cc / cnt >= 0.6) n = "Unione delle Nazioni Sudamericane";
         else if (sb === "Central America" && sn / cnt >= 0.6) n = "Repubblica Federale del Centro America";
         else if (sb === "Caribbean" && sn / cnt >= 0.6) n = "Federazione delle Indie Occidentali";
@@ -1160,6 +1160,14 @@
     },
 
     // aggiorna nome e bandiera; restituisce l'evento se il nome è cambiato
+    // bandiere che disegnano una cartina: si usano solo se l'impero possiede i territori disegnati, altrimenti
+    // resta la bandiera del fondatore (Andrea 13/11/2026: Unione del Maghreb Arabo con il Sahara Occidentale ancora indipendente)
+    mapOk(flag, ids) {
+      const set = new Set(ids);
+      if (flag === "u-maghreb") return ["MAR", "DZA", "TUN", "LBY", "MRT", "SAH"].every((x) => set.has(x));
+      if (flag === "b-af") { const af = IDS.filter((x) => META[x].cont === "Africa" && !META[x].parent); return af.filter((x) => set.has(x)).length >= 0.9 * af.length; }
+      return true;
+    },
     updateTitle(o, quiet) {
       if (this.settings.ascent === false) return null;
       if (this.custom[o] && this.custom[o].name) return null; // nome scelto da Andrea: non si tocca
@@ -1169,6 +1177,7 @@
       const nat = st.nations[o];
       const prevTier = (nat && nat.tier) || 0;
       const t = this.titleFor(o);
+      if (t && t.flag && !this.mapOk(t.flag, this.ownedBy(o))) t.flag = null; // bandiera con cartina che non corrisponde
       const base = this.baseOf(o);
       const keep = nat ? { home: nat.home, born: nat.born, n0: nat.n0, f0: nat.f0, gov: nat.gov, kind: nat.kind, fed: nat.fed, parts: nat.parts, reb: nat.reb } : {};
       if (t) {

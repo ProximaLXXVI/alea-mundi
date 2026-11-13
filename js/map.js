@@ -136,10 +136,13 @@
   // proseguono fino a riempirlo: le strisce della Russia continuano ai lati, quelle della Mongolia sopra e sotto,
   // e stemmi e simboli restano sempre visibili. Prima la bandiera si allungava o si tagliava per coprire tutto
   // e si perdevano i simboli (Russia solo blu, Impero Mongolo irriconoscibile: Andrea 13/11/2026).
-  function drawFlag(X, src, r, pxScale, stretch = 1) {
+  // R (facoltativo) = rettangolo esterno da coprire, di solito tutto l'impero: i bordi della bandiera proseguono fin lì,
+  // angoli compresi. Prima arrivavano solo al riquadro centrale e il resto dell'impero prendeva il colore principale
+  // in tinta unita (Yemen con un blocco rosso di fianco: Andrea 13/11/2026).
+  function drawFlag(X, src, r, pxScale, stretch = 1, R = r) {
     const e = flagEntry(src);
     const rw = r[2] - r[0], rh = r[3] - r[1];
-    if (!e.ready) { X.fillStyle = e.avg; X.fillRect(r[0], r[1], rw, rh); return; }
+    if (!e.ready) { X.fillStyle = e.avg; X.fillRect(R[0], R[1], R[2] - R[0], R[3] - R[1]); return; }
     const ar = Math.max(e.ar / stretch, Math.min(e.ar * stretch, rw / rh));
     let w, h;
     if (rw / rh > ar) { h = rh; w = rh * ar; } else { w = rw; h = rw / ar; }
@@ -147,14 +150,18 @@
     const L = bestLod(e, w * pxScale), cw = L.width, ch = L.height, k = 2; // k: pixel di margine per evitare l'antialias del bordo
     X.drawImage(L, x, y, w, h);
     const ov = 0.5 / pxScale; // mezzo pixel di sovrapposizione: niente righe sottili tra bandiera e prolungamento
-    if (x - r[0] > ov) {
-      X.drawImage(L, k, 0, 1, ch, r[0], y, x - r[0] + ov, h);
-      X.drawImage(L, cw - k - 1, 0, 1, ch, x + w - ov, y, r[2] - (x + w) + ov, h);
-    }
-    if (y - r[1] > ov) {
-      X.drawImage(L, 0, k, cw, 1, x, r[1], w, y - r[1] + ov);
-      X.drawImage(L, 0, ch - k - 1, cw, 1, x, y + h - ov, w, r[3] - (y + h) + ov);
-    }
+    const x0 = Math.min(R[0], r[0]), y0 = Math.min(R[1], r[1]), x1 = Math.max(R[2], r[2]), y1 = Math.max(R[3], r[3]);
+    const L0 = x - x0, R0 = x1 - (x + w), T0 = y - y0, B0 = y1 - (y + h);
+    // lati: la prima e l'ultima colonna proseguono a sinistra e a destra, la prima e l'ultima riga sopra e sotto
+    if (L0 > ov) X.drawImage(L, k, 0, 1, ch, x0, y, L0 + ov, h);
+    if (R0 > ov) X.drawImage(L, cw - k - 1, 0, 1, ch, x + w - ov, y, R0 + ov, h);
+    if (T0 > ov) X.drawImage(L, 0, k, cw, 1, x, y0, w, T0 + ov);
+    if (B0 > ov) X.drawImage(L, 0, ch - k - 1, cw, 1, x, y + h - ov, w, B0 + ov);
+    // angoli: il pixel d'angolo della bandiera
+    if (L0 > ov && T0 > ov) X.drawImage(L, k, k, 1, 1, x0, y0, L0 + ov, T0 + ov);
+    if (R0 > ov && T0 > ov) X.drawImage(L, cw - k - 1, k, 1, 1, x + w - ov, y0, R0 + ov, T0 + ov);
+    if (L0 > ov && B0 > ov) X.drawImage(L, k, ch - k - 1, 1, 1, x0, y + h - ov, L0 + ov, B0 + ov);
+    if (R0 > ov && B0 > ov) X.drawImage(L, cw - k - 1, ch - k - 1, 1, 1, x + w - ov, y + h - ov, R0 + ov, B0 + ov);
   }
 
   // ---------------- proiezione e geometrie ----------------
@@ -323,12 +330,9 @@
     X.clip(cl.path);
     // fondo col colore principale: le code dell'impero fuori dal riquadro della bandiera non restano vuote
     X.fillStyle = solid; X.fill(cl.path);
-    drawFlag(X, src, er, pxs, FLAG_STRETCH);
+    drawFlag(X, src, er, pxs, FLAG_STRETCH, cl.b || er); // i bordi della bandiera coprono tutto l'impero
     X.restore();
-    if (cl.outliers.length) {
-      const slack = Math.max(er[2] - er[0], er[3] - er[1]) * 0.01;
-      for (const p of cl.outliers) if (!inside(p.b, er, slack)) { X.fillStyle = solid; X.fill(p.p); }
-    }
+    // isole lontane comprese: prendono anche loro il prolungamento della bandiera, mai una tinta unita inventata
   }
   function strokeBorders(X, list, pxs) {
     X.lineJoin = "round";

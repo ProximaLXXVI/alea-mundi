@@ -144,16 +144,14 @@
         }
       } else {
         if (debug) { X.strokeStyle = `rgba(${COL[t.k]},0.6)`; X.lineWidth = 1.2 / k; strokeLine(X, g); } // controllo dei percorsi
-        // mezzi in viaggio (uno ogni ~35 di valore, massimo 3), velocità costante sullo schermo, aerei più veloci
-        const nv = Math.min(3, 1 + Math.floor(t.v / 35));
-        const per = Math.max(7000, (g.L * k * 40) / (t.k === "aria" ? 2.2 : 1));
+        // mezzi in viaggio: andata o ritorno, partenze e velocità diverse, sosta in porto tra un viaggio e l'altro
         const trail = (t.k === "aria" ? 110 : 85) / k, N = 14;
-        for (let j = 0; j < nv; j++) {
-          const sPos = (reduce ? 0.5 : (now / per + t.id * 0.37 + j / nv) % 1) * g.L;
-          let prev = at(g, sPos - trail);
+        for (const v of fleet(t, g, now)) {
+          const back = (x) => v.s - v.dir * x; // la scia sta dietro al mezzo, nel verso da cui arriva
+          let prev = at(g, back(trail));
           for (let i = 1; i <= N; i++) {
-            const cur = at(g, sPos - trail * (1 - i / N));
-            if (!cur[3] && !prev[3] && sPos - trail * (1 - i / N) > 0) {
+            const sx = back(trail * (1 - i / N)), cur = at(g, sx);
+            if (!cur[3] && !prev[3] && sx > 0 && sx < g.L) {
               const f = i / N;
               X.strokeStyle = `rgba(${COL[t.k]},${(0.7 * f * f).toFixed(3)})`;
               X.lineWidth = lw * (0.35 + 0.9 * f);
@@ -161,8 +159,8 @@
             }
             prev = cur;
           }
-          const p = at(g, sPos);
-          vehicle(X, t.k, p[0], p[1], p[2], k);
+          const p = at(g, v.s);
+          vehicle(X, t.k, p[0], p[1], p[2] + (v.dir < 0 ? Math.PI : 0), k);
         }
       }
       // notizia sulla tratta: la rotta si illumina e un'onda si allarga dal centro
@@ -188,15 +186,32 @@
     X.restore();
   }
   const hubs = new Map();
+  // numero pseudo-casuale fisso per (tratta, mezzo, proprietà): ogni mezzo ha il suo carattere, uguale a ogni disegno
+  const hh = (a, b, c) => { const x = Math.sin(a * 12.9898 + b * 78.233 + c * 37.719) * 43758.5453; return x - Math.floor(x); };
+  // mezzi in viaggio ora su una tratta: [{ s: distanza dal primo estremo, dir: +1 andata / -1 ritorno }]
+  // Aerei: 1 (2 sulle tratte ricche); navi: fino a 3; convogli: fino a 2. Ogni mezzo ha verso, velocità (±20%),
+  // partenza e sosta in porto sue (25-115% del viaggio): niente file ordinate, a volte la tratta resta vuota.
+  // Tempi legati alla lunghezza vera della rotta, non allo zoom: ingrandendo i mezzi non saltano.
+  function fleet(t, g, now) {
+    const nv = t.k === "aria" ? (t.v >= 60 ? 2 : 1) : t.k === "mare" ? Math.min(3, 1 + Math.floor(t.v / 35)) : Math.min(2, 1 + Math.floor(t.v / 45));
+    const base = Math.max(8000, g.L * 55) / (t.k === "aria" ? 2.2 : 1);
+    const out = [];
+    for (let j = 0; j < nv; j++) {
+      const dir = hh(t.id, j, 1) < 0.5 ? 1 : -1;
+      if (reduce) { out.push({ s: g.L * (0.3 + 0.4 * hh(t.id, j, 4)), dir }); continue; }
+      const T = base / (0.8 + 0.4 * hh(t.id, j, 2)), dw = 0.25 + 0.9 * hh(t.id, j, 3);
+      const p = ((now / (T * (1 + dw)) + hh(t.id, j, 4)) % 1) * (1 + dw);
+      if (p > 1) continue; // in sosta: carico e scarico
+      out.push({ s: dir > 0 ? p * g.L : (1 - p) * g.L, dir });
+    }
+    return out;
+  }
   // quanto un mezzo è vicino a un estremo (0-1): fa brillare il porto quando una nave arriva o parte
   function arrive(t, g, k, now, end) {
     if (reduce) return 0;
-    const nv = Math.min(3, 1 + Math.floor(t.v / 35)), per = Math.max(7000, (g.L * k * 40) / (t.k === "aria" ? 2.2 : 1)), near = 22 / k;
+    const near = 22 / k;
     let best = 0;
-    for (let j = 0; j < nv; j++) {
-      const s = ((now / per + t.id * 0.37 + j / nv) % 1) * g.L, d = end ? g.L - s : s;
-      if (d < near) best = Math.max(best, 1 - d / near);
-    }
+    for (const v of fleet(t, g, now)) { const d = end ? g.L - v.s : v.s; if (d < near) best = Math.max(best, 1 - d / near); }
     return best;
   }
   function hub(X, h, k) {

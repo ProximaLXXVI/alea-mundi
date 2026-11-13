@@ -263,6 +263,15 @@
   // cronaca
   rule(`Cade (.+) \\(fino a (\\d+) territori\\), eliminato da (.+)`, (m) => `Fall of ${P(m[1])} (peak of ${m[2]} territories), eliminated by ${P(m[3])}`);
   // commercio
+  const RK = "(rotta navale|corridoio|tratta aerea)", rk = (x) => ({ "rotta navale": "sea route", corridoio: "corridor", "tratta aerea": "air route" }[x]);
+  rule(`Accordo commerciale tra alleati: ${RK} (.+)`, (m) => `Trade agreement between allies: ${rk(m[1])} ${route(m[2])}`);
+  rule(`L'alleanza si estende ai commerci: ${RK} (.+)`, (m) => `The alliance extends to trade: ${rk(m[1])} ${route(m[2])}`);
+  rule(`Riapertura dei commerci dopo la pace: ${RK} (.+)`, (m) => `Trade resumes after the peace: ${rk(m[1])} ${route(m[2])}`);
+  rule(`Normalizzazione dei rapporti: ${RK} (.+)`, (m) => `Relations normalised: ${rk(m[1])} ${route(m[2])}`);
+  rule(`Guerra prolungata: chiusa la tratta (.+)`, (m) => `Prolonged war: route ${route(m[1])} closed`);
+  rule(`Commerci interrotti dalla guerra: ${RK} (.+)`, (m) => `Trade halted by the war: ${rk(m[1])} ${route(m[2])}`);
+  rule(`Rottura diplomatica: (.+) chiudono la tratta (.+)`, (m) => `Diplomatic rupture: ${list(m[1])} close route ${route(m[2])}`);
+  rule(`Regimi ostili: soppressa la tratta (.+)`, (m) => `Hostile regimes: route ${route(m[1])} suspended`);
   rule(`Accordo commerciale: nuova rotta navale (.+)`, (m) => `Trade agreement: new sea route ${route(m[1])}`);
   rule(`Aperta la rotta navale (.+)`, (m) => `Sea route ${route(m[1])} opened`);
   rule(`Aperto il corridoio commerciale (.+)`, (m) => `Trade corridor ${route(m[1])} opened`);
