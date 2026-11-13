@@ -1,0 +1,42 @@
+// Carica il motore di GeoDadi (gli stessi file del gioco) fuori dal browser.
+// Restituisce G = GD.game con salvataggi in memoria (niente localStorage).
+const fs = require("fs");
+const path = require("path");
+const vm = require("vm");
+
+const JS = path.join(__dirname, "..", "js");
+const FILES = ["../vendor/topojson-client.min.js", "data.js", "flaggen.js", "names.js", "storici.js", "politica.js", "lore.js", "game.js"];
+
+let CHIAVI = null;
+function chiaviBandiere() {
+  if (!CHIAVI) {
+    // su GitHub non c'è js/flags.js (23 MB, solo per l'app): bastano i file leggeri di build/out-flags
+    const OUTF = path.join(__dirname, "..", "build", "out-flags");
+    if (!fs.existsSync(path.join(JS, "flags.js")) && fs.existsSync(OUTF)) {
+      CHIAVI = {};
+      for (const f of fs.readdirSync(OUTF)) if (/\.(svg|png)$/.test(f)) CHIAVI[f.replace(/\.(svg|png)$/, "")] = "flags/" + f;
+      return CHIAVI;
+    }
+    const s = fs.readFileSync(path.join(JS, "flags.js"), "utf8");
+    const F = JSON.parse(s.slice(s.indexOf("=") + 1, s.lastIndexOf(";")));
+    CHIAVI = {};
+    for (const k in F) CHIAVI[k] = "flags/" + k + (F[k].startsWith("data:image/png") ? ".png" : ".svg");
+  }
+  return CHIAVI;
+}
+
+function caricaMotore() {
+  const mem = {};
+  const ctx = { console, Math, Date, JSON, Object, Array, Set, Map, Number, String, encodeURIComponent, performance };
+  ctx.window = ctx;
+  ctx.localStorage = { getItem: (k) => (k in mem ? mem[k] : null), setItem: (k, v) => { mem[k] = String(v); }, removeItem: (k) => { delete mem[k]; } };
+  vm.createContext(ctx);
+  for (const f of FILES) vm.runInContext(fs.readFileSync(path.join(JS, f), "utf8"), ctx, { filename: f });
+  // il motore sceglie nomi e bandiere storiche solo se la bandiera esiste: servono le chiavi, non le immagini.
+  // Valore = percorso del file che il sito pubblico scarica (build/flags-slim.js).
+  ctx.FLAG_DATA = {};
+  Object.assign(ctx.FLAG_DATA, chiaviBandiere());
+  return ctx.GD.game;
+}
+
+module.exports = { caricaMotore };

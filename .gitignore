@@ -1,0 +1,25 @@
+# pesanti o solo per l'app sul PC
+node_modules/
+build/node_modules/
+js/flags.js
+js/emblems.js
+js/armoria-charges.js
+build/flagcache/
+build/armoria-api/
+build/shots/
+build/*.geojson
+build/emblemi-raw*.json
+chatgpt-bandiere/
+flags/
+*.ico
+
+# generati
+dist/
+server/dati/
+dati/
+
+# segreti (mai su GitHub)
+.env
+.env.*
+.dev.vars
+*.pem

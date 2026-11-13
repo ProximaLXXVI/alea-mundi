@@ -1,0 +1,1025 @@
+40	Stati Uniti d'Africa
+40	Federazione Mondiale
+37	Unione del Golfo
+37	Repubblica Federale d'Europa
+33	Impero di Gran Bretagna
+33	Repubblica Federale d'Asia
+31	Unione del Maghreb Arabo
+31	Repubblica Federale delle Americhe
+31	Gran Colombia
+30	Federazione dell'Africa Orientale
+30	Repubblica Federale di Jugoslavia
+29	Unione Iberica
+28	Repubblica Federale del Centro America
+25	Unione d'Asia
+25	Stati Uniti d'Europa
+25	Stati Uniti della Terra
+22	Repubblica Socialista Mondiale
+21	Confederazione degli Stati del Sahel
+19	Confederazione di Senegambia
+18	Impero d'Etiopia
+18	Province Unite del Río de la Plata
+18	Federazione d'Australasia
+17	Federazione Indocinese
+17	Repubblica Somala
+16	Corea
+14	Califfato Universale
+14	Grande Romania
+14	Grande Marocco
+13	Regni Uniti di Svezia e Norvegia
+13	Unione d'Europa
+13	Stati Uniti delle Americhe
+13	Federazione del Mali
+13	Regno Unito del Lesotho e Sudafrica
+12	Federazione delle Indie Occidentali
+12	Unione degli Stati Africani
+12	Federazione di Etiopia ed Eritrea
+12	Regno Unito dei Paesi Bassi
+12	Grande Siria
+12	Unione degli Stati Turchi
+11	Unione delle Repubbliche Socialiste d'Europa
+11	Federazione Araba
+11	Unione delle Americhe
+11	Confederazione Perù-Boliviana
+11	Impero di Saint Kitts e Nevis
+11	Repubblica Unita di Timor Est e Indonesia
+11	Repubblica Federale del Medio Oriente
+10	Repubblica Federale d'Oceania
+10	Cecoslovacchia
+10	India Indivisa
+10	Confederazione Polacco-Lituana
+9	Impero Messicano
+9	Repubblica Confederale Democratica di Koryo
+9	Repubblica di Cina
+9	Unione di Kalmar
+9	Impero d'Australia
+8	Unione del Medio Oriente
+8	Repubblica Unita di Namibia e Sudafrica
+8	Impero del Belgio
+8	Regno d'Egitto e del Sudan
+8	Impero di Grenada
+8	Repubblica Unita di Finlandia e Svezia
+8	Impero di Canada
+8	Impero Russo
+8	Impero di Monaco
+8	Unione delle Repubbliche Socialiste delle Americhe
+8	Impero Universale del Lugansk
+7	Repubblica Unita di Palestina ed Egitto
+7	Maphilindo
+7	Repubblica Unita del Benin e Nigeria
+7	Austria-Ungheria
+7	Impero dei Paesi Bassi
+7	Repubblica Unita del Haiti e Rep. Dominicana
+7	Impero Universale del Doneck
+7	Regno Unito di Giamaica e Cuba
+7	Impero Universale d'Ossezia del Sud
+7	Unione delle Repubbliche Socialiste d'Asia
+7	Regno Unito di Gran Bretagna e Irlanda
+7	Impero d'Antigua e Barbuda
+7	Repubblica Unita d'Uruguay e Argentina
+7	Danimarca-Norvegia
+6	Repubblica Unita d'Uruguay e Brasile
+6	Unione delle Repubbliche Socialiste d'Oceania
+6	Grande Albania
+6	Impero delle Bahamas
+6	Unione d'Oceania
+6	Impero di Saint Vincent e Grenadine
+6	Impero del Bhutan
+6	Nuovo Impero Ottomano
+6	Repubblica Federale del Sud America
+6	Repubblica Unita di Namibia e Angola
+6	Repubblica Unita dello Sri Lanka e India
+6	Grande Somalia
+6	Grande Thailandia
+6	Impero Mongolo
+6	Impero Svedese
+5	Repubblica Unita del Perù e Colombia
+5	Repubblica Popolare Cinese
+5	Emirato Islamico d'Afghanistan e Pakistan
+5	Stati Arabi Uniti
+5	Impero del Brunei
+5	Impero Universale di Monaco
+5	Repubblica Popolare del Regno Unito
+5	Repubblica Unita d'Israele e Giordania
+5	Unione di Nicaragua e Costa Rica
+5	Impero Universale del Bhutan
+5	Impero d'Andorra
+5	Regno Unito di Danimarca e Germania
+5	Impero del Giappone
+5	Repubblica Unita di Botswana e Sudafrica
+5	Repubblica Socialista Americana
+5	Repubblica Unita di Finlandia e Norvegia
+5	Regno Unito di Cambogia e Vietnam
+5	Repubblica Unita di Singapore e Indonesia
+5	Unione del Camerun e Nigeria
+5	Stato Federale di Burkina Faso e Ghana
+5	Repubblica Federale di Jersey
+5	Repubblica Unita d'Europa
+5	Impero del Lussemburgo
+5	Repubblica Unita d'Armenia e Azerbaigian
+5	Grande Bulgaria
+5	Repubblica Unita di Panama e Costa Rica
+5	Repubblica Unita del Nepal e India
+5	Repubblica Araba Unita
+5	Repubblica Unita di Moldavia e Ucraina
+4	Confederazione Danubiana
+4	Federazione d'Iraq e Siria
+4	Regno Unito di Papua Nuova Guinea e Australia
+4	Repubblica Popolare del Porto Rico
+4	Repubblica Unita d'Irlanda e Gran Bretagna
+4	Califfato d'Asia
+4	Repubblica Unita di Guinea e Sierra Leone
+4	Repubblica Popolare d'Islanda
+4	Impero Universale d'Andorra
+4	Repubblica Unita del Bangladesh e India
+4	Repubblica Unita di Zambia e Tanzania
+4	Impero delle Isole Salomone
+4	Impero di Tonga
+4	Repubblica Federale d'Abcasia
+4	Repubblica Federale di Namibia
+4	Impero Universale di Transnistria
+4	Impero Universale di Norvegia
+4	Repubblica Popolare di Kiribati
+4	Repubblica Unita di Costa d'Avorio e Ghana
+4	Impero Universale delle Isole Salomone
+4	Unione del Tagikistan e Kirghizistan
+4	Unione del RD del Congo e Uganda
+4	Impero del Belize
+4	Impero Universale d'Antigua e Barbuda
+4	Repubblica Federale di Gambia
+4	Impero di Danimarca
+4	Repubblica Unita di Rep. Dominicana e Cuba
+4	Impero Universale del Giappone
+4	Repubblica Islamica d'Asia
+4	Repubblica Unita di Panama e Colombia
+4	Stato Federale del Gabon e Camerun
+4	Impero Universale di Nicaragua
+4	Impero Universale di Saint Lucia
+4	Impero di Giamaica
+4	Unione Sovietica
+4	Regno Arabo Unito
+4	Repubblica Federale delle Maldive
+4	Stato Federale di Guinea e Sierra Leone
+4	Repubblica Unita di Mongolia e Russia
+4	Impero Universale di Grenada
+4	Repubblica Unita d'Armenia e Turchia
+4	Impero di Saint Lucia
+4	Unione d'Uganda e RD del Congo
+4	Regno Unito d'Australia e Papua Nuova Guinea
+4	Repubblica Unita di Bulgaria e Grecia
+4	Impero Bizantino
+4	Impero del Liechtenstein
+4	Repubblica Unita di Cipro e Turchia
+4	Impero Universale di Saint Kitts e Nevis
+4	Repubblica Unita del Mozambico e Zimbabwe
+4	Unione del Ciad e Nigeria
+3	Repubblica Popolare delle Isole Vergini americane
+3	Repubblica Unita di Polonia e Ucraina
+3	Repubblica Popolare di Guernsey
+3	Repubblica Unita di Kenya ed Etiopia
+3	Repubblica Unita di Costa d'Avorio e Mali
+3	Repubblica Unita di Zambia e Sudafrica
+3	Repubblica Unita del Kosovo e Serbia
+3	Repubblica Unita di Sierra Leone e Guinea
+3	Impero Universale del Kuwait
+3	Repubblica Popolare di Saint-Martin
+3	Repubblica Unita di Rep. Dominicana e Haiti
+3	Repubblica Unita di Cechia e Austria
+3	Repubblica Unita d'Ucraina e Romania
+3	Unione del Congo e Camerun
+3	Unione di Siria e Turchia
+3	Unione delle Repubbliche Socialiste d'Africa
+3	Repubblica Unita d'Asia
+3	Repubblica Popolare delle Isole Cook
+3	Repubblica Unita del Nepal e Cina
+3	Repubblica Unita di Polonia e Russia
+3	Federazione d'Iraq e Turchia
+3	Repubblica Unita di Costa d'Avorio e Guinea
+3	Repubblica Unita di Lettonia e Russia
+3	Unione Nordamericana
+3	Repubblica Federale d'Africa
+3	Federazione degli Stati Uniti e Messico
+3	Federazione di Svizzera e Italia
+3	Unione del Togo e Benin
+3	Unione del Togo
+3	Repubblica Unita di Grecia e Turchia
+3	Repubblica Unita d'Estonia e Finlandia
+3	Impero Universale di Papua Nuova Guinea
+3	Repubblica Federale d'Islanda
+3	Repubblica Unita del Malawi e Mozambico
+3	Regno Unito di Malaysia e Indonesia
+3	Unione di Guinea-Bissau e Guinea
+3	Unione di Rep. Pop. di Doneck e Rep. Pop. di Lugansk
+3	Repubblica Federale di Tanzania
+3	Repubblica Popolare delle Figi
+3	Impero Tedesco
+3	Impero Austro-Ungarico
+3	Repubblica Federale di Cipro del Nord
+3	Unione del Togo e Ghana
+3	Repubblica Islamica d'Indonesia
+3	Unione del Kirghizistan e Kazakistan
+3	Grande Grecia
+3	Repubblica Popolare Federale di Cuba e Haiti
+3	Impero di Norvegia
+3	Repubblica Federale di Sierra Leone
+3	Impero del Marocco
+3	Repubblica Unita di Finlandia e Russia
+3	Repubblica Popolare del Senegal
+3	Regno Unito di Papua Nuova Guinea e Indonesia
+3	Federazione d'Etiopia e Kenya
+3	Impero Universale del Lussemburgo
+3	Stato Federale di Birmania e India
+3	Stato dell'Unione di Russia e Bielorussia
+3	Impero Universale di Siria
+3	Impero Universale del Kazakistan
+3	Repubblica Unita di Bulgaria e Serbia
+3	Impero Universale del Marocco
+3	Repubblica Federale di Ghana
+3	Repubblica Unita del Cile e Perù
+3	Repubblica Unita di Croazia e Ungheria
+3	Impero del Qatar
+3	Impero Universale del Belgio
+3	Serbia e Montenegro
+3	Repubblica Popolare delle Maldive
+3	Impero Francese
+3	Repubblica Federale delle Isole Vergini britanniche
+3	Emirato Islamico d'Afghanistan e Uzbekistan
+3	Repubblica Popolare del Belgio
+3	Repubblica Unita del Perù ed Ecuador
+3	Repubblica Federale del Sud-Est Asiatico
+3	Repubblica Unita del Perù e Brasile
+3	Grande Indonesia
+3	Repubblica Unita del Mauritius e Francia
+3	Repubblica Unita del Cile e Bolivia
+3	Repubblica Unita del Mozambico e Malawi
+3	Repubblica Unita d'Ucraina e Russia
+3	Repubblica Unita del Cile e Brasile
+3	Repubblica Socialista Sovietica Ucraina
+3	Impero Universale d'Australia
+3	Stato Federale del Niger e Ciad
+3	Repubblica Unita d'Angola e RD del Congo
+3	Unione del Turkmenistan e Kazakistan
+3	Impero Universale di Venezuela
+3	Impero Universale di Tonga
+3	Repubblica Unita di Romania e Ungheria
+3	Repubblica Unita di Taiwan e Filippine
+3	Unione di Georgia e Turchia
+3	Impero di Nuova Zelanda
+3	Impero del Kuwait
+3	Stati Uniti d'Oceania
+3	Repubblica Unita di Bulgaria e Romania
+3	Repubblica Unita di Serbia e Romania
+3	Unione del Camerun
+3	Repubblica Unita del Paraguay e Argentina
+3	Repubblica Federale delle Isole Marianne Settentrionali
+3	Repubblica Popolare di Groenlandia
+3	Repubblica Unita di Macedonia del Nord e Turchia
+3	Repubblica Popolare del Bangladesh
+3	Regno d'Arabia
+3	Federazione del Pakistan e Iran
+3	Repubblica Unita d'Israele ed Egitto
+3	Impero Universale del RD del Congo
+2	Federazione di Somalia ed Etiopia
+2	Repubblica Unita di Macedonia del Nord e Grecia
+2	Regno Unito di Giordania e Israele
+2	Repubblica Popolare di Polinesia francese
+2	Repubblica Federale dei Caraibi
+2	Regno Unito d'Australia e Francia
+2	Unione del Sudan del Sud e Uganda
+2	Regno Unito di Norvegia e Russia
+2	Federazione di Germania e Lussemburgo
+2	Federazione d'Iraq e Arabia Saudita
+2	Unione del Congo e Angola
+2	Repubblica Unita di Liberia e Costa d'Avorio
+2	Unione di Bielorussia e Polonia
+2	Repubblica Popolare dell'Angola
+2	Repubblica Unita di Ghana e Togo
+2	Impero Khmer
+2	Stati Uniti del Medio Oriente
+2	Repubblica Unita del Paraguay e Perù
+2	Regno Unito del Giappone e Corea del Sud
+2	Regno d'Eswatini e Mozambico
+2	Emirato Islamico d'Afghanistan e Cina
+2	Repubblica Popolare di Gibuti
+2	Impero Universale dei Paesi Bassi
+2	Impero di Malaysia
+2	Impero Universale del Sudan
+2	Repubblica Popolare di Sint Maarten
+2	Repubblica Federale di Sahara Occidentale
+2	Regno Unito di Svezia e Finlandia
+2	Repubblica Popolare d'Israele
+2	Repubblica Popolare di Montserrat
+2	Repubblica Unita del Malawi e Zambia
+2	Repubblica Federale dell'Asia Orientale
+2	Repubblica Federale delle Isole Marshall
+2	Repubblica Unita di Ghana e Costa d'Avorio
+2	Repubblica Federale di Polonia
+2	Repubblica Popolare di Tonga
+2	Repubblica Federale delle Isole Cayman
+2	Repubblica Federale del Portogallo
+2	Repubblica Popolare d'Uruguay
+2	Unione del Turkmenistan e Iran
+2	Repubblica Unita del Bangladesh e Thailandia
+2	Repubblica Federale di Montserrat
+2	Repubblica Popolare di Turchia
+2	Unione di Turchia e Iran
+2	Federazione di Bosnia ed Erzegovina e Montenegro
+2	Repubblica Popolare d'Isola di Man
+2	Federazione del Pakistan e Afghanistan
+2	Unione dello Zimbabwe e Zambia
+2	Repubblica Unita di Costa Rica e Nicaragua
+2	Repubblica Unita di Grecia e Romania
+2	Commonwealth Britannico
+2	Impero Universale di Tuvalu
+2	Repubblica Federale di Bermuda
+2	Repubblica Federale di San Marino
+2	Impero Universale di Gran Bretagna
+2	Repubblica Popolare del Turks e Caicos
+2	Stato Federale di Guinea-Bissau e Guinea
+2	Repubblica Unita del Benin e Burkina Faso
+2	Unione di Georgia e Russia
+2	Unione delle Repubbliche Socialiste del Sud-Est Asiatico
+2	Repubblica Popolare di Croazia
+2	Repubblica Popolare di Bosnia ed Erzegovina
+2	Unione del Tagikistan e Afghanistan
+2	Repubblica Popolare Socialista d'Albania
+2	Impero Universale del Qatar
+2	Regno Unito del Giappone e Russia
+2	Repubblica Unita del Malawi e Tanzania
+2	Repubblica Federale del Cile
+2	Repubblica Unita d'Ungheria e Slovacchia
+2	Federazione del Pakistan e Cina
+2	Repubblica Islamica del Pakistan
+2	Unione d'Azerbaigian e Iran
+2	Repubblica Socialista Spagnola
+2	Repubblica Popolare delle Isole Salomone
+2	Impero Universale di Cuba
+2	Repubblica Unita d'Afghanistan e Turkmenistan
+2	Repubblica Unita di Zambia e Malawi
+2	Unione del Tagikistan e Pakistan
+2	Repubblica Federale del Nord America
+2	Unione Europea
+2	Regno Unito di Norvegia e Finlandia
+2	Regno d'Oman e Yemen
+2	Repubblica Unita di Guatemala e Messico
+2	Unione d'Algeria e Mali
+2	Regno Unito di Giordania e Palestina
+2	Repubblica Federale d'Isola di Man
+2	Repubblica Islamica d'Albania
+2	Repubblica Islamica d'Europa
+2	Repubblica Popolare di Tanzania
+2	Unione d'Algeria
+2	Repubblica Popolare d'Ecuador
+2	Repubblica Unita d'Armenia e Iran
+2	Regno Unito di Canada e Stati Uniti
+2	Repubblica Unita di Namibia e Zambia
+2	Unione del Kirghizistan e Afghanistan
+2	Repubblica Unita del Somaliland ed Etiopia
+2	Repubblica Unita di Sudafrica e Mozambico
+2	Unione di Rep. Centrafricana e Camerun
+2	Repubblica Unita d'Albania e Kosovo
+2	Repubblica Federale d'Artsakh
+2	Repubblica Popolare del Capo Verde
+2	Impero Universale del Belize
+2	Repubblica Unita d'Albania e Grecia
+2	Repubblica Popolare Federale di Papua Nuova Guinea e Indonesia
+2	Repubblica Popolare Ellenica
+2	Confederazione Germanica
+2	Repubblica Unita di Ghana e Burkina Faso
+2	Repubblica Federale d'Armenia
+2	Impero Universale del Brunei
+2	Repubblica Popolare di Papua Nuova Guinea
+2	Repubblica Islamica degli Emirati Arabi Uniti
+2	Regno d'Arabia Saudita e Iraq
+2	Repubblica Federale d'Israele
+2	Impero d'Austria
+2	Unione del Turkmenistan e Afghanistan
+2	Repubblica Unita di Romania e Ucraina
+2	Regno Unito di Malaysia e Thailandia
+2	Repubblica Unita del Perù e Cile
+2	Repubblica Federale del Malawi
+2	Impero di Papua Nuova Guinea
+2	Impero Universale di Bielorussia
+2	Unione di Venezuela e Paesi Bassi
+2	Repubblica Unita di Macedonia del Nord e Serbia
+2	Repubblica Unita di Botswana e Mozambico
+2	Unione di Tunisia e Niger
+2	Stato Federale del Mali e Algeria
+2	Repubblica Unita del Kosovo e Romania
+2	Repubblica Unita d'Israele e Libano
+2	Impero Universale di Cambogia
+2	Impero Universale dello Zimbabwe
+2	Repubblica Unita d'Ucraina e Transnistria
+2	Repubblica Popolare di Nigeria
+2	Repubblica Unita dello Yemen e Arabia Saudita
+2	Repubblica Unita del Gabon e RD del Congo
+2	Impero Universale di Saint Vincent e Grenadine
+2	Regno Unito di Cambogia e Laos
+2	Repubblica Federale di Saint-Martin
+2	Repubblica Federale di Mongolia
+2	Impero Universale di Tunisia
+2	Repubblica Islamica d'Iraq
+2	Repubblica Popolare di Saint-Barthélemy
+2	Unione di Venezuela e Brasile
+2	Repubblica Popolare di Bolivia
+2	Stato Federale del Sudan ed Etiopia
+2	Repubblica Unita di Bolivia e Brasile
+2	Repubblica Unita di Palestina e Israele
+2	Impero Universale di Canada
+2	Intermarium
+2	Stato Federale di Guinea e Costa d'Avorio
+2	Repubblica Popolare Federale degli Stati Uniti e Messico
+2	Stati Uniti del Sud America
+2	Regno Unito di Thailandia e Malaysia
+2	Repubblica Popolare del Malawi
+2	Stato Federale del Mali e Guinea
+2	Unione del Sudan del Sud e Sudan
+2	Repubblica Unita del Haiti e Cuba
+2	Repubblica Federale del Haiti
+2	Impero di Spagna
+2	Repubblica Unita del Senegal e Algeria
+2	Impero Universale delle Bahamas
+2	Repubblica Federale del Turks e Caicos
+2	Repubblica Federale di Guinea-Bissau
+2	Unione del RD del Congo e Angola
+2	Regno Unito di Norvegia e Danimarca
+2	Repubblica Popolare del Camerun
+2	Unione del Kazakistan e Cina
+2	Repubblica Islamica di Tunisia
+2	Repubblica Popolare delle Comore
+2	Repubblica Federale del Mauritius
+2	Repubblica Unita del Sudan e Nigeria
+2	Repubblica Unita del Niger e Algeria
+2	Federazione d'Austria e Italia
+2	Repubblica Popolare Federale del Laos e Vietnam
+2	Repubblica Islamica d'Iran e Pakistan
+2	Impero di Thailandia
+2	Repubblica Unita del Malawi e Sudafrica
+2	Federazione del Messico e Stati Uniti
+2	Repubblica Federale dello Sri Lanka
+2	Stato Federale di Burkina Faso e Togo
+2	Repubblica Unita di Grecia e Albania
+2	Repubblica Popolare delle Fær Øer
+2	Unione del Togo e Burkina Faso
+2	Repubblica Unita del Paraguay e Bolivia
+2	Repubblica Unita di Colombia e Perù
+2	Repubblica Unita di Tanzania e Kenya
+2	Repubblica Unita di Lettonia e Bielorussia
+2	Repubblica Unita del Mozambico e Tanzania
+2	Unione di Russia e Giappone
+2	Repubblica Unita d'Angola e Zambia
+2	Unione del Burundi e Ruanda
+2	Federazione d'Iraq e Iran
+2	Unione del Sudan del Sud
+2	Unione del Kirghizistan e Cina
+2	Repubblica Popolare d'India
+2	Unione del Togo e Niger
+2	Unione dello Zimbabwe e Mozambico
+2	Regno Unito di Giordania ed Egitto
+2	Unione d'Uzbekistan e Afghanistan
+2	Repubblica Unita d'Ucraina e Polonia
+2	Repubblica Popolare del Madagascar
+2	Repubblica Democratica Popolare del Laos
+2	Repubblica Federale delle Filippine
+2	Impero Universale di Rep. Centrafricana
+2	Repubblica Federale di Samoa
+2	Repubblica Popolare di Namibia
+1	Unione d'Egitto e Libia
+1	Unione dello Zimbabwe e Lesotho
+1	Unione del Tagikistan e Cina
+1	Regno Unito dei Paesi Bassi e Venezuela
+1	Repubblica Unita di Croazia e Romania
+1	Repubblica Unita del Tagikistan e Cina
+1	Repubblica Popolare Federale di Costa d'Avorio e Mali
+1	Repubblica Popolare di Svizzera
+1	Repubblica Unita del Tagikistan e Vietnam
+1	Repubblica Popolare d'Artsakh
+1	Repubblica Islamica d'Iraq e Siria
+1	Repubblica Unita del Honduras e Nicaragua
+1	Confederazione d'Asia
+1	Repubblica Unita di Slovenia e Ucraina
+1	Repubblica Unita di Serbia e Grecia
+1	Unione dell'Europa Orientale
+1	Unione di Georgia e Ossezia del Sud
+1	Repubblica Popolare d'Abcasia
+1	Impero Universale del Turkmenistan
+1	Impero Universale d'Azerbaigian
+1	Repubblica Federale di Guinea
+1	Repubblica Popolare del Honduras
+1	Repubblica Federale di Cipro
+1	Impero Universale di Nuova Zelanda
+1	Repubblica Islamica delle Maldive
+1	Repubblica Islamica del Marocco
+1	Repubblica Popolare del Wallis e Futuna
+1	Repubblica Popolare Federale del Vietnam e Thailandia
+1	Unione del Turkmenistan e Uzbekistan
+1	Unione del Ciad e Niger
+1	Unione del Kirghizistan e Iran
+1	Repubblica Popolare d'Antigua e Barbuda
+1	Impero Universale del Camerun
+1	Impero Universale di Finlandia
+1	Repubblica Federale di Nauru
+1	Impero Universale d'Egitto
+1	Regno Unito dei Paesi Bassi e Francia
+1	Comune di Francia
+1	Regno Unito del Belgio e Lussemburgo
+1	Regno Unito di Cambogia e Thailandia
+1	Regno Unito del Belgio e Germania
+1	Repubblica Unita di Trinidad e Tobago e Colombia
+1	Unione del Ciad e RD del Congo
+1	Unione d'Algeria e Libia
+1	Regno d'Arabia Saudita e Yemen
+1	Repubblica Popolare del Pakistan
+1	Repubblica Unita di Costa d'Avorio e Senegal
+1	Stato Federale del Niger e Algeria
+1	Repubblica Popolare di Slovenia
+1	Unione d'Afghanistan e Cina
+1	Repubblica Popolare Federale di Germania e Polonia
+1	Repubblica Popolare dei Paesi Bassi
+1	Federazione di Svizzera e Francia
+1	Federazione degli Emirati Arabi Uniti e Oman
+1	Impero Olandese
+1	Repubblica Federale di Saint-Pierre e Miquelon
+1	Stato Federale del Sudan ed Egitto
+1	Unione del RD del Congo e Zambia
+1	Regno Unito di Malaysia e Filippine
+1	Repubblica Unita d'Indonesia e Timor Est
+1	Unione di Rep. Centrafricana e Congo
+1	Emirato Islamico d'Afghanistan e Kazakistan
+1	Repubblica Islamica d'Iran e Arabia Saudita
+1	Repubblica Federale di Palau
+1	Impero Universale del Togo
+1	Repubblica Unita di Francia e Madagascar
+1	Unione del Lugansk e Bielorussia
+1	Stato Federale del Sudan e Ciad
+1	Repubblica Popolare di Malta
+1	Unione del RD del Congo e Ruanda
+1	Repubblica Unita d'Israele e Palestina
+1	Repubblica Popolare del Kosovo
+1	Unione delle Repubbliche Socialiste del Mediterraneo
+1	Repubblica Unita di Panama e Brasile
+1	Repubblica Popolare del Togo
+1	Repubblica Federale di Lettonia
+1	Repubblica Federale di Slovacchia
+1	Impero Universale di Turchia
+1	Unione d'Eritrea
+1	Repubblica Federale del Bangladesh
+1	Impero Universale d'Eritrea
+1	Repubblica Unita di Moldavia e Transnistria
+1	Regno Unito di Nuova Zelanda e Stati Uniti
+1	Repubblica Unita di Romania e Serbia
+1	Repubblica Unita di Palestina e Giordania
+1	Federazione d'Austria e Cechia
+1	Repubblica Popolare di Lettonia
+1	Unione di Rep. Centrafricana e Sudan del Sud
+1	Unione d'Angola e Sudafrica
+1	Stato Federale del Niger e Benin
+1	Repubblica Popolare Federale del Laos e Cina
+1	Repubblica Unita di Grecia e Macedonia del Nord
+1	Repubblica Unita di Sudafrica e Lesotho
+1	Impero Universale d'El Salvador
+1	Unione d'Egitto e Israele
+1	Impero Universale di Malaysia
+1	Impero Universale del Liechtenstein
+1	Repubblica Federale di Sudafrica
+1	Repubblica Popolare di Nuova Caledonia
+1	Repubblica Popolare Federale del Laos e Cambogia
+1	Repubblica Popolare Federale di Cina e Birmania
+1	Regno del Kuwait e Iraq
+1	Federazione di Nigeria e Benin
+1	Repubblica Popolare di Lituania
+1	Repubblica Unita di Slovacchia e Ungheria
+1	Repubblica Unita d'Albania e Bulgaria
+1	Repubblica Unita di Kenya e Yemen
+1	Federazione del Pakistan e India
+1	Repubblica Unita del Kosovo e Bulgaria
+1	Regno d'Arabia Saudita ed Egitto
+1	Repubblica Unita del Mozambico e Sudafrica
+1	Repubblica Popolare Federale di Slovacchia e Ungheria
+1	Repubblica Federale di Romania
+1	Unione di Bolivia
+1	Impero Universale di Bolivia
+1	Unione di Cuba e Haiti
+1	Repubblica Popolare di Guinea Equatoriale
+1	Repubblica Popolare del Bahrein
+1	Federazione d'Etiopia e RD del Congo
+1	Repubblica Unita del Sudan ed Egitto
+1	Repubblica Popolare Federale di Guinea Equatoriale e Camerun
+1	Repubblica Unita dell'Europa Orientale
+1	Stato Federale di Libia e Algeria
+1	Repubblica Islamica di Burkina Faso
+1	Impero Universale del Burundi
+1	Repubblica Popolare di Samoa
+1	Unione di Bielorussia e Ucraina
+1	Unione di Tunisia e Libia
+1	Repubblica Unita di Lituania e Svezia
+1	Repubblica Popolare Federale del Laos e Thailandia
+1	Repubblica Unita d'Angola e Sudan
+1	Unione di Corea del Sud e Giappone
+1	Stati Uniti del Mediterraneo
+1	Repubblica Federale del Benin
+1	Repubblica Federale di Mauritania
+1	Repubblica Federale d'Anguilla
+1	Repubblica Unita d'Angola e Namibia
+1	Repubblica Unita di Tanzania e Uganda
+1	Regno Unito di Giordania e Qatar
+1	Repubblica Unita di Slovacchia e Polonia
+1	Emirato Islamico d'Afghanistan e Nepal
+1	Repubblica Popolare di Libia
+1	Repubblica Popolare di Saint Kitts e Nevis
+1	Repubblica Unita d'Armenia e Giappone
+1	Unione di Cambogia e Vietnam
+1	Unione del Mali e Guinea
+1	Repubblica Unita del Cile e Colombia
+1	Repubblica Unita del Libano ed Egitto
+1	Unione del Gabon e Congo
+1	Repubblica Popolare di Palestina
+1	Unione di Tanzania e RD del Congo
+1	Repubblica Islamica di Siria e Giordania
+1	Repubblica Federale delle Isole Vergini americane
+1	Unione delle Repubbliche Socialiste dell'Africa Orientale
+1	Repubblica Popolare di Saint-Pierre e Miquelon
+1	Federazione di Bosnia ed Erzegovina e Ungheria
+1	Repubblica Unita di Kenya e Tanzania
+1	Stato Federale del Congo e Angola
+1	Repubblica Unita di Sudafrica e Tanzania
+1	Repubblica Unita del Congo e Angola
+1	Unione del Gabon e São Tomé e Príncipe
+1	Impero di Giordania
+1	Unione di Birmania e India
+1	Stato Federale di Rep. Dominicana e Haiti
+1	Repubblica Islamica di Cipro del Nord
+1	Impero Universale di Rep. Dominicana
+1	Federazione d'India e Bhutan
+1	Repubblica Unita di Lituania e Bielorussia
+1	Repubblica Unita di Bolivia e Argentina
+1	Repubblica Popolare Federale del Malawi e Sudafrica
+1	Repubblica Unita del Gabon e Camerun
+1	Repubblica Unita di Namibia e Zimbabwe
+1	Repubblica Popolare Federale di Francia e Gran Bretagna
+1	Repubblica Unita del Libano e Siria
+1	Repubblica Unita d'Italia e Germania
+1	Impero Universale di Guinea-Bissau
+1	Repubblica Federale di Costa d'Avorio
+1	Repubblica Federale del Libano
+1	Repubblica Federale di Singapore
+1	Impero Universale di Saint-Pierre e Miquelon
+1	Repubblica Unita di Namibia e Mozambico
+1	Repubblica Popolare di Malaysia
+1	Unione di Ruanda e RD del Congo
+1	Repubblica Unita d'Albania e Serbia
+1	Repubblica Unita di Birmania e India
+1	Repubblica Islamica del Senegal
+1	Unione del Ciad e Camerun
+1	Impero Universale del Madagascar
+1	Repubblica Unita di Lituania e Lettonia
+1	Unione del Tagikistan e Uzbekistan
+1	Repubblica Islamica del Mediterraneo
+1	Repubblica Unita degli Emirati Arabi Uniti e Iran
+1	Repubblica Unita d'Estonia e Bielorussia
+1	Unione di Russia e Georgia
+1	Unione del Niger e Ciad
+1	Repubblica Popolare delle Isole Marianne Settentrionali
+1	Repubblica Unita del Paraguay e Brasile
+1	Unione del Kirghizistan e Corea del Nord
+1	Unione del RD del Congo e Tanzania
+1	Repubblica Popolare di Guinea
+1	Repubblica Unita di Francia e Gran Bretagna
+1	Unione di Rep. Centrafricana e Sudan
+1	Repubblica Federale di Panama
+1	Impero del Lesotho
+1	Repubblica Federale del Sudan del Sud
+1	Repubblica Federale di Samoa Americane
+1	Repubblica Popolare di Rep. Pop. di Doneck
+1	Repubblica Popolare di Bermuda
+1	Unione del Burundi e RD del Congo
+1	Stato Federale di Thailandia e Malaysia
+1	Repubblica Unita del Malawi e RD del Congo
+1	Impero del Mali
+1	Repubblica Federale del Montenegro
+1	Stato Federale di Cuba e Haiti
+1	Impero Universale del Sudan del Sud
+1	Impero Universale d'Uganda
+1	Unione di Rep. Centrafricana e RD del Congo
+1	Repubblica Unita di Francia e Spagna
+1	Federazione d'Austria e Germania
+1	Repubblica Unita di Colombia e Brasile
+1	Unione del Kazakistan e Russia
+1	Repubblica Unita d'Angola e Sudafrica
+1	Stato Federale di Birmania e Cina
+1	Unione di Birmania e Cina
+1	Repubblica Popolare Federale di Grecia e Bulgaria
+1	Repubblica Unita di Guyana e Suriname
+1	Federazione di Svizzera e Liechtenstein
+1	Repubblica Popolare d'Eswatini
+1	Impero Universale del Niger
+1	Repubblica Unita di Tanzania e Ruanda
+1	Unione di Libia e Sudan
+1	Repubblica Unita d'Albania e Italia
+1	Repubblica Unita di Botswana e Zambia
+1	Repubblica Islamica d'Iraq e Turchia
+1	Repubblica Unita di Mauritania e Marocco
+1	Regno d'Arabia Saudita e Turchia
+1	Repubblica Popolare di Giamaica
+1	Unione Socialista di Cuba
+1	Impero Universale di Bermuda
+1	Repubblica Federale del Wallis e Futuna
+1	Unione di Turchia e Grecia
+1	Federazione d'Etiopia e Sudan del Sud
+1	Unione di Georgia e Azerbaigian
+1	Repubblica Islamica d'Iran e Cina
+1	Repubblica Islamica di Sahara Occidentale
+1	Unione di Libia ed Egitto
+1	Repubblica Unita del Tagikistan e Afghanistan
+1	Repubblica Unita di Croazia e Montenegro
+1	Unione di Ruanda e Burundi
+1	Repubblica Islamica d'Egitto e Algeria
+1	Federazione degli Emirati Arabi Uniti e Turchia
+1	Federazione d'Austria e Svizzera
+1	Unione di Russia e Turchia
+1	Unione del Gabon e Camerun
+1	Repubblica Islamica del Somaliland
+1	Unione di Rep. Centrafricana e Nigeria
+1	Stato Federale del Madagascar e Francia
+1	Unione dello Zimbabwe e Malawi
+1	Repubblica Unita di Lettonia e Germania
+1	Repubblica Unita di Palestina e Iraq
+1	Unione del Sud America
+1	Repubblica Popolare d'Uzbekistan
+1	Repubblica Federale del Kosovo
+1	Unione del Niger e Libia
+1	Repubblica Unita del Madagascar e Francia
+1	Unione di Rep. Centrafricana e Ciad
+1	Repubblica Unita di Corea del Sud e Giappone
+1	Repubblica Unita di Lettonia e Corea del Nord
+1	Repubblica Popolare d'El Salvador
+1	Repubblica Unita del Cile e Argentina
+1	Repubblica Unita di Bulgaria e Albania
+1	Repubblica Unita del Bangladesh e Cina
+1	Repubblica Islamica del Bahrein
+1	Repubblica Unita delle Filippine e Vietnam
+1	Federazione delle Repubbliche Arabe
+1	Unione d'Africa
+1	Impero Universale d'Oman
+1	Unione del Kazakistan
+1	Repubblica Federale di Bulgaria
+1	Repubblica Federale d'Ungheria
+1	Repubblica Federale di Guernsey
+1	Unione del Sudan del Sud e RD del Congo
+1	Unione di Siria e Arabia Saudita
+1	Repubblica Unita di Lituania e Cina
+1	Repubblica Popolare Federale di Romania e Ungheria
+1	Regno Unito di Thailandia e Birmania
+1	Repubblica Unita di Bolivia e Cile
+1	Repubblica Popolare di Nuova Zelanda
+1	Repubblica Unita di Polonia e Slovacchia
+1	Federazione del Messico e Belize
+1	Repubblica Unita di Polonia e Bielorussia
+1	Repubblica Unita di Slovenia e Germania
+1	Repubblica Popolare Federale di Francia e Spagna
+1	Unione del Camerun e Niger
+1	Stati Uniti d'India
+1	Unione di Libia
+1	Repubblica Popolare delle Filippine
+1	Unione di Costa d'Avorio e Guinea
+1	Unione di Costa d'Avorio
+1	Repubblica Federale del Senegal
+1	Impero Universale delle Comore
+1	Repubblica Popolare di Timor Est
+1	Repubblica Unita di Liberia e Guinea
+1	Repubblica Unita d'Abcasia e Ossezia del Sud
+1	Repubblica Unita d'Estonia e Svezia
+1	Repubblica Unita del Kosovo e Ucraina
+1	Repubblica Popolare di Micronesia
+1	Repubblica Popolare Federale del Laos e Birmania
+1	Impero di Tuvalu
+1	Repubblica Unita dello Zimbabwe e Mozambico
+1	Repubblica Unita di Taiwan e Kazakistan
+1	Stati Uniti del Sud-Est Asiatico
+1	Repubblica Unita di Sint Maarten e Saint-Martin
+1	Repubblica Democratica Popolare d'Etiopia
+1	Regno Unito di Thailandia e Laos
+1	Stato Federale del Kirghizistan e Uzbekistan
+1	Repubblica Islamica del Libano
+1	Federazione d'India e Cina
+1	Unione di Russia e Mongolia
+1	Repubblica Islamica d'Uzbekistan
+1	Repubblica Unita di Polonia e Germania
+1	Impero Universale di Danimarca
+1	Unione del Lugansk e Romania
+1	Repubblica Popolare Federale del Perù e Colombia
+1	Repubblica Islamica di Guinea
+1	Repubblica Unita di Costa Rica e Brasile
+1	Stato Federale di Birmania e Thailandia
+1	Repubblica Unita di Francia e Australia
+1	Confederazione dell'Asia Centrale
+1	Repubblica Popolare di Guam
+1	Repubblica Popolare d'Aruba
+1	Repubblica Unita del Laos e India
+1	Repubblica Unita di Romania e Bulgaria
+1	Repubblica Federale di Liberia
+1	Repubblica Unita del RD del Congo e Angola
+1	Repubblica Federale di Palestina
+1	Repubblica Federale del RD del Congo
+1	Repubblica Federale di Timor Est
+1	Repubblica Unita di Tanzania e Malawi
+1	Repubblica Federale d'Uruguay
+1	Stato Federale di Guinea-Bissau e Ghana
+1	Repubblica Unita del Libano e Turchia
+1	Repubblica Unita del Turkmenistan e Iran
+1	Unione del RD del Congo
+1	Unione di Rep. Centrafricana e Uganda
+1	Repubblica Unita di Mongolia e Cina
+1	Repubblica Federale d'Irlanda
+1	Regno Unito di Giordania e Turchia
+1	Repubblica Unita di Siria e Iran
+1	Repubblica Federale del Somaliland
+1	Repubblica Unita di Slovenia e Cechia
+1	Unione di Rep. Centrafricana
+1	Repubblica Federale di Guatemala
+1	Unione di Polonia e Russia
+1	Regno Unito di Thailandia e Indonesia
+1	Repubblica Popolare Federale del Laos e Indonesia
+1	Unione di Rep. Centrafricana e Angola
+1	Repubblica Unita d'Ungheria e Bulgaria
+1	Impero Universale di Spagna
+1	Repubblica Islamica del Kirghizistan
+1	Repubblica Unita del Gabon e Angola
+1	Repubblica Popolare del RD del Congo
+1	Unione Socialista di Turchia
+1	Repubblica Popolare di Norvegia
+1	Repubblica Islamica del Kosovo
+1	Federazione d'India e Pakistan
+1	Regno Unito di Thailandia e Vietnam
+1	Stato Federale di Birmania e Bangladesh
+1	Repubblica Unita d'Angola e Mozambico
+1	Repubblica Islamica di Gibuti
+1	Unione d'Eritrea e Sudan
+1	Repubblica Unita delle Americhe
+1	Repubblica Unita di Slovacchia e Ucraina
+1	Repubblica Unita del Porto Rico e Messico
+1	Regno del Kuwait e Iran
+1	Stati Uniti di Nigeria
+1	Unione del Congo
+1	Repubblica Federale di Costa Rica
+1	Repubblica Unita di Francia e Italia
+1	Repubblica Unita di Zambia e Zimbabwe
+1	Repubblica Unita di Ghana e Niger
+1	Regno Unito di Thailandia e Cina
+1	Unione del Ciad e Ghana
+1	Repubblica Federale del Bahrein
+1	Repubblica Islamica d'Iran e Turchia
+1	Unione delle Repubbliche Socialiste dell'Africa Occidentale
+1	Repubblica Islamica di Palestina ed Egitto
+1	Repubblica Popolare del Kirghizistan
+1	Regno Unito dei Paesi Bassi e Germania
+1	Impero Universale di Slovacchia
+1	Impero d'Eswatini
+1	Impero Universale d'Eswatini
+1	Repubblica Unita del RD del Congo e Uganda
+1	Repubblica Unita di Lituania e Russia
+1	Confederazione d'Australasia
+1	Impero Britannico
+1	Unione del Togo e Nigeria
+1	Repubblica Popolare del Belize
+1	Federazione degli Emirati Arabi Uniti e Iran
+1	Repubblica Unita d'Israele e Siria
+1	Repubblica Islamica di Somalia
+1	Unione Socialista di Kiribati
+1	Repubblica Federale del Niger
+1	Impero Universale di Barbados
+1	Repubblica Unita d'Ucraina e Ungheria
+1	Unione d'Azerbaigian e Russia
+1	Repubblica Islamica del Ciad e Tunisia
+1	Repubblica Popolare Federale di Finlandia e Russia
+1	Repubblica Islamica dello Yemen
+1	Unione del Burundi
+1	Stato Federale del Niger
+1	Unione del Doneck e Germania
+1	Repubblica Federale d'Albania
+1	Unione di Russia e Corea del Nord
+1	Nuovo Impero Romano
+1	Repubblica Islamica del Brunei
+1	Repubblica Unita di Zambia e Mozambico
+1	Repubblica Unita di Sierra Leone e Ghana
+1	Repubblica Unita di Guinea-Bissau e Senegal
+1	Repubblica Unita di Guatemala e Belize
+1	Repubblica Federale d'Aruba
+1	Impero Universale del Tagikistan
+1	Repubblica Federale di Vanuatu
+1	Unione di Tunisia
+1	Impero Universale di Svezia
+1	Repubblica Popolare delle Isole Vergini britanniche
+1	Repubblica Islamica di Siria
+1	Repubblica Islamica d'Arabia Saudita
+1	Regno Unito di Danimarca e Austria
+1	Repubblica Unita di Guatemala ed El Salvador
+1	Repubblica Unita di Grecia e Bulgaria
+1	Repubblica Unita di Slovenia e Ungheria
+1	Repubblica Popolare Federale del RD del Congo e Tanzania
+1	Unione del Camerun e Angola
+1	Repubblica Unita di Trinidad e Tobago e Brasile
+1	Unione del Lugansk e Russia
+1	Repubblica Popolare Mongola
+1	Repubblica Federale di Curaçao
+1	Regno Unito del Belgio e Francia
+1	Repubblica Popolare del Cile
+1	Unione di Guinea e Costa d'Avorio
+1	Repubblica Popolare Federale d'Algeria e Niger
+1	Unione di Bielorussia e Lettonia
+1	Repubblica Popolare Federale di Croazia e Turchia
+1	Repubblica Unita del Libano e Israele
+1	Repubblica Unita di Cechia e Polonia
+1	Repubblica Unita del Mozambico e Zambia
+1	Stati Uniti d'Asia
+1	Unione di Transnistria
+1	Repubblica Federale di Barbados
+1	Federazione d'Austria e Liechtenstein
+1	Unione del Cile e Colombia
+1	Repubblica Federale del Vietnam
+1	Impero Universale del Cile
+1	Repubblica Popolare di Svezia
+1	Repubblica Federale del Porto Rico
+1	Impero Universale di Libia
+1	Impero Universale delle Figi
+1	Impero Universale d'Indonesia
+1	Unione del Sudan e Rep. Centrafricana
+1	Repubblica Unita di Serbia e Bosnia ed Erzegovina
+1	Repubblica Unita di Zambia e Angola
+1	Repubblica Unita dello Yemen e Oman
+1	Unione del Doneck e Russia
+1	Repubblica Popolare di Rep. Centrafricana
+1	Repubblica Federale di Botswana
+1	Repubblica Popolare di Panama
+1	Repubblica Federale di Cechia
+1	Unione delle Repubbliche Socialiste del Sud America
+1	Unione d'Uganda e Ruanda
+1	Federazione degli Emirati Arabi Uniti e Arabia Saudita
+1	Repubblica Unita di Botswana e Zimbabwe
+1	Repubblica Popolare del Sudan
+1	Repubblica Unita di Lettonia e Svezia
+1	Repubblica Popolare d'Anguilla
+1	Repubblica Popolare Federale di Namibia e Angola
+1	Repubblica Islamica d'Egitto
+1	Repubblica Popolare Federale di Timor Est e Indonesia
+1	Repubblica Islamica d'Africa
+1	Unione di Siria e Iran
+1	Grande Ungheria
+1	Repubblica Unita di Cipro e Iran
+1	Repubblica Popolare delle Isole Cayman
+1	Repubblica Unita di Sudafrica e Namibia
+1	Repubblica Unita di Slovenia e Austria
+1	Repubblica Popolare Federale del Laos e Bangladesh
+1	Repubblica Islamica del Kosovo e Romania
+1	Repubblica Unita di Panama e Nicaragua
+1	Repubblica Popolare di Venezuela
+1	Unione di Bielorussia e Lituania
+1	Repubblica Unita d'Ecuador e Perù
+1	Impero Universale di Gibuti
+1	Federazione del Brasile e Venezuela
+1	Repubblica Unita di Serbia e Bulgaria
+1	Federazione del Brasile e Guyana
+1	Repubblica Unita di Burkina Faso e Ghana
+1	Repubblica Unita del Benin e Togo
+1	Repubblica Unita di Sudafrica ed Eswatini
+1	Repubblica Unita d'Uganda e Kenya
+1	Grande Serbia
+1	Impero Universale di Serbia
+1	Unione di Ruanda
+1	Repubblica Federale di Malta
+1	Repubblica Federale del Sudan
+1	Impero Universale di Ruanda
+1	Repubblica Popolare d'Andorra
+1	Repubblica Unita di Costa d'Avorio e Burkina Faso
+1	Unione del Ciad e Libia
+1	Unione di Guinea Equatoriale e Camerun
+1	Repubblica Unita del Honduras ed El Salvador
+1	Federazione di Bosnia ed Erzegovina e Grecia
+1	Unione di Siria e Iraq
+1	Regno d'Oman e Iran
+1	Repubblica Unita del Sudan ed Etiopia
+1	Repubblica Federale delle Isole Cook
+1	Repubblica Unita d'Ungheria e Serbia
+1	Impero Universale degli Stati Uniti
+1	Repubblica Federale dello São Tomé e Príncipe
+1	Unione del RD del Congo e Rep. Centrafricana
+1	Repubblica Popolare di Zambia
+1	Unione del Ciad e Rep. Centrafricana
+1	Repubblica Federale del Paraguay
+1	Repubblica Unita del Malawi e Angola
+1	Repubblica Unita di Cipro e Siria
+1	Repubblica Federale di Niue
+1	Repubblica Unita di Ghana e Nigeria
+1	Repubblica Unita di Mauritania e Senegal
+1	Repubblica Unita di Costa Rica e Colombia
+1	Repubblica Federale di Rep. Dominicana
+1	Repubblica Islamica d'Oceania
+1	Repubblica Unita di Sierra Leone e Costa d'Avorio
+1	Repubblica Popolare d'Iraq
+1	Repubblica Popolare Federale dello Zimbabwe e Mozambico
+1	Unione dell'Asia Meridionale
+1	Repubblica Democratica Finlandese
+1	Unione d'Azerbaigian e Turchia
+1	Repubblica Unita di Grecia e Italia
+1	Unione d'Eritrea e Gibuti
+1	Repubblica Unita di Guinea e Algeria

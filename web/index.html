@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>Alea Mundi</title>
+<meta name="description" content="Un mondo che si fa la guerra a colpi di dadi. Nuovi episodi tre volte al giorno.">
+<meta name="color-scheme" content="dark light">
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="css/sala.css">
+</head>
+<body>
+<canvas id="map" aria-label="Mappa del mondo con gli imperi"></canvas>
+
+<header class="top">
+  <div class="brand">
+    <span class="logo">Alea Mundi</span>
+    <span class="live" id="live"><i></i><b id="liveTxt">REPLAY</b></span>
+  </div>
+  <div class="meta mono" id="epMeta">—</div>
+  <div class="next mono" id="next" title="Prossimo episodio">—</div>
+</header>
+
+<aside class="panel board" id="board" aria-label="Classifica imperi">
+  <div class="ph"><span>Imperi</span><span class="mono" id="nImp">—</span></div>
+  <ol id="top"></ol>
+</aside>
+
+<aside class="panel feed" id="feedBox" aria-label="Registro">
+  <div class="ph"><span>Registro</span><button class="lnk" id="feedToggle" type="button" aria-expanded="true">−</button></div>
+  <ul id="feed" class="mono"></ul>
+</aside>
+
+<section class="fight hidden" id="fight" aria-live="polite">
+  <div class="why mono hidden" id="why"></div>
+  <div class="duel">
+    <div class="card atk" id="cardA"></div>
+    <div class="dice" id="dice">
+      <div class="drow" id="diceA"></div>
+      <div class="score mono" id="score">—</div>
+      <div class="drow" id="diceD"></div>
+    </div>
+    <div class="card def" id="cardD"></div>
+  </div>
+  <div class="result hidden" id="result"></div>
+</section>
+
+<div class="news hidden" id="news" aria-live="polite"><div class="nk mono" id="newsK"></div><div class="nt" id="newsT"></div></div>
+
+<nav class="ctrl" id="ctrl" aria-label="Controlli episodio">
+  <button type="button" id="bPlay" aria-label="Pausa">❚❚</button>
+  <button type="button" id="bSpeed" class="mono" aria-label="Velocità">1×</button>
+  <div class="prog" id="prog" aria-hidden="true"><div id="progBar"></div></div>
+  <button type="button" id="bSkip" aria-label="Vai alla fine dell'episodio">⏭</button>
+</nav>
+
+<div class="tip hidden" id="tip" role="tooltip"></div>
+
+<div class="overlay" id="intro">
+  <div class="box">
+    <div class="k mono" id="introK">CARICAMENTO…</div>
+    <h1>Il mondo si fa la guerra a colpi di dadi</h1>
+    <p id="introP">Ogni giorno alle 9, alle 14 e alle 20 va in onda un nuovo episodio: imperi che nascono, rivoluzioni, alleanze e tradimenti.</p>
+    <div class="btns">
+      <button type="button" class="primary" id="bWatch" disabled>▶ Guarda l'episodio</button>
+      <button type="button" id="bMap" disabled>Vai alla mappa</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay hidden" id="summary">
+  <div class="box">
+    <div class="k mono" id="sumK">FINE EPISODIO</div>
+    <h2 id="sumH">Com'è cambiato il mondo</h2>
+    <div class="cols">
+      <div><h3>Più territori</h3><ol id="sumTop"></ol></div>
+      <div><h3>Momenti chiave</h3><ul id="sumKey"></ul></div>
+    </div>
+    <div class="btns">
+      <button type="button" class="primary" id="bExplore">Esplora la mappa</button>
+      <button type="button" id="bReplay">Rivedi</button>
+    </div>
+  </div>
+</div>
+
+<script src="js/vendor/d3.min.js"></script>
+<script src="js/vendor/topojson-client.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/flagkeys.js"></script>
+<script src="js/flagcolors.js"></script>
+<script src="js/flaggen.js"></script>
+<script src="js/names.js"></script>
+<script src="js/storici.js"></script>
+<script src="js/politica.js"></script>
+<script src="js/lore.js"></script>
+<script src="js/game.js"></script>
+<script src="js/patch.js"></script>
+<script src="js/map.js"></script>
+<script src="js/sito.js"></script>
+</body>
+</html>

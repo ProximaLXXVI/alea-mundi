@@ -1,0 +1,151 @@
+Albania → Grande Albania                                               | mil + Montenegro, Kosovo
+Algeria → Unione del Maghreb Arabo                                     | mil + Sahara Occidentale, Marocco
+Arabia Saudita → Unione del Golfo                                      | mon + Kuwait, Bahrein, Qatar
+Argentina → Province Unite del Río de la Plata                         | mil + Bolivia, Paraguay, Uruguay
+Australia → Federazione d'Australasia                                  | mon + Nuova Zelanda, Figi
+Austria → Austria-Ungheria                                             | com + Ucraina, Ungheria, Slovacchia, Montenegro
+Austria → Confederazione Danubiana                                     | soc + Ungheria, Cechia
+Austria → Confederazione Germanica                                     | soc + Lussemburgo, Svizzera, Liechtenstein, Germania
+Austria → Impero Austro-Ungarico                                       | mil + Croazia, Ucraina, Ungheria
+Austria → Impero d'Austria                                             | mil + Slovacchia, Croazia, Slovenia
+Azerbaigian → Unione degli Stati Turchi                                | naz + Turchia, Turkestan Orientale, Turkmenistan
+Bahrein → Unione del Golfo                                             | isl + Kuwait, Qatar, Oman, Emirati Arabi Uniti
+Barbados → Federazione delle Indie Occidentali                         | isl + Saint Lucia, Saint Kitts e Nevis
+Belgio → Regno Unito dei Paesi Bassi                                   | con + Paesi Bassi, Nicaragua
+Bielorussia → Stato dell'Unione di Russia e Bielorussia                | mil + Russia
+Bolivia → Confederazione Perù-Boliviana                                | isl + Perù
+Bosnia ed Erzegovina → Repubblica Federale di Jugoslavia               | naz + Serbia, Croazia, Kosovo, Montenegro
+Bosnia ed Erzegovina → Repubblica Socialista Federale di Jugoslavia    | com + Slovacchia, Serbia, Montenegro, Romania
+Brasile → Regno Unito di Portogallo, Brasile e Algarve                 | lib + Portogallo
+Bulgaria → Grande Bulgaria                                             | naz + Cipro del Nord, Cipro, Grecia, Macedonia del Nord
+Bulgaria → Zarato di Bulgaria                                          | mon + Serbia, Macedonia del Nord, Romania
+Burkina Faso → Confederazione degli Stati del Sahel                    | con + Mali, Niger
+Burundi → Federazione dell'Africa Orientale                            | lib + Sudan del Sud, Ruanda, Tanzania, Uganda
+Cechia → Cecoslovacchia                                                | mon + Slovacchia
+Cina → Impero Qing                                                     | mon + Mongolia, Taiwan, Kazakistan, Tibet
+Colombia → Gran Colombia                                               | isl + Venezuela, Ecuador
+Corea del Nord → Repubblica Confederale Democratica di Koryo           | mon + Corea del Sud
+Corea del Sud → Corea                                                  | con + Corea del Nord
+Costa Rica → Repubblica Federale del Centro America                    | mil + Guatemala, El Salvador, Nicaragua, Honduras
+Croazia → Repubblica Federale di Jugoslavia                            | isl + Serbia, Montenegro
+Croazia → Repubblica Socialista Federale di Jugoslavia                 | com + Macedonia del Nord, Montenegro, Serbia, Bosnia ed Erzegovina
+Danimarca → Danimarca-Norvegia                                         | mil + Islanda
+Danimarca → Unione di Kalmar                                           | soc + Norvegia, Svezia, Islanda
+Ecuador → Gran Colombia                                                | naz + Panama, Colombia, Venezuela
+Egitto → Federazione delle Repubbliche Arabe                           | isl + Libia, Siria
+Egitto → Regno d'Egitto e del Sudan                                    | con + Sudan
+Egitto → Repubblica Araba Unita                                        | mil + Siria
+Egitto → Unione della Valle del Nilo                                   | isl + Sudan, Sudan del Sud
+El Salvador → Repubblica Federale del Centro America                   | com + Nicaragua, Guatemala, Honduras
+Emirati Arabi Uniti → Unione del Golfo                                 | mon + Oman, Arabia Saudita, Qatar
+Eritrea → Federazione di Etiopia ed Eritrea                            | isl + Etiopia
+Etiopia → Federazione di Etiopia ed Eritrea                            | isl + Eritrea
+Etiopia → Impero d'Etiopia                                             | con + Eritrea
+Fiandre → Belgio                                                       | mon + Paesi Bassi, Belgio
+Filippine → Maphilindo                                                 | lib + Malaysia, Timor Est, Indonesia, Singapore
+Francia → Impero Francese                                              | mon + Danimarca, Polonia, Lussemburgo, Germania
+Francia → Unione Francese                                              | con + Mauritania, Cambogia, Laos
+Gambia → Confederazione di Senegambia                                  | isl + Senegal
+Germania → Confederazione Germanica                                    | com + Svizzera, Lussemburgo, Liechtenstein, Austria
+Germania → Impero Tedesco                                              | con + Danimarca, Lussemburgo
+Ghana → Unione degli Stati Africani                                    | soc + Mali
+Giamaica → Federazione delle Indie Occidentali                         | naz + Saint Kitts e Nevis, Trinidad e Tobago, Grenada, Antigua e Barbuda
+Giappone → Impero del Giappone                                         | naz + Birmania, Malaysia, Corea del Sud, Singapore
+Giordania → Federazione Araba                                          | mil + Iraq
+Grecia → Grande Grecia                                                 | mil + Siria, Bulgaria
+Grecia → Impero Bizantino                                              | mon + Bulgaria, Macedonia del Nord, Serbia, Turchia
+Guatemala → Repubblica Federale del Centro America                     | com + Nicaragua, Costa Rica, Honduras
+Guinea → Unione degli Stati Africani                                   | com + Ghana
+Honduras → Repubblica Federale del Centro America                      | com + Nicaragua, Costa Rica, Texas, Messico
+India → India Indivisa                                                 | naz + Maldive, Bhutan, Sri Lanka
+Indonesia → Grande Indonesia                                           | mil + Brunei, Singapore, Filippine, Timor Est
+Indonesia → Maphilindo                                                 | con + Malaysia, Filippine
+Iran → Impero Persiano                                                 | mil + Belucistan, Uzbekistan, Bahrein
+Iraq → Federazione Araba                                               | lib + Giordania
+Iraq → Repubblica Araba Unita                                          | mil + Siria, Egitto
+Italia → Nuovo Impero Romano                                           | mil + Libano, Turchia, Bulgaria, Grecia
+Kazakistan → Unione degli Stati Turchi                                 | isl + Uzbekistan, Turkmenistan, Turkestan Orientale
+Kenya → Federazione dell'Africa Orientale                              | soc + Tanzania, Uganda, Burundi, Ruanda
+Kuwait → Unione del Golfo                                              | isl + Qatar, Bahrein, Emirati Arabi Uniti
+Libia → Federazione delle Repubbliche Arabe                            | con + Egitto, Siria
+Libia → Unione del Maghreb Arabo                                       | lib + Marocco, Sahara Occidentale
+Lituania → Confederazione Polacco-Lituana                              | con + Germania, Polonia
+Macedonia del Nord → Repubblica Federale di Jugoslavia                 | lib + Bosnia ed Erzegovina, Serbia, Montenegro, Slovenia
+Macedonia del Nord → Repubblica Socialista Federale di Jugoslavia      | com + Serbia, Croazia, Bosnia ed Erzegovina
+Malaysia → Maphilindo                                                  | mon + Indonesia, Filippine
+Mali → Confederazione degli Stati del Sahel                            | naz + Niger
+Mali → Federazione del Mali                                            | mil + Senegal
+Marocco → Grande Marocco                                               | con + Mauritania
+Marocco → Unione del Maghreb Arabo                                     | com + Sahara Occidentale, Tunisia, Libia, Mauritania
+Mauritania → Unione del Maghreb Arabo                                  | soc + Sahara Occidentale, Mali, Marocco
+Messico → Impero Messicano                                             | mil + Guatemala, El Salvador
+Mongolia → Impero Mongolo                                              | naz + Kazakistan, Turkestan Orientale
+Montenegro → Repubblica Federale di Jugoslavia                         | mon + Serbia, Bosnia ed Erzegovina
+Montenegro → Repubblica Socialista Federale di Jugoslavia              | com + Serbia, Bosnia ed Erzegovina, Kosovo, Croazia
+Montenegro → Serbia e Montenegro                                       | mil + Serbia
+Nicaragua → Repubblica Federale del Centro America                     | mil + Guatemala, El Salvador, Costa Rica
+Niger → Confederazione degli Stati del Sahel                           | isl + Mali, Burkina Faso
+Norvegia → Regni Uniti di Svezia e Norvegia                            | naz + Svezia
+Norvegia → Unione di Kalmar                                            | soc + Islanda, Svezia, Danimarca
+Nuova Zelanda → Federazione d'Australasia                              | mon + Figi, Australia
+Oman → Unione del Golfo                                                | naz + Arabia Saudita, Emirati Arabi Uniti, Kuwait, Qatar
+Paesi Bassi → Regno Unito dei Paesi Bassi                              | com + Lussemburgo, Polonia, Belgio
+Perù → Confederazione Perù-Boliviana                                   | mon + Bolivia
+Polonia → Confederazione Polacco-Lituana                               | isl + Lettonia, Bielorussia, Lituania
+Polonia → Intermarium                                                  | mil + Estonia, Lituania, Romania, Cechia
+Portogallo → Comunità Lusofona                                         | soc + Brasile, Angola
+Portogallo → Impero Portoghese                                         | mil + Capo Verde, Angola
+Portogallo → Regno Unito di Portogallo, Brasile e Algarve              | soc + Brasile
+Portogallo → Unione Iberica                                            | isl + Spagna
+Qatar → Unione del Golfo                                               | con + Arabia Saudita, Emirati Arabi Uniti, Oman, Bahrein
+Regno Unito → Commonwealth Britannico                                  | soc + Uganda, Australia, Sudafrica
+Regno Unito → Impero Britannico                                        | mil + Kenya, Eswatini, Ghana
+Regno Unito → Regno Unito di Gran Bretagna e Irlanda                   | con + Irlanda
+Romania → Grande Romania                                               | com + Moldavia
+Ruanda → Federazione dell'Africa Orientale                             | mil + Burundi, Sudan del Sud
+Russia → Impero Russo                                                  | con + Finlandia, Estonia, Transnistria
+Russia → Stato dell'Unione di Russia e Bielorussia                     | soc + Bielorussia
+Russia → Unione Eurasiatica                                            | soc + Kazakistan, Uzbekistan, Lettonia
+Russia → Unione Sovietica                                              | com + Iran, Corea del Sud
+Sahara Occidentale → Unione del Maghreb Arabo                          | lib + Mauritania, Tunisia, Libia, Algeria
+Senegal → Confederazione di Senegambia                                 | naz + Gambia
+Senegal → Federazione del Mali                                         | lib + Mali
+Serbia → Grande Serbia                                                 | mil + Croazia, Macedonia del Nord, Montenegro, Bosnia ed Erzegovina
+Serbia → Repubblica Federale di Jugoslavia                             | mon + Macedonia del Nord, Croazia
+Serbia → Repubblica Socialista Federale di Jugoslavia                  | com + Slovenia, Montenegro, Bosnia ed Erzegovina, Croazia
+Serbia → Serbia e Montenegro                                           | lib + Montenegro
+Singapore → Malaysia                                                   | mil + Malaysia
+Siria → Federazione delle Repubbliche Arabe                            | isl + Egitto, Libia
+Siria → Grande Siria                                                   | naz + Israele, Iraq, Cipro
+Siria → Repubblica Araba Unita                                         | com + Egitto, Iraq
+Slovacchia → Cecoslovacchia                                            | naz + Cechia
+Slovenia → Repubblica Federale di Jugoslavia                           | isl + Serbia, Macedonia del Nord, Croazia
+Slovenia → Repubblica Socialista Federale di Jugoslavia                | com + Montenegro, Kosovo, Serbia, Croazia
+Somalia → Grande Somalia                                               | isl + Gibuti, Etiopia
+Somalia → Repubblica Somala                                            | lib + Somaliland
+Somaliland → Repubblica Somala                                         | mil + Somalia
+Spagna → Impero Spagnolo                                               | mon + Bolivia, Honduras, Panama
+Spagna → Unione Iberica                                                | mon + Portogallo, Andorra
+Stati Uniti → Unione Nordamericana                                     | lib + Messico, Canada
+Sudan del Sud → Federazione dell'Africa Orientale                      | mil + Tanzania, Burundi
+Svezia → Impero Svedese                                                | mil + Islanda, Norvegia, Finlandia, Danimarca
+Svezia → Regni Uniti di Svezia e Norvegia                              | isl + Norvegia
+Svezia → Unione di Kalmar                                              | soc + Danimarca, Norvegia
+Taiwan → Repubblica di Cina                                            | mon + Cina
+Tanzania → Federazione dell'Africa Orientale                           | lib + Ruanda, Burundi, Uganda, Kenya
+Thailandia → Grande Thailandia                                         | naz + Birmania, Cambogia, Malaysia, Laos
+Thailandia → Regno del Siam                                            | mon + Cambogia, Malaysia, Laos
+Trinidad e Tobago → Federazione delle Indie Occidentali                | mon + Saint Lucia, Grenada, Antigua e Barbuda
+Tunisia → Unione del Maghreb Arabo                                     | com + Sahara Occidentale, Marocco, Algeria, Libia
+Turchia → Califfato Ottomano                                           | isl + Bulgaria, Macedonia del Nord, Serbia, Grecia
+Turchia → Grande Turan                                                 | naz + Turkestan Orientale, Kirghizistan
+Turchia → Nuovo Impero Ottomano                                        | con + Cipro del Nord, Cipro, Bulgaria
+Turchia → Unione degli Stati Turchi                                    | soc + Kazakistan, Turkmenistan
+Uganda → Federazione dell'Africa Orientale                             | mil + Tanzania, Burundi, Kenya
+Ungheria → Austria-Ungheria                                            | lib + Croazia, Bosnia ed Erzegovina, Austria, Cechia
+Ungheria → Grande Ungheria                                             | mil + Austria, Croazia, Bosnia ed Erzegovina, Slovenia
+Uzbekistan → Unione degli Stati Turchi                                 | com + Kirghizistan, Turkmenistan, Cipro del Nord
+Venezuela → Gran Colombia                                              | con + Panama, Ecuador, Colombia
+Vietnam → Federazione Indocinese                                       | mil + Cambogia, Laos
+
+combinazioni diverse: 149

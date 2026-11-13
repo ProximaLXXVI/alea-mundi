@@ -1,0 +1,13 @@
+{
+  "name": "geodadi",
+  "version": "1.0.0",
+  "description": "GeoDadi - conquista del mondo a colpi di dadi",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "^45.3.1"
+  }
+}

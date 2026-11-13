@@ -1,0 +1,298 @@
+// GeoDadi pubblico — il "regista": scarica l'ultimo episodio e lo riproduce sulla mappa.
+// Tutto il testo va in pagina con textContent (mai HTML costruito dai dati).
+(function () {
+  "use strict";
+  const NOME = "Alea Mundi"; // nome del gioco: un solo punto da cambiare (scelto da Andrea il 13/11/2026)
+  const GD = window.GD, G = GD.game, M = GD.map, P = window.GD_PATCH, META = GD.META;
+  const LORE = window.GD_LORE || {};
+  const $ = (s) => document.querySelector(s);
+
+  // ---------- utilità ----------
+  function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function flagImg(o, cls) { const i = el("img", cls || "flag"); i.alt = ""; i.decoding = "async"; i.loading = "lazy"; const s = G.flagSrc(o); if (s) i.src = s; return i; }
+  const fmtPop = (n) => (n >= 1e9 ? (n / 1e9).toFixed(2).replace(".", ",") + " Mld" : n >= 1e6 ? Math.round(n / 1e6) + " M" : Math.round(n / 1e3) + " k");
+  const pad2 = (n) => String(n).padStart(2, "0");
+  const govName = (o) => (LORE.GOVN && LORE.GOVN[G.gov(o)]) || "";
+
+  // colore per le barre della classifica: colore medio della bandiera calcolato dalla mappa dell'app
+  function colorOf(o) { const h = M.flagAvg && M.flagAvg(o); return h || "#5fd4ff"; }
+  // ---------- tempo: pausa e velocità ----------
+  let speed = 1, paused = false, skipping = false;
+  function W(ms) {
+    return new Promise((res) => {
+      let left = ms, last = performance.now();
+      (function tick() {
+        if (skipping) return res();
+        const t = performance.now();
+        if (!paused) left -= (t - last) * speed;
+        last = t;
+        if (left <= 0) return res();
+        setTimeout(tick, Math.min(100, Math.max(16, left / speed)));
+      })();
+    });
+  }
+
+  // ---------- dati ----------
+  let ultimo = null, ep = null, startCounts = {};
+  async function getJSON(url) {
+    const r = await fetch(url, { cache: "no-store", credentials: "omit" });
+    if (!r.ok) throw new Error(url + " " + r.status);
+    return r.json();
+  }
+  function valid(e) { return e && e.v === 1 && e.inizio && e.inizio.owner && Array.isArray(e.passi); }
+
+  // ---------- pannelli ----------
+  function counts() { const c = {}; for (const id in G.state.owner) c[G.state.owner[id]] = (c[G.state.owner[id]] || 0) + 1; return c; }
+  function updateBoard() {
+    const rows = G.ranking("count").slice(0, 5), top = $("#top");
+    top.replaceChildren();
+    const max = rows.length ? rows[0].count : 1;
+    rows.forEach((r, i) => {
+      const li = el("li");
+      li.append(el("span", "n", String(i + 1)), flagImg(r.o), el("span", "nm", G.name(r.o)), el("span", "v", String(r.count)));
+      const bar = el("div", "bar"), fill = el("i"); fill.style.width = Math.round((r.count / max) * 100) + "%"; fill.style.background = colorOf(r.o); bar.append(fill);
+      li.append(el("span"), el("span"), bar);
+      li.title = `${G.name(r.o)} · ${r.count} territori · ${fmtPop(r.pop)} abitanti`;
+      top.append(li);
+    });
+    $("#nImp").textContent = G.owners().length + " in gioco";
+  }
+  function feed(round, parts, cls) {
+    const li = el("li", cls || "");
+    li.append(el("span", "r", "R" + round));
+    const span = el("span");
+    for (const p of parts) span.append(typeof p === "string" ? document.createTextNode(p) : p);
+    li.append(span);
+    const ul = $("#feed"); ul.prepend(li);
+    while (ul.children.length > 60) ul.lastChild.remove();
+  }
+  const B = (t) => el("b", null, t);
+  function setMeta() {
+    const r = G.state.round;
+    $("#epMeta").textContent = `STAGIONE ${ep.stagione} · EPISODIO ${ep.episodio} · ROUND ${Math.min(r, ep.round[1])}`;
+  }
+  function setProgress(i) { $("#progBar").style.width = Math.round((i / ep.passi.length) * 100) + "%"; }
+
+  // ---------- carte e dadi ----------
+  function card(sel, o, role) {
+    const c = $(sel); c.className = "card " + (role === "Attaccante" ? "atk" : "def");
+    const t = G.totals(o);
+    c.replaceChildren(el("div", "role", role), flagImg(o), el("div", "nm", G.name(o)), el("div", "st", `${t.count} terr. · ${fmtPop(t.pop)} · ${govName(o)}`));
+  }
+  function dieRow(sel, vals, side, res) {
+    const row = $(sel); row.className = "drow " + side; row.replaceChildren();
+    vals.forEach((v, i) => { const d = el("div", "die" + (res && res[i] === side ? " w" : ""), String(v)); row.append(d); });
+  }
+  async function rollDice(l) {
+    const rnd = () => Array.from({ length: 3 }, () => 1 + Math.floor(Math.random() * 6));
+    for (let k = 0; k < 5 && !skipping; k++) {
+      dieRow("#diceA", rnd(), "a"); dieRow("#diceD", rnd(), "d");
+      for (const d of document.querySelectorAll(".die")) d.classList.add("roll");
+      await W(90);
+    }
+    dieRow("#diceA", l.A, "a", l.res); dieRow("#diceD", l.D, "d", l.res);
+    const sc = $("#score"); sc.replaceChildren(B(fmtN(l.apts)), document.createTextNode(" : "), B(fmtN(l.dpts)));
+    sc.title = `Attaccante ${l.ap} × ${l.ma} · Difensore ${l.dp} × ${l.md}`;
+  }
+  const fmtN = (n) => String(Math.round(n * 100) / 100).replace(".", ",");
+
+  async function news(e, ms) {
+    const K = { secession: "Indipendenza", revolt: "Rivolta", civil: "Guerra civile", merge: "Unione", coup: "Cambio di regime", boom: "Fortuna", crisis: "Sventura", rise: "Nuovo nome", fall: "Crollo", election: "Elezioni", govcrisis: "Crisi di governo", war: "Guerra", ally: "Alleanza", peace: "Pace", truce: "Armistizio", breach: "Tradimento", fed: "Nasce un'unione", exit: "Uscita dall'unione", unrest: "Disordini", reborn: "Rinascita" };
+    $("#newsK").textContent = "Ultim'ora · " + (K[e.type] || "Notizia");
+    $("#newsT").textContent = e.text;
+    const n = $("#news"); n.classList.remove("hidden"); n.style.animation = "none"; void n.offsetWidth; n.style.animation = "";
+    const ids = e.ids || (e.o != null ? G.ownedBy(e.o) : []);
+    M.flash(ids, ["crisis", "war", "breach", "civil", "unrest"].includes(e.type) ? "#ff6b6b" : ["ally", "peace", "truce"].includes(e.type) ? "#7fc8ff" : "#ffd36b", 2200 / speed);
+    await W(ms || 2400);
+    n.classList.add("hidden");
+  }
+
+  // applica le differenze di un passo; se cambia l'elenco dei territori in gioco ricalcola i confinanti
+  function applyPatch(patch) {
+    const n0 = Object.keys(G.state.owner).length;
+    P.apply(G.state, patch);
+    if (Object.keys(G.state.owner).length !== n0) G.buildAdj();
+  }
+
+  // ---------- riproduzione ----------
+  async function playFight(p) {
+    const f = p.f, l = p.lanci[p.lanci.length - 1];
+    $("#fight").classList.remove("hidden"); $("#result").classList.add("hidden");
+    card("#cardA", f.ao, "Attaccante"); card("#cardD", f.do, "Difensore");
+    $("#diceA").replaceChildren(); $("#diceD").replaceChildren(); $("#score").textContent = "—";
+    const why = $("#why");
+    if (f.why) { why.textContent = f.why; why.classList.remove("hidden"); } else why.classList.add("hidden");
+    M.setFight({ a: f.a, d: f.d });
+    await M.focus([...G.takeBlock(f.a, f.ao), ...G.takeBlock(f.d, f.do)], 1100 / speed, { top: 80, bottom: window.innerWidth < 760 ? 280 : 240, maxZoom: 14 });
+    await W(900);
+    for (let i = 0; i < p.lanci.length; i++) {
+      await rollDice(p.lanci[i]);
+      if (i < p.lanci.length - 1) { await W(700); $("#score").textContent = "pareggio · si rilancia"; await W(600); }
+    }
+    await W(700);
+    // nomi presi prima dell'esito: chi vince può ereditare il nome dell'impero sconfitto
+    const nA = G.name(f.ao), nD = G.name(f.do);
+    const o = p.out, wA = o.win === f.ao, nWin = wA ? nA : nD, nLose = wA ? nD : nA;
+    const rects = M.snapshot([f.a, f.d]);
+    applyPatch(p.patch);
+    M.rebuild();
+    M.conquestFrom(o.taken, o.prev, rects, 1000 / speed);
+    $("#cardA").classList.add(wA ? "win" : "lose"); $("#cardD").classList.add(wA ? "lose" : "win");
+    const res = $("#result");
+    res.replaceChildren(B(nWin), document.createTextNode(o.taken.length ? (o.elim ? " conquista tutto: " + nLose + " è eliminato" : ` conquista ${o.taken.length > 1 ? o.taken.length + " territori" : G.origName(o.taken[0])}`) : " respinge l'attacco"));
+    res.classList.remove("hidden");
+    feed(G.state.round, [B(nA), " → ", B(nD), o.taken.length ? (wA ? " · conquista" : " · contrattacco riuscito") : " · respinto"]);
+    if (o.elim) feed(G.state.round, [B(nLose), " eliminato"], "ev");
+    updateBoard(); setMeta();
+    await W(1800);
+    for (const e of (o.dip || []).filter((x) => !x.minor)) { feed(G.state.round, [e.text], "ev"); await news(e, 2200); }
+    if (o.asc) { M.rebuild(); feed(G.state.round, [o.asc.text], "ev"); await news(o.asc, 2400); }
+    $("#fight").classList.add("hidden");
+    M.setFight(null);
+    await W(500);
+  }
+  async function playRound(p) {
+    applyPatch(p.patch);
+    M.rebuild();
+    updateBoard(); setMeta();
+    const evs = (p.eventi || []).filter((e) => !e.minor);
+    if (evs.length) await M.home(900 / speed);
+    for (const e of evs.slice(0, 5)) { feed(p.round, [e.text], "ev"); await news(e, 2300); }
+    for (const e of evs.slice(5)) feed(p.round, [e.text], "ev");
+  }
+
+  let playing = false;
+  async function play() {
+    if (playing) return;
+    playing = true; skipping = false; paused = false; setPauseBtn();
+    document.body.classList.add("playing");
+    resetToStart();
+    for (let i = 0; i < ep.passi.length; i++) {
+      const p = ep.passi[i];
+      if (skipping) { applyPatch(p.patch); continue; }
+      if (p.k === "scontro") await playFight(p); else await playRound(p);
+      setProgress(i + 1);
+    }
+    finish();
+  }
+  function resetToStart() {
+    G.state = P.clone(ep.inizio);
+    startCounts = counts();
+    G.buildAdj(); M.rebuild(); M.home(0);
+    $("#feed").replaceChildren(); updateBoard(); setMeta(); setProgress(0);
+  }
+  function finish() {
+    playing = false; skipping = false;
+    document.body.classList.remove("playing");
+    $("#fight").classList.add("hidden"); $("#news").classList.add("hidden");
+    M.setFight(null); G.buildAdj(); M.rebuild();
+    updateBoard(); setMeta(); setProgress(ep.passi.length); setPauseBtn();
+    M.home(800);
+    showSummary();
+  }
+  function showSummary() {
+    const now = counts(), rows = G.ranking("count").slice(0, 5), ol = $("#sumTop");
+    ol.replaceChildren();
+    for (const r of rows) {
+      const d = r.count - (startCounts[r.o] || 0);
+      const li = el("li"); li.append(document.createTextNode(G.name(r.o) + " · " + r.count + " "));
+      if (d) li.append(el("span", "d", (d > 0 ? "+" : "") + d));
+      ol.append(li);
+    }
+    const key = $("#sumKey"); key.replaceChildren();
+    const k = (G.state.chron || []).filter((c) => c.r >= ep.round[0] && c.r <= ep.round[1]).slice(-6);
+    for (const c of k) key.append(el("li", null, c.t));
+    if (!k.length) key.append(el("li", null, "Un episodio di assestamento: nessun grande ribaltone."));
+    $("#sumK").textContent = ep.fine ? "FINE DELLA STAGIONE " + ep.stagione : `FINE EPISODIO ${ep.episodio} · ROUND ${ep.round[0]}–${ep.round[1]}`;
+    $("#sumH").textContent = ep.fine ? `${ep.fine.nome} conquista il mondo` : "Com'è cambiato il mondo";
+    $("#summary").classList.remove("hidden");
+    void now;
+  }
+
+  // ---------- controlli ----------
+  function setPauseBtn() { const b = $("#bPlay"); b.textContent = paused || !playing ? "▶" : "❚❚"; b.setAttribute("aria-label", paused || !playing ? "Riproduci" : "Pausa"); }
+  function bindControls() {
+    $("#bPlay").onclick = () => { if (!playing) { $("#summary").classList.add("hidden"); play(); return; } paused = !paused; setPauseBtn(); };
+    $("#bSpeed").onclick = () => { speed = speed === 1 ? 2 : speed === 2 ? 4 : 1; $("#bSpeed").textContent = speed + "×"; };
+    $("#bSkip").onclick = () => { if (playing) { skipping = true; paused = false; } };
+    $("#bWatch").onclick = () => { $("#intro").classList.add("hidden"); play(); };
+    $("#bMap").onclick = () => { $("#intro").classList.add("hidden"); explore(); };
+    $("#bExplore").onclick = () => { $("#summary").classList.add("hidden"); };
+    $("#bReplay").onclick = () => { $("#summary").classList.add("hidden"); play(); };
+    $("#feedToggle").onclick = () => { const f = $("#feedBox"); const c = f.classList.toggle("collapsed"); $("#feedToggle").textContent = c ? "+" : "−"; $("#feedToggle").setAttribute("aria-expanded", String(!c)); };
+    document.addEventListener("keydown", (e) => {
+      if (e.target.closest && e.target.closest("button") && (e.key === " " || e.key === "Enter")) return;
+      if (e.key === " ") { e.preventDefault(); $("#bPlay").click(); }
+      if (e.key === "Escape") { $("#summary").classList.add("hidden"); }
+    });
+  }
+  function explore() {
+    // salta subito alla fine dell'episodio: mappa aggiornata
+    G.state = P.clone(ep.inizio); startCounts = counts();
+    for (const p of ep.passi) P.apply(G.state, p.patch);
+    G.buildAdj(); M.rebuild(); updateBoard(); setMeta(); setProgress(ep.passi.length); setPauseBtn();
+    const ul = $("#feed"); ul.replaceChildren();
+    for (const c of (G.state.chron || []).slice(-25)) feed(c.r, [c.t], "ev");
+  }
+
+  // tooltip sugli imperi (mouse) e tocco (telefono)
+  function showTip(o, x, y) {
+    const tip = $("#tip");
+    if (!o || playing) { tip.classList.add("hidden"); return; }
+    const t = G.totals(o);
+    tip.replaceChildren(flagImg(o), el("div", "nm", G.name(o)), el("div", "st", `${t.count} territori · ${fmtPop(t.pop)} · ${govName(o)}`));
+    tip.classList.remove("hidden");
+    const w = tip.offsetWidth, h = tip.offsetHeight;
+    tip.style.left = Math.min(window.innerWidth - w - 8, x + 14) + "px";
+    tip.style.top = Math.min(window.innerHeight - h - 8, y + 14) + "px";
+  }
+
+  // ---------- contatore al prossimo episodio ----------
+  function tickNext() {
+    const n = $("#next");
+    if (!ultimo || !ultimo.prossimo) { n.textContent = ""; return; }
+    const ms = new Date(ultimo.prossimo).getTime() - Date.now();
+    if (ms <= 0) { n.textContent = "nuovo episodio in arrivo…"; return; }
+    const s = Math.floor(ms / 1000);
+    n.replaceChildren(document.createTextNode("prossimo episodio "), B(`${pad2(Math.floor(s / 3600))}:${pad2(Math.floor((s % 3600) / 60))}:${pad2(s % 60)}`));
+  }
+  async function checkNew() {
+    try {
+      const u = await getJSON("dati/ultimo.json");
+      if (u && ultimo && u.id !== ultimo.id) { ultimo = u; $("#next").textContent = "nuovo episodio disponibile · ricarica la pagina"; }
+    } catch (e) { /* rete assente: si riprova */ }
+  }
+
+  // ---------- avvio ----------
+  async function start() {
+    document.title = NOME;
+    $(".logo").textContent = NOME;
+    bindControls();
+    try {
+      ultimo = await getJSON("dati/ultimo.json");
+      if (!/^episodi\/S\d{2}E\d{3}\.json$/.test(String(ultimo.file))) throw new Error("percorso episodio non valido");
+      ep = await getJSON("dati/" + ultimo.file);
+      if (!valid(ep)) throw new Error("episodio non valido");
+    } catch (e) {
+      $("#introK").textContent = "SEGNALE ASSENTE";
+      $("#introP").textContent = "Non riesco a caricare l'ultimo episodio. Riprova tra qualche minuto.";
+      return;
+    }
+    G.state = P.clone(ep.inizio);
+    startCounts = counts();
+    G.buildAdj();
+    // mappa dell'app (js/map.js): stessa grafica del gioco sul PC
+    const tipOf = (id, e) => showTip(id && G.state.owner[id], e ? e.clientX : 0, e ? e.clientY : 0);
+    M.init($("#map"), tipOf, tipOf);
+    updateBoard(); setMeta();
+    const at = new Date(ep.at), fresh = Date.now() - at.getTime() < 20 * 60 * 1000;
+    $("#live").classList.toggle("on", fresh); $("#liveTxt").textContent = fresh ? "IN ONDA" : "REPLAY";
+    const ora = at.toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" });
+    const oggi = at.toDateString() === new Date().toDateString();
+    $("#introK").textContent = `STAGIONE ${ep.stagione} · EPISODIO ${ep.episodio} · ${oggi ? "OGGI" : at.toLocaleDateString("it-IT", { day: "numeric", month: "short" })} ALLE ${ora}`;
+    $("#bWatch").disabled = false; $("#bMap").disabled = false;
+    $("#bWatch").focus();
+    tickNext(); setInterval(tickNext, 1000); setInterval(checkNew, 5 * 60 * 1000);
+  }
+  start();
+})();

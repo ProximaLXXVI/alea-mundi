@@ -1,0 +1,129 @@
+// Gioca un episodio della partita pubblica (modalità Storia) e lo registra per il sito.
+// Uso: node server/episodio.js [--dati cartella] [--round 5] [--solo-ultimo] [--solo-se-orario]
+//   --solo-ultimo     cancella gli episodi precedenti (online resta solo l'ultimo: sito leggero)
+//   --solo-se-orario  esce senza fare nulla se in Italia non è uno degli ORARI (per il timer di GitHub, che lavora in UTC)
+//
+// Nella cartella dati:
+//   stato.json             partita in corso (stagione, numero episodio, stato del motore)
+//   episodi/S01E001.json   episodio registrato: stato iniziale + ogni scontro e fine round con le sole differenze
+//   ultimo.json            ultimo episodio e orario del prossimo (per il contatore del sito)
+//   albo.json              albo d'oro delle stagioni finite
+const fs = require("fs");
+const path = require("path");
+const { caricaMotore } = require("./motore");
+const P = require("./patch");
+
+const ORARI = [9, 14, 20]; // ora italiana degli episodi
+const VERSIONE = 1;
+
+const arg = (n, def) => { const i = process.argv.indexOf("--" + n); return i > 0 ? process.argv[i + 1] : def; };
+const DATI = path.resolve(arg("dati", path.join(__dirname, "dati")));
+const ROUND = Math.max(1, Math.min(20, +arg("round", 5) || 5));
+
+const leggi = (f, def) => { try { return JSON.parse(fs.readFileSync(path.join(DATI, f), "utf8")); } catch (e) { return def; } };
+function scrivi(f, v) {
+  // scrittura sicura: prima un file temporaneo, poi rinomina (niente file a metà se qualcosa va storto)
+  const p = path.join(DATI, f), tmp = p + ".tmp";
+  fs.mkdirSync(path.dirname(p), { recursive: true });
+  fs.writeFileSync(tmp, JSON.stringify(v));
+  fs.renameSync(tmp, p);
+}
+
+// prossimo orario degli episodi in ora italiana, restituito in UTC (ISO)
+function prossimoOrario(da) {
+  const ora = (d) => +new Intl.DateTimeFormat("it-IT", { timeZone: "Europe/Rome", hour: "numeric", hourCycle: "h23" }).format(d);
+  const t = new Date(da.getTime());
+  t.setUTCMinutes(0, 0, 0);
+  for (let i = 0; i < 48; i++) {
+    t.setUTCHours(t.getUTCHours() + 1);
+    if (ORARI.includes(ora(t))) return t.toISOString();
+  }
+  return null;
+}
+
+function classifica(G) {
+  const riga = (r) => ({ o: r.o, nome: G.name(r.o), pop: r.pop, territori: r.count, vittorie: r.w });
+  return {
+    imperi: G.owners().length,
+    popolazione: G.ranking("pop").slice(0, 5).map(riga),
+    vittorie: G.ranking("w").slice(0, 5).map(riga),
+  };
+}
+
+function main() {
+  if (process.argv.includes("--solo-se-orario")) {
+    const h = +new Intl.DateTimeFormat("it-IT", { timeZone: "Europe/Rome", hour: "numeric", hourCycle: "h23" }).format(new Date());
+    if (!ORARI.includes(h)) { console.log(`ore ${h} in Italia: nessun episodio (orari ${ORARI.join(", ")})`); return false; }
+  }
+  const G = caricaMotore();
+  let partita = leggi("stato.json", null);
+  const albo = leggi("albo.json", []);
+
+  // stagione nuova: prima volta, oppure la stagione precedente è finita
+  if (!partita || !partita.state || partita.state.over) {
+    G.newGame("storia");
+    partita = { stagione: partita ? partita.stagione + 1 : 1, episodio: 0, state: G.state };
+  } else {
+    G.state = partita.state;
+    G.buildAdj();
+  }
+  if (!G.storia()) throw new Error("La partita pubblica deve essere in modalità Storia");
+  const s = G.settings;
+
+  const inizio = P.clone(G.state);
+  const passi = [];
+  const r0 = G.state.round;
+  for (let r = 0; r < ROUND && !G.state.over; r++) {
+    while (G.state.fight < s.fightsPerRound && !G.state.over) {
+      const prima = P.clone(G.state);
+      const f = G.pickFight();
+      if (!f) { G.state.over = { winner: G.owners()[0], round: G.state.round, total: G.state.total }; break; }
+      const lanci = [];
+      let res;
+      for (;;) {
+        res = G.roll(f);
+        lanci.push(res);
+        if (res.winner !== "tie") break;
+        if (s.tieRule !== "reroll" || lanci.length >= 10) { res.winner = s.tieRule === "attacker" ? "a" : "d"; break; }
+      }
+      const out = G.apply(f, res);
+      passi.push({
+        k: "scontro",
+        f: { a: f.a, d: f.d, ao: f.ao, do: f.do, breach: f.breach || undefined, why: f.why || undefined },
+        lanci, // tutti i lanci (i pareggi si rilanciano): l'ultimo è quello che conta
+        out: { win: out.win, lose: out.lose, taken: out.taken, prev: out.prev, elim: out.elim, asc: out.asc, dip: out.dip },
+        patch: P.diff(prima, G.state),
+      });
+    }
+    if (!G.state.over) {
+      const prima = P.clone(G.state);
+      const eventi = G.endRound();
+      passi.push({ k: "fineRound", round: G.state.round - 1, eventi, patch: P.diff(prima, G.state) });
+    }
+  }
+
+  partita.episodio++;
+  partita.state = G.state;
+  const ora = new Date();
+  const id = `S${String(partita.stagione).padStart(2, "0")}E${String(partita.episodio).padStart(3, "0")}`;
+  const fine = G.state.over ? { vincitore: G.state.over.winner, nome: G.name(G.state.over.winner), round: G.state.over.round } : null;
+  const episodio = {
+    v: VERSIONE, id, stagione: partita.stagione, episodio: partita.episodio, at: ora.toISOString(),
+    round: [r0, G.state.round - 1], inizio, passi, classifica: classifica(G), fine,
+  };
+
+  scrivi(path.join("episodi", id + ".json"), episodio);
+  if (process.argv.includes("--solo-ultimo")) for (const f of fs.readdirSync(path.join(DATI, "episodi"))) if (f !== id + ".json") fs.unlinkSync(path.join(DATI, "episodi", f));
+  if (fine) {
+    albo.push({ stagione: partita.stagione, vincitore: fine.nome, o: fine.vincitore, round: fine.round, fine: ora.toISOString() });
+    scrivi("albo.json", albo);
+  }
+  scrivi("stato.json", partita);
+  scrivi("ultimo.json", { id, file: `episodi/${id}.json`, at: ora.toISOString(), prossimo: prossimoOrario(ora), stagione: partita.stagione, episodio: partita.episodio, stagioneFinita: !!fine });
+
+  const scontri = passi.filter((p) => p.k === "scontro").length;
+  if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, "fatto=1\n");
+  console.log(`${id}: round ${r0}–${G.state.round - 1}, ${scontri} scontri, ${classifica(G).imperi} imperi` + (fine ? ` · STAGIONE FINITA, vince ${fine.nome}` : ""));
+}
+
+main();

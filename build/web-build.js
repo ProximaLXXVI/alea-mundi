@@ -1,0 +1,70 @@
+// Prepara il sito pubblico in dist/: pagina, motore, mappa, bandiere leggere ed episodi.
+// Uso: node build/web-build.js [--dati cartella]   (default server/dati)
+// Prima: node build/flags-slim.js (bandiere) e almeno un node server/episodio.js (dati).
+const fs = require("fs"), path = require("path");
+const ROOT = path.join(__dirname, "..");
+const DIST = path.join(ROOT, "dist");
+const arg = (n, d) => { const i = process.argv.indexOf("--" + n); return i > 0 ? process.argv[i + 1] : d; };
+const DATI = path.resolve(arg("dati", path.join(ROOT, "server", "dati")));
+
+fs.rmSync(DIST, { recursive: true, force: true });
+const cp = (from, to) => { fs.mkdirSync(path.dirname(path.join(DIST, to)), { recursive: true }); fs.copyFileSync(path.join(ROOT, from), path.join(DIST, to)); };
+const cpDir = (from, to, filter) => {
+  fs.mkdirSync(path.join(DIST, to), { recursive: true });
+  for (const f of fs.readdirSync(from)) { const p = path.join(from, f); if (fs.statSync(p).isFile() && (!filter || filter(f))) fs.copyFileSync(p, path.join(DIST, to, f)); }
+};
+
+// pagina e stile
+cp("web/index.html", "index.html");
+cp("web/css/sala.css", "css/sala.css");
+cp("js/map.js", "js/map.js"); // mappa dell'app, stessa grafica del gioco sul PC
+cp("web/js/sito.js", "js/sito.js");
+cp("icon.png", "icon.png");
+// motore del gioco (stessi file dell'app) e librerie, servite dal sito stesso: niente CDN esterni
+for (const f of ["data.js", "flagcolors.js", "flaggen.js", "names.js", "storici.js", "politica.js", "lore.js", "game.js"]) cp("js/" + f, "js/" + f);
+cp("server/patch.js", "js/patch.js");
+cp("vendor/d3.min.js", "js/vendor/d3.min.js");
+cp("vendor/topojson-client.min.js", "js/vendor/topojson-client.min.js");
+
+// bandiere: un file per bandiera + elenco chiavi → percorso (al posto dei 23 MB di flags.js)
+const OUTF = path.join(__dirname, "out-flags");
+if (!fs.existsSync(OUTF)) throw new Error("Manca build/out-flags: lancia prima node build/flags-slim.js");
+cpDir(OUTF, "flags", (f) => /^[A-Za-z0-9_-]+\.(svg|png)$/.test(f));
+const keys = {};
+for (const f of fs.readdirSync(path.join(DIST, "flags"))) keys[f.replace(/\.(svg|png)$/, "")] = "flags/" + f;
+fs.writeFileSync(path.join(DIST, "js", "flagkeys.js"), "window.FLAG_DATA=" + JSON.stringify(keys) + ";\n");
+
+// dati pubblici: solo episodi, ultimo e albo (lo stato completo della partita resta sul server)
+if (fs.existsSync(path.join(DATI, "ultimo.json"))) {
+  fs.mkdirSync(path.join(DIST, "dati"), { recursive: true });
+  for (const f of ["ultimo.json", "albo.json"]) if (fs.existsSync(path.join(DATI, f))) fs.copyFileSync(path.join(DATI, f), path.join(DIST, "dati", f));
+  // online solo l'ultimo episodio (scelta di Andrea: sito leggero)
+  const ult = JSON.parse(fs.readFileSync(path.join(DATI, "ultimo.json"), "utf8"));
+  if (!/^episodi\/S\d{2}E\d{3}\.json$/.test(ult.file)) throw new Error("ultimo.json: percorso episodio non valido");
+  fs.mkdirSync(path.join(DIST, "dati", "episodi"), { recursive: true });
+  fs.copyFileSync(path.join(DATI, ult.file), path.join(DIST, "dati", ult.file));
+}
+
+// regole di sicurezza per Cloudflare Pages (le stesse di build/web-serve.js)
+fs.writeFileSync(path.join(DIST, "_headers"), `/*
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+  Cross-Origin-Opener-Policy: same-origin
+  X-Frame-Options: DENY
+  Strict-Transport-Security: max-age=31536000
+  Cache-Control: no-cache
+/flags/*
+  ! Content-Security-Policy
+  ! Cache-Control
+  Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; img-src data:
+  Cache-Control: public, max-age=86400
+/dati/*
+  ! Cache-Control
+  Cache-Control: no-store
+`);
+
+let n = 0, size = 0;
+(function walk(d) { for (const f of fs.readdirSync(d)) { const p = path.join(d, f); if (fs.statSync(p).isDirectory()) walk(p); else { n++; size += fs.statSync(p).size; } } })(DIST);
+console.log(`dist/: ${n} file, ${(size / 1048576).toFixed(1)} MB`);

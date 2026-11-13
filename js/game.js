@@ -1,0 +1,1433 @@
+// GeoDadi — regole, stato della partita, salvataggi
+(function () {
+  const GD = (window.GD = window.GD || {});
+  const META = window.GEO_DATA.meta;
+  const IDS = Object.keys(META);
+  GD.META = META;
+  GD.IDS = IDS;
+
+  const DEFAULTS = {
+    fightsPerRound: 3,
+    autoNextRound: false,
+    speed: 1,
+    atkDice: 3,
+    defDice: 3,
+    sides: 6,
+    diceMode: "diff", // diff (originale: differenza per coppia) | pairs (+1 a coppia) | sum
+    pairTie: "none", // none | defender
+    tieRule: "reroll", // reroll | defender | attacker
+    multBasis: "pop", // pop | area | count | none
+    tiers: {
+      pop: [[0, 1.0], [10e6, 1.1], [50e6, 1.2], [100e6, 1.3], [250e6, 1.4], [500e6, 1.5], [1e9, 1.6]],
+      area: [[0, 1.0], [100e3, 1.1], [500e3, 1.2], [1.5e6, 1.3], [5e6, 1.4], [12e6, 1.5]],
+      count: [[1, 1.0], [3, 1.1], [6, 1.2], [12, 1.3], [25, 1.4], [50, 1.5]],
+    },
+    defenseBonus: 1.0,
+    takes: "empire", // empire (scelta di Andrea: l'impero è un pezzo unico) | country (un paese alla volta, come l'originale)
+    defenderTakes: true,
+    attackerPick: "empire", // empire | country | pop | area | underdog
+    seaLinks: true,
+    seaKm: 150,
+    events: { on: true, freq: 1, secession: true, revolt: true, civil: true, merge: true, coup: true, fortune: true, politics: true, diplomacy: true },
+    include: { dep: true, df: true, nr: true, ind: false },
+    projection: "naturalEarth",
+    camera: true,
+    dimOthers: true,
+    showNames: "fight", // never | fight (solo i due contendenti) | always
+    v2: true,
+    v3: true,
+    v5: true,
+    quality: "media", // alta | media | bassa
+    sound: true,
+    fav: null,
+    ascent: true,
+    view: "flags",
+  };
+
+  const LS = { settings: "geodadi.settings", custom: "geodadi.custom", save: "geodadi.save" };
+  const lsGet = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
+  const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } };
+  const clone = (o) => JSON.parse(JSON.stringify(o));
+  function merge(base, over) {
+    const out = clone(base);
+    if (!over) return out;
+    for (const k of Object.keys(over)) {
+      if (over[k] && typeof over[k] === "object" && !Array.isArray(over[k]) && out[k] && typeof out[k] === "object" && !Array.isArray(out[k])) out[k] = merge(out[k], over[k]);
+      else if (k in out) out[k] = over[k];
+    }
+    return out;
+  }
+  const rnd = (n) => Math.floor(Math.random() * n);
+  // Chi parte come paese a sé: solo stati sovrani, stati de facto (Taiwan, Kosovo…) e non riconosciuti davvero indipendenti oggi (Transnistria, Abcasia, Ossezia del Sud).
+  // Dipendenze, Artsakh (sciolto nel 2023), Doneck e Lugansk (annesse nel 2022) partono dentro il paese madre.
+  const inside = (id) => { const c = META[id].cat; return c === "ind" || c === "dep" || ["ART", "DNR", "LNR"].includes(id); };
+  // mai indipendenti, nemmeno con gli eventi (regioni, Hong Kong, Macao, Åland, basi e isole che vogliono restare col paese madre)
+  const NEVER = new Set(["HKG", "MAC", "ALD", "IOT", "GIB", "FLK", "SHN", "NFK",
+    // territori d'oltremare ed exclave ritagliati dal paese madre (Guyana francese, Canarie, Kaliningrad…)
+    "GUF", "MTQ", "GLP", "REU", "MYT", "CNR", "CEU", "AZR", "MDR", "BES", "KGD", "NAX", "MUS"]);
+  const never = (id) => META[id].cat === "ind" || NEVER.has(id);
+  function pickWeighted(items, w) {
+    let tot = 0;
+    for (const x of items) tot += w(x);
+    let r = Math.random() * tot;
+    for (const x of items) { r -= w(x); if (r <= 0) return x; }
+    return items[items.length - 1];
+  }
+  const pickObj = (w) => pickWeighted(Object.keys(w).filter((k) => w[k] > 0), (k) => w[k]);
+  const listIt = (a) => (a.length > 1 ? a.slice(0, -1).join(", ") + " e " + a[a.length - 1] : a[0] || "");
+
+  const G = (GD.game = {
+    DEFAULTS,
+    settings: merge(DEFAULTS, (function (s) {
+      // aggiornamento impostazioni salvate alla v2: regole del video originale, nomi solo negli scontri
+      if (s && !s.v2) { s.diceMode = "diff"; if (s.tiers) delete s.tiers.pop; s.showNames = "fight"; s.v2 = true; }
+      if (s && !s.v3) { s.seaKm = 150; s.v3 = true; }
+      if (s && !s.v5) { s.takes = "empire"; s.v5 = true; }
+      return s;
+    })(lsGet(LS.settings))),
+    custom: lsGet(LS.custom) || {},
+    state: null,
+    adj: {},
+
+    saveSettings() { lsSet(LS.settings, this.settings); },
+    resetSettings() { this.settings = clone(DEFAULTS); this.saveSettings(); },
+    saveCustom() { return lsSet(LS.custom, this.custom); },
+    save() { return lsSet(LS.save, this.state); },
+
+    // ---------- identità ----------
+    nation(id) { return this.state && this.state.nations && this.state.nations[id]; },
+    name(id) { const n = this.nation(id); return (this.custom[id] && this.custom[id].name) || (n && n.n) || (META[id] ? META[id].n : id); },
+    origName(id) { return META[id] ? META[id].n : id; },
+    flagSrc(id) {
+      const c = this.custom[id];
+      if (c && c.flag) return c.flag;
+      const lf = this.libFlag(id);
+      if (lf) return lf;
+      const n = this.nation(id);
+      if (n && GD.flagComp && GD.flagLib && !(n.flag && /^[hub]-/.test(n.flag)) && !this.isOrigName(this.name(id))) { const cf = this.compFlag(id); if (cf) return cf; }
+      if (n && n.flag) {
+        const f = n.flag;
+        if (f[0] === "=") return (META[f.slice(1)] && window.FLAG_DATA[META[f.slice(1)].f]) || GD.fallbackFlag(id);
+        if (/^[hub]-/.test(f)) return window.FLAG_DATA[f] || GD.fallbackFlag(id);
+        return f;
+      }
+      const f = META[id] && META[id].f;
+      return (f && window.FLAG_DATA[f]) || GD.fallbackFlag(id);
+    },
+    // pezzo d'impero "raggiungibile a piedi" che contiene id: territori dello stesso padrone collegati via terra.
+    // Le isole senza confini di terra con l'impero si uniscono al pezzo più vicino via mare (entro 400 km): Corsica con la Francia,
+    // Giappone con la Corea; la Guyana francese invece resta un pezzo a sé, separato dalla Francia europea.
+    block(id, o) {
+      const own = this.state.owner;
+      if (own[id] !== o) return [id];
+      const mine = this.ownedBy(o);
+      if (mine.length <= 1) return mine;
+      const comp = {};
+      let n = 0;
+      for (const s0 of mine) {
+        if (comp[s0] != null) continue;
+        const q = [s0]; comp[s0] = n;
+        while (q.length) { const x = q.pop(); for (const y of (META[x] && META[x].land) || []) if (own[y] === o && comp[y] == null) { comp[y] = n; q.push(y); } }
+        n++;
+      }
+      if (n > 1) {
+        for (const s0 of mine) {
+          const md = META[s0];
+          if (!md || (md.land || []).some((y) => own[y] === o)) continue;
+          let best = null, bd = 401;
+          for (const [y, d] of md.sea || []) if (own[y] === o && d < bd && comp[y] !== comp[s0]) { best = y; bd = d; }
+          if (best) { const from = comp[s0], to = comp[best]; for (const z of mine) if (comp[z] === from) comp[z] = to; }
+        }
+      }
+      return mine.filter((x) => comp[x] === comp[id]);
+    },
+    // capitale di un impero: il suo territorio più popoloso (il potere si sposta dove c'è più gente:
+    // se Dominica conquista la Francia, la capitale diventa la Francia, non un'isola dei Caraibi)
+    capital(o) { return this.home(o); },
+    // cosa si prende vincendo in modalità impero: il pezzo raggiungibile a piedi; se in quel pezzo c'è la capitale crolla tutto l'impero
+    takeBlock(id, o) {
+      const b = this.block(id, o);
+      return b.includes(this.capital(o)) ? this.ownedBy(o) : b;
+    },
+    // raccolta bandiere (flaglib.js): vale solo per i nomi nati in partita, non per i nomi originali dei paesi
+    isOrigName(n) {
+      const L = GD.flagLib;
+      if (!this._orig) this._orig = new Set(Object.values(META).map((m) => L.key(m.n)));
+      return this._orig.has(L.key(n));
+    },
+    libFlag(id) {
+      const L = GD.flagLib;
+      if (!L || !L.size()) return null;
+      const n = this.name(id);
+      return this.isOrigName(n) ? null : L.get(n);
+    },
+    // la bandiera nasce dai membri VERI dello stato in questa partita (fondatore e paesi più importanti):
+    // stesso nome e stessi membri = stessa bandiera; se cambiano i membri principali, la bandiera si aggiorna
+    compFlag(id) {
+      const name = this.name(id), info = this.compInfo(id);
+      if (!info.members.length) return null;
+      const k = GD.flagLib.key(name) + "|" + info.members.slice(0, 4).join(",") + "|" + info.gov + (info.union ? "|u" : "");
+      this._comp = this._comp || {};
+      if (!this._comp[k]) this._comp[k] = GD.flagComp.render(GD.flagComp.recipe(name, info));
+      return this._comp[k];
+    },
+    // paesi che formano lo stato (fondatore per primo, poi i membri delle unioni, poi i più popolosi), governo, unione sì/no
+    compInfo(id) {
+      const nat = this.nation(id) || {}, own = this.ownedBy(id), pop = {};
+      const ctry = (t) => { const md = META[t]; return md && md.cat && md.parent && META[md.parent] ? md.parent : t; };
+      for (const t of own) { const k = ctry(t); pop[k] = (pop[k] || 0) + ((META[t] && META[t].pop) || 0); }
+      const big = (ids) => ids.slice().sort((a, b) => ((META[b] && META[b].pop) || 0) - ((META[a] && META[a].pop) || 0))[0];
+      const home = nat.home && (own.includes(nat.home) || !own.length) ? nat.home : own.length ? this.home(id) : null;
+      const list = [];
+      if (home) list.push(ctry(home));
+      for (const p of nat.parts || []) { const still = (p.ids || []).filter((x) => this.state.owner[x] === id); if (still.length) list.push(ctry(big(still))); }
+      list.push(...Object.keys(pop).sort((a, b) => pop[b] - pop[a]));
+      const members = [...new Set(list)].filter((x) => META[x]).slice(0, 6);
+      const gov = this.gov(id), p = this.state && this.state.pol && this.state.pol[id];
+      return { members, gov, ideo: p && p.ideo, union: !!((nat.parts && nat.parts.length > 1) || nat.fed || nat.kind === "merge") };
+    },
+    bonus(id) { const c = this.custom[id]; return c && c.bonus ? c.bonus : 1; },
+    setCustom(id, patch) {
+      const c = Object.assign({}, this.custom[id] || {}, patch);
+      for (const k of Object.keys(c)) if (c[k] == null || c[k] === "") delete c[k];
+      if (Object.keys(c).length) this.custom[id] = c; else delete this.custom[id];
+      return this.saveCustom();
+    },
+
+    // ---------- partita ----------
+    load() {
+      const s = lsGet(LS.save);
+      if (s && s.owner && s.version === 1) {
+        s.nations = s.nations || {}; s.mods = s.mods || {}; s.nextNation = s.nextNation || 1; s.news = s.news || []; if (s.credits == null) s.credits = 2;
+        this.state = s; this.buildAdj();
+        // regioni indipendentiste tolte dal gioco: quelle rimaste paesi a sé tornano al paese madre
+        if (!s.v6 || !s.v7) {
+          for (const id in s.owner) {
+            const md = META[id], par = md && md.parent;
+            if (md && (md.cat === "ind" || (!s.v7 && (inside(id) || never(id)))) && s.owner[id] === id && par && s.owner[par] != null && this.ownedBy(id).length === 1) s.owner[id] = s.owner[par];
+          }
+          s.v6 = true; s.v7 = true; this.save();
+        }
+        // territori nuovi della mappa (oltremare ed exclave): nelle partite salvate vanno a chi possiede il paese madre
+        let added = 0;
+        for (const id in META) if (!(id in s.owner) && META[id].parent && META[id].parent in s.owner) { s.owner[id] = s.owner[META[id].parent]; added++; }
+        if (added) { this.buildAdj(); this.save(); }
+        if (!s.v4) { for (const n of Object.values(s.nations)) if (n.kind !== "ascesa" && !n.n0) { n.n0 = n.n; n.f0 = n.flag; } for (const o of this.owners()) this.updateTitle(o, true); s.v4 = true; this.save(); }
+        return true;
+      }
+      return false;
+    },
+    newGame(mode) {
+      // partita nuova = tutto da capo: via nomi, bandiere e bonus personalizzati (le nazioni nuove riusano i codici N1, N2…)
+      this.custom = {}; this.saveCustom();
+      if (this.settings.fav && !META[this.settings.fav]) { this.settings.fav = null; this.saveSettings(); }
+      const inc = this.settings.include;
+      const owner = {};
+      const active = {};
+      for (const id of IDS) {
+        const m = META[id];
+        if (!m.cat || (inc[m.cat] && !inside(id))) { owner[id] = id; active[id] = 1; }
+      }
+      for (const id of IDS) {
+        if (active[id]) continue;
+        const p = META[id].parent;
+        if (p && active[p] && owner[p] === p) { owner[id] = p; active[id] = 1; }
+      }
+      this.state = { version: 1, v6: true, v7: true, owner, round: 1, fight: 0, total: 0, stats: {}, log: [], eliminated: {}, over: null, started: Date.now(), nations: {}, mods: {}, nextNation: 1, news: [], credits: 2, v4: true, mode: mode === "storia" ? "storia" : "classica" };
+      this.buildAdj();
+      this.save();
+    },
+    isActive(id) { return this.state && this.state.owner[id] != null; },
+    activeIds() { return Object.keys(this.state.owner); },
+
+    // paesi con sbocco al mare: hanno almeno un tratto di confine non condiviso con nessun altro paese
+    // costa = bordo esterno della terraferma unita (esclude fessure tra territori e rive dei laghi)
+    coastal() {
+      if (this._coast) return this._coast;
+      const topo = window.GEO_DATA.topology;
+      const geoms = topo.objects.countries.geometries;
+      const merged = topojson.mergeArcs(topo, geoms);
+      const ext = new Set();
+      for (const poly of merged.arcs) for (const a of poly[0]) ext.add(a < 0 ? ~a : a);
+      const walk = (a, fn) => (Array.isArray(a) ? a.forEach((x) => walk(x, fn)) : fn(a < 0 ? ~a : a));
+      const out = new Set();
+      for (const g of geoms) { let c = false; walk(g.arcs || [], (i) => { if (ext.has(i)) c = true; }); if (c) out.add(g.id); }
+      return (this._coast = out);
+    },
+    buildAdj() {
+      const s = this.settings;
+      const own = this.state.owner;
+      const coast = this.coastal();
+      const seaOk = (a, b) => coast.has(a) && coast.has(b); // niente "mare" per San Marino, Svizzera, Austria…
+      const adj = {};
+      for (const id of Object.keys(own)) adj[id] = new Set();
+      for (const id of Object.keys(own)) {
+        const m = META[id];
+        for (const n of m.land) if (n !== id && own[n] != null) { adj[id].add(n); adj[n].add(id); }
+        if (s.seaLinks) for (const [n, km] of m.sea) if (km <= s.seaKm && own[n] != null && seaOk(id, n)) { adj[id].add(n); adj[n].add(id); }
+      }
+      for (const id of Object.keys(own)) {
+        if (adj[id].size) continue;
+        const near = META[id].sea.find(([n]) => own[n] != null && seaOk(id, n)) || META[id].sea.find(([n]) => own[n] != null);
+        if (near) { adj[id].add(near[0]); adj[near[0]].add(id); }
+      }
+      // tutto deve essere raggiungibile: collega i gruppi isolati con la rotta più corta
+      for (let guard = 0; guard < 300; guard++) {
+        const comp = {};
+        let nc = 0;
+        for (const id of Object.keys(adj)) {
+          if (comp[id] != null) continue;
+          const q = [id]; comp[id] = nc;
+          while (q.length) { const x = q.pop(); for (const n of adj[x]) if (comp[n] == null) { comp[n] = nc; q.push(n); } }
+          nc++;
+        }
+        if (nc <= 1) break;
+        const size = new Array(nc).fill(0);
+        for (const id in comp) size[comp[id]]++;
+        const small = size.indexOf(Math.min(...size));
+        let best = null;
+        for (const id in comp) {
+          if (comp[id] !== small) continue;
+          for (const [n, km] of META[id].sea) if (own[n] != null && comp[n] !== small && seaOk(id, n) && (!best || km < best[2])) { best = [id, n, km]; break; }
+        }
+        if (!best) break;
+        adj[best[0]].add(best[1]); adj[best[1]].add(best[0]);
+      }
+      this.adj = {};
+      for (const id of Object.keys(adj)) this.adj[id] = [...adj[id]];
+    },
+    isLand(a, b) { return META[a].land.includes(b); },
+
+    ownedBy(o) { const out = []; const own = this.state.owner; for (const id in own) if (own[id] === o) out.push(id); return out; },
+    owners() { return [...new Set(Object.values(this.state.owner))]; },
+    totals(o) {
+      let pop = 0, area = 0, count = 0;
+      const own = this.state.owner;
+      for (const id in own) if (own[id] === o) { pop += META[id].pop; area += META[id].area; count++; }
+      return { pop, area, count };
+    },
+    multiplier(o, role) {
+      const s = this.settings;
+      let m = 1;
+      if (s.multBasis !== "none") {
+        const t = this.totals(o);
+        const v = s.multBasis === "pop" ? t.pop : s.multBasis === "area" ? t.area : t.count;
+        const tiers = (s.tiers[s.multBasis] || []).slice().sort((a, b) => a[0] - b[0]);
+        for (const [th, mm] of tiers) if (v >= th) m = mm;
+      }
+      m *= this.bonus(o);
+      for (const md of this.activeMods(o)) m *= md.m;
+      if (role === "d") m *= s.defenseBonus;
+      return Math.round(m * 100) / 100;
+    },
+    frontier(o) {
+      const pairs = [];
+      const own = this.state.owner;
+      for (const a in own) {
+        if (own[a] !== o) continue;
+        for (const d of this.adj[a] || []) if (own[d] !== o) pairs.push([a, d]);
+      }
+      return pairs;
+    },
+
+    pickFight(forced) {
+      const own = this.state.owner;
+      if (forced && own[forced.a] != null && own[forced.d] != null && own[forced.a] !== own[forced.d])
+        return { a: forced.a, d: forced.d, ao: own[forced.a], do: own[forced.d] };
+      const s = this.settings;
+      // un solo passaggio: territori, popolazione, superficie per impero
+      const agg = {};
+      for (const id in own) {
+        const o = own[id];
+        const t = agg[o] || (agg[o] = { ids: [], pop: 0, area: 0 });
+        t.ids.push(id); t.pop += META[id].pop; t.area += META[id].area;
+      }
+      let owners = Object.keys(agg);
+      const ST = this.storia() && window.GD_LORE;
+      const W = (x) => {
+        const t = agg[x];
+        if (ST) return this.drive(x, t.ids.length);
+        switch (s.attackerPick) {
+          case "country": return t.ids.length;
+          case "pop": return Math.max(1, t.pop);
+          case "area": return Math.max(1, t.area);
+          case "underdog": return 1 / t.ids.length;
+          default: return 1;
+        }
+      };
+      // diplomazia: niente attacchi contro alleati o durante paci e armistizi; i nemici in guerra si attaccano più spesso
+      const EV = this.ev(), dipOn = EV.on && EV.diplomacy && this.state.dip;
+      const blockedAll = [];
+      if (ST) {
+        const edges = {};
+        for (const o of owners) for (const a of agg[o].ids) for (const d of this.adj[a] || []) {
+          const q = own[d];
+          if (q === o || (dipOn && this.blocks(o, q))) continue;
+          const k = o + "|" + q;
+          (edges[k] = edges[k] || []).push([a, d]);
+        }
+        const keys = Object.keys(edges);
+        if (keys.length) {
+          const dr = {}, wt = {};
+          const W2 = (k) => {
+            const i = k.indexOf("|"), o = k.slice(0, i), q = k.slice(i + 1);
+            if (dr[o] == null) dr[o] = this.drive(o, agg[o].ids.length);
+            if (!wt[o]) wt[o] = this.wants(o);
+            const lost = edges[k].some(([, d]) => wt[o][d] === 4) ? 3 : edges[k].some(([, d]) => wt[o][d]) ? 1.8 : 1;
+            return dr[o] * this.prey(o, q, agg[o].pop, agg[q].pop) * (dipOn && this.atWar(o, q) ? 6 : 1) * lost * Math.sqrt(edges[k].length);
+          };
+          const k = pickWeighted(keys, W2), o = k.slice(0, k.indexOf("|")), want = wt[o] || this.wants(o);
+          const [a, d] = pickWeighted(edges[k], ([x, y]) => (this.isLand(x, y) ? 3 : 1) * (want[y] || 1));
+          return { a, d, ao: o, do: own[d], why: this.why(o, own[d], edges[k], want, agg) };
+        }
+      }
+      while (owners.length) {
+        const o = pickWeighted(owners, W);
+        const fr = [], bl = [];
+        for (const a of agg[o].ids) for (const d of this.adj[a] || []) if (own[d] !== o) (dipOn && this.blocks(o, own[d]) ? bl : fr).push([a, d]);
+        if (fr.length) {
+          const want = this.wants(o), pw = {};
+          const pr = (y) => { const q = own[y]; if (!ST) return 1; if (pw[q] == null) pw[q] = this.prey(o, q, agg[o].pop, agg[q].pop); return pw[q]; };
+          const [a, d] = pickWeighted(fr, ([x, y]) => (this.isLand(x, y) ? 3 : 1) * (dipOn && this.atWar(o, own[y]) ? 6 : 1) * (want[y] || 1) * pr(y));
+          return { a, d, ao: o, do: own[d] };
+        }
+        for (const p of bl) blockedAll.push([o, p]);
+        owners = owners.filter((x) => x !== o);
+      }
+      // nessuno può attaccare senza rompere un trattato: qualcuno lo rompe
+      if (blockedAll.length) { const [o, [a, d]] = blockedAll[rnd(blockedAll.length)]; return { a, d, ao: o, do: own[d], breach: true }; }
+      return null;
+    },
+
+    roll(f) {
+      const s = this.settings;
+      const dice = (n) => Array.from({ length: n }, () => 1 + rnd(s.sides)).sort((x, y) => y - x);
+      const A = dice(s.atkDice), D = dice(s.defDice);
+      const help = this.helpers(f);
+      const ma = this.multiplier(f.ao, "a"), md = Math.round(this.multiplier(f.do, "d") * (1 + 0.1 * help.length) * 100) / 100;
+      let ap = 0, dp = 0;
+      const res = [], val = [];
+      if (s.diceMode === "sum") {
+        ap = A.reduce((x, y) => x + y, 0);
+        dp = D.reduce((x, y) => x + y, 0);
+      } else {
+        // diff (originale): chi vince la coppia prende la differenza tra i due dadi; pairs: +1 a coppia
+        for (let i = 0; i < Math.min(A.length, D.length); i++) {
+          const d = Math.abs(A[i] - D[i]), v = s.diceMode === "diff" ? d : 1;
+          if (A[i] > D[i]) { ap += v; res.push("a"); val.push(v); }
+          else if (D[i] > A[i]) { dp += v; res.push("d"); val.push(v); }
+          else { res.push("="); val.push(0); if (s.pairTie === "defender" && s.diceMode === "pairs") { dp++; val[i] = 1; } }
+        }
+      }
+      const apts = Math.round(ap * ma * 100) / 100, dpts = Math.round(dp * md * 100) / 100;
+      const winner = apts > dpts ? "a" : dpts > apts ? "d" : "tie";
+      return { A, D, res, val, ap, dp, ma, md, apts, dpts, winner, help };
+    },
+
+    apply(f, r) {
+      const s = this.settings;
+      const st = this.state;
+      const own = st.owner;
+      const win = r.winner === "a" ? f.ao : f.do;
+      const lose = r.winner === "a" ? f.do : f.ao;
+      let taken = [];
+      if (r.winner === "a") taken = s.takes === "empire" ? this.takeBlock(f.d, f.do) : [f.d];
+      else if (s.defenderTakes) taken = s.takes === "empire" ? this.takeBlock(f.a, f.ao) : [f.a];
+      const prev = {};
+      st.since = st.since || {};
+      for (const t of taken) { prev[t] = own[t]; own[t] = win; st.since[t] = st.round; }
+      const S = (o) => (st.stats[o] = st.stats[o] || { w: 0, l: 0, c: 0 });
+      S(win).w++; S(lose).l++; S(win).c += taken.length;
+      let elim = null;
+      if (!this.ownedBy(lose).length) {
+        elim = lose; st.eliminated[lose] = { round: st.round, by: win };
+        st.credits = Math.min(6, (st.credits || 0) + Math.min(0.8, 0.35 * this.ev().freq));
+      }
+      const E = this.ev();
+      if (E.on && E.politics && window.GD_LORE) {
+        const pw = this.pol(win), pl = this.pol(lose);
+        pw.won += taken.length; pl.lost += taken.length;
+        if (taken.length) { const k = this.storia() ? 2 : 1; pw.stab = Math.min(100, pw.stab + 0.6 * k); pl.stab = Math.max(0, pl.stab - 2.5 * k); }
+      }
+      // conquista troppo grande per chi vince (es. Dominica che inghiotte mezzo mondo): disordini per qualche round
+      // e a volte il potere passa ai militari o a un dittatore
+      if (E.on && taken.length >= 4 && win !== lose && !(st.unrest && st.unrest[win] >= st.round)) {
+        const popOf = (ids) => ids.reduce((s0, x) => s0 + ((META[x] && META[x].pop) || 0), 0);
+        const tp = popOf(taken), wp = popOf(this.ownedBy(win).filter((x) => !taken.includes(x)));
+        if (tp > 4 * Math.max(wp, 1) && tp > 30e6) {
+          st.unrest = st.unrest || {};
+          st.unrest[win] = st.round + this.ts(12);
+          const winName = this.name(win);
+          let txt = `${winName} non riesce a governare le terre conquistate: disordini e rivolte`;
+          if ((E.coup || E.politics) && window.GD_POLITICA && !"GDCIE".includes(this.gov(win)) && Math.random() < 0.4) {
+            const r0 = this.regimeChange(win, Math.random() < 0.55 ? "G" : "D", `Conquista troppo grande: ${Math.random() < 0.5 ? "i militari prendono il potere" : "il capo di governo si fa dittatore"}`);
+            if (r0) txt = r0.text;
+          }
+          st.news.unshift({ r: st.round, at: st.total + 1, text: txt, o: win, type: "unrest" });
+          if (/Conquista troppo/.test(txt)) this.chron(win, txt, "unrest");
+        }
+      }
+      const dip = E.on && E.diplomacy && window.GD_LORE ? this.onAttack(f, win, taken) : [];
+      for (const e of dip) if (!e.minor) st.news.unshift({ r: st.round, at: st.total + 1, text: e.text, o: e.o, type: e.type });
+      st.log.unshift({ r: st.round, at: st.total + 1, a: f.a, d: f.d, ao: f.ao, do: f.do, w: win, t: taken, A: r.A, D: r.D, ap: r.apts, dp: r.dpts, p: s.takes === "empire" && taken.length && !elim ? 1 : undefined });
+      if (st.log.length > 400) st.log.length = 400;
+      st.fight++;
+      st.total++;
+      if (this.owners().length <= 1) st.over = { winner: win, round: st.round, total: st.total };
+      this.save();
+      const rb = taken.length && E.on ? this.rebirth(win, taken) : null;
+      if (rb) { st.news.unshift({ r: st.round, at: st.total, text: rb.text, o: win, type: "reborn" }); this.chron(win, rb.text, "reborn"); }
+      const asc = taken.length ? this.updateTitle(win) : null;
+      if (asc) this.chron(asc.o, asc.text, "rise");
+      for (const e of dip) if (!e.minor && e.type === "breach") this.chron(e.o, e.text, e.type);
+      if (elim && ((st.peak && st.peak[elim]) || 0) >= 5) this.chron(win, `Cade ${this.name(elim)} (fino a ${st.peak[elim]} territori), eliminato da ${this.name(win)}`, "elim");
+      if (taken.length && !elim) this.updateTitle(lose);
+      if (taken.length) this.save();
+      return { win, lose, taken, prev, elim, asc, dip };
+    },
+
+    activeMods(o) {
+      const l = (this.state.mods && this.state.mods[o]) || [];
+      return l.filter((x) => x.until >= this.state.round);
+    },
+    home(o) {
+      const n = this.nation(o);
+      const own = this.state.owner;
+      if (n && own[n.home] === o) return n.home;
+      if (own[o] === o) return o;
+      let best = null;
+      for (const id in own) if (own[id] === o && (!best || META[id].pop > META[best].pop)) best = id;
+      return best;
+    },
+    newNation(kind, name, flag, home) {
+      const st = this.state;
+      const id = "N" + st.nextNation++;
+      st.nations[id] = { n: name, flag, n0: name, f0: flag, home, kind, born: st.round };
+      return id;
+    },
+    genFlag(nearId) { return GD.flagSVG(GD.randomFlag(GD.hintColor ? GD.hintColor(nearId) : null)); },
+
+    endRound() {
+      const st = this.state;
+      const events = st.over ? [] : this.rollEvents();
+      st.round++;
+      st.fight = 0;
+      st.news.unshift(...events.map((e) => ({ r: st.round - 1, at: st.total, text: e.text, o: e.o, type: e.type, minor: e.minor || undefined })));
+      if (st.news.length > 200) st.news.length = 200;
+      if (this.owners().length <= 1 && !st.over) st.over = { winner: this.owners()[0], round: st.round - 1, total: st.total };
+      this.record(events);
+      this.save();
+      return events;
+    },
+
+    // ---------- storia della partita ----------
+    chron(o, text, type, rr) {
+      const st = this.state;
+      st.chron = st.chron || [];
+      st.chron.push({ r: rr == null ? st.round : rr, o, t: text, k: type });
+      if (st.chron.length > 400) st.chron.splice(0, st.chron.length - 400);
+    },
+    record(events) {
+      const st = this.state, r = st.round - 1;
+      st.hist = st.hist || []; st.peak = st.peak || {};
+      const cnt = {};
+      for (const id in st.owner) cnt[st.owner[id]] = (cnt[st.owner[id]] || 0) + 1;
+      for (const o in cnt) if (cnt[o] > (st.peak[o] || 0)) st.peak[o] = cnt[o];
+      for (const e of events || []) if (!e.minor && ["rise", "civil", "coup", "merge", "breach", "fed", "exit"].includes(e.type)) this.chron(e.o, e.text, e.type, r);
+      if (r % (this.settings.takes === "empire" ? 1 : 5) === 0 || st.over) {
+        const snap = {};
+        for (const o in cnt) if (cnt[o] >= 3) snap[o] = cnt[o];
+        st.hist.push([r, snap]);
+        if (st.hist.length > 600) st.hist = st.hist.filter((_, i) => i % 2 === 0 || i === st.hist.length - 1); // si dimezza, resta tutta la partita
+      }
+    },
+
+    // ---------- nomi realistici: governo, popoli e unioni storiche ----------
+    // famiglia di un territorio: il paese madre con tutte le sue regioni e dipendenze (Francia = Francia, Corsica, Guyana…)
+    fam(id) { return (META[id] && META[id].parent) || id; },
+    // territori a cui un impero punta: la propria patria perduta (x4) e le rivendicazioni storiche del regime (x2.5)
+    wants(o) {
+      const K = this.founder(o), F = this.fam(K), w = {};
+      const L = window.GD_LORE;
+      if (L && this.ev().on && this.ev().politics) {
+        const i = this.ideo(o), g = ["naz", "mon", "mil"].includes(i) ? "aut" : ["lib", "con", "soc"].includes(i) ? "dem" : null;
+        for (const c of L.CLAIMS) if (c.k === K && c.m !== "*" && (c.n[i] || (g && c.n[g]))) for (const x of c.m) w[x] = 2.5;
+      }
+      for (const id in META) if (this.fam(id) === F) w[id] = 4;
+      return w;
+    },
+    // rinascita: chi riconquista la madrepatria scomparsa la fa rinascere (Scozia che riprende il Regno Unito,
+    // ribelli irlandesi che riprendono l'Irlanda). Le democrazie e i re le ridanno nome e bandiera; i regimi tengono il loro nome.
+    rebirth(win, taken) {
+      const st = this.state, K = this.founder(win), P = this.fam(K);
+      if (META[win] || !META[P] || !taken.includes(P) || this.ownedBy(P).length) return null; // solo nazioni nate da ribellioni, guerre civili, uscite
+      const nat = st.nations[win];
+      if (nat && nat.reb === P) return null;
+      if (nat && nat.tier >= 2) return null; // un grande impero ha già il suo titolo
+      const before = this.name(win), X = META[P].n, gv = this.gov(win);
+      const same = "RFMA".includes(gv);
+      const keep = nat || { born: st.round };
+      st.nations[win] = Object.assign({}, keep, { home: P, reb: P }, same ? { n: X, n0: X, flag: "=" + P, f0: "=" + P } : {});
+      if (st.eliminated[P]) delete st.eliminated[P];
+      const text = same ? (before === X ? `Rinasce ${X}` : `${before} riconquista ${X} e la fa rinascere`)
+        : `${before} riconquista ${X} e la riunifica sotto il suo regime`;
+      return { type: "reborn", o: win, text };
+    },
+    // modalita: "classica" (attaccante a caso) o "storia" (attacca chi ha un motivo: regime, guerre, terre perdute, prede deboli)
+    storia() { return !!(this.state && this.state.mode === "storia"); },
+    ev() {
+      const E = this.settings.events;
+      if (!this.storia()) return E;
+      return Object.assign({}, E, { on: true, politics: true, diplomacy: true, coup: true, revolt: true, civil: true, secession: true });
+    },
+    // voglia di fare la guerra (modalita Storia): dittature e regimi piu aggressivi delle democrazie;
+    // chi e gia in guerra continua; i dittatori instabili cercano una guerra per distrarre il popolo; chi ha disordini in casa si ferma
+    drive(o, n) {
+      const L = window.GD_LORE;
+      if (!L) return 1;
+      const i = this.ideo(o), gv = this.gov(o), p = this.pol(o), dem = "RFM".includes(gv);
+      const A = { naz: 3, mil: 2.6, com: 2.2, isl: 2.2, mon: 1.5, con: 1.1, soc: 0.7, lib: 0.6 }[i] || 1;
+      let w = A * Math.pow(n, 0.25) * (1 + 0.8 * Math.min(this.wars(o).length, 3));
+      if (this.state.unrest && this.state.unrest[o] >= this.state.round) w *= 0.4;
+      if (dem && p.stab < 35) w *= 0.7;
+      if (!dem && p.stab < 35) w *= 1.4;
+      if (this.activeMods(o).some((x) => x.m > 1)) w *= 1.3; // boom economico, riforma militare: ci si sente forti
+      return w;
+    },
+    // perche si attacca (modalita Storia): il motivo piu forte, scritto in breve
+    why(o, q, ed, want, agg) {
+      const L = window.GD_LORE, N = this.name(q), dN = this.prep("di", N);
+      if (!L) return "";
+      const io0 = this.ideo(o), iq = this.ideo(q), demO = "RFM".includes(this.gov(o)), demQ = "RFM".includes(this.gov(q));
+      const X = (i) => L.IDEO[i] || { n: i, s: i, a: "i" }, p = this.pol(o);
+      const cap = (t) => t[0].toUpperCase() + t.slice(1);
+      if (this.atWar(o, q)) return `Guerra in corso con ${N}`;
+      const lost = ed.find(([, d]) => want[d] === 4);
+      if (lost) return `Vuole riprendersi le sue terre: ${this.origName(lost[1])}`;
+      const cl = ed.find(([, d]) => want[d]);
+      if (cl) return `Rivendicazione storica su ${this.origName(cl[1])}`;
+      if (!demO && p.stab < 35) return "Il regime è in crisi e cerca una guerra per distrarre il popolo";
+      if (demO && !demQ) return `La democrazia contro il regime ${X(iq).s} ${dN}`;
+      if (!demO && io0 !== iq && ["com", "naz", "isl"].includes(io0)) return `${cap(X(io0).a)} ${X(io0).n} contro ${X(iq).a} ${X(iq).n} ${dN}`;
+      const r = (agg[o] ? agg[o].pop : 1) / Math.max(1, agg[q] ? agg[q].pop : 1);
+      if (r >= 3) return `${N} è molto più debole: preda facile`;
+      if (["naz", "mil", "mon"].includes(io0)) return `Il governo ${X(io0).s} vuole espandersi`;
+      if (demO && demQ) return `Disputa di confine con ${N}`;
+      return `Espansione verso ${N}`;
+    },
+    // quanto conviene attaccare un certo impero (modalita Storia): nemici ideologici e prede piu deboli
+    prey(o, d, popO, popD) {
+      const L = window.GD_LORE;
+      if (!L) return 1;
+      const io0 = this.ideo(o), id0 = this.ideo(d), demO = "RFM".includes(this.gov(o)), demD = "RFM".includes(this.gov(d));
+      let w = 1;
+      if (demO && demD) w *= 0.15; // le democrazie non si fanno quasi mai la guerra
+      else if (demO && !demD) w *= 1.6; // ma combattono le dittature
+      else if (!demO && io0 === id0) w *= 0.5; // regimi dello stesso colore: piu spesso amici
+      else if (!demO) w *= 1.4; // regimi contro chi la pensa diversamente
+      if (io0 === "com" && ["mon", "con", "naz"].includes(id0)) w *= 1.3;
+      if (io0 === "isl" && !this.muslim(d)) w *= 1.3;
+      if (io0 === "naz" && ["com", "lib", "soc"].includes(id0)) w *= 1.3;
+      const r = Math.max(1, popO) / Math.max(1, popD); // le prede deboli attirano (meno per le democrazie)
+      w *= Math.max(0.35, Math.min(2.5, Math.pow(r, demO ? 0.15 : 0.35)));
+      return w;
+    },
+    founder(o) { if (META[o]) return o; const n = this.nation(o); return (n && n.home) || this.home(o); },
+    gov(o) { const n = this.nation(o); if (n && n.gov) return n.gov; const P = window.GD_POLITICA; return (P && P.GOV[this.founder(o)]) || "R"; },
+    // nome e bandiera "di base" (senza titoli): il paese reale, o la nazione nata da un evento
+    baseOf(o) {
+      const n = this.nation(o);
+      if (n && n.n0) return { n: n.n0, flag: n.f0 || null };
+      if (META[o]) return { n: META[o].n, flag: null };
+      return { n: (n && n.n) || o, flag: (n && n.flag) || null };
+    },
+    titleFor(o) {
+      const t = this._titleFor(o);
+      if (!t || t.n === this.name(o)) return t; // controlla i doppioni anche per i nomi piccoli (due "Unione del Medio Oriente")
+      const taken = new Set();
+      for (const x of this.owners()) if (x !== o) taken.add(this.name(x));
+      if (!taken.has(t.n)) return t;
+      if (t.rule && t.rule.startsWith("r:")) return null; // il paese madre esiste ancora altrove: la regione tiene il suo nome
+      const SH = { GBR: "Gran Bretagna", MCO: "Monaco" }, k = this.founder(o);
+      const A = this.di(SH[k] || this.origName(k).replace(/^Rep. Pop. di /, ""));
+      const n = { M: "Impero " + A, A: "Impero " + A, R: "Repubblica Federale " + A, F: "Stati Uniti " + A, D: "Unione " + A, G: "Stato Federale " + A, C: "Unione Socialista " + A, I: "Repubblica Islamica " + A, E: "Emirato Islamico " + A }[this.gov(o)] || "Federazione " + A;
+      return Object.assign({}, t, { n: taken.has(n) ? t.n + " " + A : n });
+    },
+    _titleFor(o) {
+      const P = window.GD_POLITICA, FD = window.FLAG_DATA;
+      const ids = this.ownedBy(o), own = new Set(ids), cnt = ids.length;
+      const key = this.founder(o), gv = this.gov(o), nat = this.nation(o);
+      const SH = { GBR: "Gran Bretagna", MCO: "Monaco" };
+      const nm = (x) => SH[x] || this.origName(x).replace(/^Rep. Pop. di /, "");
+      const short = nm(key);
+      const di = (x) => this.di(x);
+      const fl = (k) => (k && (k[0] === "=" || FD[k]) ? k : null); // bandiera vera solo se scaricata
+      // livello con isteresi: si perde solo scendendo sotto il 75% della soglia
+      let tier = cnt >= 40 ? 3 : cnt >= 15 ? 2 : 0;
+      if (nat && nat.tier > tier && cnt >= Math.ceil((nat.tier === 3 ? 40 : 15) * 0.75)) tier = nat.tier;
+      if (!P) return null;
+      if (nat && nat.fed && tier < 3) return null;
+      const share = (fn) => ids.filter(fn).length / cnt;
+      const H = (window.GD_STORICI || {})[key];
+      const autocr = "MADG".includes(gv);
+      // rivendicazioni storiche secondo chi governa (Nuovo Impero Romano, Unione Sovietica, Grande Serbia…)
+      const L = window.GD_LORE;
+      const mine = L && tier < 3 && !(nat && nat.tier === 3) ? L.CLAIMS.filter((c) => c.k === key) : [];
+      if (mine.length) {
+        const id0 = this.ideo(o), MOD = ["lib", "con", "soc"];
+        const grp = (i) => (["naz", "mon", "mil"].includes(i) ? "aut" : MOD.includes(i) ? "dem" : null);
+        const nameFor = (c, i) => (i === "com" && gv !== "C" ? null : c.n[i] || (grp(i) && c.n[grp(i)]) || null);
+        const flagFor = (c, i) => fl((c.f && (c.f[i] || (grp(i) && c.f[grp(i)]))) || null);
+        const ext = ids.filter((x) => x !== key && META[x].parent !== key); // conquiste vere (senza le regioni interne)
+        const have = (c) => (c.req && !c.req.every((x) => own.has(x)) ? -1 : c.m === "*" ? ext.length : c.m.filter((x) => own.has(x) && META[x].parent !== key).length);
+        const cur = nat && nat.rule && nat.rule.startsWith("c:") ? mine.find((c) => "c:" + c.id === nat.rule) : null;
+        // il nome proclamato resta finché non cambia il regime (i moderati non lo cambiano)
+        if (cur && nat.rgov === gv && have(cur) >= Math.ceil(cur.need * 0.75) && (nameFor(cur, id0) === nat.n || (MOD.includes(id0) && !nameFor(cur, id0))))
+          return { n: nat.n, flag: nat.flag || null, rule: nat.rule, tier: Math.max(tier, 1) };
+        let best = null, bh = -1;
+        for (const c of mine) { const h = have(c); if (nameFor(c, id0) && h >= c.need && h > bh) { best = c; bh = h; } }
+        if (best) return { n: nameFor(best, id0), flag: flagFor(best, id0), rule: "c:" + best.id, tier: Math.max(tier, 1) };
+      }
+      if (tier >= 2 && nat && nat.tier === tier && nat.rgov === gv && nat.rule && nat.rule.startsWith("t" + tier)) return { n: nat.n, flag: nat.flag || null, rule: nat.rule, tier };
+      if (tier >= 2) {
+        let n, flag = null, rule;
+        const arab = share((x) => P.CULT[x] === "ar" || P.CULT[x] === "mg") >= 0.6;
+        const contShare = (c) => share((x) => META[x].cont === c);
+        if (tier === 3) {
+          rule = "t3";
+          n = { M: "Impero Universale " + di(short), A: "Impero Universale " + di(short), D: "Impero Universale " + di(short), G: "Impero Universale " + di(short), C: "Repubblica Socialista Mondiale", I: "Califfato Universale", E: "Califfato Universale", R: "Federazione Mondiale", F: "Stati Uniti della Terra" }[gv];
+          flag = nat && nat.tier >= 2 ? nat.flag || null : null;
+          if (!flag && autocr && H && H.wiki) flag = fl("h-" + key);
+        } else if (arab && gv !== "C") {
+          rule = "t2-arab";
+          n = { M: "Regno Arabo Unito", A: "Regno Arabo Unito", R: "Stati Arabi Uniti", F: "Stati Arabi Uniti", D: "Unione Araba", G: "Unione Araba", I: "Califfato Arabo", E: "Califfato Arabo" }[gv];
+          flag = fl("b-arab");
+        } else if (autocr && H && !(L && L.CLAIMS.some((c) => c.k === key)) && META[key] && contShare(META[key].cont) >= 0.5) {
+          rule = "t2-storico"; n = H.n; flag = H.wiki ? fl("h-" + key) : null;
+        } else if ((gv === "R" || gv === "F" || gv === "M") && contShare("Europe") >= 0.7) {
+          rule = "t2-eu"; n = "Stati Uniti d'Europa"; flag = fl("b-eu");
+        } else if (gv !== "C" && contShare("Africa") >= 0.7) {
+          rule = "t2-af"; n = "Stati Uniti d'Africa"; flag = fl("b-af");
+        } else {
+          rule = "t2-geo";
+          // area geografica prevalente (sottoregione, o continente se l'impero è molto esteso)
+          const cs = {}, ss = {};
+          for (const x of ids) { cs[META[x].cont] = (cs[META[x].cont] || 0) + 1; ss[META[x].sub] = (ss[META[x].sub] || 0) + 1; }
+          const top = (m) => Object.entries(m).sort((p, q) => q[1] - p[1])[0];
+          const [sb, sn] = top(ss), [cn] = top(cs);
+          const P2 = sn / cnt >= 0.55 ? P.SUB[sb] : P.CONT[cn] || P.SUB[sb] || "";
+          n = { M: "Impero " + di(short), A: "Impero " + di(short), D: "Unione " + P2, G: "Repubblica Unita " + P2, C: "Unione delle Repubbliche Socialiste " + P2, I: "Repubblica Islamica " + P2, E: "Califfato " + P2, R: "Repubblica Federale " + P2, F: "Stati Uniti " + P2 }[gv];
+        }
+        return { n, flag, rule, tier };
+      }
+      // unioni realmente esistite (vince quella con più membri; a parità resta quella attuale)
+      let best = null, bc = 0;
+      for (const u of P.UNIONS) {
+        if (!u.m.includes(key) || (u.founders && !u.founders.includes(key)) || (u.gov && u.gov !== gv) || (u.req && !u.req.every((x) => x === key || own.has(x)))) continue;
+        const c = u.m.filter((x) => own.has(x) && (x === key || META[x].parent !== key)).length; // le regioni interne non contano
+        if (c < u.need) continue;
+        if (c > bc || (c === bc && nat && nat.rule === "u:" + u.id)) { best = u; bc = c; }
+      }
+      if (best) return { n: best.n, flag: best.wiki ? fl("u-" + best.id) : best.flag ? fl(best.flag) : null, rule: "u:" + best.id, tier: 1 };
+      // due popoli importanti sotto lo stesso governo: "Regno Unito di Svezia e Norvegia", "Repubblica Unita di Tanganica e Zanzibar"…
+      const kp = META[key] ? META[key].pop : 0;
+      const since = this.state.since || {};
+      const okP = (x) => { const m = META[x]; return (since[x] || 0) <= this.state.round - this.ts(8) && x !== key && m.parent !== key && !(META[key] && x === META[key].parent) && m.cat !== "dep" && m.cat !== "ind" && m.pop >= Math.max(5e6, kp * 0.35); };
+      let partner = null;
+      // il partner resta lo stesso finché fa parte dell'impero (niente cambi di nome a ogni conquista)
+      const cur = nat && nat.rule && nat.rule.startsWith("p:") ? nat.rule.slice(2) : null;
+      if (cur && own.has(cur) && okP(cur)) partner = cur;
+      else if (cnt >= 3 && kp >= 1e6) for (const x of ids) if (okP(x) && (!partner || META[x].pop > META[partner].pop)) partner = x;
+      if (partner && kp) {
+        const A = di(short), B = nm(partner);
+        const e = /^[EeÈè]/.test(B) ? "ed" : "e";
+        const n = { M: `Regno Unito ${A} ${e} ${B}`, A: `Regno ${A} ${e} ${B}`, R: `Repubblica Unita ${A} ${e} ${B}`, F: `Federazione ${A} ${e} ${B}`, D: `Unione ${A} ${e} ${B}`, G: `Stato Federale ${A} ${e} ${B}`, C: `Repubblica Popolare Federale ${A} ${e} ${B}`, I: `Repubblica Islamica ${A} ${e} ${B}`, E: `Emirato Islamico ${A} ${e} ${B}` }[gv];
+        return { n, flag: null, rule: "p:" + partner, tier: 1 };
+      }
+      return null; // resta il nome del paese
+    },
+    // cambio di regime: nuovo governo plausibile per quel paese, nome di base coerente (bandiera invariata)
+    regimeChange(o, forced, what0) {
+      const P = window.GD_POLITICA;
+      if (!P) return null;
+      const st = this.state, key = this.founder(o), cur = this.gov(o);
+      const mus = this.muslim(o);
+      const T = {
+        R: { G: 55, D: 25, C: 10, I: mus ? 10 : 0 }, F: { G: 50, D: 30, C: 10, I: mus ? 10 : 0 }, M: { R: 40, G: 30, D: 15, I: mus ? 15 : 0 }, A: { R: 35, G: 30, D: 15, I: mus ? 20 : 0 },
+        D: { G: 40, R: 35, C: 10, I: mus ? 15 : 0 }, G: { R: 45, D: 35, G: 20 }, C: { R: 50, D: 40, G: 10 }, I: { R: 35, G: 30, D: 35 }, E: { R: 30, G: 35, D: 35 },
+      }[cur] || { G: 60, D: 40 };
+      const opts = Object.entries(T).filter(([, w]) => w > 0);
+      let x = Math.random() * opts.reduce((s, [, w]) => s + w, 0), ng = opts[0][0];
+      for (const [k, w] of opts) { x -= w; if (x <= 0) { ng = k; break; } }
+      if (forced) ng = forced;
+      if (ng === "I" && key === "AFG") ng = "E";
+      const old = this.name(o);
+      const X = this.origName(key);
+      const di = (s) => this.di(s);
+      const nat = st.nations[o];
+      const b0 = this.baseOf(o);
+      const LR = window.GD_LORE;
+      const n0 = { C: (LR && LR.COMNAME[key]) || "Repubblica Popolare " + di(X), I: "Repubblica Islamica " + di(X), E: "Emirato Islamico " + di(X), R: META[o] ? X : b0.n }[ng] || b0.n;
+      st.nations[o] = Object.assign({ home: this.home(o), born: st.round }, nat || {}, { n0, gov: ng, kind: "coup" });
+      if (b0.flag) st.nations[o].f0 = b0.flag; else delete st.nations[o].f0;
+      st.nations[o].n = n0; if (b0.flag) st.nations[o].flag = b0.flag; else delete st.nations[o].flag;
+      delete st.nations[o].rule; st.nations[o].tier = 0;
+      if (LR) {
+        const p = this.pol(o);
+        p.ideo = { C: "com", I: "isl", E: "isl", G: "mil", A: "mon", D: p.ideo === "con" ? "con" : "naz", M: "con" }[ng] || pickObj({ lib: 40, soc: 35, con: 25 });
+        p.since = st.round; p.stab = 45 + rnd(15); p.won = p.lost = 0;
+        p.next = "RFM".includes(ng) ? st.round + this.ts(4 + rnd(8)) : 0;
+      }
+      this.updateTitle(o, true);
+      const now = this.name(o);
+      if (what0) return { gov: ng, text: now !== old ? `${what0} ${this.prep("in", old)}: nasce ${now}` : `${what0} ${this.prep("in", old)}` };
+      const what = { G: "Colpo di stato militare", D: "Svolta autoritaria", C: "Rivoluzione comunista", R: cur === "M" || cur === "A" ? "Cade la monarchia" : "Rivoluzione democratica", I: "Rivoluzione islamica", E: "Rivoluzione islamica" }[ng];
+      return { gov: ng, text: now !== old ? `${what} ${this.prep("in", old)}: nasce ${now}` : `${what} ${this.prep("in", old)}` };
+    },
+    // durate della lore (in round): più corte quando chi vince prende tutto l impero (partite di ~90 round)
+    ts(n) { return this.settings.takes === "empire" ? Math.max(1, Math.round(n * 0.35)) : n; },
+    // ---------- politica interna: chi governa, elezioni, stabilità ----------
+    // "di" + nome di paese con l'articolo giusto: del Messico, di Francia, d'Italia, degli Stati Uniti, delle Filippine, di Cuba
+    di(x) {
+      if (/^(Stati Uniti|Emirati)/.test(x)) return "degli " + x;
+      if (/^(Paesi |Regni )/.test(x)) return "dei " + x;
+      if (/^(Isole|Filippine|Maldive|Comore|Seychelles|Bahamas|Fær|Figi|Antille)/.test(x)) return "delle " + x;
+      if (/^[AEIOUÀÈÉÌÒÙ]/i.test(x)) return "d'" + x;
+      const w = x.split(/[\s-]/)[0];
+      const noArt = /^(Cuba|Malta|Cipro|Singapore|Monaco|San|Santa|Sant'|Saint|Sint|Taiwan|Gibuti|Hong|Macao|Gibilterra|Tonga|Samoa|Nauru|Tuvalu|Kiribati|Vanuatu|Palau|Timor|Barbados|Guernsey|Jersey|Aruba|Curaçao|Montserrat|Anguilla|Niue|Guam|Mayotte|Grenada|Dominica|Giamaica|Trinidad|Tokelau|Pitcairn|Bonaire|Israele|Gran Bretagna|Rep\.|Terr\.)/;
+      if (noArt.test(x) || /a$/.test(w)) return "di " + x;
+      return (/^(Z|S[^aeiou]|Gn|Ps|X|Y)/.test(x) ? "dello " : "del ") + x;
+    },
+    // articolo per i nomi-titolo (Regno Unito, Federazione Mondiale, Impero Russo…); null per i nomi di paese semplici
+    art(x) {
+      const w = x.split(/\s/)[0];
+      if (/^(Paesi)$/.test(w)) return "i";
+      if (/^(Emirati)$/.test(w)) return "gli";
+      if (/^(Isole|Filippine|Maldive|Comore|Seychelles|Bahamas|Figi|Antille|Province)$/.test(w)) return "le";
+      if (!/^(Regno|Regni|Impero|Stato|Stati|Repubblica|Federazione|Unione|Confederazione|Califfato|Emirato|Commonwealth|Comunità|Grande|Nuovo|Province|Zarato|Sultanato|Lega|Direttorio|Consiglio|Governo|Giunta|Comune|Kampuchea|Intermarium|India Indivisa)$/.test(w) && !/^(Grande|India Indivisa|Intermarium)/.test(x)) return null;
+      if (/^Grande /.test(x)) return /a$/.test(x.split(/\s/)[1] || "") ? "la" : "il";
+      if (/^(Stati|Regni)$/.test(w)) return w === "Stati" ? "gli" : "i";
+      if (/^[AEIOU]/i.test(w)) return "l'";
+      if (/^(Stato|Zarato)$/.test(w)) return w === "Stato" ? "lo" : "lo";
+      return /(a|ione|tà)$/.test(w) ? "la" : "il";
+    },
+    // preposizione articolata: prep("in", "Regno Unito") = "nel Regno Unito"; prep("in", "Italia") = "in Italia"
+    prep(p, x) {
+      const a = this.art(x);
+      if (!a) return p + " " + x;
+      const T = { in: { il: "nel", lo: "nello", la: "nella", "l'": "nell'", i: "nei", gli: "negli", le: "nelle" }, da: { il: "dal", lo: "dallo", la: "dalla", "l'": "dall'", i: "dai", gli: "dagli", le: "dalle" }, a: { il: "al", lo: "allo", la: "alla", "l'": "all'", i: "ai", gli: "agli", le: "alle" }, di: { il: "del", lo: "dello", la: "della", "l'": "dell'", i: "dei", gli: "degli", le: "delle" } }[p];
+      return T[a] + (a === "l'" ? "" : " ") + x;
+    },
+    muslim(o) { const L = window.GD_LORE, P = window.GD_POLITICA, k = this.founder(o); return !!(L && (L.MUSLIM.has(k) || (P && ["ar", "mg", "ir", "tr"].includes(P.CULT[k])))); },
+    pol(o) {
+      const st = this.state;
+      st.pol = st.pol || {};
+      let p = st.pol[o];
+      if (!p) {
+        const gv = this.gov(o), r = st.round, dem = "RFM".includes(gv);
+        const ideo = { C: "com", I: "isl", E: "isl", G: "mil", A: "mon", D: "naz" }[gv] || pickObj({ lib: 30, con: 30, soc: 28, naz: 12 });
+        p = st.pol[o] = { ideo, since: r, next: dem ? r + this.ts(3 + rnd(24)) : 0, stab: dem ? 62 + rnd(12) : 50 + rnd(15), won: 0, lost: 0 };
+      }
+      return p;
+    },
+    // ideologia di chi governa (per le forme non democratiche è fissata dal regime)
+    ideo(o) {
+      const gv = this.gov(o), fx = { C: "com", I: "isl", E: "isl", G: "mil", A: "mon" }[gv];
+      if (fx) return fx;
+      const p = this.pol(o);
+      return gv === "D" && !["naz", "con", "mil", "mon"].includes(p.ideo) ? "naz" : p.ideo;
+    },
+    isSig(o) { if (o === this.settings.fav) return true; const t = this.totals(o); return t.pop >= 40e6 || t.count >= 4; },
+    election(o, early) {
+      const L = window.GD_LORE, st = this.state, p = this.pol(o), cur = p.ideo, r = st.round;
+      const W = { lib: 24, con: 24, soc: 24, naz: 9, com: 4, isl: this.muslim(o) ? 10 : 0 };
+      W[cur] = (W[cur] || 5) * (p.stab >= 60 ? 2.2 : p.stab >= 40 ? 1.2 : 0.45);
+      if (p.won >= 2) { W.naz *= 1.4; W.con *= 1.3; W[cur] *= 1.4; } // le vittorie premiano chi governa e i nazionalisti
+      if (p.lost >= 2) { W.naz *= 1.8; W.com *= 1.6; W[cur] *= 0.6; } // le sconfitte premiano gli estremi
+      if (this.activeMods(o).some((x) => x.m < 1)) { W.naz *= 1.4; W.com *= 1.4; W[cur] *= 0.6; }
+      const ng = pickObj(W);
+      p.won = p.lost = 0; p.next = r + this.ts(18 + rnd(10)); p.stab = Math.min(100, p.stab + 6); p.lastE = r;
+      if (ng === cur) return { changed: false, ideo: ng };
+      const before = this.name(o);
+      p.ideo = ng; p.since = r;
+      this.updateTitle(o, true);
+      const after = this.name(o);
+      const EX = ["naz", "com", "isl"];
+      return { changed: true, ideo: ng, big: after !== before || EX.includes(ng) || EX.includes(cur) || this.totals(o).pop >= 100e6, text: `${early ? "Elezioni anticipate" : "Elezioni"} ${this.prep("in", before)}: vincono ${L.IDEO[ng].a} ${L.IDEO[ng].n}` + (after !== before ? `, che proclamano ${after}` : "") };
+    },
+    regimeEvent(o, ng, what) { const r = this.regimeChange(o, ng, what); return r ? { type: "coup", text: r.text } : null; },
+    rollPolitics(ev, used, agg) {
+      const st = this.state, r = st.round, E = this.ev(), L = window.GD_LORE, f = E.freq * (this.storia() ? 1.6 : 1);
+      if (!L) return;
+      const T = this.storia() ? 10 : 0; // nella modalita Storia le crisi scattano prima
+      st.pol = st.pol || {};
+      for (const o of Object.keys(st.pol)) if (!agg[o]) delete st.pol[o];
+      let changes = 0;
+      for (const o of Object.keys(agg)) {
+        const p = this.pol(o), gv = this.gov(o), dem = "RFM".includes(gv), n = agg[o].length;
+        const wars = this.wars(o).length, bad = this.activeMods(o).some((x) => x.m < 1);
+        // stabilità: imperi grandi, guerre e sventure la fanno scendere
+        let target = (dem ? 66 : 58) - Math.min(14, 2 * Math.sqrt(n - 1)) - 4 * Math.min(wars, 3) - (bad ? 12 : 0);
+        if (this.storia()) target += 2 * Math.min(p.won, 4) - 5 * Math.min(p.lost, 6) - (this.activeMods(o).some((x) => x.m > 1) ? -6 : 0); // vittorie e benessere tengono su il governo, le sconfitte lo affondano
+        if (this.storia()) {
+          p.won *= 0.9; p.lost *= 0.9; // conta la guerra recente, non quella di 50 round fa
+          target -= 8 + 3 * Math.min(wars, 3); // mondo piu turbolento, stanchezza da guerra
+          if (Math.random() < 0.025) p.stab -= 12 + rnd(18); // scandali, crisi economiche, proteste di piazza
+        }
+        p.stab = Math.max(0, Math.min(100, p.stab + (target - p.stab) * 0.06 + (Math.random() - 0.5) * 4));
+        if (used.has(o) || changes >= 4) continue;
+        let e = null;
+        if (dem) {
+          if (p.next && r >= p.next) { const x = this.election(o); if (x.changed) e = { type: "election", text: x.text, minor: !x.big || !this.isSig(o) }; }
+          else if (p.stab < 25 + T && r - (p.lastE || 0) >= this.ts(10) && Math.random() < 0.08 * f) { const nm = this.name(o), x = this.election(o, true); e = { type: "govcrisis", text: x.changed ? `Crisi di governo · ${x.text}` : `Crisi di governo ${this.prep("in", nm)}: elezioni anticipate, confermati ${L.IDEO[x.ideo].a} ${L.IDEO[x.ideo].n}` }; }
+          else if (E.coup && p.ideo === "naz" && r - p.since >= this.ts(8) && Math.random() < 0.012 * f * (p.stab < 40 + T ? 3 : 1) * (wars ? 1.5 : 1)) e = this.regimeEvent(o, "D", "Svolta autoritaria: i Nazionalisti sospendono le elezioni");
+          else if (E.coup && p.ideo === "com" && r - p.since >= this.ts(6) && Math.random() < 0.015 * f) e = this.regimeEvent(o, "C", "Il Partito Comunista prende tutto il potere");
+          else if (E.coup && p.ideo === "isl" && r - p.since >= this.ts(6) && Math.random() < 0.015 * f) e = this.regimeEvent(o, this.founder(o) === "AFG" ? "E" : "I", "Rivoluzione islamica");
+          else if (E.coup && p.stab < 15 + T && r - p.since >= this.ts(15) && Math.random() < 0.03 * f) e = this.regimeEvent(o, "G", "Colpo di stato militare");
+        } else if (E.coup) {
+          if (gv === "G" && r - p.since >= this.ts(12) && Math.random() < 0.025 * f) e = Math.random() < 0.6 ? this.regimeEvent(o, "R", "La giunta cede il potere, elezioni libere") : this.regimeEvent(o, "D", "Il generale si proclama presidente");
+          else if (r - p.since >= this.ts(15) && p.stab < 25 + T && Math.random() < 0.03 * f) e = this.regimeEvent(o, null, null);
+          else if (r - p.since >= this.ts(15) && Math.random() < 0.0015 * f) e = this.regimeEvent(o, null, null);
+        }
+        if (e) { e.o = o; e.ids = agg[o]; used.add(o); ev.push(e); changes++; }
+      }
+    },
+
+    // ---------- diplomazia: guerre, alleanze, paci, armistizi ----------
+    rkey(a, b) { return a < b ? a + "|" + b : b + "|" + a; },
+    rel(a, b) {
+      const d = this.state.dip;
+      if (!d) return null;
+      const k = this.rkey(a, b), r = d[k];
+      if (r && r.until != null && r.until < this.state.round) { delete d[k]; return null; }
+      return r || null;
+    },
+    setRel(a, b, v) { const st = this.state; st.dip = st.dip || {}; v.since = st.round; st.dip[this.rkey(a, b)] = v; return v; },
+    relsOf(o, t) {
+      const d = this.state.dip, out = [];
+      if (!d) return out;
+      for (const k in d) {
+        const r = d[k];
+        if (r.t !== t || (r.until != null && r.until < this.state.round)) continue;
+        const i = k.indexOf("|"), a = k.slice(0, i), b = k.slice(i + 1);
+        if (a === o) out.push(b); else if (b === o) out.push(a);
+      }
+      return out;
+    },
+    allies(o) { return this.relsOf(o, "ally"); },
+    // alleati del difensore che confinano con il territorio attaccato (aiutano nello scontro)
+    helpers(f) {
+      const E = this.ev();
+      if (!E.on || !E.diplomacy || !this.state.dip || !f || !f.d) return [];
+      const own = this.state.owner, al = new Set(this.allies(f.do));
+      if (!al.size) return [];
+      const out = new Set();
+      for (const n of this.adj[f.d] || []) if (al.has(own[n]) && own[n] !== f.ao) out.add(own[n]);
+      return [...out].slice(0, 2);
+    },
+    wars(o) { return this.relsOf(o, "war"); },
+    blocks(a, b) { const r = this.rel(a, b); return !!r && r.t !== "war"; },
+    atWar(a, b) { const r = this.rel(a, b); return !!r && r.t === "war"; },
+    compat(x, y) {
+      if (x === y) return true;
+      if (x === "isl" || y === "isl") return ["mon", "con"].includes(x === "isl" ? y : x);
+      const P = window.GD_LORE.POS;
+      return Math.abs(P[x] - P[y]) <= 1;
+    },
+    // un attacco: guerra tra i due, gli alleati del difensore entrano in guerra, i trattati rotti fanno notizia
+    onAttack(f, win, taken) {
+      const st = this.state, ao = f.ao, d0 = f.do, out = [], N = (x) => this.name(x);
+      let r = this.rel(ao, d0);
+      if (r && r.t !== "war") {
+        const what = { ally: "tradisce l'alleanza", peace: "viola il trattato di pace", truce: "rompe l'armistizio" }[r.t] || "rompe il patto";
+        out.push({ type: "breach", o: ao, ids: [f.a, f.d], text: `${N(ao)} ${what} e attacc${this.prep("a", N(d0))}` });
+        r = null;
+      }
+      if (!r) {
+        r = this.setRel(ao, d0, { t: "war", n: 0, s: {} });
+        const big = (x) => { const t = this.totals(x); return t.pop >= 150e6 || t.count >= 10; };
+        if (!out.length && big(ao) && big(d0)) out.push({ type: "war", o: ao, ids: [f.a, f.d], text: `${N(ao)} dichiara guerra ${this.prep("a", N(d0))}` });
+      }
+      r.n = (r.n || 0) + 1; r.last = st.round; r.s = r.s || {}; r.s[win] = (r.s[win] || 0) + taken.length;
+      const joined = [];
+      for (const al of this.allies(d0)) {
+        if (al === ao || st.eliminated[al]) continue;
+        const x = this.rel(al, ao);
+        if (x && x.t === "war") continue;
+        this.setRel(al, ao, { t: "war", n: 0, s: {} });
+        joined.push(al);
+      }
+      if (joined.length) out.push({ type: "ally", o: joined[0], ids: [f.a, f.d, ...joined.map((x) => this.home(x)).filter(Boolean)], text: `${listIt(joined.map(N))} ${joined.length > 1 ? "entrano" : "entra"} in guerra contro ${N(ao)} al fianco di ${N(d0)}` });
+      for (const e of out) e.minor = !this.isSig(ao) && !this.isSig(d0) && !joined.some((x) => this.isSig(x));
+      return out;
+    },
+    neighbors(o, agg) {
+      const own = this.state.owner, s = new Set();
+      for (const id of agg[o] || []) for (const d of this.adj[id] || []) if (own[d] !== o) s.add(own[d]);
+      return s;
+    },
+    rollDiplomacy(ev, used, agg) {
+      const st = this.state, r = st.round, f = this.ev().freq, N = (x) => this.name(x);
+      const d = (st.dip = st.dip || {});
+      // guerra finale: con 10 imperi rimasti alleanze e trattati si sciolgono, nessuno ne firma più
+      if (!st.finale && Object.keys(agg).length <= 10) {
+        st.finale = st.round;
+        for (const k of Object.keys(d)) if (d[k].t !== "war") delete d[k];
+        const all = Object.values(agg).flat(), lead = Object.keys(agg).sort((x, y) => agg[y].length - agg[x].length)[0];
+        ev.push({ type: "war", o: lead, ids: all, minor: false, text: "Inizia la guerra finale: restano 10 imperi, tutte le alleanze e i trattati si sciolgono" });
+        this.chron(lead, "Inizia la guerra finale: restano 10 imperi, alleanze e trattati sciolti", "war");
+      }
+      if (st.finale) { for (const k of Object.keys(d)) { const i = k.indexOf("|"); if (!agg[k.slice(0, i)] || !agg[k.slice(i + 1)] || (r - (d[k].last || d[k].since) >= this.ts(10))) delete d[k]; } return; }
+      for (const k of Object.keys(d)) {
+        const x = d[k], i = k.indexOf("|"), a = k.slice(0, i), b = k.slice(i + 1);
+        if (!agg[a] || !agg[b]) { delete d[k]; continue; }
+        const ids = [...agg[a], ...agg[b]];
+        if (x.until != null && x.until < r) {
+          delete d[k];
+          if (x.t === "ally") {
+            if (this.compat(this.ideo(a), this.ideo(b)) && Math.random() < 0.7) { x.until = r + this.ts(30 + rnd(30)); d[k] = x; } // rinnovata
+            else ev.push({ type: "ally", o: a, ids, text: `Scade l'alleanza tra ${N(a)} e ${N(b)}` });
+          }
+          continue;
+        }
+        if (x.t === "war") {
+          if (r - (x.last || x.since) >= this.ts(10)) { delete d[k]; continue; } // la guerra si spegne da sola
+          if (x.n >= 3 && Math.random() < 0.04 * f) {
+            const sa = (x.s && x.s[a]) || 0, sb = (x.s && x.s[b]) || 0;
+            if (Math.abs(sa - sb) >= 3) {
+              const w = sa > sb ? a : b, l = w === a ? b : a;
+              d[k] = { t: "peace", since: r, until: r + this.ts(20 + rnd(16)) };
+              const surr = agg[l].length <= agg[w].length * 2;
+              ev.push({ type: "peace", o: w, ids, text: surr ? `Trattato di pace: ${N(l)} si arrende ${this.prep("a", N(w))} dopo ${x.n} battaglie` : `Trattato di pace tra ${N(l)} e ${N(w)}: ${N(l)} rinuncia alla guerra dopo ${x.n} battaglie` });
+            } else {
+              d[k] = { t: "truce", since: r, until: r + this.ts(6 + rnd(7)) };
+              ev.push({ type: "truce", o: a, ids, text: `Armistizio tra ${N(a)} e ${N(b)} dopo ${x.n} battaglie` });
+            }
+          }
+        } else if (x.t === "ally" && !this.compat(this.ideo(a), this.ideo(b)) && Math.random() < 0.25) {
+          delete d[k];
+          ev.push({ type: "ally", o: a, ids, text: `${N(a)} e ${N(b)} rompono l'alleanza: i governi sono troppo lontani` });
+        }
+      }
+      if (this.federate(ev, used, agg)) return;
+      // nuove alleanze: vicini con governi compatibili e un nemico o una minaccia in comune
+      if (Math.random() < 0.3 * f) {
+        const cands = Object.keys(agg).filter((o) => !used.has(o));
+        for (let t = 0; t < 8 && cands.length; t++) {
+          const a = cands[rnd(cands.length)];
+          if (this.allies(a).length >= 3) continue;
+          const ia = this.ideo(a), nbs = this.neighbors(a, agg), wa = new Set(this.wars(a)), opts = [];
+          for (const b of nbs) {
+            if (this.rel(a, b) || !this.compat(ia, this.ideo(b)) || this.allies(b).length >= 3) continue;
+            let c = this.wars(b).find((x) => wa.has(x)) || null;
+            if (!c) { const nb2 = this.neighbors(b, agg); for (const y of nbs) if (y !== b && nb2.has(y) && agg[y].length >= 5 && agg[y].length >= 2 * Math.max(agg[a].length, agg[b].length)) c = y; }
+            if (c) opts.push([b, c]);
+          }
+          if (!opts.length) continue;
+          const [b, c] = opts[rnd(opts.length)];
+          this.setRel(a, b, { t: "ally", until: r + this.ts(30 + rnd(30)) });
+          ev.push({ type: "ally", o: a, ids: [...agg[a], ...agg[b]], text: `${N(a)} e ${N(b)} firmano un'alleanza contro ${N(c)}` });
+          break;
+        }
+      }
+    },
+
+    // blocco di alleati (alleanze da almeno 20 round, governi compatibili) che si fonde in un unico stato
+    federate(ev, used, agg) {
+      const st = this.state, r = st.round, f = this.ev().freq, P = window.GD_POLITICA, FD = window.FLAG_DATA || {};
+      const d = st.dip || {}, adj = {};
+      for (const k in d) {
+        const x = d[k];
+        if (x.t !== "ally" || r - x.since < this.ts(20)) continue;
+        const i = k.indexOf("|"), a = k.slice(0, i), b = k.slice(i + 1);
+        if (!agg[a] || !agg[b] || used.has(a) || used.has(b)) continue;
+        (adj[a] = adj[a] || []).push(b); (adj[b] = adj[b] || []).push(a);
+      }
+      const seen = new Set();
+      for (const s of Object.keys(adj)) {
+        if (seen.has(s)) continue;
+        const bloc = [s]; seen.add(s);
+        for (let i = 0; i < bloc.length; i++) for (const n of adj[bloc[i]]) if (!seen.has(n)) { seen.add(n); bloc.push(n); }
+        if (bloc.length < 3) continue; // come l'Unione Europea: almeno 3 paesi
+        if (bloc.some((o) => agg[o].length > 12) || bloc.reduce((t, o) => t + agg[o].length, 0) > 30) continue; // gli imperi grandi non si federano
+        const pop = (o) => agg[o].reduce((t, id) => t + META[id].pop, 0);
+        bloc.sort((x, y) => pop(y) - pop(x));
+        const lead = bloc[0], li = this.ideo(lead);
+        if (!bloc.every((o) => this.compat(li, this.ideo(o)))) continue;
+        const enemy = bloc.some((o) => this.wars(o).length);
+        if (Math.random() >= 0.12 * f * (enemy ? 1.5 : 1)) continue;
+        // nome e bandiera secondo la regione e chi guida
+        const ids = bloc.flatMap((o) => agg[o]), cnt = ids.length;
+        const share = (fn) => ids.filter(fn).length / cnt;
+        const cs = {}, ss = {};
+        for (const x of ids) { cs[META[x].cont] = (cs[META[x].cont] || 0) + 1; ss[META[x].sub] = (ss[META[x].sub] || 0) + 1; }
+        const top = (o) => Object.entries(o).sort((p, q) => q[1] - p[1])[0];
+        const [sb, sn] = top(ss), [cn, cc] = top(cs);
+        const reg = sn / cnt >= 0.55 ? P.SUB[sb] : P.CONT[cn] || P.SUB[sb];
+        const arab = share((x) => P.CULT[x] === "ar" || P.CULT[x] === "mg") >= 0.6;
+        const dem = ["lib", "con", "soc"].includes(li);
+        const fl = (k) => (FD[k] ? k : null);
+        let n, flag = null;
+        if (li === "com") n = "Unione delle Repubbliche Socialiste " + reg;
+        else if (li === "isl") n = arab ? "Califfato Arabo" : "Unione Islamica " + reg;
+        else if (arab) { n = "Unione Araba"; flag = fl("b-arab"); }
+        else if (cn === "Europe" && cc / cnt >= 0.6) { n = dem ? "Unione Europea" : "Confederazione Europea"; if (dem) flag = fl("b-eu"); }
+        else if (cn === "Africa" && cc / cnt >= 0.6) { n = "Unione Africana"; flag = fl("b-af"); }
+        else if (cn === "South America" && cc / cnt >= 0.6) n = "Unione delle Nazioni Sudamericane";
+        else if (sb === "Central America" && sn / cnt >= 0.6) n = "Repubblica Federale del Centro America";
+        else if (sb === "Caribbean" && sn / cnt >= 0.6) n = "Federazione delle Indie Occidentali";
+        else n = (dem ? "Unione " : "Confederazione ") + reg;
+        const taken = new Set(Object.keys(agg).filter((o) => !bloc.includes(o)).map((o) => this.name(o)));
+        if (taken.has(n)) n = (dem ? "Confederazione " : "Lega ") + reg;
+        const names = bloc.map((o) => this.name(o));
+        const home = this.home(lead);
+        const nid = this.newNation("fed", n, flag || "=" + home, home);
+        const gv = this.gov(lead);
+        st.nations[nid].gov = dem ? "F" : gv;
+        st.nations[nid].fed = true;
+        st.nations[nid].parts = bloc.map((o) => ({ o, ids: agg[o].slice() }));
+        st.pol = st.pol || {};
+        st.pol[nid] = { ideo: li, since: r, next: dem ? r + this.ts(10 + rnd(10)) : 0, stab: 65, won: 0, lost: 0 };
+        // le guerre dei membri passano alla nuova unione
+        for (const o of bloc) for (const w of this.wars(o)) if (!bloc.includes(w) && !this.rel(nid, w)) this.setRel(nid, w, { t: "war", n: 0, s: {} });
+        for (const id of ids) st.owner[id] = nid;
+        for (const o of bloc) { st.eliminated[o] = { round: r, by: nid }; used.add(o); }
+        used.add(nid);
+        ev.push({ type: "fed", ids, o: nid, text: `${listIt(names)} si fondono in un unico stato: nasce ${n} (${cnt} territori)` });
+        return true;
+      }
+      return false;
+    },
+
+    // ---------- guerre civili e rivolte: fazioni con un'ideologia ----------
+    rebelIdeo(o, big) {
+      const cur = this.ideo(o), mus = this.muslim(big);
+      const W = cur === "com" ? { lib: 45, naz: 40, isl: mus ? 25 : 0 }
+        : ["naz", "mil", "mon", "con"].includes(cur) ? { com: 35, lib: 40, isl: mus ? 30 : 0, naz: 15 }
+        : cur === "isl" ? { lib: 40, naz: 40, mil: 20 }
+        : { naz: 45, com: 30, isl: mus ? 30 : 0, mil: 10 };
+      return pickObj(W);
+    },
+    // nuova nazione ribelle: comunisti e islamisti cambiano nome, gli altri ripristinano il paese storico (con la sua bandiera vera)
+    rebelNation(kind, big, ri) {
+      const L = window.GD_LORE, P = window.GD_POLITICA, st = this.state, r = st.round, X = this.origName(big);
+      let n = X, flag = "=" + big, gv;
+      if (ri === "com") { n = (L && L.COMNAME[big]) || "Repubblica Popolare " + this.di(X); flag = this.genFlag(big); gv = "C"; }
+      else if (ri === "isl") { n = (big === "AFG" ? "Emirato Islamico " : "Repubblica Islamica ") + this.di(X); flag = this.genFlag(big); gv = big === "AFG" ? "E" : "I"; }
+      else if (ri === "mil") gv = "G";
+      else if (ri === "naz") gv = "D";
+      else { const g0 = P && P.GOV[big]; gv = g0 && "RFM".includes(g0) ? g0 : "R"; }
+      const nid = this.newNation(kind, n, flag, big);
+      st.nations[nid].gov = gv;
+      st.pol = st.pol || {};
+      st.pol[nid] = { ideo: ri, since: r, next: "RFM".includes(gv) ? r + this.ts(6 + rnd(10)) : 0, stab: 50, won: 0, lost: 0 };
+      return nid;
+    },
+    civilWar(o, agg) {
+      const st = this.state, own = st.owner, L = window.GD_LORE, n = agg[o].length;
+      const group = this.faction(o, this.home(o), Math.min(15, Math.round(n * (0.2 + Math.random() * 0.12))));
+      if (group.length < 2) return null;
+      const real = group.filter((x) => !never(x)); // niente Texas, California, Padania… come paesi nuovi
+      if (!real.length) return null;
+      const big = real.sort((a, b) => META[b].pop - META[a].pop)[0];
+      const ri = this.rebelIdeo(o, big);
+      const before = this.name(o);
+      const nid = this.rebelNation("civil", big, ri);
+      for (const id of group) own[id] = nid;
+      if (this.ev().diplomacy) this.setRel(o, nid, { t: "war", n: 0, s: {}, civil: true });
+      this.updateTitle(nid, true);
+      return { type: "civil", ids: group, o: nid, from: o, text: `Guerra civile ${this.prep("in", before)}: ${L.IDEO[ri].a} ${L.IDEO[ri].n} prendono ${group.length} territori e proclamano ${this.name(nid)}` };
+    },
+    mergeName(ia, ib) {
+      const P = window.GD_POLITICA, big = META[ia].pop >= META[ib].pop ? ia : ib, sm = big === ia ? ib : ia;
+      const gv = (P && P.GOV[big]) || "R", A = this.di(this.origName(big)), B = this.origName(sm), e = /^[EeÈè]/.test(B) ? "ed" : "e";
+      return { M: `Regno Unito ${A} ${e} ${B}`, A: `Regno ${A} ${e} ${B}`, F: `Federazione ${A} ${e} ${B}`, C: `Repubblica Popolare Federale ${A} ${e} ${B}`, I: `Repubblica Islamica ${A} ${e} ${B}`, D: `Unione ${A} ${e} ${B}`, G: `Unione ${A} ${e} ${B}` }[gv] || `Repubblica Unita ${A} ${e} ${B}`;
+    },
+
+    // aggiorna nome e bandiera; restituisce l'evento se il nome è cambiato
+    updateTitle(o, quiet) {
+      if (this.settings.ascent === false) return null;
+      if (this.custom[o] && this.custom[o].name) return null; // nome scelto da Andrea: non si tocca
+      const st = this.state;
+      if (!this.ownedBy(o).length) return null;
+      const before = this.name(o), beforeFlag = this.flagSrc(o);
+      const nat = st.nations[o];
+      const prevTier = (nat && nat.tier) || 0;
+      const t = this.titleFor(o);
+      const base = this.baseOf(o);
+      const keep = nat ? { home: nat.home, born: nat.born, n0: nat.n0, f0: nat.f0, gov: nat.gov, kind: nat.kind, fed: nat.fed, parts: nat.parts, reb: nat.reb } : {};
+      if (t) {
+        st.nations[o] = Object.assign({ home: this.home(o), born: st.round }, keep, { n: t.n, flag: t.flag || base.flag, rule: t.rule, tier: t.tier, rgov: this.gov(o), kind: keep.kind === "ascesa" || !keep.kind ? "ascesa" : keep.kind });
+      } else if (nat) {
+        if (META[o] && !nat.n0 && !nat.gov) delete st.nations[o];
+        else st.nations[o] = Object.assign({}, keep, { n: base.n, flag: base.flag, rule: null, tier: 0 });
+      }
+      for (const k of ["flag", "n0", "f0", "gov", "fed", "parts", "reb"]) if (st.nations[o] && st.nations[o][k] == null) delete st.nations[o][k];
+      const after = this.name(o);
+      if (after === before && this.flagSrc(o) === beforeFlag) return null;
+      if (quiet) return null;
+      const up = !!t && t.tier >= prevTier;
+      const text = up ? `${before} diventa ${after}` : `${before} si sfalda: torna ${after}`;
+      st.news.unshift({ r: st.round, at: st.total, text, o, type: up ? "rise" : "fall" });
+      return up ? { type: "rise", o, ids: this.ownedBy(o), text, level: t.tier } : null;
+    },
+
+    // ---------- eventi casuali ----------
+    rollEvents() {
+      const E = this.ev();
+      if (!E.on) return [];
+      const st = this.state, own = st.owner, f = E.freq;
+      const NG = GD.names;
+      const ev = [];
+      const used = new Set(); // imperi già toccati da un evento in questo round
+      const ch = (p) => Math.random() < p * f;
+
+      // Eventi che fanno nascere nazioni: limitati da un "credito" che cresce con le eliminazioni in battaglia,
+      // così la partita converge sempre verso un vincitore.
+      const mkAgg = () => { const g = {}; for (const id in own) (g[own[id]] = g[own[id]] || []).push(id); return g; };
+      // impero in disordine dopo una conquista troppo grande (vedi apply)
+      if (st.unrest) for (const o in st.unrest) if (st.unrest[o] < st.round || !this.ownedBy(o).length) delete st.unrest[o];
+      const unrest = (o) => !!(st.unrest && st.unrest[o]);
+      const creators = {
+        // Secessione: regioni e stati che tornano indipendenti con la loro identità reale
+        secession: () => {
+          const agg = mkAgg();
+          const c = Object.keys(own).filter((id) => own[id] !== id && ["nr", "dep"].includes(META[id].cat) && !never(id) && !used.has(own[id]) && agg[own[id]].length > 1);
+          if (!c.length) return null;
+          const id = pickWeighted(c, (x) => (META[x].cat === "dep" ? 0.3 : 1));
+          const from = own[id];
+          own[id] = id;
+          if (st.eliminated[id]) delete st.eliminated[id];
+          used.add(from);
+          return { type: "secession", ids: [id], o: id, from, text: `${this.name(id)} dichiara l'indipendenza ${this.prep("da", this.name(from))}` };
+        },
+        // Rivolta: un territorio conquistato si libera
+        revolt: () => {
+          const agg = mkAgg();
+          const c = Object.keys(agg).filter((o) => !used.has(o) && agg[o].length >= 3);
+          if (!c.length) return null;
+          const stb = (x) => (st.pol && st.pol[x] ? st.pol[x].stab : 50);
+          const o = pickWeighted(c, (x) => agg[x].length * (unrest(x) ? 5 : 1) * (this.storia() ? 1 + Math.max(0, 50 - stb(x)) / 10 : 1));
+          const home = this.home(o);
+          const cands = agg[o].filter((id) => id !== home && !never(id));
+          if (!cands.length) return null;
+          const mainland = this.connected(o, home);
+          const fresh = (x) => st.since && st.since[x] != null && st.round - st.since[x] <= this.ts(12);
+          const id = pickWeighted(cands, (x) => (mainland.has(x) ? 1 : 3) * (fresh(x) ? 3 : 1));
+          used.add(o);
+          const ri = E.politics && window.GD_LORE ? this.rebelIdeo(o, id) : "lib";
+          const war = (x) => { if (E.diplomacy) this.setRel(o, x, { t: "war", n: 0, s: {} }); };
+          if (Math.random() < 0.5 || (ri !== "com" && ri !== "isl")) {
+            own[id] = id;
+            if (st.eliminated[id]) delete st.eliminated[id];
+            war(id);
+            return { type: "revolt", ids: [id], o: id, from: o, text: `Rivolta: ${this.name(id)} si libera ${this.prep("da", this.name(o))}` };
+          }
+          const n = this.rebelNation("revolt", id, ri);
+          own[id] = n;
+          war(n);
+          return { type: "revolt", ids: [id], o: n, from: o, text: `Rivolta ${ri === "isl" ? "degli" : "dei"} ${window.GD_LORE.IDEO[ri].n} in ${this.origName(id)} contro ${this.name(o)}: nasce ${this.name(n)}` };
+        },
+        // Uscita da un'unione: il membro torna com'era (nome e bandiera di prima), con chi resta si firma la pace
+        exit: () => {
+          const agg = mkAgg();
+          const alive = (o) => ((st.nations[o] && st.nations[o].parts) || []).filter((p) => p.ids.some((id) => own[id] === o));
+          const c = Object.keys(agg).filter((o) => !used.has(o) && alive(o).length >= 2);
+          if (!c.length) return null;
+          const stab = (x) => (st.pol && st.pol[x] ? st.pol[x].stab : 50);
+          const o = pickWeighted(c, (x) => 1 + Math.max(0, 50 - stab(x)) / 8);
+          const nat = st.nations[o], home = this.home(o);
+          const parts = alive(o), core = parts.find((p) => p.ids.includes(home));
+          const out = parts.filter((p) => p !== core);
+          const p = out.length ? out[rnd(out.length)] : parts[rnd(parts.length)];
+          const before = this.name(o);
+          const back = p.ids.filter((id) => own[id] === o);
+          for (const id of back) own[id] = p.o;
+          delete st.eliminated[p.o];
+          nat.parts = nat.parts.filter((x) => x !== p);
+          used.add(o); used.add(p.o);
+          if (E.diplomacy) this.setRel(o, p.o, { t: "peace", until: st.round + this.ts(15) });
+          this.updateTitle(p.o, true);
+          const text = `${this.name(p.o)} esce ${this.prep("da", before)}`;
+          return { type: "exit", ids: back, o: p.o, from: o, text };
+        },
+        // Guerra civile: un impero grande si spacca
+        civil: () => {
+          const agg = mkAgg();
+          const c = Object.keys(agg).filter((o) => !used.has(o) && agg[o].length >= (unrest(o) ? 4 : E.politics ? 6 : 8));
+          if (!c.length) return null;
+          const stab = (x) => (st.pol && st.pol[x] ? st.pol[x].stab : 50);
+          const o = pickWeighted(c, (x) => agg[x].length * (1 + Math.max(0, 45 - stab(x)) / 8) * (unrest(x) ? 6 : 1));
+          if (E.politics && window.GD_LORE) { const e = this.civilWar(o, agg); if (e) used.add(o); return e; }
+          const n = agg[o].length;
+          const group = this.faction(o, this.home(o), Math.min(15, Math.round(n * (0.2 + Math.random() * 0.12))));
+          if (group.length < 2) return null;
+          const nm = NG.civil(this, o, group);
+          const big = group.slice().sort((a, b) => META[b].pop - META[a].pop)[0];
+          const nid = this.newNation("civil", nm, this.genFlag(big), big);
+          for (const id of group) own[id] = nid;
+          used.add(o);
+          return { type: "civil", ids: group, o: nid, from: o, text: `Guerra civile ${this.prep("in", this.name(o))}: nasce ${nm} (${group.length} territori)` };
+        },
+      };
+      const agg0 = mkAgg();
+      const shaky = E.politics && st.pol && Object.keys(agg0).some((o) => agg0[o].length >= 6 && st.pol[o] && st.pol[o].stab < 30);
+      const anyUnrest = Object.keys(agg0).some((o) => unrest(o));
+      const P = { secession: 0.3, revolt: 0.3 + (anyUnrest ? 0.3 : 0), civil: 0.15 + (shaky ? 0.25 : 0) + (anyUnrest ? 0.35 : 0), exit: 0.3 };
+      const types = Object.keys(creators).filter((t) => (t === "exit" ? E.merge || E.diplomacy : E[t])).sort(() => Math.random() - 0.5);
+      let made = 0;
+      for (const t of types) {
+        if (made >= (f > 1 ? 2 : 1) || (st.credits || 0) < 1) break;
+        if (Math.random() >= Math.min(0.9, P[t] * f)) continue;
+        const e = creators[t]();
+        if (e) { ev.push(e); st.credits -= 1; made++; }
+      }
+
+      // 4. Unione pacifica tra due piccoli confinanti
+      if (E.merge && ch(0.06)) {
+        const small = new Set(this.owners().filter((o) => !used.has(o) && this.ownedBy(o).length <= 2));
+        const pairs = [];
+        for (const o of small) for (const id of this.ownedBy(o)) for (const nb of this.adj[id] || []) {
+          const p = own[nb];
+          if (p !== o && small.has(p) && this.isLand(id, nb)) pairs.push([o, p, id, nb]);
+        }
+        if (pairs.length) {
+          const [a, b, ia, ib] = pairs[Math.floor(Math.random() * pairs.length)];
+          const ia0 = this.ownedBy(a), ib0 = this.ownedBy(b), ids = [...ia0, ...ib0];
+          const fa = META[this.founder(a)] ? this.founder(a) : ia, fb = META[this.founder(b)] ? this.founder(b) : ib;
+          const nm = this.mergeName(fa, fb);
+          const big = META[ia].pop > META[ib].pop ? ia : ib;
+          const nid = this.newNation("merge", nm, this.genFlag(big), big);
+          st.nations[nid].parts = [{ o: a, ids: ia0 }, { o: b, ids: ib0 }];
+          const na = this.name(a), nb2 = this.name(b);
+          for (const id of ids) own[id] = nid;
+          used.add(a); used.add(b);
+          st.eliminated[a] = { round: st.round, by: nid }; st.eliminated[b] = { round: st.round, by: nid };
+          ev.push({ type: "merge", ids, o: nid, text: `${na} e ${nb2} si uniscono: nasce ${nm}` });
+        }
+      }
+
+      // 5. Colpo di stato / rivoluzione: cambia il governo; il nome segue la forma reale di quel governo
+      if (E.coup && !E.politics && ch(0.05)) {
+        const c = this.owners().filter((o) => !used.has(o) && !(this.custom[o] && (this.custom[o].name || this.custom[o].flag)) && this.ownedBy(o).length >= 2);
+        if (c.length) {
+          const o = c[Math.floor(Math.random() * c.length)];
+          const r = this.regimeChange(o);
+          if (r) { used.add(o); ev.push({ type: "coup", ids: this.ownedBy(o), o, text: r.text }); }
+        }
+      }
+
+      // 6. Fortuna e sventura (moltiplicatore per 3 round)
+      if (E.fortune) {
+        const alive = this.owners();
+        const addMod = (good) => {
+          const o = alive[Math.floor(Math.random() * alive.length)];
+          const lab = NG.pick(good ? ["Età dell'oro", "Boom economico", "Riforma militare", "Nuova dinastia", "Scoperta del petrolio"] : ["Epidemia", "Carestia", "Crisi economica", "Terremoto", "Scandalo a corte"]);
+          const m = good ? 1.25 : 0.8;
+          (st.mods[o] = st.mods[o] || []).push({ m, until: st.round + 3, label: lab });
+          ev.push({ type: good ? "boom" : "crisis", ids: this.ownedBy(o), o, text: `${lab} ${this.prep("in", this.name(o))}: forza ×${m} per 3 round` });
+        };
+        if (alive.length && ch(0.12)) addMod(false);
+        if (alive.length && ch(0.12)) addMod(true);
+      }
+      for (const o of Object.keys(st.mods)) { st.mods[o] = st.mods[o].filter((x) => x.until > st.round); if (!st.mods[o].length) delete st.mods[o]; }
+      // 7. politica interna (elezioni, crisi, svolte, rivoluzioni) e diplomazia (alleanze, paci, armistizi)
+      if (E.politics && window.GD_LORE) this.rollPolitics(ev, used, mkAgg());
+      if (E.diplomacy && window.GD_LORE) this.rollDiplomacy(ev, used, mkAgg());
+      for (const e of ev) if (e.from && e.from !== e.o && !this.ownedBy(e.from).length) st.eliminated[e.from] = { round: st.round, by: e.o };
+      for (const e of ev) { if (e.from) this.updateTitle(e.from, true); if (e.o && e.type !== "coup") this.updateTitle(e.o, true); }
+      for (const o of this.owners()) {
+        const nat = st.nations[o];
+        if (!nat || !nat.parts || nat.parts.length < 1) continue;
+        const left = nat.parts.filter((p) => p.ids.some((id) => own[id] === o));
+        if (left.length > 1) continue;
+        const before = this.name(o), rest = this.ownedBy(o);
+        if (!left.length) { delete nat.parts; continue; } // nessun membro originario rimasto: resta com'è
+        const last = left[0];
+        for (const id of rest) own[id] = last.o;
+        delete st.eliminated[last.o];
+        st.eliminated[o] = { round: st.round, by: last.o };
+        delete nat.parts;
+        this.updateTitle(last.o, true);
+        if (this.name(last.o) !== before) ev.push({ type: "exit", ids: rest, o: last.o, from: o, text: `${before} si scioglie: torna ${this.name(last.o)}` });
+      }
+      // notizie minori (paesi piccoli): finiscono nel registro ma non nell'Ultim'ora
+      for (const e of ev) if (e.minor == null) e.minor = ["boom", "crisis", "election", "govcrisis", "coup", "ally", "peace", "truce"].includes(e.type) && !(e.o && this.ownedBy(e.o).length && this.isSig(e.o));
+      return ev;
+    },
+    // territori dell'impero collegati via terra alla capitale
+    connected(o, home) {
+      const own = this.state.owner, seen = new Set();
+      if (!home) return seen;
+      const q = [home]; seen.add(home);
+      while (q.length) { const x = q.pop(); for (const n of META[x].land) if (own[n] === o && !seen.has(n)) { seen.add(n); q.push(n); } }
+      return seen;
+    },
+    // gruppo di territori contigui, il più lontano possibile dalla capitale
+    faction(o, home, size) {
+      const own = this.state.owner;
+      const dist = {}; const q = [home]; dist[home] = 0;
+      while (q.length) { const x = q.shift(); for (const n of this.adj[x] || []) if (own[n] === o && dist[n] == null) { dist[n] = dist[x] + 1; q.push(n); } }
+      const terr = this.ownedBy(o).filter((id) => id !== home);
+      terr.sort((a, b) => (dist[b] ?? 99) - (dist[a] ?? 99) + (Math.random() - 0.5));
+      const seed = terr[0];
+      const out = [seed], seen = new Set([seed, home]), fq = [seed];
+      while (fq.length && out.length < size) {
+        const x = fq.shift();
+        for (const n of this.adj[x] || []) if (own[n] === o && !seen.has(n)) { seen.add(n); out.push(n); fq.push(n); if (out.length >= size) break; }
+      }
+      return out;
+    },
+
+    ranking(metric) {
+      const st = this.state;
+      const rows = this.owners().map((o) => {
+        const t = this.totals(o);
+        const s = st.stats[o] || { w: 0, l: 0, c: 0 };
+        return { o, pop: t.pop, area: t.area, count: t.count, w: s.w, l: s.l };
+      });
+      rows.sort((a, b) => b[metric] - a[metric] || b.area - a.area);
+      return rows;
+    },
+
+    // simulazione istantanea (nessuna animazione)
+    simulate(rounds) {
+      const s = this.settings;
+      const events = { fights: 0, elim: [], news: [] };
+      for (let r = 0; r < rounds && !this.state.over; r++) {
+        while (this.state.fight < s.fightsPerRound && !this.state.over) {
+          const f = this.pickFight();
+          if (!f) { this.state.over = { winner: this.owners()[0], round: this.state.round, total: this.state.total }; break; }
+          let res, tries = 0;
+          do { res = this.roll(f); tries++; } while (res.winner === "tie" && s.tieRule === "reroll" && tries < 20);
+          if (res.winner === "tie") res.winner = s.tieRule === "attacker" ? "a" : "d";
+          const out = this.apply(f, res);
+          events.fights++;
+          if (out.elim) events.elim.push(out.elim);
+        }
+        if (!this.state.over) events.news.push(...this.endRound());
+      }
+      this.save();
+      return events;
+    },
+
+    exportAll() { return { app: "GeoDadi", v: 1, settings: this.settings, custom: this.custom, state: this.state }; },
+    importAll(o) {
+      if (!o || o.app !== "GeoDadi") throw new Error("File non valido");
+      if (o.settings) this.settings = merge(DEFAULTS, o.settings);
+      if (o.custom) this.custom = o.custom;
+      if (o.state) this.state = o.state;
+      this.saveSettings(); this.saveCustom(); this.save();
+      this.buildAdj();
+    },
+  });
+
+  // Bandiera di riserva (se manca) — colori dal codice paese
+  GD.fallbackFlag = function (id) {
+    let h = 0;
+    for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+    const c = (k) => `hsl(${(h >> k) % 360},55%,${40 + ((h >> (k + 3)) % 25)}%)`;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480"><rect width="640" height="160" fill="${c(0)}"/><rect y="160" width="640" height="160" fill="${c(5)}"/><rect y="320" width="640" height="160" fill="${c(11)}"/></svg>`;
+    return "data:image/svg+xml;utf8," + encodeURIComponent(svg);
+  };
+})();
