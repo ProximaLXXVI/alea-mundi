@@ -1045,7 +1045,7 @@
     const h3 = document.querySelectorAll("#summary h3"); if (h3[0]) h3[0].textContent = "Most territories"; if (h3[1]) h3[1].textContent = "Key moments";
     set("#bExplore", "Explore the map"); set("#tabSpect", "Viewers"); set("#spH", "Viewers"); set("#pronH", "Your prediction"); set("#pronQ", "Who will gain the most territories in the next episode?"); set("#bShare", "Share"); set("#mioK", "YOUR COUNTRY"); set("#mioH", "Follow a country"); set("#mioOk", "Follow this country"); set("#mioNo", "Close");
     set("#mioP", "Pick a country: every episode we tell you what happens to it, who conquers it and when it is free again.");
-    const ms = $("#mioSel"); if (ms) ms.setAttribute("aria-label", "Country to follow"); set("#bReplay", "Replay"); set("#bFree", "🎲 Play yourself"); set("#bLive", "Back to the live show");
+    const ms = $("#mioSel"); if (ms) ms.setAttribute("aria-label", "Country to follow"); set("#bReplay", "Replay"); set("#bFree", "🎲 Play yourself"); set("#bPot", "⚔ Your power"); set("#bLive", "Back to the live show");
     set("#freeK", "FREE PLAY"); set("#freeH", "Play yourself: go as far as you like");
     set("#freeP", "You roll the dice: five new rounds each time, played right here on your device. The official game does not change.");
     set("#fCont", "Continue from this episode"); set("#fNew", "New world"); set("#fBack", "Cancel");

@@ -23,6 +23,11 @@ cp("web/js/sito.js", "js/sito.js");
 cp("web/js/rotte.js", "js/rotte.js"); // tratte commerciali sulla mappa
 cp("web/js/en.js", "js/en.js"); // traduttore inglese dei testi del motore
 cp("icon.png", "icon.png");
+// "La tua potenza": partita a turni contro i bot (pagina a parte, stessa mappa)
+cp("web/potenza.html", "potenza.html");
+cp("web/css/potenza.css", "css/potenza.css");
+cp("web/js/potenza.js", "js/potenza.js");
+cp("web/js/potenza-motore.js", "js/potenza-motore.js");
 // motore del gioco (stessi file dell'app) e librerie, servite dal sito stesso: niente CDN esterni
 for (const f of ["data.js", "flagcolors.js", "flaggen.js", "names.js", "storici.js", "politica.js", "lore.js", "game.js", "centri.js", "porti.js", "mare.js", "mare-rotta.js", "economia.js"]) cp("js/" + f, "js/" + f);
 cp("server/patch.js", "js/patch.js");

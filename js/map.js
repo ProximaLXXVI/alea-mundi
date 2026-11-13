@@ -754,6 +754,8 @@
     }
     return best;
   };
+  M.labelOf = (id) => (C[id] ? C[id].label : null);
+  M.pathOf = (id) => (C[id] ? C[id].path : null); // contorno del territorio (Path2D, coordinate mondo) // centro del territorio in coordinate mondo (sito: truppe di "La tua potenza")
   M.setHover = function (id) { if (id !== hover) { hover = id; M.render(); } };
 
   function makeBackground() {

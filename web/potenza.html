@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>Alea Mundi · La tua potenza</title>
+<meta name="description" content="Crea la tua potenza e conquista il mondo a turni: rinforzi, ordini e carte.">
+<meta name="color-scheme" content="dark light">
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="css/sala.css">
+<link rel="stylesheet" href="css/potenza.css">
+</head>
+<body class="pot">
+<canvas id="map" aria-label="Mappa del mondo"></canvas>
+
+<header class="top">
+  <div class="brand"><a class="logo" href="./" id="logo">Alea Mundi</a><span class="sub mono" id="subT">LA TUA POTENZA</span></div>
+  <div class="hud mono" id="hud" hidden>
+    <span id="hTurno">TURNO 1/10</span>
+    <span class="tim" id="hTimer">60</span>
+    <span id="hRinf" title="Rinforzi da piazzare">+0</span>
+    <span id="hEn" title="Energia per le carte">⚡0</span>
+  </div>
+  <button type="button" class="pronto" id="bPronto" hidden>Pronto ▶</button>
+</header>
+
+<!-- elenco delle potenze -->
+<aside class="potlist" id="potList" hidden></aside>
+
+<!-- territorio selezionato: rinforzi e ordini -->
+<div class="selbox" id="selBox" hidden></div>
+
+<!-- carte -->
+<div class="carte" id="carte" hidden></div>
+<p class="hint" id="hint" hidden></p>
+<div class="tip" id="tip" hidden></div>
+
+<!-- creazione della potenza -->
+<div class="overlay" id="setup">
+  <div class="box setbox">
+    <div class="k mono" id="sK">LA TUA POTENZA</div>
+    <h1 id="sH">Fonda la tua potenza e conquista il mondo</h1>
+    <p id="sP">Partita a turni: ogni turno tutti dispongono i rinforzi, danno gli ordini e giocano le carte nello stesso momento; poi gli scontri si risolvono insieme, a colpi di dadi.</p>
+    <label class="fld"><span id="lNome">Nome della potenza</span><input id="fNome" maxlength="32" autocomplete="off" placeholder="Impero di Atlantide"></label>
+    <div class="fld"><span id="lBand">Bandiera</span><div class="preset" id="fPreset"></div>
+      <label class="upl"><input type="file" id="fFile" accept="image/png,image/jpeg,image/webp,image/svg+xml"><span id="lUpl">Carica la tua bandiera</span></label></div>
+    <div class="row2">
+      <label class="fld"><span id="lCasa">Paese di partenza</span><select id="fCasa"></select></label>
+      <label class="fld"><span id="lBot">Avversari (bot)</span><select id="fBot"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select></label>
+    </div>
+    <div class="row2">
+      <label class="fld"><span id="lModo">Partita</span><select id="fModo"><option value="rapida">Rapida: 10 turni o maggioranza</option><option value="classica">Classica: due terzi del mondo o eliminazione</option></select></label>
+      <label class="fld"><span id="lTempo">Tempo per turno</span><select id="fTempo"><option value="60">60 secondi</option><option value="90">90 secondi</option><option value="0">Senza limite</option></select></label>
+    </div>
+    <div class="btns">
+      <button type="button" class="primary" id="bInizia">Inizia la partita</button>
+      <a href="./" id="bIndietro">Torna alla diretta</a>
+    </div>
+    <p class="note" id="sNote">Per ora contro i bot, sul tuo dispositivo. Presto: stanze con gli amici.</p>
+  </div>
+</div>
+
+<!-- fine partita -->
+<div class="overlay hidden" id="fine">
+  <div class="box">
+    <div class="k mono" id="fK">FINE DELLA PARTITA</div>
+    <h1 id="fH">—</h1>
+    <ol class="potrank" id="fRank"></ol>
+    <div class="btns"><button type="button" class="primary" id="bRivincita">Rivincita</button><button type="button" id="bNuova">Nuova potenza</button></div>
+  </div>
+</div>
+
+<script src="js/vendor/d3.min.js"></script>
+<script src="js/vendor/topojson-client.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/flagkeys.js"></script>
+<script src="js/flagcolors.js"></script>
+<script src="js/flaggen.js"></script>
+<script src="js/names.js"></script>
+<script src="js/storici.js"></script>
+<script src="js/politica.js"></script>
+<script src="js/lore.js"></script>
+<script src="js/game.js"></script>
+<script src="js/centri.js"></script>
+<script src="js/map.js"></script>
+<script src="js/en.js"></script>
+<script src="js/potenza-motore.js"></script>
+<script src="js/potenza.js"></script>
+</body>
+</html>

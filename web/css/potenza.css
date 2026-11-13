@@ -1,0 +1,76 @@
+/* Alea Mundi — "La tua potenza" (potenza.html): sopra lo stile del sito (sala.css) */
+.pot [hidden] { display: none !important; }
+.pot .top { pointer-events: none; }
+.pot .top > * { pointer-events: auto; }
+.pot .logo { text-decoration: none; }
+.pot .sub { font-size: 11px; letter-spacing: 0.18em; color: var(--muted); }
+.hud { display: flex; gap: 14px; align-items: center; margin-left: auto; font-size: 14px; background: var(--panel); border: 1px solid var(--panel-line); border-radius: 99px; padding: 7px 16px; }
+.hud .tim { color: var(--accent); min-width: 2ch; text-align: right; }
+.hud .tim.poco { color: var(--danger); }
+.hud #hRinf.todo { color: var(--win); }
+.hud #hEn { color: #c79bff; }
+.pronto { cursor: pointer; border: 0; border-radius: 99px; padding: 9px 18px; font-weight: 700; background: var(--win); color: #1a1405; }
+.pronto:disabled { opacity: 0.6; cursor: progress; }
+
+.potlist { position: fixed; right: var(--gut); top: 64px; width: 250px; background: var(--panel); border: 1px solid var(--panel-line); border-radius: var(--r); padding: 8px; display: grid; gap: 4px; z-index: 3; }
+.prow { display: grid; grid-template-columns: 4px 30px 1fr auto; align-items: center; gap: 8px; font-size: 12.5px; padding: 4px 4px; border-radius: 6px; }
+.prow.me { background: rgba(255, 211, 107, 0.1); }
+.prow.out { opacity: 0.45; }
+.prow .psw { width: 4px; height: 18px; border-radius: 2px; }
+.prow .pflag { width: 30px; height: 20px; object-fit: fill; border-radius: 2px; }
+.prow .pn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prow .pt { color: var(--muted); font-size: 11.5px; }
+
+.carte { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--gut) + env(safe-area-inset-bottom)); display: flex; gap: 6px; z-index: 3; max-width: calc(100vw - 2 * var(--gut)); overflow-x: auto; padding-bottom: 2px; }
+.carta { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 96px; cursor: pointer; border: 1px solid var(--panel-line); background: var(--panel); color: var(--text); border-radius: 10px; padding: 8px 10px; font-size: 12.5px; text-align: left; }
+.carta .cc { color: #c79bff; font-size: 11px; }
+.carta[aria-pressed="true"] { border-color: #c79bff; background: rgba(199, 155, 255, 0.16); }
+.carta:disabled { opacity: 0.4; cursor: default; }
+
+.hint { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(86px + env(safe-area-inset-bottom)); margin: 0; max-width: min(640px, calc(100vw - 2 * var(--gut))); background: rgba(9, 16, 28, 0.92); border: 1px solid var(--panel-line); border-radius: 10px; padding: 8px 14px; font-size: 13.5px; text-align: center; z-index: 3; }
+
+.selbox { position: fixed; left: var(--gut); top: 64px; width: 260px; background: var(--panel); border: 1px solid var(--panel-line); border-radius: var(--r); padding: 10px; z-index: 3; font-size: 13px; }
+.selbox .sh { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; }
+.selbox .sh b { font-size: 14px; }
+.selbox .sh span { color: var(--muted); font-size: 12px; flex: 1; }
+.selbox .sx { margin-left: auto; }
+.selbox button { cursor: pointer; border: 1px solid var(--panel-line); background: rgba(255, 255, 255, 0.05); color: var(--text); border-radius: 7px; padding: 4px 9px; font-size: 12.5px; }
+.selbox button:disabled { opacity: 0.35; cursor: default; }
+.srow { display: flex; align-items: center; gap: 5px; padding: 4px 0; border-top: 1px solid rgba(255, 255, 255, 0.05); }
+.srow > span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.srow b { min-width: 2.5ch; text-align: center; }
+.smsg { margin: 6px 0 0; color: var(--muted); font-size: 12px; }
+
+.tip { position: fixed; z-index: 6; pointer-events: none; background: rgba(9, 16, 28, 0.95); border: 1px solid var(--panel-line); border-radius: 8px; padding: 5px 9px; font-size: 12.5px; }
+
+.setbox { width: min(620px, 100%); }
+.fld { display: grid; gap: 5px; margin: 0 0 12px; font-size: 12px; color: var(--muted); }
+.fld input:not([type="file"]), .fld select { width: 100%; padding: 9px 10px; font-size: 15px; background: #0d1a26; color: var(--text); border: 1px solid var(--panel-line); border-radius: 8px; }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.preset { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 6px; }
+.pf { position: relative; padding: 3px; border-radius: 6px; border: 2px solid transparent; background: rgba(255, 255, 255, 0.04); cursor: pointer; }
+.pf img { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: fill; border-radius: 3px; }
+.pf[aria-pressed="true"] { border-color: var(--win); }
+.pf.lock img { filter: grayscale(0.6) brightness(0.6); }
+.pf .lk { position: absolute; right: 4px; bottom: 3px; font-size: 13px; }
+.pf:disabled { cursor: not-allowed; }
+.upl { display: inline-block; margin-top: 6px; color: var(--accent); cursor: pointer; font-size: 13px; }
+.upl input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.note { font-size: 12px; margin: 12px 0 0 !important; }
+.potrank { margin: 6px 0 0; padding: 0; list-style: none; }
+.potrank li { display: grid; grid-template-columns: 36px 1fr auto; gap: 10px; align-items: center; padding: 5px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
+.potrank li.me { color: var(--win); }
+.potrank img { width: 36px; height: 24px; object-fit: fill; border-radius: 2px; }
+
+@media (max-width: 720px) {
+  .pot .sub, .pot .brand { display: none; }
+  .hud { margin-left: 0; gap: 10px; font-size: 13px; padding: 6px 12px; }
+  .potlist { top: auto; bottom: calc(150px + env(safe-area-inset-bottom)); right: var(--gut); width: 170px; padding: 6px; }
+  .prow { grid-template-columns: 4px 24px 1fr; font-size: 11.5px; }
+  .prow .pt { display: none; }
+  .prow .pflag { width: 24px; height: 16px; }
+  .selbox { top: 60px; left: var(--gut); right: var(--gut); width: auto; }
+  .carta { min-width: 84px; padding: 7px 8px; font-size: 12px; }
+  .hint { bottom: calc(80px + env(safe-area-inset-bottom)); font-size: 12.5px; }
+  .row2 { grid-template-columns: 1fr; gap: 0; }
+}
