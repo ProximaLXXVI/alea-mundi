@@ -384,6 +384,7 @@
     await W(3500); // tempo per leggere il verdetto
     await mioDopo(o);
     for (const e of (o.dip || []).filter((x) => !x.minor)) { roundLog.e.push(T(e.text)); feed(G.state.round, [T(e.text)], "ev"); await news(e, 3000); }
+    if (o.fall) { M.rebuild(); roundLog.e.push(T(o.fall.text)); feed(G.state.round, [T(o.fall.text)], "ev"); await news(o.fall); }
     if (o.asc) { M.rebuild(); roundLog.e.push(T(o.asc.text)); feed(G.state.round, [T(o.asc.text)], "ev"); await news(o.asc, 3000); }
     $("#fight").classList.add("hidden");
     M.setFight(null);

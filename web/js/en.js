@@ -254,6 +254,9 @@
   rule(`Trattato di pace tra (.+) dopo (\\d+) battaglie`, (m) => `Peace treaty between ${list(m[1])} after ${m[2]} battles`);
   rule(`Pace tra (.+): cessano le ostilità`, (m) => `Peace between ${list(m[1])}: hostilities cease`);
   rule(`Armistizio tra (.+) dopo (\\d+) battaglie`, (m) => `Armistice between ${list(m[1])} after ${m[2]} battles`);
+  // capitale perduta e ripresa (capitalFall)
+  rule(`Cade la capitale ${DI}(.+?)(?:: (torna indipendente|tornano indipendenti) (.+?))?(?:[;:] il governo si rifugia ${IN}(.+))?`, (m) => `The capital of ${P(m[1])} falls${m[3] ? `: ${list(m[3])} ${m[2] === "torna indipendente" ? "regains" : "regain"} independence` : ""}${m[4] ? `${m[3] ? ";" : ":"} the government flees to ${P(m[4])}` : ""}`);
+  rule(`Liberazione ${DI}(.+?): il governo ${DI}(.+) torna a casa`, (m) => `${cap(P(m[1]))} liberated: the government of ${P(m[2])} returns home`);
   // interventi degli spettatori (server/interventi.js)
   rule(`Intervento degli spettatori: sostegno (?:a |al |allo |alla |all'|ai |agli |alle )(.+): forza \\+15% per 3 round`, (m) => `Viewers' intervention: support for ${P(m[1])}: strength +15% for 3 rounds`);
   rule(`Intervento degli spettatori: disordini ${IN}(.+): forza −15% per 3 round`, (m) => `Viewers' intervention: unrest in ${P(m[1])}: strength −15% for 3 rounds`);

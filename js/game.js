@@ -28,6 +28,7 @@
     defenseBonus: 1.0,
     takes: "empire", // empire (scelta di Andrea: l'impero è un pezzo unico) | country (un paese alla volta, come l'originale)
     defenderTakes: true,
+    capitalFall: "all", // all (chi prende la capitale prende tutto l'impero) | real (l'impero perde la capitale e si riorganizza)
     allyDice: false, // true: ogni alleato vicino al fronte tira un dado in più (max 2), contano i 3 migliori (solo con diceMode sum)
     defTake: "block", // block (il difensore che vince prende il blocco dell'attaccante) | one (solo il territorio da cui parte l'attacco)
     attackerPick: "empire", // empire | country | pop | area | underdog
@@ -178,7 +179,7 @@
     // cosa si prende vincendo in modalità impero: il pezzo raggiungibile a piedi; se in quel pezzo c'è la capitale crolla tutto l'impero
     takeBlock(id, o) {
       const b = this.block(id, o);
-      return b.includes(this.capital(o)) ? this.ownedBy(o) : b;
+      return b.includes(this.capital(o)) && this.settings.capitalFall !== "real" ? this.ownedBy(o) : b;
     },
     // raccolta bandiere (flaglib.js): vale solo per i nomi nati in partita, non per i nomi originali dei paesi
     isOrigName(n) {
@@ -476,11 +477,22 @@
       const win = r.winner === "a" ? f.ao : f.do;
       const lose = r.winner === "a" ? f.do : f.ao;
       let taken = [];
+      const capL = s.capitalFall === "real" && win !== lose ? this.capital(lose) : null; // capitale di chi perde, prima dello scontro
       if (r.winner === "a") taken = s.takes === "empire" ? this.takeBlock(f.d, f.do) : [f.d];
       else if (s.defenderTakes) taken = this.repelTake(f);
       const prev = {};
       st.since = st.since || {};
       for (const t of taken) { prev[t] = own[t]; own[t] = win; st.since[t] = st.round; }
+      // capitale ripresa: il governo torna a casa
+      let fall = null;
+      if (st.exile && st.exile[win] && taken.includes(st.exile[win])) {
+        const c = st.exile[win];
+        delete st.exile[win]; if (st.seat) delete st.seat[win];
+        fall = { type: "reborn", o: win, ids: this.ownedBy(win), text: `Liberazione ${this.pa("di", this.origName(c))}: il governo ${this.pa("di", this.name(win))} torna a casa` };
+      }
+      // capitale perduta: riorganizzazione dell'impero (regola realistica)
+      if (capL && taken.includes(capL) && this.ownedBy(lose).length) fall = this.capitalFall(lose, capL) || fall;
+      if (fall) { st.news.unshift({ r: st.round, at: st.total + 1, text: fall.text, o: fall.o, type: fall.type }); this.chron(fall.o, fall.text, fall.type); }
       const S = (o) => (st.stats[o] = st.stats[o] || { w: 0, l: 0, c: 0 });
       S(win).w++; S(lose).l++; S(win).c += taken.length;
       let elim = null;
@@ -529,9 +541,29 @@
       if (elim && ((st.peak && st.peak[elim]) || 0) >= 5) this.chron(win, `Cade ${this.sog(nElim0)} (fino a ${st.peak[elim]} territori), eliminato ${this.prep("da", nWin0)}`, "elim");
       if (taken.length && !elim) this.updateTitle(lose);
       if (taken.length) this.save();
-      return { win, lose, taken, prev, elim, asc, dip };
+      return { win, lose, taken, prev, elim, asc, dip, fall };
     },
 
+    // l'impero o ha perso la capitale cap: i territori conquistati da poco tornano indipendenti, il governo si sposta
+    // nel più popoloso dei territori rimasti fedeli (stesso nome); la capitale resta da riprendere (st.exile)
+    capitalFall(o, cap) {
+      const FRESH = this.settings.capitalFresh || 12; // round (scalati) entro cui un territorio conta come conquistato da poco
+      const st = this.state, own = st.owner, n = this.name(o);
+      const fresh = (x) => st.since && st.since[x] != null && st.round - st.since[x] <= this.ts(FRESH);
+      const freed = this.ownedBy(o).filter((x) => x !== o && fresh(x) && !never(x));
+      for (const x of freed) { own[x] = x; this.revive(x); st.since[x] = st.round; }
+      const loyal = this.ownedBy(o);
+      let seat = null;
+      if (loyal.length) {
+        seat = loyal.reduce((b, x) => (!b || META[x].pop > META[b].pop ? x : b), null);
+        st.seat = st.seat || {}; st.seat[o] = seat;
+        st.exile = st.exile || {}; st.exile[o] = cap;
+      }
+      if (!freed.length && !seat) return null;
+      const lib = freed.length ? `: ${freed.length > 1 ? "tornano indipendenti" : "torna indipendente"} ${listIt(freed.map((x) => this.sog(this.origName(x))))}` : "";
+      const gov = seat ? `${lib ? ";" : ":"} il governo si rifugia ${this.prep("in", this.origName(seat))}` : "";
+      return { type: "fall", o, ids: [...freed, ...loyal], freed, seat, text: `Cade ${this.origName(cap) === n ? "la capitale " + this.pa("di", n) : this.sog(this.origName(cap)) + ", capitale " + this.pa("di", n)}${lib}${gov}` };
+    },
     // un paese torna in vita (secessione, insurrezione): se era stato eliminato riparte con il suo nome vero,
     // non con il titolo dell'impero di cui era a capo ("Insurrezione: Califfato Universale si libera…" era l'Afghanistan)
     revive(id) {
@@ -545,7 +577,8 @@
     },
     home(o) {
       const n = this.nation(o);
-      const own = this.state.owner;
+      const own = this.state.owner, seat = this.state.seat && this.state.seat[o];
+      if (seat && own[seat] === o) return seat; // governo in esilio (capitalFall)
       if (n && own[n.home] === o) return n.home;
       if (own[o] === o) return o;
       let best = null;

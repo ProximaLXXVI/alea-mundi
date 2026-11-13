@@ -31,7 +31,7 @@
           k: "scontro",
           f: { a: f.a, d: f.d, ao: f.ao, do: f.do, breach: f.breach || undefined, why: f.why || undefined },
           lanci, // tutti i lanci (i pareggi si rilanciano): l'ultimo è quello che conta
-          out: { win: out.win, lose: out.lose, taken: out.taken, prev: out.prev, elim: out.elim, asc: out.asc, dip: out.dip },
+          out: { win: out.win, lose: out.lose, taken: out.taken, prev: out.prev, elim: out.elim, asc: out.asc, dip: out.dip, fall: out.fall || undefined },
           patch: P.diff(prima, G.state),
         });
       }
@@ -51,7 +51,8 @@
     s.events.economy = true; // tratte commerciali e loro eventi
     s.diceMode = "sum"; // punti = somma dei dadi × forza: la forza conta davvero
     s.defTake = "one"; // il difensore che vince prende solo il territorio da cui parte l'attacco
-    s.allyDice = true; // un dado in più per alleato vicino al fronte (max 2), contano i 3 migliori
+    s.allyDice = true;
+    s.capitalFall = "real"; // perdere la capitale: territori recenti liberi, governo in esilio nel più popoloso dei fedeli // un dado in più per alleato vicino al fronte (max 2), contano i 3 migliori
   };
   if (typeof module !== "undefined" && module.exports) module.exports = genera;
   else root.GD_GENERA = genera;
