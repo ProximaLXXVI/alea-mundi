@@ -263,6 +263,19 @@
     } catch (e) { /* rete assente: si riprova */ }
   }
 
+  // carica le bandiere degli imperi in gioco (dal pacchetto unico o dai file separati) e aspetta che siano pronte
+  function preloadFlags(maxMs) {
+    const srcs = new Set();
+    for (const o of G.owners()) { const s = G.flagSrc(o); if (s) srcs.add(s); }
+    const one = (s) => new Promise((res) => {
+      const e = M.flagEntry ? M.flagEntry(s) : null, img = e ? e.img : new Image();
+      if (e && e.ready) return res();
+      if (!e) img.src = s;
+      if (img.decode) img.decode().then(res, res); else { img.addEventListener("load", res); img.addEventListener("error", res); }
+    });
+    return Promise.race([Promise.all([...srcs].map(one)), new Promise((r) => setTimeout(r, maxMs))]).then(() => M.refresh && M.refresh());
+  }
+
   // ---------- avvio ----------
   async function start() {
     document.title = NOME;
@@ -289,6 +302,10 @@
     $("#live").classList.toggle("on", fresh); $("#liveTxt").textContent = fresh ? "IN ONDA" : "REPLAY";
     const ora = at.toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" });
     const oggi = at.toDateString() === new Date().toDateString();
+    // bandiere pronte prima di partire (al massimo 6 secondi di attesa): niente mappa che si riempie a pezzi
+    $("#introK").textContent = "CARICAMENTO BANDIERE…";
+    await preloadFlags(6000);
+    M.rebuild(); // disegna gli imperi a bandiere già pronte (senza, la mappa restava vuota fino al primo scontro)
     $("#introK").textContent = `STAGIONE ${ep.stagione} · EPISODIO ${ep.episodio} · ${oggi ? "OGGI" : at.toLocaleDateString("it-IT", { day: "numeric", month: "short" })} ALLE ${ora}`;
     $("#bWatch").disabled = false; $("#bMap").disabled = false;
     $("#bWatch").focus();

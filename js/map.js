@@ -129,6 +129,9 @@
 
   // disegna la bandiera "a coprire" il rettangolo r; pxScale = pixel reali per unità
   // stretch: deformazione massima ammessa per far vedere più bandiera su territori molto larghi o stretti
+  // quanto una bandiera può allungarsi per seguire la forma del paese prima di essere tagliata:
+  // con 1 la Russia (larga e bassa) mostrava solo la striscia blu centrale (segnalato da Andrea 13/11/2026)
+  const FLAG_STRETCH = 2;
   function drawFlag(X, src, r, pxScale, stretch = 1) {
     const e = flagEntry(src);
     const rw = r[2] - r[0], rh = r[3] - r[1];
@@ -281,7 +284,7 @@
     if (!er) { X.fillStyle = solid; X.fill(cl.path); return; }
     X.save();
     X.clip(cl.path);
-    drawFlag(X, src, er, pxs, 1);
+    drawFlag(X, src, er, pxs, FLAG_STRETCH);
     X.restore();
     if (cl.outliers.length) {
       const slack = Math.max(er[2] - er[0], er[3] - er[1]) * 0.01;
@@ -481,7 +484,7 @@
       const p = new Path2D();
       p.rect(b[0] - 1, b[1] - 1, b[2] - b[0] + 2, b[3] - b[1] + 2);
       p.moveTo(f.ox + rad, f.oy); p.arc(f.ox, f.oy, rad, 0, Math.PI * 2);
-      ctx.save(); ctx.clip(p, "evenodd"); if (f.col) { ctx.fillStyle = f.col; ctx.fill(C[f.id].path); } else drawFlag(ctx, f.src, f.rect, pxs, 1); ctx.restore();
+      ctx.save(); ctx.clip(p, "evenodd"); if (f.col) { ctx.fillStyle = f.col; ctx.fill(C[f.id].path); } else drawFlag(ctx, f.src, f.rect, pxs, FLAG_STRETCH); ctx.restore();
       ctx.beginPath(); ctx.arc(f.ox, f.oy, rad, 0, Math.PI * 2);
       ctx.strokeStyle = `rgba(255,255,255,${0.75 * (1 - e)})`; ctx.lineWidth = 2.2 / k; ctx.stroke();
       ctx.restore();

@@ -32,8 +32,17 @@ const OUTF = path.join(__dirname, "out-flags");
 if (!fs.existsSync(OUTF)) throw new Error("Manca build/out-flags: lancia prima node build/flags-slim.js");
 cpDir(OUTF, "flags", (f) => /^[A-Za-z0-9_-]+\.(svg|png)$/.test(f));
 const keys = {};
-for (const f of fs.readdirSync(path.join(DIST, "flags"))) keys[f.replace(/\.(svg|png)$/, "")] = "flags/" + f;
+// bandiere dei paesi dentro un unico file (arrivano tutte insieme, ~0,4 MB compresso): prima comparivano una alla volta.
+// Restano file separati, scaricati solo se servono, le storiche/unioni/blocchi (h-, u-, b-) più pesanti di 60 KB.
+let inPack = 0;
+for (const f of fs.readdirSync(path.join(DIST, "flags"))) {
+  const k = f.replace(/\.(svg|png)$/, ""), buf = fs.readFileSync(path.join(DIST, "flags", f));
+  if (/^[hub]-/.test(k) && buf.length > 60000) { keys[k] = "flags/" + f; continue; }
+  keys[k] = f.endsWith(".png") ? "data:image/png;base64," + buf.toString("base64") : "data:image/svg+xml;utf8," + encodeURIComponent(buf.toString("utf8"));
+  inPack++;
+}
 fs.writeFileSync(path.join(DIST, "js", "flagkeys.js"), "window.FLAG_DATA=" + JSON.stringify(keys) + ";\n");
+console.log(`bandiere: ${inPack} nel pacchetto unico, ${Object.keys(keys).length - inPack} separate`);
 
 // dati pubblici: solo episodi, ultimo e albo (lo stato completo della partita resta sul server)
 if (fs.existsSync(path.join(DATI, "ultimo.json"))) {
