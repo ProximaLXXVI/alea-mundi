@@ -91,7 +91,7 @@ function main() {
   }
   if (!G.storia()) throw new Error("La partita pubblica deve essere in modalità Storia");
   const s = G.settings;
-  s.events.economy = true; // tratte commerciali e loro eventi (js/economia.js): solo nella partita pubblica
+  genera.regole(G); // economia, somma dei dadi, difensore che respinge (server/genera.js)
 
   // i round si giocano con lo stesso codice della modalità libera del sito (server/genera.js)
   const { inizio, passi, round, fine: fineG } = genera(G, P, ROUND);

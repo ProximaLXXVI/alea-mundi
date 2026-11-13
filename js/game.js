@@ -28,6 +28,7 @@
     defenseBonus: 1.0,
     takes: "empire", // empire (scelta di Andrea: l'impero è un pezzo unico) | country (un paese alla volta, come l'originale)
     defenderTakes: true,
+    defTake: "block", // block (il difensore che vince prende il blocco dell'attaccante) | one (solo il territorio da cui parte l'attacco)
     attackerPick: "empire", // empire | country | pop | area | underdog
     seaLinks: true,
     seaKm: 150,
@@ -167,6 +168,11 @@
       let best = h;
       for (const id of this.ownedBy(o)) if (!best || META[id].pop > META[best].pop) best = id;
       return h && best && META[h].pop >= 0.4 * META[best].pop ? h : best;
+    },
+    // cosa prende il difensore se respinge l'attacco
+    repelTake(f) {
+      const s = this.settings;
+      return s.takes === "empire" && s.defTake !== "one" ? this.takeBlock(f.a, f.ao) : [f.a];
     },
     // cosa si prende vincendo in modalità impero: il pezzo raggiungibile a piedi; se in quel pezzo c'è la capitale crolla tutto l'impero
     takeBlock(id, o) {
@@ -457,7 +463,7 @@
       const lose = r.winner === "a" ? f.do : f.ao;
       let taken = [];
       if (r.winner === "a") taken = s.takes === "empire" ? this.takeBlock(f.d, f.do) : [f.d];
-      else if (s.defenderTakes) taken = s.takes === "empire" ? this.takeBlock(f.a, f.ao) : [f.a];
+      else if (s.defenderTakes) taken = this.repelTake(f);
       const prev = {};
       st.since = st.since || {};
       for (const t of taken) { prev[t] = own[t]; own[t] = win; st.since[t] = st.round; }

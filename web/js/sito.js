@@ -246,7 +246,8 @@
       const a = el("div", "die a" + (rolling && !shown ? " roll" : ""), shown ? String(l.A[i]) : rolling ? rnd() : "·");
       const d = el("div", "die d" + (rolling && !shown ? " roll" : ""), shown ? String(l.D[i]) : rolling ? rnd() : "·");
       let pip = el("div", "pip", "");
-      if (shown) {
+      if (shown && !l.res.length) pip = el("div", "pip", "+");
+      else if (shown) {
         const r = l.res[i], v = l.val[i];
         if (r === "a") { a.classList.add("w"); d.classList.add("dim"); pip = el("div", "pip a", "◀ +" + v); }
         else if (r === "d") { d.classList.add("w"); a.classList.add("dim"); pip = el("div", "pip d", "+" + v + " ▶"); }
@@ -326,7 +327,7 @@
   // fronte e posta in palio: da quale territorio parte l'attacco, verso quale, e quanto si perde
   // (con la conquista a pezzi chi perde cede tutto il blocco, e tutto l'impero se nel blocco c'è la capitale)
   function front(f) {
-    const gA = G.takeBlock(f.d, f.do), gD = G.takeBlock(f.a, f.ao);
+    const gA = G.takeBlock(f.d, f.do), gD = G.repelTake(f);
     const all = (lst, o) => lst.length === G.ownedBy(o).length && lst.length > 1;
     const what = (lst, o) => (all(lst, o) ? L(`tutto l'impero (${terr(lst.length)})`, `the whole empire (${terr(lst.length)})`) : terr(lst.length));
     const tn = (id) => G.origName(id); // in inglese origName è già tradotto
@@ -626,7 +627,7 @@
   async function freeNext() {
     if (playing) return;
     if (G.state.over) { G.newGame("storia"); libera.stagione++; libera.episodio = 0; } // stagione finita: mondo nuovo
-    G.settings.showNames = "never"; G.settings.events.economy = true;
+    G.settings.showNames = "never"; window.GD_GENERA.regole(G);
     G.buildAdj();
     $("#epMeta").textContent = L("I dadi rotolano…", "Rolling the dice…");
     await Promise.race([loadGeneratore(), new Promise((r) => setTimeout(r, 15000))]); // bandiere composte come nell'app
@@ -682,7 +683,7 @@
     if (EN) staticEN();
     const bl = $("#bLang"); bl.textContent = EN ? "IT" : "EN"; bl.setAttribute("aria-label", EN ? "Passa all'italiano" : "Switch to English"); bl.title = bl.getAttribute("aria-label");
     G.settings.showNames = "never";
-    G.settings.events.economy = true; // economia accesa come nella partita pubblica (forza da commercio nelle schede)
+    if (window.GD_GENERA) window.GD_GENERA.regole(G); else G.settings.events.economy = true; // regole della partita pubblica
     bindControls();
     try {
       ultimo = await getJSON("dati/ultimo.json");

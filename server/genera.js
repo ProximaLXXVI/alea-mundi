@@ -40,6 +40,13 @@
     const r1 = G.state.over && passi.length && passi[passi.length - 1].k === "scontro" ? G.state.round : G.state.round - 1;
     return { inizio, passi, round: [r0, r1], fine };
   }
+  // regole della partita pubblica (server) e della modalità libera (sito), uguali
+  genera.regole = function (G) {
+    const s = G.settings;
+    s.events.economy = true; // tratte commerciali e loro eventi
+    s.diceMode = "sum"; // punti = somma dei dadi × forza: la forza conta davvero
+    s.defTake = "one"; // il difensore che vince prende solo il territorio da cui parte l'attacco
+  };
   if (typeof module !== "undefined" && module.exports) module.exports = genera;
   else root.GD_GENERA = genera;
 })(typeof window !== "undefined" ? window : this);

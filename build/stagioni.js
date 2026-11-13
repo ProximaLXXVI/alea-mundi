@@ -6,6 +6,7 @@ const out = [], testi = [];
 let swings = 0, peace = 0, truce = 0, war = 0, ally = 0, dupWorld = 0, rounds = 0;
 for (let s = 0; s < N; s++) {
   const G = caricaMotore(); G.newGame("storia"); G.settings.events.economy = true;
+  if (process.argv.includes("--pubblica")) require("../server/genera").regole(G); // regole della partita pubblica
   const META = G.state && require("vm") && null;
   for (let r = 0; r < 600 && !G.state.over; r++) {
     while (G.state.fight < G.settings.fightsPerRound && !G.state.over) {
