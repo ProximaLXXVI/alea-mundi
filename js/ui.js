@@ -483,16 +483,22 @@
   function stopRound() { playing = false; updatePill(); }
 
   // "Ultim'ora" in basso: eventi di fine round e ascese degli imperi
+  // tempo di lettura in base alla lunghezza; Invio o un clic sulla notizia passano subito alla successiva
+  const readMs = (s) => Math.max(4500, Math.min(9000, 3000 + 45 * String(s || "").length));
+  let newsNext = null;
   async function showNews(e, moveCam, ms = 2000) {
     const n = $("#news");
     const K = { secession: "Indipendenza", revolt: "Rivolta", civil: "Guerra civile", merge: "Unione", coup: "Cambio di regime", boom: "Fortuna", crisis: "Sventura", rise: "Nuovo nome", fall: "Crollo", election: "Elezioni", govcrisis: "Crisi di governo", war: "Guerra", ally: "Alleanze", peace: "Pace", truce: "Armistizio", breach: "Tradimento", fed: "Nasce un'unione", exit: "Uscita dall'unione", unrest: "Disordini", reborn: "Rinascita" };
-    n.innerHTML = `${flagDiv(e.o)}<div><div class="k">${K[e.type] || "Notizia"}</div><div class="t">${esc(e.text)}</div></div>`;
+    n.innerHTML = `${flagDiv(e.o)}<div><div class="k">${K[e.type] || "Notizia"}</div><div class="t">${esc(e.text)}</div><div class="nh">Invio per continuare</div></div>`;
     n.classList.remove("hidden"); n.style.animation = "none"; void n.offsetWidth; n.style.animation = "";
     document.body.classList.add("newsOn");
     sfx.news();
     M.flash(e.ids || [], ["crisis", "war", "breach", "civil"].includes(e.type) ? "#e58b8b" : ["ally", "peace", "truce"].includes(e.type) ? "#7fc8ff" : "#f5c76b", 2600 / G.settings.speed);
     if (moveCam && G.settings.camera) await M.focus(e.ids, 900, { top: 80, maxZoom: 10 });
-    await W(ms);
+    const w = W(ms === "read" ? readMs(e.text) : ms);
+    w.catch(() => {}); // se si interrompe la partita l'errore passa dalla gara qui sotto
+    await Promise.race([w, new Promise((res) => { newsNext = res; n.onclick = res; })]);
+    newsNext = null; n.onclick = null;
     n.classList.add("hidden");
     document.body.classList.remove("newsOn");
   }
@@ -503,7 +509,7 @@
     busy = true; updatePill();
     const events = G.endRound();
     M.rebuild();
-    for (const e of events.filter((x) => !x.minor).slice(0, 6)) await showNews(e, true);
+    for (const e of events.filter((x) => !x.minor).slice(0, 6)) await showNews(e, true, "read");
     busy = false; playing = false;
     updateBoard(); updatePill();
     if (G.state.over) return victory();
@@ -628,7 +634,7 @@
       const ev = G.endRound();
       M.rebuild(); updateBoard(); updatePill();
       for (const e of ev) if (!e.minor) moments.push({ o: e.o, text: e.text, gold: true });
-      for (const e of ev.filter((x) => !x.minor).slice(0, 4)) await showNews(e, false, 1100);
+      for (const e of ev.filter((x) => !x.minor).slice(0, 4)) await showNews(e, false, 2200);
     }
     M.setFight(null);
     t.classList.add("hidden");
@@ -1060,6 +1066,7 @@
     $("#modalWrap").addEventListener("click", (e) => { if (e.target.id === "modalWrap") closeModal(); });
     document.addEventListener("keydown", (e) => {
       if (e.target.matches && e.target.matches("input,select,textarea")) return;
+      if (newsNext && e.key === "Enter") { e.preventDefault(); newsNext(); return; }
       if (e.key === "p" || e.key === "P" || e.code === "Pause") { e.preventDefault(); togglePause(); return; }
       if (e.code === "Space" && paused) { e.preventDefault(); setPause(false); return; }
       if (e.code === "Space") {

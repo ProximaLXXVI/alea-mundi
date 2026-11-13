@@ -181,6 +181,11 @@ button { font: inherit; color: inherit; }
 .news { position: fixed; left: 50%; top: 64px; transform: translateX(-50%); width: min(700px, calc(100% - 2 * var(--gut))); background: rgba(9, 16, 28, 0.95); border: 1px solid var(--panel-line); border-left: 4px solid var(--win); border-radius: var(--r); padding: 14px 20px; animation: drop 0.35s ease-out; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.45); }
 .news .nk { font-size: 12px; letter-spacing: 0.16em; color: var(--win); text-transform: uppercase; }
 .news .nt { font-size: 20px; line-height: 1.3; font-weight: 600; margin-top: 4px; }
+.news { cursor: pointer; }
+.news .nh { margin-top: 8px; font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); display: flex; align-items: center; gap: 10px; }
+.news .nh i { flex: 1; height: 2px; background: rgba(255, 255, 255, 0.12); border-radius: 2px; overflow: hidden; position: relative; }
+.news .nh i::after { content: ""; position: absolute; inset: 0; background: var(--win); transform-origin: left; animation: newsbar var(--nd, 5s) linear forwards; }
+@keyframes newsbar { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 @keyframes drop { from { opacity: 0; transform: translate(-50%, -8px); } }
 
 /* ---------- controlli ---------- */

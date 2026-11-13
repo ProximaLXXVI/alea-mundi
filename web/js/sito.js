@@ -245,7 +245,10 @@
 
   const KIT = { secession: "Indipendenza", revolt: "Insurrezione", civil: "Guerra civile", merge: "Unione", coup: "Cambio di regime", boom: "Congiuntura favorevole", crisis: "Calamità", rise: "Proclamazione", fall: "Collasso", election: "Elezioni", govcrisis: "Crisi di governo", war: "Guerra", ally: "Diplomazia", peace: "Pace", truce: "Armistizio", breach: "Violazione dei trattati", fed: "Unificazione", exit: "Secessione", unrest: "Disordini", reborn: "Restaurazione", trade: "Commercio", blockade: "Blocco navale", hijack: "Dirottamento", sabotage: "Sabotaggio", embargo: "Embargo", storm: "Rotte interrotte", tradeclose: "Commercio interrotto" };
   const KEN = { secession: "Independence", revolt: "Uprising", civil: "Civil war", merge: "Union", coup: "Regime change", boom: "Windfall", crisis: "Calamity", rise: "Proclamation", fall: "Collapse", election: "Elections", govcrisis: "Government crisis", war: "War", ally: "Diplomacy", peace: "Peace", truce: "Armistice", breach: "Treaty violation", fed: "Unification", exit: "Secession", unrest: "Unrest", reborn: "Restoration", trade: "Trade", blockade: "Naval blockade", hijack: "Hijacking", sabotage: "Sabotage", embargo: "Embargo", storm: "Routes disrupted", tradeclose: "Trade halted" };
-  async function news(e, ms) {
+  // tempo di lettura: più lungo per i testi lunghi; Invio, → o un clic passano subito alla notizia dopo
+  const readMs = (s) => Math.max(4500, Math.min(9000, 3000 + 45 * String(s || "").length));
+  let newsNext = null;
+  async function news(e) {
     const K = EN ? KEN : KIT;
     $("#newsK").textContent = L("Ultim'ora · ", "Breaking · ") + (K[e.type] || L("Notizia", "News"));
     $("#newsT").textContent = e.tx || T(e.text);
@@ -257,7 +260,12 @@
     const col = ["crisis", "war", "breach", "civil", "unrest", "blockade", "hijack", "sabotage", "embargo", "tradeclose"].includes(e.type) ? "#ff6b6b" : ["ally", "peace", "truce", "trade"].includes(e.type) ? "#7fc8ff" : "#ffd36b";
     M.flash(ids, col, 2200 / speed);
     for (const r of e.routes || (e.route ? [e.route] : [])) if (window.GD_ROTTE) window.GD_ROTTE.hot(r, col);
-    await W(ms || 2400);
+    const ms = readMs($("#newsT").textContent);
+    const h = $("#newsH"); h.replaceChildren(el("span", null, TOUCH ? L("tocca per continuare", "tap to continue") : L("Invio per continuare", "Enter to continue")), el("i"));
+    h.style.setProperty("--nd", ms / speed / 1000 + "s");
+    h.lastChild.style.animationPlayState = paused ? "paused" : "running";
+    await Promise.race([W(ms), new Promise((res) => { newsNext = res; n.onclick = res; })]);
+    newsNext = null; n.onclick = null;
     n.classList.add("hidden");
   }
 
@@ -349,7 +357,7 @@
     if (tr.length === 1) show.push(tr[0]);
     else if (tr.length > 1) show.push({ type: "trade", tx: L(`${tr.length} accordi commerciali: `, `${tr.length} trade deals: `) + tr.slice(0, 3).map((e) => T(e.text)).join(" · ") + (tr.length > 3 ? " …" : ""), ids: [...new Set(tr.flatMap((e) => (e.o != null ? G.ownedBy(e.o) : [])))], routes: tr.map((e) => e.route).filter(Boolean) });
     for (const e of evs) feed(p.round, [T(e.text)], "ev");
-    for (const e of show) await news(e, 3000);
+    for (const e of show) await news(e);
     if (show.length) await M.home(REDUCE ? 0 : 700 / speed);
     for (const e of evs) roundLog.e.push(T(e.text));
     if (!last) await roundCard(p.round); else roundLog = { f: [], e: [] }; // dopo l'ultimo round c'è già il riepilogo
@@ -443,7 +451,7 @@
   // ---------- controlli ----------
   function setPauseBtn() { const b = $("#bPlay"); b.textContent = paused || !playing ? "▶" : "❚❚"; b.setAttribute("aria-label", paused || !playing ? L("Riproduci", "Play") : L("Pausa", "Pause")); }
   function bindControls() {
-    $("#bPlay").onclick = () => { if (!playing) { $("#summary").classList.add("hidden"); play(); return; } paused = !paused; setPauseBtn(); };
+    $("#bPlay").onclick = () => { if (!playing) { $("#summary").classList.add("hidden"); play(); return; } paused = !paused; setPauseBtn(); const bar = $("#newsH i"); if (bar) bar.style.animationPlayState = paused ? "paused" : "running"; };
     $("#bSpeed").onclick = () => { speed = speed === 1 ? 2 : speed === 2 ? 4 : 1; $("#bSpeed").textContent = speed + "×"; };
     $("#bSkip").onclick = () => { if (playing) { skipping = true; paused = false; } };
     $("#bWatch").onclick = () => { $("#intro").classList.add("hidden"); play(); };
@@ -477,6 +485,7 @@
       if (!ep) return;
       if (!$("#intro").classList.contains("hidden")) { if (e.key === " " || e.key === "Enter") { e.preventDefault(); $("#bWatch").click(); } return; }
       if (!$("#roundCard").classList.contains("hidden") || !$("#freeBox").classList.contains("hidden")) return;
+      if (newsNext && (e.key === "Enter" || e.key === "ArrowRight")) { e.preventDefault(); newsNext(); return; }
       if (e.key === " ") { e.preventDefault(); $("#bPlay").click(); }
       if (e.key === "Escape") { $("#summary").classList.add("hidden"); }
       if ((e.key === "n" || e.key === "N") && !e.ctrlKey && !e.metaKey && !e.altKey) openPane(openPaneId ? null : lastPaneId || "board");
