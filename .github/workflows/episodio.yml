@@ -1,12 +1,12 @@
 # Alea Mundi: gioca un episodio alle 9, 14 e 20 (ora italiana) e pubblica il sito su Cloudflare Pages.
-# GitHub lavora in UTC e cambia con l'ora legale: parte nelle due ore UTC possibili,
-# lo script esce subito se in Italia non è l'orario giusto (--solo-se-orario).
+# GitHub lavora in UTC e il suo timer a volte ritarda o salta: prova ogni 20 minuti nelle ore UTC possibili (ora legale e solare),
+# lo script gioca solo se l episodio dell ultima fascia (9, 14, 20 italiane) manca ancora (--solo-se-orario).
 # Lo stato della partita vive nel ramo "dati" (un solo commit, riscritto ogni volta: repo leggero).
 name: episodio
 
 on:
   schedule:
-    - cron: "2 7,8,12,13,18,19 * * *"
+    - cron: "7,27,47 7-9,12-14,18-20 * * *"
   workflow_dispatch:
     inputs:
       forza:

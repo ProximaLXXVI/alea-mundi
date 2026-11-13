@@ -41,6 +41,18 @@ function prossimoOrario(da) {
   return null;
 }
 
+// inizio dell'ultima fascia oraria italiana passata (ora piena delle 9, 14 o 20), come Date
+function ultimoOrario(da) {
+  const ora = (d) => +new Intl.DateTimeFormat("it-IT", { timeZone: "Europe/Rome", hour: "numeric", hourCycle: "h23" }).format(d);
+  const t = new Date(da.getTime());
+  t.setUTCMinutes(0, 0, 0);
+  for (let i = 0; i < 48; i++) {
+    if (ORARI.includes(ora(t))) return t;
+    t.setUTCHours(t.getUTCHours() - 1);
+  }
+  return null;
+}
+
 function classifica(G) {
   const riga = (r) => ({ o: r.o, nome: G.name(r.o), pop: r.pop, territori: r.count, vittorie: r.w });
   return {
@@ -52,8 +64,11 @@ function classifica(G) {
 
 function main() {
   if (process.argv.includes("--solo-se-orario")) {
-    const h = +new Intl.DateTimeFormat("it-IT", { timeZone: "Europe/Rome", hour: "numeric", hourCycle: "h23" }).format(new Date());
-    if (!ORARI.includes(h)) { console.log(`ore ${h} in Italia: nessun episodio (orari ${ORARI.join(", ")})`); return false; }
+    // il timer di GitHub è "al meglio": a volte ritarda o salta. Si prova più volte per fascia e si gioca solo se
+    // l'episodio dell'ultimo orario (9, 14 o 20 italiane, al massimo 3 ore fa) non è ancora stato fatto.
+    const ora = new Date(), slot = ultimoOrario(ora), ult = leggi("ultimo.json", null);
+    if (!slot || ora - slot > 3 * 3600e3) { console.log("fuori dalle fasce degli episodi (orari " + ORARI.join(", ") + "): niente da fare"); return false; }
+    if (ult && ult.at && new Date(ult.at) >= slot) { console.log(`episodio delle ${slot.toISOString()} già fatto (${ult.id}): niente da fare`); return false; }
   }
   const G = caricaMotore();
   let partita = leggi("stato.json", null);
