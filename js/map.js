@@ -131,15 +131,30 @@
   // stretch: deformazione massima ammessa per far vedere più bandiera su territori molto larghi o stretti
   // quanto una bandiera può allungarsi per seguire la forma del paese prima di essere tagliata:
   // con 1 la Russia (larga e bassa) mostrava solo la striscia blu centrale (segnalato da Andrea 13/11/2026)
-  const FLAG_STRETCH = 2;
+  const FLAG_STRETCH = 1.35;
+  // La bandiera resta intera (al massimo allungata di FLAG_STRETCH) al centro del riquadro e i suoi bordi
+  // proseguono fino a riempirlo: le strisce della Russia continuano ai lati, quelle della Mongolia sopra e sotto,
+  // e stemmi e simboli restano sempre visibili. Prima la bandiera si allungava o si tagliava per coprire tutto
+  // e si perdevano i simboli (Russia solo blu, Impero Mongolo irriconoscibile: Andrea 13/11/2026).
   function drawFlag(X, src, r, pxScale, stretch = 1) {
     const e = flagEntry(src);
     const rw = r[2] - r[0], rh = r[3] - r[1];
     if (!e.ready) { X.fillStyle = e.avg; X.fillRect(r[0], r[1], rw, rh); return; }
     const ar = Math.max(e.ar / stretch, Math.min(e.ar * stretch, rw / rh));
     let w, h;
-    if (rw / rh > ar) { w = rw; h = rw / ar; } else { h = rh; w = rh * ar; }
-    X.drawImage(bestLod(e, w * pxScale), r[0] + (rw - w) / 2, r[1] + (rh - h) / 2, w, h);
+    if (rw / rh > ar) { h = rh; w = rh * ar; } else { w = rw; h = rw / ar; }
+    const x = r[0] + (rw - w) / 2, y = r[1] + (rh - h) / 2;
+    const L = bestLod(e, w * pxScale), cw = L.width, ch = L.height, k = 2; // k: pixel di margine per evitare l'antialias del bordo
+    X.drawImage(L, x, y, w, h);
+    const ov = 0.5 / pxScale; // mezzo pixel di sovrapposizione: niente righe sottili tra bandiera e prolungamento
+    if (x - r[0] > ov) {
+      X.drawImage(L, k, 0, 1, ch, r[0], y, x - r[0] + ov, h);
+      X.drawImage(L, cw - k - 1, 0, 1, ch, x + w - ov, y, r[2] - (x + w) + ov, h);
+    }
+    if (y - r[1] > ov) {
+      X.drawImage(L, 0, k, cw, 1, x, r[1], w, y - r[1] + ov);
+      X.drawImage(L, 0, ch - k - 1, cw, 1, x, y + h - ov, w, r[3] - (y + h) + ov);
+    }
   }
 
   // ---------------- proiezione e geometrie ----------------
