@@ -22,3 +22,6 @@ dati/
 .env.*
 .dev.vars
 *.pem
+
+# stato locale di wrangler (prove delle funzioni)
+.wrangler/
