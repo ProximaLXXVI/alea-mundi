@@ -210,6 +210,7 @@
     allPath = new Path2D(all);
     clusterCache.clear(); clusterSet = new Set(); clusters = []; clusterOf = {};
     GD.centroid = (id) => (C[id] ? C[id].label : null);
+    M.project = (ll) => proj(ll); // [lon, lat] → coordinate mondo (sito: rotte navali e aeree)
     if (zoom && sw) { setExtents(); makeBitmap(); M.home(0); }
   };
 

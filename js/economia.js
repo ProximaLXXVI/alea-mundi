@@ -76,7 +76,9 @@
         for (const a in own) for (const b of META[a].land) if (a < b && own[b] != null && ok(a, b)) c.push([a, b]);
         pair = pick(c, ([a, b]) => Math.sqrt(pop(a) * pop(b)));
       } else if (k === "mare") {
-        const ports = Object.keys(own).filter((id) => META[id].sea.length && pop(id) > 2e6).sort((x, y) => pop(y) - pop(x)).slice(0, 70);
+        // porti veri (js/porti.js): solo i territori che ne hanno uno; senza l elenco, i territori costieri più popolosi
+        const PORTI = window.GD_PORTI;
+        const ports = Object.keys(own).filter((id) => (PORTI ? PORTI[id] : META[id].sea.length && pop(id) > 2e6)).sort((x, y) => pop(y) - pop(x)).slice(0, 90);
         const c = [];
         for (let i = 0; i < ports.length; i++) for (let j = i + 1; j < ports.length; j++) { const a = ports[i], b = ports[j]; if (ok(a, b) && km(a, b) > 1500) c.push([a, b]); }
         pair = pick(c, ([a, b]) => Math.sqrt(pop(a) * pop(b)));
@@ -110,16 +112,17 @@
       e.r = e.r.filter((t) => own[t.a] != null && own[t.b] != null && own[t.a] !== own[t.b] && !(r - t.r > 30 && Math.random() < 0.04));
       for (const t of e.r) if (t.x && t.x.until < r) delete t.x;
 
-      // 2. nuove tratte: obiettivo tra 6 e 18 secondo quanti imperi restano
+      // 2. nuove tratte: obiettivo tra 10 e 36 secondo quanti imperi restano (il commercio è tra imperi diversi);
+      //    finché sono poche ne nascono fino a 5 a round, poi 2
       const owners = Object.keys(agg).length;
-      const target = Math.min(18, Math.max(6, Math.ceil(owners / 4)));
+      const target = Math.min(36, Math.max(10, Math.ceil(owners / 4)));
       let made = 0;
-      for (let i = 0; i < 4 && e.r.length < target && made < (e.r.length < 4 ? 4 : 2); i++) {
+      for (let i = 0; i < 10 && e.r.length < target && made < (e.r.length < target * 0.6 ? 5 : 2); i++) {
         const t = this.newRoute(e, agg);
         if (!t) continue;
         made++;
         const oa = own[t.a], ob = own[t.b];
-        if (t.v >= 25 || e.r.length <= 4) push(t, "trade", any({
+        if (t.v >= 30) push(t, "trade", any({
           mare: [`Accordo commerciale: nuova rotta navale ${this.routeName(t)}`, `Aperta la rotta navale ${this.routeName(t)}`],
           terra: [`Aperto il corridoio commerciale ${this.routeName(t)}`, `Accordo doganale: corridoio ${this.routeName(t)}`],
           aria: [`Inaugurato il ponte aereo ${this.routeName(t)}`, `Accordo aereo: nuova tratta ${this.routeName(t)}`],
