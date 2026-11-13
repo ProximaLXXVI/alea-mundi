@@ -13,7 +13,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   p.on("pageerror", (e) => errs.push("pageerror: " + e.message));
   p.on("requestfailed", (r) => errs.push("requestfailed: " + r.url()));
   const t0 = Date.now();
-  await p.goto("http://localhost:8377/", { waitUntil: "networkidle0" });
+  await p.goto(process.env.URL || "http://localhost:8377/", { waitUntil: "networkidle0" });
   await p.waitForFunction(() => !document.querySelector("#bWatch").disabled, { timeout: 20000 });
   console.log("pronto in", Date.now() - t0, "ms");
   await shot(p, "1-intro");

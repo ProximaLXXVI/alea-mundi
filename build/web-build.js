@@ -16,6 +16,7 @@ const cpDir = (from, to, filter) => {
 
 // pagina e stile
 cp("web/index.html", "index.html");
+cp("web/404.html", "404.html"); // senza questa Cloudflare risponde con la pagina principale anche agli indirizzi inesistenti
 cp("web/css/sala.css", "css/sala.css");
 cp("js/map.js", "js/map.js"); // mappa dell'app, stessa grafica del gioco sul PC
 cp("web/js/sito.js", "js/sito.js");
