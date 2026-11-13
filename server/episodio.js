@@ -1,5 +1,5 @@
 // Gioca un episodio della partita pubblica (modalità Storia) e lo registra per il sito.
-// Uso: node server/episodio.js [--dati cartella] [--round 3] [--solo-ultimo] [--solo-se-orario]
+// Uso: node server/episodio.js [--dati cartella] [--round 5] [--solo-ultimo] [--solo-se-orario]
 //   --solo-ultimo     cancella gli episodi precedenti (online resta solo l'ultimo: sito leggero)
 //   --solo-se-orario  esce senza fare nulla se in Italia non è uno degli ORARI (per il timer di GitHub, che lavora in UTC)
 //
@@ -36,7 +36,7 @@ const VERSIONE = 1;
 
 const arg = (n, def) => { const i = process.argv.indexOf("--" + n); return i > 0 ? process.argv[i + 1] : def; };
 const DATI = path.resolve(arg("dati", path.join(__dirname, "dati")));
-const ROUND = Math.max(1, Math.min(20, +arg("round", 3) || 3)); // 3 round a episodio (scelta di Andrea 13/11; prima 5)
+const ROUND = Math.max(1, Math.min(20, +arg("round", 5) || 5)); // 5 round a episodio (Andrea 13/11 sera: stagioni più corte con la regola della capitale)
 
 const leggi = (f, def) => { try { return JSON.parse(fs.readFileSync(path.join(DATI, f), "utf8")); } catch (e) { return def; } };
 function scrivi(f, v) {

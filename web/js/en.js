@@ -262,8 +262,8 @@
   rule(`Cade ${ART}(.+?), capitale ${DI}(.+?)(?:: (torna indipendente|tornano indipendenti) (.+?))?(?:[;:] il governo si rifugia ${IN}(.+))?`, (m) => `${cap(P(m[1]))}, capital of ${P(m[2])}, falls${cadeCoda(m, 3)}`);
   rule(`Liberazione ${DI}(.+?): il governo ${DI}(.+) torna a casa`, (m) => `${cap(P(m[1]))} liberated: the government of ${P(m[2])} returns home`);
   // interventi degli spettatori (server/interventi.js)
-  rule(`Intervento degli spettatori: sostegno (?:a |al |allo |alla |all'|ai |agli |alle )(.+): forza \\+15% per 3 round`, (m) => `Viewers' intervention: support for ${P(m[1])}: strength +15% for 3 rounds`);
-  rule(`Intervento degli spettatori: disordini ${IN}(.+): forza −15% per 3 round`, (m) => `Viewers' intervention: unrest in ${P(m[1])}: strength −15% for 3 rounds`);
+  rule(`Intervento degli spettatori: sostegno (?:a |al |allo |alla |all'|ai |agli |alle )(.+): forza \\+15% per 5 round`, (m) => `Viewers' intervention: support for ${P(m[1])}: strength +15% for 5 rounds`);
+  rule(`Intervento degli spettatori: disordini ${IN}(.+): forza −15% per 5 round`, (m) => `Viewers' intervention: unrest in ${P(m[1])}: strength −15% for 5 rounds`);
   rule(`Intervento degli spettatori: sabotata la tratta (.+)`, (m) => `Viewers' intervention: route ${route(m[1])} sabotaged`);
   rule(`Intervento degli spettatori: tregua imposta tra (.+)`, (m) => `Viewers' intervention: truce imposed between ${list(m[1])}`);
   rule(`Cessate il fuoco tra (.+)`, (m) => `Ceasefire between ${list(m[1])}`);

@@ -5,9 +5,9 @@
   "use strict";
   // costo in punti, effetto, testo per la scelta sul sito
   const TIPI = {
-    sostegno: { costo: 30, m: 1.15, round: 3, it: "Sostegno a un impero: forza +15% per 3 round", en: "Back an empire: strength +15% for 3 rounds" },
-    crisi: { costo: 30, m: 0.85, round: 3, it: "Disordini in un impero: forza −15% per 3 round", en: "Stir unrest in an empire: strength −15% for 3 rounds" },
-    sabotaggio: { costo: 20, round: 3, it: "Sabotaggio di una tratta commerciale per 3 round", en: "Sabotage a trade route for 3 rounds" },
+    sostegno: { costo: 30, m: 1.15, round: 5, it: "Sostegno a un impero: forza +15% per 5 round", en: "Back an empire: strength +15% for 5 rounds" },
+    crisi: { costo: 30, m: 0.85, round: 5, it: "Disordini in un impero: forza −15% per 5 round", en: "Stir unrest in an empire: strength −15% for 5 rounds" },
+    sabotaggio: { costo: 20, round: 5, it: "Sabotaggio di una tratta commerciale per 5 round", en: "Sabotage a trade route for 5 rounds" },
     tregua: { costo: 40, it: "Tregua imposta tra due imperi in guerra", en: "Impose a truce between two empires at war" },
   };
   const MAX_EPISODIO = 5; // interventi eseguiti al massimo in un episodio
@@ -31,7 +31,7 @@
           st.mods = st.mods || {};
           (st.mods[o] = st.mods[o] || []).push({ m: T.m, until: r + T.round - 1, label: iv.tipo === "sostegno" ? "Sostegno degli spettatori" : "Disordini fomentati" });
           const n = G.name(o);
-          ev = { type: "viewer", o, ids: G.ownedBy(o), text: iv.tipo === "sostegno" ? `${pre}sostegno ${G.prep("a", n)}: forza +15% per 3 round` : `${pre}disordini ${G.prep("in", n)}: forza −15% per 3 round` };
+          ev = { type: "viewer", o, ids: G.ownedBy(o), text: iv.tipo === "sostegno" ? `${pre}sostegno ${G.prep("a", n)}: forza +15% per 5 round` : `${pre}disordini ${G.prep("in", n)}: forza −15% per 5 round` };
         }
       } else if (iv.tipo === "sabotaggio") {
         const t = st.eco && st.eco.r.find((x) => String(x.id) === String(iv.a));

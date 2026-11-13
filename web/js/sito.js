@@ -497,7 +497,7 @@
     $("#bFreeNext").classList.toggle("hidden", !libera);
     $("#bLive").classList.toggle("hidden", !libera);
     $("#bExplore").classList.toggle("primary", !libera);
-    if (libera) $("#bFreeNext").textContent = ep.fine ? L("▶ Nuovo mondo", "▶ New world") : L("▶ Avanti: altri 3 round", "▶ Continue: 3 more rounds");
+    if (libera) $("#bFreeNext").textContent = ep.fine ? L("▶ Nuovo mondo", "▶ New world") : L("▶ Avanti: altri 5 round", "▶ Continue: 5 more rounds");
     if (libera) $("#sumK").textContent = ep.fine ? L("FINE DELLA TUA STAGIONE ", "END OF YOUR SEASON ") + ep.stagione : L(`LA TUA PARTITA · ROUND ${ep.round[0]}–${ep.round[1]}`, `YOUR GAME · ROUNDS ${ep.round[0]}–${ep.round[1]}`);
     $("#summary").classList.remove("hidden");
     (libera ? $("#bFreeNext") : $("#bExplore")).focus();
@@ -799,7 +799,7 @@
     if (refresh && !libera) await loadIo();
     spPunti();
     const kids = [];
-    if (libera) kids.push(el("p", null, L("Modalità libera: gli interventi sono gratis e vanno in onda all'inizio dei prossimi 3 round.", "Free play: interventions are free and air at the start of your next 3 rounds.")));
+    if (libera) kids.push(el("p", null, L("Modalità libera: gli interventi sono gratis e vanno in onda all'inizio dei prossimi round.", "Free play: interventions are free and air at the start of your next rounds.")));
     else if (!io) { kids.push(el("p", null, L("Presto potrai spendere i punti dei pronostici per cambiare la partita: sostenere un impero, fomentare disordini, sabotare una tratta, imporre una tregua.", "Soon you will spend your prediction points to change the game: back an empire, stir unrest, sabotage a route, impose a truce."))); body.replaceChildren(...kids); return; }
     else kids.push(el("p", null, L(`Sei ${io.nome}. Spendi i punti per cambiare la partita: l'intervento va in onda all'inizio del prossimo episodio (al massimo ${io.max} a episodio).`, `You are ${io.nome}. Spend points to change the game: your intervention airs at the start of the next episode (max ${io.max} per episode).`)));
     const tipi = el("div", "sptipi");
@@ -958,10 +958,10 @@
     await Promise.race([loadGeneratore(), new Promise((r) => setTimeout(r, 15000))]); // bandiere composte come nell'app
     await new Promise((r) => setTimeout(r, 30)); // lascia disegnare la pagina prima dei calcoli
     const cq = freeCoda; freeCoda = [];
-    const g = window.GD_GENERA(G, P, 3, { pre: () => (INTV && cq.length ? INTV.applica(G, cq).eventi : []) });
+    const g = window.GD_GENERA(G, P, 5, { pre: () => (INTV && cq.length ? INTV.applica(G, cq).eventi : []) });
     libera.episodio++;
     ep = { v: 1, id: "libera", stagione: libera.stagione, episodio: libera.episodio, at: new Date().toISOString(), round: g.round, inizio: g.inizio, passi: g.passi, fine: g.fine };
-    freeSave(); // G.state qui è la fine dei tre round: si riparte da lì
+    freeSave(); // G.state qui è la fine dei cinque round: si riparte da lì
     await preloadFlags(3000);
     play();
   }
@@ -1002,7 +1002,7 @@
     set("#mioP", "Pick a country: every episode we tell you what happens to it, who conquers it and when it is free again.");
     const ms = $("#mioSel"); if (ms) ms.setAttribute("aria-label", "Country to follow"); set("#bReplay", "Replay"); set("#bFree", "🎲 Play yourself"); set("#bLive", "Back to the live show");
     set("#freeK", "FREE PLAY"); set("#freeH", "Play yourself: go as far as you like");
-    set("#freeP", "You roll the dice: three new rounds each time, played right here on your device. The official game does not change.");
+    set("#freeP", "You roll the dice: five new rounds each time, played right here on your device. The official game does not change.");
     set("#fCont", "Continue from this episode"); set("#fNew", "New world"); set("#fBack", "Cancel");
   }
   async function start() {
