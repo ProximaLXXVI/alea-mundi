@@ -465,6 +465,7 @@
       ol.append(li);
     }
     mioRiepilogo();
+    pronostico();
     const key = $("#sumKey"); key.replaceChildren();
     const k = (G.state.chron || []).filter((c) => c.r >= ep.round[0] && c.r <= ep.round[1]).slice(-6);
     for (const c of k) key.append(el("li", null, T(c.t)));
@@ -659,6 +660,55 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   }
 
+  // ---------- pronostici (solo punti, sul dispositivo) ----------
+  const PKEY = "alea.pron";
+  const pronGet = () => { try { return JSON.parse(localStorage.getItem(PKEY)) || {}; } catch (e) { return {}; } };
+  const pronPut = (v) => { try { localStorage.setItem(PKEY, JSON.stringify(v)); } catch (e) { /* senza memoria */ } };
+  // alla fine dell'episodio: prima il risultato del pronostico fatto alla fine del precedente, poi quello nuovo
+  function pronostico() {
+    const box = $("#pron");
+    if (libera || !ep || ep.fine) { box.classList.add("hidden"); return; }
+    const P0 = pronGet(), es = $("#pronEsito");
+    es.classList.add("hidden"); es.classList.remove("ok");
+    P0.punti = P0.punti || 0; P0.giuste = P0.giuste || 0; P0.serie = P0.serie || 0;
+    const p = P0.attesa;
+    if (p && p.stagione === ep.stagione && p.episodio === ep.episodio - 1 && P0.fatto !== ep.id) {
+      // crescita di ogni impero in questo episodio
+      const c0 = {}; for (const id in ep.inizio.owner) c0[ep.inizio.owner[id]] = (c0[ep.inizio.owner[id]] || 0) + 1;
+      const c1 = counts(), gain = (o) => (c1[o] || 0) - (c0[o] || 0);
+      let best = -1e9; for (const o of new Set([...Object.keys(c0), ...Object.keys(c1)])) best = Math.max(best, gain(o));
+      const g = gain(p.o), giusto = g === best && g > 0, pt = giusto ? 10 : g > 0 ? 3 : 0;
+      P0.punti += pt; P0.serie = giusto ? P0.serie + 1 : 0; if (giusto) P0.giuste++;
+      P0.fatto = ep.id;
+      const nm = EN ? EN.nome(p.n) : p.n, gs = (g > 0 ? "+" : "") + g;
+      es.textContent = giusto ? L(`Indovinato! ${nm} è l'impero cresciuto di più (${gs}): +10 punti.`, `Spot on! ${nm} grew the most (${gs}): +10 points.`)
+        : pt ? L(`${nm} è cresciuto (${gs}) ma non è il primo: +3 punti.`, `${nm} grew (${gs}) but was not the top: +3 points.`)
+        : L(`${nm}: ${gs} territori. Nessun punto questa volta.`, `${nm}: ${gs} territories. No points this time.`);
+      es.classList.toggle("ok", giusto); es.classList.remove("hidden");
+      delete P0.attesa;
+    } else if (p && !(p.stagione === ep.stagione && p.episodio === ep.episodio)) delete P0.attesa; // pronostico scaduto (episodi saltati)
+    pronPut(P0);
+    // nuovo pronostico per il prossimo episodio, tra i primi 5
+    const opt = $("#pronOpt"); opt.replaceChildren();
+    const cur = P0.attesa && P0.attesa.stagione === ep.stagione && P0.attesa.episodio === ep.episodio ? P0.attesa.o : null;
+    for (const r of G.ranking("count").slice(0, 5)) {
+      const b = el("button"); b.type = "button"; b.append(flagImg(r.o), G.name(r.o)); b.setAttribute("aria-pressed", String(r.o === cur));
+      b.onclick = () => {
+        const Q = pronGet(); Q.attesa = { stagione: ep.stagione, episodio: ep.episodio, o: r.o, n: nameIt(r.o) }; pronPut(Q);
+        for (const x of opt.children) x.setAttribute("aria-pressed", String(x === b));
+        pronPunti();
+      };
+      opt.append(b);
+    }
+    pronPunti();
+    box.classList.remove("hidden");
+  }
+  function pronPunti() {
+    const Q = pronGet(), t = $("#pronPunti");
+    const scelta = Q.attesa && Q.attesa.stagione === ep.stagione && Q.attesa.episodio === ep.episodio ? L(` · scelta: ${G.name(Q.attesa.o)}`, ` · pick: ${G.name(Q.attesa.o)}`) : "";
+    t.textContent = L(`I tuoi punti: ${Q.punti || 0} · pronostici giusti: ${Q.giuste || 0}${Q.serie > 1 ? ` · serie: ${Q.serie}` : ""}${scelta}`, `Your points: ${Q.punti || 0} · correct: ${Q.giuste || 0}${Q.serie > 1 ? ` · streak: ${Q.serie}` : ""}${scelta}`);
+  }
+
   // ---------- il tuo paese ----------
   let mio = null;
   try { mio = localStorage.getItem("alea.mio") || null; } catch (e) { /* senza memoria */ }
@@ -805,7 +855,7 @@
     set("#bWatch", "▶ Watch the episode"); set("#bMap", "Go to the map");
     set("#sumK", "END OF EPISODE"); set("#sumH", "How the world has changed");
     const h3 = document.querySelectorAll("#summary h3"); if (h3[0]) h3[0].textContent = "Most territories"; if (h3[1]) h3[1].textContent = "Key moments";
-    set("#bExplore", "Explore the map"); set("#bShare", "Share"); set("#mioK", "YOUR COUNTRY"); set("#mioH", "Follow a country"); set("#mioOk", "Follow this country"); set("#mioNo", "Close");
+    set("#bExplore", "Explore the map"); set("#pronH", "Your prediction"); set("#pronQ", "Who will gain the most territories in the next episode?"); set("#bShare", "Share"); set("#mioK", "YOUR COUNTRY"); set("#mioH", "Follow a country"); set("#mioOk", "Follow this country"); set("#mioNo", "Close");
     set("#mioP", "Pick a country: every episode we tell you what happens to it, who conquers it and when it is free again.");
     const ms = $("#mioSel"); if (ms) ms.setAttribute("aria-label", "Country to follow"); set("#bReplay", "Replay"); set("#bFree", "🎲 Play yourself"); set("#bLive", "Back to the live show");
     set("#freeK", "FREE PLAY"); set("#freeH", "Play yourself: go as far as you like");

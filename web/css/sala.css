@@ -55,6 +55,16 @@ button { font: inherit; color: inherit; }
 #mioSel { width: 100%; margin: 10px 0 4px; padding: 9px 10px; font-size: 15px; background: #0d1a26; color: var(--text); border: 1px solid var(--panel-line); border-radius: 8px; }
 .mioStato { min-height: 2.6em; color: var(--text); font-size: 14px; line-height: 1.45; }
 .sumMio { margin: 14px 0 0; padding: 10px 14px; border-left: 3px solid #ffd36b; background: rgba(255, 211, 107, 0.08); border-radius: 6px; font-size: 14px; line-height: 1.45; }
+.pron { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--panel-line); }
+.pron h3 { margin: 0 0 6px; }
+.pronEsito { margin: 0 0 8px; padding: 8px 12px; border-radius: 6px; background: rgba(95, 212, 255, 0.1); font-size: 14px; line-height: 1.4; }
+.pronEsito.ok { background: rgba(126, 226, 168, 0.14); }
+.pronQ { margin: 4px 0 8px; font-size: 14px; }
+.pronopt { display: flex; flex-wrap: wrap; gap: 6px; }
+.pronopt button { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 99px; border: 1px solid var(--panel-line); background: rgba(255, 255, 255, 0.04); color: var(--text); font-size: 13px; cursor: pointer; max-width: 100%; }
+.pronopt button .flag { width: 21px; height: 14px; }
+.pronopt button[aria-pressed="true"] { border-color: #5fd4ff; background: rgba(95, 212, 255, 0.16); }
+.pronPunti { margin: 8px 0 0; font-size: 12px; color: var(--muted); }
 .lang { pointer-events: auto; background: none; border: 1px solid var(--panel-line); color: var(--muted); border-radius: 99px; padding: 4px 10px; font-size: 11px; letter-spacing: 0.12em; cursor: pointer; }
 .lang:hover, .lang:focus-visible { color: var(--text); border-color: var(--accent); outline: none; }
 
@@ -209,6 +219,7 @@ button { font: inherit; color: inherit; }
 .tip .st.eco { grid-column: 2; color: #f0b44c; }
 
 /* ---------- schermate ---------- */
+.overlay .box { max-height: calc(100vh - 2 * var(--gut)); max-height: calc(100dvh - 2 * var(--gut)); overflow-y: auto; overscroll-behavior: contain; }
 .overlay { position: fixed; inset: 0; display: grid; place-items: center; padding: var(--gut); background: radial-gradient(ellipse at center, rgba(4, 7, 13, 0.55), rgba(4, 7, 13, 0.92)); z-index: 10; }
 .box { width: min(560px, 100%); background: var(--panel); border: 1px solid var(--panel-line); border-radius: 14px; padding: 26px 26px 22px; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5); }
 .box .k { font-size: 11px; letter-spacing: 0.18em; color: var(--accent); }
