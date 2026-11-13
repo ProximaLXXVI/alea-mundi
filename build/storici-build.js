@@ -17,6 +17,8 @@ fs.mkdirSync(CACHE, { recursive: true });
 const UA = { "User-Agent": "GeoDadi-build/1.0 (local hobby game)" };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function get(name) {
+  // "local:file.svg" = bandiera disegnata da noi in build/flags-custom (per le unioni senza una bandiera libera su Wikimedia)
+  if (name.startsWith("local:")) { const p = path.join(__dirname, "flags-custom", path.basename(name.slice(6))); return fs.existsSync(p) ? { buf: fs.readFileSync(p), png: false, cached: true } : null; }
   const png = /\.png$/i.test(name);
   const cf = path.join(CACHE, ("wiki:" + name).replace(/[^a-z0-9_.-]/gi, "_") + (png ? "" : ".svg"));
   if (fs.existsSync(cf)) return { buf: fs.readFileSync(cf), png, cached: true };

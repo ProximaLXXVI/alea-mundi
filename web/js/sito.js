@@ -123,7 +123,7 @@
   }
 
   async function news(e, ms) {
-    const K = { secession: "Indipendenza", revolt: "Rivolta", civil: "Guerra civile", merge: "Unione", coup: "Cambio di regime", boom: "Fortuna", crisis: "Sventura", rise: "Nuovo nome", fall: "Crollo", election: "Elezioni", govcrisis: "Crisi di governo", war: "Guerra", ally: "Alleanza", peace: "Pace", truce: "Armistizio", breach: "Tradimento", fed: "Nasce un'unione", exit: "Uscita dall'unione", unrest: "Disordini", reborn: "Rinascita" };
+    const K = { secession: "Indipendenza", revolt: "Insurrezione", civil: "Guerra civile", merge: "Unione", coup: "Cambio di regime", boom: "Congiuntura favorevole", crisis: "Calamità", rise: "Proclamazione", fall: "Collasso", election: "Elezioni", govcrisis: "Crisi di governo", war: "Guerra", ally: "Diplomazia", peace: "Pace", truce: "Armistizio", breach: "Violazione dei trattati", fed: "Unificazione", exit: "Secessione", unrest: "Disordini", reborn: "Restaurazione" };
     $("#newsK").textContent = "Ultim'ora · " + (K[e.type] || "Notizia");
     $("#newsT").textContent = e.text;
     const n = $("#news"); n.classList.remove("hidden"); n.style.animation = "none"; void n.offsetWidth; n.style.animation = "";

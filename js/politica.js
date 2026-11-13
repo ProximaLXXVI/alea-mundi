@@ -82,7 +82,7 @@
     { id: "plata", n: "Province Unite del Río de la Plata", m: ["ARG", "URY", "PRY", "BOL"], need: 2, founders: ["ARG"], wiki: ["Flag_of_Argentina_(1816).svg"] },
     { id: "wif", founders: ["JAM", "TTO", "BRB"], n: "Federazione delle Indie Occidentali", m: ["JAM", "TTO", "BRB", "GRD", "LCA", "VCT", "DMA", "ATG", "KNA", "MSR", "AIA"], need: 3, wiki: ["Flag_of_the_West_Indies_Federation.svg"] },
     { id: "malifed", n: "Federazione del Mali", m: ["SEN", "MLI"], need: 2, wiki: ["Mali-Federation-Flag.png"] },
-    { id: "aes", n: "Confederazione degli Stati del Sahel", m: ["MLI", "BFA", "NER"], need: 2, flag: null },
+    { id: "aes", n: "Confederazione degli Stati del Sahel", m: ["MLI", "BFA", "NER"], need: 2, wiki: ["local:aes.svg"] },
     { id: "uas", n: "Unione degli Stati Africani", m: ["GHA", "GIN", "MLI"], need: 2, founders: ["GHA", "GIN"], flag: null },
     { id: "senegambia", n: "Confederazione di Senegambia", m: ["SEN", "GMB"], need: 2, flag: "=SEN" },
     { id: "eaf", n: "Federazione dell'Africa Orientale", m: ["KEN", "UGA", "TZA", "RWA", "BDI", "SDS"], need: 3, flag: null },

@@ -58,6 +58,7 @@
     return out;
   }
   const rnd = (n) => Math.floor(Math.random() * n);
+  const any = (l) => l[rnd(l.length)]; // una variante a caso: lo spettatore non legge sempre la stessa frase
   // Chi parte come paese a sé: solo stati sovrani, stati de facto (Taiwan, Kosovo…) e non riconosciuti davvero indipendenti oggi (Transnistria, Abcasia, Ossezia del Sud).
   // Dipendenze, Artsakh (sciolto nel 2023), Doneck e Lugansk (annesse nel 2022) partono dentro il paese madre.
   const inside = (id) => { const c = META[id].cat; return c === "ind" || c === "dep" || ["ART", "DNR", "LNR"].includes(id); };
@@ -458,13 +459,13 @@
           st.unrest = st.unrest || {};
           st.unrest[win] = st.round + this.ts(12);
           const winName = this.name(win);
-          let txt = `${winName} non riesce a governare le terre conquistate: disordini e rivolte`;
+          let txt = any([`Territori occupati in rivolta contro ${this.ar(winName)}`, `Occupazione insostenibile: insurrezioni contro ${this.ar(winName)}`, `Disordini nei territori annessi ${this.prep("da", winName)}`]);
           if ((E.coup || E.politics) && window.GD_POLITICA && !"GDCIE".includes(this.gov(win)) && Math.random() < 0.4) {
-            const r0 = this.regimeChange(win, Math.random() < 0.55 ? "G" : "D", `Conquista troppo grande: ${Math.random() < 0.5 ? "i militari prendono il potere" : "il capo di governo si fa dittatore"}`);
+            const r0 = this.regimeChange(win, Math.random() < 0.55 ? "G" : "D", Math.random() < 0.5 ? "Sovraestensione e golpe militare" : "Sovraestensione e pieni poteri al governo");
             if (r0) txt = r0.text;
           }
           st.news.unshift({ r: st.round, at: st.total + 1, text: txt, o: win, type: "unrest" });
-          if (/Conquista troppo/.test(txt)) this.chron(win, txt, "unrest");
+          if (/Sovraestensione/.test(txt)) this.chron(win, txt, "unrest");
         }
       }
       const dip = E.on && E.diplomacy && window.GD_LORE ? this.onAttack(f, win, taken) : [];
@@ -569,8 +570,8 @@
       const keep = nat || { born: st.round };
       st.nations[win] = Object.assign({}, keep, { home: P, reb: P }, same ? { n: X, n0: X, flag: "=" + P, f0: "=" + P } : {});
       if (st.eliminated[P]) delete st.eliminated[P];
-      const text = same ? (before === X ? `Rinasce ${X}` : `${before} riconquista ${X} e la fa rinascere`)
-        : `${before} riconquista ${X} e la riunifica sotto il suo regime`;
+      const text = same ? (before === X ? `Restaurazione: rinasce ${X}` : `${before} riconquista ${X} e ne restaura lo Stato`)
+        : `${before} riconquista ${X} sotto il proprio regime`;
       return { type: "reborn", o: win, text };
     },
     // modalita: "classica" (attaccante a caso) o "storia" (attacca chi ha un motivo: regime, guerre, terre perdute, prede deboli)
@@ -790,7 +791,7 @@
       this.updateTitle(o, true);
       const now = this.name(o);
       if (what0) return { gov: ng, text: now !== old ? `${what0} ${this.prep("in", old)}: nasce ${now}` : `${what0} ${this.prep("in", old)}` };
-      const what = { G: "Colpo di stato militare", D: "Svolta autoritaria", C: "Rivoluzione comunista", R: cur === "M" || cur === "A" ? "Cade la monarchia" : "Rivoluzione democratica", I: "Rivoluzione islamica", E: "Rivoluzione islamica" }[ng];
+      const what = { G: any(["Colpo di stato militare", "Golpe militare", "Pronunciamento militare"]), D: any(["Svolta autoritaria", "Pieni poteri al capo del governo", "Sospesa la costituzione"]), C: any(["Rivoluzione comunista", "Presa del potere comunista"]), R: cur === "M" || cur === "A" ? any(["Cade la monarchia", "Abdicazione del sovrano"]) : any(["Rivoluzione democratica", "Transizione democratica"]), I: any(["Rivoluzione islamica", "Presa del potere islamista"]), E: any(["Rivoluzione islamica", "Presa del potere islamista"]) }[ng];
       return { gov: ng, text: now !== old ? `${what} ${this.prep("in", old)}: nasce ${now}` : `${what} ${this.prep("in", old)}` };
     },
     // durate della lore (in round): più corte quando chi vince prende tutto l impero (partite di ~90 round)
@@ -821,6 +822,8 @@
       return /(a|ione|tà)$/.test(w) ? "la" : "il";
     },
     // preposizione articolata: prep("in", "Regno Unito") = "nel Regno Unito"; prep("in", "Italia") = "in Italia"
+    // nome con il suo articolo: "la Francia", "l'Impero Russo", "Cuba"
+    ar(x) { const a = this.art(x); return a ? a + (a === "l'" ? "" : " ") + x : x; },
     prep(p, x) {
       const a = this.art(x);
       if (!a) return p + " " + x;
@@ -888,7 +891,7 @@
         let e = null;
         if (dem) {
           if (p.next && r >= p.next) { const x = this.election(o); if (x.changed) e = { type: "election", text: x.text, minor: !x.big || !this.isSig(o) }; }
-          else if (p.stab < 25 + T && r - (p.lastE || 0) >= this.ts(10) && Math.random() < 0.08 * f) { const nm = this.name(o), x = this.election(o, true); e = { type: "govcrisis", text: x.changed ? `Crisi di governo · ${x.text}` : `Crisi di governo ${this.prep("in", nm)}: elezioni anticipate, confermati ${L.IDEO[x.ideo].a} ${L.IDEO[x.ideo].n}` }; }
+          else if (p.stab < 25 + T && r - (p.lastE || 0) >= this.ts(10) && Math.random() < 0.08 * f) { const nm = this.name(o), x = this.election(o, true); e = { type: "govcrisis", text: x.changed ? x.text : `Elezioni anticipate ${this.prep("in", nm)}: confermati ${L.IDEO[x.ideo].a} ${L.IDEO[x.ideo].n}` }; }
           else if (E.coup && p.ideo === "naz" && r - p.since >= this.ts(8) && Math.random() < 0.012 * f * (p.stab < 40 + T ? 3 : 1) * (wars ? 1.5 : 1)) e = this.regimeEvent(o, "D", "Svolta autoritaria: i Nazionalisti sospendono le elezioni");
           else if (E.coup && p.ideo === "com" && r - p.since >= this.ts(6) && Math.random() < 0.015 * f) e = this.regimeEvent(o, "C", "Il Partito Comunista prende tutto il potere");
           else if (E.coup && p.ideo === "isl" && r - p.since >= this.ts(6) && Math.random() < 0.015 * f) e = this.regimeEvent(o, this.founder(o) === "AFG" ? "E" : "I", "Rivoluzione islamica");
@@ -948,14 +951,14 @@
       const st = this.state, ao = f.ao, d0 = f.do, out = [], N = (x) => this.name(x);
       let r = this.rel(ao, d0);
       if (r && r.t !== "war") {
-        const what = { ally: "tradisce l'alleanza", peace: "viola il trattato di pace", truce: "rompe l'armistizio" }[r.t] || "rompe il patto";
+        const what = { ally: any(["tradisce l'alleanza", "rinnega l'alleanza"]), peace: "viola il trattato di pace", truce: "viola l'armistizio" }[r.t] || "rompe il patto";
         out.push({ type: "breach", o: ao, ids: [f.a, f.d], text: `${N(ao)} ${what} e attacc${this.prep("a", N(d0))}` });
         r = null;
       }
       if (!r) {
         r = this.setRel(ao, d0, { t: "war", n: 0, s: {} });
         const big = (x) => { const t = this.totals(x); return t.pop >= 150e6 || t.count >= 10; };
-        if (!out.length && big(ao) && big(d0)) out.push({ type: "war", o: ao, ids: [f.a, f.d], text: `${N(ao)} dichiara guerra ${this.prep("a", N(d0))}` });
+        if (!out.length && big(ao) && big(d0)) out.push({ type: "war", o: ao, ids: [f.a, f.d], text: any([`${N(ao)} dichiara guerra ${this.prep("a", N(d0))}`, `Stato di guerra tra ${N(ao)} e ${N(d0)}`, `${N(ao)} muove guerra ${this.prep("a", N(d0))}`]) });
       }
       r.n = (r.n || 0) + 1; r.last = st.round; r.s = r.s || {}; r.s[win] = (r.s[win] || 0) + taken.length;
       const joined = [];
@@ -966,7 +969,7 @@
         this.setRel(al, ao, { t: "war", n: 0, s: {} });
         joined.push(al);
       }
-      if (joined.length) out.push({ type: "ally", o: joined[0], ids: [f.a, f.d, ...joined.map((x) => this.home(x)).filter(Boolean)], text: `${listIt(joined.map(N))} ${joined.length > 1 ? "entrano" : "entra"} in guerra contro ${N(ao)} al fianco di ${N(d0)}` });
+      if (joined.length) out.push({ type: "ally", o: joined[0], ids: [f.a, f.d, ...joined.map((x) => this.home(x)).filter(Boolean)], text: `${listIt(joined.map(N))}: intervento militare a difesa ${this.prep("di", N(d0))}` });
       for (const e of out) e.minor = !this.isSig(ao) && !this.isSig(d0) && !joined.some((x) => this.isSig(x));
       return out;
     },
@@ -983,8 +986,8 @@
         st.finale = st.round;
         for (const k of Object.keys(d)) if (d[k].t !== "war") delete d[k];
         const all = Object.values(agg).flat(), lead = Object.keys(agg).sort((x, y) => agg[y].length - agg[x].length)[0];
-        ev.push({ type: "war", o: lead, ids: all, minor: false, text: "Inizia la guerra finale: restano 10 imperi, tutte le alleanze e i trattati si sciolgono" });
-        this.chron(lead, "Inizia la guerra finale: restano 10 imperi, alleanze e trattati sciolti", "war");
+        ev.push({ type: "war", o: lead, ids: all, minor: false, text: "Guerra finale: restano 10 imperi, decaduti tutti i trattati" });
+        this.chron(lead, "Guerra finale: restano 10 imperi, decaduti tutti i trattati", "war");
       }
       if (st.finale) { for (const k of Object.keys(d)) { const i = k.indexOf("|"); if (!agg[k.slice(0, i)] || !agg[k.slice(i + 1)] || (r - (d[k].last || d[k].since) >= this.ts(10))) delete d[k]; } return; }
       for (const k of Object.keys(d)) {
@@ -995,7 +998,7 @@
           delete d[k];
           if (x.t === "ally") {
             if (this.compat(this.ideo(a), this.ideo(b)) && Math.random() < 0.7) { x.until = r + this.ts(30 + rnd(30)); d[k] = x; } // rinnovata
-            else ev.push({ type: "ally", o: a, ids, text: `Scade l'alleanza tra ${N(a)} e ${N(b)}` });
+            else ev.push({ type: "ally", o: a, ids, text: any([`Scade l'alleanza tra ${N(a)} e ${N(b)}`, `Alleanza non rinnovata tra ${N(a)} e ${N(b)}`]) });
           }
           continue;
         }
@@ -1007,15 +1010,15 @@
               const w = sa > sb ? a : b, l = w === a ? b : a;
               d[k] = { t: "peace", since: r, until: r + this.ts(20 + rnd(16)) };
               const surr = agg[l].length <= agg[w].length * 2;
-              ev.push({ type: "peace", o: w, ids, text: surr ? `Trattato di pace: ${N(l)} si arrende ${this.prep("a", N(w))} dopo ${x.n} battaglie` : `Trattato di pace tra ${N(l)} e ${N(w)}: ${N(l)} rinuncia alla guerra dopo ${x.n} battaglie` });
+              ev.push({ type: "peace", o: w, ids, text: surr ? any([`${N(l)} capitola: pace con ${N(w)} dopo ${x.n} battaglie`, `Resa incondizionata: ${N(l)} firma la pace con ${N(w)}`]) : any([`Trattato di pace tra ${N(l)} e ${N(w)} dopo ${x.n} battaglie`, `Pace tra ${N(l)} e ${N(w)}: cessano le ostilità`]) });
             } else {
               d[k] = { t: "truce", since: r, until: r + this.ts(6 + rnd(7)) };
-              ev.push({ type: "truce", o: a, ids, text: `Armistizio tra ${N(a)} e ${N(b)} dopo ${x.n} battaglie` });
+              ev.push({ type: "truce", o: a, ids, text: any([`Armistizio tra ${N(a)} e ${N(b)} dopo ${x.n} battaglie`, `Cessate il fuoco tra ${N(a)} e ${N(b)}`]) });
             }
           }
         } else if (x.t === "ally" && !this.compat(this.ideo(a), this.ideo(b)) && Math.random() < 0.25) {
           delete d[k];
-          ev.push({ type: "ally", o: a, ids, text: `${N(a)} e ${N(b)} rompono l'alleanza: i governi sono troppo lontani` });
+          ev.push({ type: "ally", o: a, ids, text: any([`${N(a)} e ${N(b)} rompono l'alleanza: regimi incompatibili`, `Alleanza sciolta tra ${N(a)} e ${N(b)}: divergenze ideologiche`]) });
         }
       }
       if (this.federate(ev, used, agg)) return;
@@ -1035,7 +1038,7 @@
           if (!opts.length) continue;
           const [b, c] = opts[rnd(opts.length)];
           this.setRel(a, b, { t: "ally", until: r + this.ts(30 + rnd(30)) });
-          ev.push({ type: "ally", o: a, ids: [...agg[a], ...agg[b]], text: `${N(a)} e ${N(b)} firmano un'alleanza contro ${N(c)}` });
+          ev.push({ type: "ally", o: a, ids: [...agg[a], ...agg[b]], text: any([`${N(a)} e ${N(b)} si alleano contro ${this.ar(N(c))}`, `Patto di difesa tra ${N(a)} e ${N(b)} contro ${this.ar(N(c))}`]) });
           break;
         }
       }
@@ -1102,7 +1105,7 @@
         for (const id of ids) st.owner[id] = nid;
         for (const o of bloc) { st.eliminated[o] = { round: r, by: nid }; used.add(o); }
         used.add(nid);
-        ev.push({ type: "fed", ids, o: nid, text: `${listIt(names)} si fondono in un unico stato: nasce ${n} (${cnt} territori)` });
+        ev.push({ type: "fed", ids, o: nid, text: any([`${listIt(names)} proclamano l'unione: nasce ${n}`, `Unificazione: ${listIt(names)} formano ${n}`]) });
         return true;
       }
       return false;
@@ -1145,7 +1148,7 @@
       for (const id of group) own[id] = nid;
       if (this.ev().diplomacy) this.setRel(o, nid, { t: "war", n: 0, s: {}, civil: true });
       this.updateTitle(nid, true);
-      return { type: "civil", ids: group, o: nid, from: o, text: `Guerra civile ${this.prep("in", before)}: ${L.IDEO[ri].a} ${L.IDEO[ri].n} prendono ${group.length} territori e proclamano ${this.name(nid)}` };
+      return { type: "civil", ids: group, o: nid, from: o, text: `Guerra civile ${this.prep("in", before)}: ${L.IDEO[ri].a} ${L.IDEO[ri].n} proclamano ${this.name(nid)}` };
     },
     mergeName(ia, ib) {
       const P = window.GD_POLITICA, big = META[ia].pop >= META[ib].pop ? ia : ib, sm = big === ia ? ib : ia;
@@ -1174,9 +1177,9 @@
       for (const k of ["flag", "n0", "f0", "gov", "fed", "parts", "reb"]) if (st.nations[o] && st.nations[o][k] == null) delete st.nations[o][k];
       const after = this.name(o);
       if (after === before && this.flagSrc(o) === beforeFlag) return null;
-      if (quiet) return null;
+      if (quiet || after === before) return null; // stesso nome, cambia solo la bandiera: niente notizia
       const up = !!t && t.tier >= prevTier;
-      const text = up ? `${before} diventa ${after}` : `${before} si sfalda: torna ${after}`;
+      const text = up ? any([`${before} si proclama ${after}`, `${before} diventa ${after}`]) : any([`${before} si sfalda: torna ${after}`, `${before} si disgrega: resta ${after}`]);
       st.news.unshift({ r: st.round, at: st.total, text, o, type: up ? "rise" : "fall" });
       return up ? { type: "rise", o, ids: this.ownedBy(o), text, level: t.tier } : null;
     },
@@ -1208,7 +1211,7 @@
           own[id] = id;
           if (st.eliminated[id]) delete st.eliminated[id];
           used.add(from);
-          return { type: "secession", ids: [id], o: id, from, text: `${this.name(id)} dichiara l'indipendenza ${this.prep("da", this.name(from))}` };
+          return { type: "secession", ids: [id], o: id, from, text: any([`${this.name(id)} dichiara l'indipendenza ${this.prep("da", this.name(from))}`, `${this.name(id)} proclama l'indipendenza ${this.prep("da", this.name(from))}`, `${this.name(id)} si separa ${this.prep("da", this.name(from))}`]) };
         },
         // Rivolta: un territorio conquistato si libera
         revolt: () => {
@@ -1230,12 +1233,12 @@
             own[id] = id;
             if (st.eliminated[id]) delete st.eliminated[id];
             war(id);
-            return { type: "revolt", ids: [id], o: id, from: o, text: `Rivolta: ${this.name(id)} si libera ${this.prep("da", this.name(o))}` };
+            return { type: "revolt", ids: [id], o: id, from: o, text: any([`Insurrezione: ${this.name(id)} si libera ${this.prep("da", this.name(o))}`, `${this.name(id)} insorge e si libera ${this.prep("da", this.name(o))}`]) };
           }
           const n = this.rebelNation("revolt", id, ri);
           own[id] = n;
           war(n);
-          return { type: "revolt", ids: [id], o: n, from: o, text: `Rivolta ${ri === "isl" ? "degli" : "dei"} ${window.GD_LORE.IDEO[ri].n} in ${this.origName(id)} contro ${this.name(o)}: nasce ${this.name(n)}` };
+          return { type: "revolt", ids: [id], o: n, from: o, text: `Insurrezione ${ri === "isl" ? "degli" : "dei"} ${window.GD_LORE.IDEO[ri].n} ${this.prep("in", this.origName(id))}: nasce ${this.name(n)}` };
         },
         // Uscita da un'unione: il membro torna com'era (nome e bandiera di prima), con chi resta si firma la pace
         exit: () => {
@@ -1257,7 +1260,7 @@
           used.add(o); used.add(p.o);
           if (E.diplomacy) this.setRel(o, p.o, { t: "peace", until: st.round + this.ts(15) });
           this.updateTitle(p.o, true);
-          const text = `${this.name(p.o)} esce ${this.prep("da", before)}`;
+          const text = any([`${this.name(p.o)} esce ${this.prep("da", before)}`, `${this.name(p.o)} si ritira ${this.prep("da", before)}`]);
           return { type: "exit", ids: back, o: p.o, from: o, text };
         },
         // Guerra civile: un impero grande si spacca
@@ -1276,7 +1279,7 @@
           const nid = this.newNation("civil", nm, this.genFlag(big), big);
           for (const id of group) own[id] = nid;
           used.add(o);
-          return { type: "civil", ids: group, o: nid, from: o, text: `Guerra civile ${this.prep("in", this.name(o))}: nasce ${nm} (${group.length} territori)` };
+          return { type: "civil", ids: group, o: nid, from: o, text: any([`Guerra civile ${this.prep("in", this.name(o))}: nasce ${nm}`, `Paese spaccato ${this.prep("in", this.name(o))}: nasce ${nm}`]) };
         },
       };
       const agg0 = mkAgg();
@@ -1312,7 +1315,7 @@
           for (const id of ids) own[id] = nid;
           used.add(a); used.add(b);
           st.eliminated[a] = { round: st.round, by: nid }; st.eliminated[b] = { round: st.round, by: nid };
-          ev.push({ type: "merge", ids, o: nid, text: `${na} e ${nb2} si uniscono: nasce ${nm}` });
+          ev.push({ type: "merge", ids, o: nid, text: any([`${na} e ${nb2} si uniscono: nasce ${nm}`, `Unione tra ${na} e ${nb2}: nasce ${nm}`]) });
         }
       }
 
@@ -1331,10 +1334,10 @@
         const alive = this.owners();
         const addMod = (good) => {
           const o = alive[Math.floor(Math.random() * alive.length)];
-          const lab = NG.pick(good ? ["Età dell'oro", "Boom economico", "Riforma militare", "Nuova dinastia", "Scoperta del petrolio"] : ["Epidemia", "Carestia", "Crisi economica", "Terremoto", "Scandalo a corte"]);
+          const lab = NG.pick(good ? ["Età dell'oro", "Boom economico", "Riforma militare", "Scoperta del petrolio", "Mobilitazione generale", "Svolta tecnologica", "Aiuti internazionali"] : ["Epidemia", "Carestia", "Crisi economica", "Terremoto", "Scandalo di Stato", "Ammutinamento nell'esercito", "Crollo della valuta", "Siccità"]);
           const m = good ? 1.25 : 0.8;
           (st.mods[o] = st.mods[o] || []).push({ m, until: st.round + 3, label: lab });
-          ev.push({ type: good ? "boom" : "crisis", ids: this.ownedBy(o), o, text: `${lab} ${this.prep("in", this.name(o))}: forza ×${m} per 3 round` });
+          ev.push({ type: good ? "boom" : "crisis", ids: this.ownedBy(o), o, text: `${lab} ${this.prep("in", this.name(o))}: forza ${good ? "+25%" : "−20%"} per 3 round` });
         };
         if (alive.length && ch(0.12)) addMod(false);
         if (alive.length && ch(0.12)) addMod(true);
@@ -1358,7 +1361,7 @@
         st.eliminated[o] = { round: st.round, by: last.o };
         delete nat.parts;
         this.updateTitle(last.o, true);
-        if (this.name(last.o) !== before) ev.push({ type: "exit", ids: rest, o: last.o, from: o, text: `${before} si scioglie: torna ${this.name(last.o)}` });
+        if (this.name(last.o) !== before) ev.push({ type: "exit", ids: rest, o: last.o, from: o, text: any([`${before} si scioglie: torna ${this.name(last.o)}`, `Dissolta l'unione ${before}: torna ${this.name(last.o)}`]) });
       }
       // notizie minori (paesi piccoli): finiscono nel registro ma non nell'Ultim'ora
       for (const e of ev) if (e.minor == null) e.minor = ["boom", "crisis", "election", "govcrisis", "coup", "ally", "peace", "truce"].includes(e.type) && !(e.o && this.ownedBy(e.o).length && this.isSig(e.o));
