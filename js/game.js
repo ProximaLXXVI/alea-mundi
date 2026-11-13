@@ -28,7 +28,7 @@
     attackerPick: "empire", // empire | country | pop | area | underdog
     seaLinks: true,
     seaKm: 150,
-    events: { on: true, freq: 1, secession: true, revolt: true, civil: true, merge: true, coup: true, fortune: true, politics: true, diplomacy: true },
+    events: { on: true, freq: 1, secession: true, revolt: true, civil: true, merge: true, coup: true, fortune: true, politics: true, diplomacy: true, economy: false },
     include: { dep: true, df: true, nr: true, ind: false },
     projection: "naturalEarth",
     camera: true,
@@ -318,6 +318,7 @@
       }
       m *= this.bonus(o);
       for (const md of this.activeMods(o)) m *= md.m;
+      if (this.ecoMod) m *= this.ecoMod(o); // commercio (js/economia.js, solo con l economia accesa)
       if (role === "d") m *= s.defenseBonus;
       return Math.round(m * 100) / 100;
     },
@@ -375,7 +376,7 @@
             if (dr[o] == null) dr[o] = this.drive(o, agg[o].ids.length);
             if (!wt[o]) wt[o] = this.wants(o);
             const lost = edges[k].some(([, d]) => wt[o][d] === 4) ? 3 : edges[k].some(([, d]) => wt[o][d]) ? 1.8 : 1;
-            return dr[o] * this.prey(o, q, agg[o].pop, agg[q].pop) * (dipOn && this.atWar(o, q) ? 6 : 1) * lost * Math.sqrt(edges[k].length);
+            return dr[o] * this.prey(o, q, agg[o].pop, agg[q].pop) * (dipOn && this.atWar(o, q) ? 6 : 1) * lost * Math.sqrt(edges[k].length) * (this.ecoGrudge ? this.ecoGrudge(o, q) : 1);
           };
           const k = pickWeighted(keys, W2), o = k.slice(0, k.indexOf("|")), want = wt[o] || this.wants(o);
           const [a, d] = pickWeighted(edges[k], ([x, y]) => (this.isLand(x, y) ? 3 : 1) * (want[y] || 1));
@@ -605,6 +606,8 @@
       const any = (l) => l[rnd(l.length)];
       const io0 = this.ideo(o), iq = this.ideo(q), demO = "RFM".includes(this.gov(o)), demQ = "RFM".includes(this.gov(q));
       const X = (i) => L.IDEO[i] || { n: i, s: i, a: "i" }, p = this.pol(o);
+      const cb = this.ecoCasus && this.ecoCasus(o, q); // rappresaglia per dirottamenti, blocchi, embarghi
+      if (cb) return cb;
       if (this.atWar(o, q)) return any([`Ostilità in corso: ${N}`, `Riapertura del fronte: ${N}`, `Nuova offensiva: ${N}`]);
       const lost = ed.find(([, d]) => want[d] === 4);
       if (lost) return any([`Recupero dei territori perduti: ${this.origName(lost[1])}`, `Revanscismo: ${this.origName(lost[1])}`]);
@@ -1346,6 +1349,7 @@
       // 7. politica interna (elezioni, crisi, svolte, rivoluzioni) e diplomazia (alleanze, paci, armistizi)
       if (E.politics && window.GD_LORE) this.rollPolitics(ev, used, mkAgg());
       if (E.diplomacy && window.GD_LORE) this.rollDiplomacy(ev, used, mkAgg());
+      if (E.economy && this.rollTrade) this.rollTrade(ev); // tratte commerciali (js/economia.js)
       for (const e of ev) if (e.from && e.from !== e.o && !this.ownedBy(e.from).length) st.eliminated[e.from] = { round: st.round, by: e.o };
       for (const e of ev) { if (e.from) this.updateTitle(e.from, true); if (e.o && e.type !== "coup") this.updateTitle(e.o, true); }
       for (const o of this.owners()) {

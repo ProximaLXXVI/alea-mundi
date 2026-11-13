@@ -19,7 +19,12 @@ for (let i = 0; i < N; i++) {
   for (const p of ep.passi) P.apply(st, p.patch);
   const salvato = JSON.parse(fs.readFileSync(path.join(dati, "stato.json"), "utf8")).state;
   const ok = J(st) === J(salvato);
-  if (!ok) errori++;
+  if (!ok) {
+    errori++;
+    // diagnosi: quali parti dello stato differiscono, e se è solo l ordine delle chiavi
+    const canon = (v) => (Array.isArray(v) ? v.map(canon) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon(v[k])])) : v);
+    for (const k of new Set([...Object.keys(st), ...Object.keys(salvato)])) if (J(st[k]) !== J(salvato[k])) console.log("  diverso:", k, J(canon(st[k])) === J(canon(salvato[k])) ? "(solo ordine delle chiavi)" : "(contenuto)");
+  }
   if (ep.fine) stagioni++;
   if (i < 3 || !ok || ep.fine || i === N - 1) console.log((ok ? "ok  " : "ERRORE ") + out + " · prossimo " + ult.prossimo);
 }

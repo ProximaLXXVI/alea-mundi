@@ -22,6 +22,9 @@
   }
 
   function diffObj(a, b) {
+    // una chiave tolta e rimessa cambia posizione: in quel caso si salva l oggetto intero (ricostruzione identica)
+    const ka = Object.keys(a).filter((k) => k in b), kb = Object.keys(b).filter((k) => k in a);
+    if (J(ka) !== J(kb)) return { s: clone(b) };
     const o = {}, x = [];
     for (const k in b) if (!(k in a) || !same(a[k], b[k])) o[k] = clone(b[k]);
     for (const k in a) if (!(k in b)) x.push(k);

@@ -27,6 +27,7 @@
   <div class="tabs" role="tablist" aria-orientation="vertical">
     <button type="button" role="tab" class="tab" data-pane="board" id="tabBoard" aria-controls="board" aria-selected="false">Imperi</button>
     <button type="button" role="tab" class="tab" data-pane="feedBox" id="tabFeed" aria-controls="feedBox" aria-selected="false">Registro</button>
+    <button type="button" role="tab" class="tab" data-pane="trade" id="tabTrade" aria-controls="trade" aria-selected="false">Tratte</button>
   </div>
   <div class="panes">
     <section class="panel pane board hidden" id="board" role="tabpanel" aria-labelledby="tabBoard">
@@ -36,6 +37,11 @@
     <section class="panel pane feed hidden" id="feedBox" role="tabpanel" aria-labelledby="tabFeed">
       <div class="ph"><span>Registro</span><span class="mono hint">N per chiudere</span></div>
       <ul id="feed" class="mono"></ul>
+    </section>
+    <section class="panel pane trade hidden" id="trade" role="tabpanel" aria-labelledby="tabTrade">
+      <div class="ph"><span>Tratte</span><span class="mono" id="tradeSum">—</span></div>
+      <ul id="routes"></ul>
+      <div class="legend mono"><span class="k mare">Mare</span><span class="k terra">Terra</span><span class="k aria">Aria</span><span>valore in miliardi l&#39;anno · T mostra/nasconde</span></div>
     </section>
   </div>
 </aside>
@@ -62,6 +68,7 @@
   <button type="button" id="bPlay" aria-label="Pausa">❚❚</button>
   <button type="button" id="bSpeed" class="mono" aria-label="Velocità">1×</button>
   <div class="prog" id="prog" aria-hidden="true"><div id="progBar"></div></div>
+  <button type="button" id="bRoutes" class="mono" aria-label="Tratte commerciali sulla mappa" aria-pressed="true" title="Tratte commerciali (T)">⇄</button>
   <button type="button" id="bSkip" aria-label="Vai alla fine dell'episodio">⏭</button>
 </nav>
 
@@ -105,8 +112,11 @@
 <script src="js/politica.js"></script>
 <script src="js/lore.js"></script>
 <script src="js/game.js"></script>
+<script src="js/centri.js"></script>
+<script src="js/economia.js"></script>
 <script src="js/patch.js"></script>
 <script src="js/map.js"></script>
+<script src="js/rotte.js"></script>
 <script src="js/sito.js"></script>
 </body>
 </html>

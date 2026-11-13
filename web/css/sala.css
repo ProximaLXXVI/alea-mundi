@@ -80,6 +80,25 @@ button { font: inherit; color: inherit; }
 .feed li .r { color: rgba(125, 147, 171, 0.6); }
 .feed li.ev { color: var(--win); }
 
+/* pannello Tratte commerciali */
+.trade ul { list-style: none; margin: 0; padding: 6px 0; overflow-y: auto; font-size: 12px; }
+.trade li { display: grid; grid-template-columns: 44px 1fr auto; gap: 1px 8px; align-items: center; padding: 5px 12px; }
+.trade li .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.trade li .v { font: 11px var(--mono); color: var(--muted); }
+.trade li .s { grid-column: 2 / 4; font: 10px var(--mono); letter-spacing: 0.04em; }
+.trade li .s.ok { color: rgba(126, 226, 168, 0.85); }
+.trade li .s.ko { color: #ff7a6b; }
+.trade li .s.mid { color: var(--muted); }
+.trade li.empty { display: block; color: var(--muted); }
+.trade .k, .legend .k { font: 600 9px/1 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; padding: 3px 4px; border-radius: 3px; text-align: center; }
+.k.mare { color: #5fb4ff; background: rgba(95, 180, 255, 0.12); }
+.k.terra { color: #f0b44c; background: rgba(240, 180, 76, 0.12); }
+.k.aria { color: #ececf6; background: rgba(236, 236, 246, 0.1); }
+.trade .legend { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 12px 10px; border-top: 1px solid var(--panel-line); font-size: 10px; color: var(--muted); }
+.card .st.fx { color: #f0b44c; }
+#bRoutes { opacity: 0.45; }
+#bRoutes.on { opacity: 1; color: #5fb4ff; }
+
 /* ---------- scontro: tre fasi (data-stage 1/2/3) ---------- */
 .fight { position: fixed; left: 50%; bottom: 70px; transform: translateX(-50%); width: min(780px, calc(100% - 2 * var(--gut)));
   background: var(--panel); border: 1px solid var(--panel-line); border-radius: 14px; padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 10px;
@@ -90,7 +109,7 @@ button { font: inherit; color: inherit; }
 .card { display: grid; grid-template-columns: 72px 1fr; gap: 3px 12px; align-items: center; padding: 8px 10px; border-radius: 10px; background: rgba(255, 255, 255, 0.03); border: 1px solid transparent; transition: opacity 0.3s, box-shadow 0.3s; }
 .card.def { grid-template-columns: 1fr 72px; text-align: right; }
 .card > * { grid-column: 2; }
-.card .flag { width: 72px; height: 48px; grid-column: 1; grid-row: 1 / span 4; border-radius: 3px; align-self: center; }
+.card .flag { width: 72px; height: 48px; grid-column: 1; grid-row: 1 / span 5; border-radius: 3px; align-self: center; }
 .card.def > * { grid-column: 1; }
 .card.def .flag { grid-column: 2; }
 .card .role { font: 600 10px/1 var(--mono); letter-spacing: 0.16em; text-transform: uppercase; }
@@ -151,6 +170,7 @@ button { font: inherit; color: inherit; }
 .tip .flag { width: 36px; height: 24px; grid-row: span 2; }
 .tip .nm { font-weight: 600; font-size: 13px; }
 .tip .st { font: 11px var(--mono); color: var(--muted); }
+.tip .st.eco { grid-column: 2; color: #f0b44c; }
 
 /* ---------- schermate ---------- */
 .overlay { position: fixed; inset: 0; display: grid; place-items: center; padding: var(--gut); background: radial-gradient(ellipse at center, rgba(4, 7, 13, 0.55), rgba(4, 7, 13, 0.92)); z-index: 10; }

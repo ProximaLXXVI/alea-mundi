@@ -20,9 +20,10 @@ cp("web/404.html", "404.html"); // senza questa Cloudflare risponde con la pagin
 cp("web/css/sala.css", "css/sala.css");
 cp("js/map.js", "js/map.js"); // mappa dell'app, stessa grafica del gioco sul PC
 cp("web/js/sito.js", "js/sito.js");
+cp("web/js/rotte.js", "js/rotte.js"); // tratte commerciali sulla mappa
 cp("icon.png", "icon.png");
 // motore del gioco (stessi file dell'app) e librerie, servite dal sito stesso: niente CDN esterni
-for (const f of ["data.js", "flagcolors.js", "flaggen.js", "names.js", "storici.js", "politica.js", "lore.js", "game.js"]) cp("js/" + f, "js/" + f);
+for (const f of ["data.js", "flagcolors.js", "flaggen.js", "names.js", "storici.js", "politica.js", "lore.js", "game.js", "centri.js", "economia.js"]) cp("js/" + f, "js/" + f);
 cp("server/patch.js", "js/patch.js");
 cp("vendor/d3.min.js", "js/vendor/d3.min.js");
 cp("vendor/topojson-client.min.js", "js/vendor/topojson-client.min.js");

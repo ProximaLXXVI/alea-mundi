@@ -69,6 +69,7 @@ function main() {
   }
   if (!G.storia()) throw new Error("La partita pubblica deve essere in modalità Storia");
   const s = G.settings;
+  s.events.economy = true; // tratte commerciali e loro eventi (js/economia.js): solo nella partita pubblica
 
   const inizio = P.clone(G.state);
   const passi = [];

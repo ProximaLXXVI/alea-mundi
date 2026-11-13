@@ -30,6 +30,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   await p.click("#bExplore"); await wait(900);
   if (Wd >= 700) { await p.mouse.move(Wd * 0.62, Hd * 0.32); await wait(400); }
   await shot(p, "7-mappa");
+  if (await p.$("#tabTrade")) { await p.mouse.move(5, 5); await p.click("#tabTrade"); await wait(1200); await shot(p, "8-tratte"); }
   console.log(errs.length ? errs.join("\n") : "nessun errore in console");
   await b.close();
 })().catch((e) => { console.error("TEST FALLITO:", e.message); process.exit(1); });

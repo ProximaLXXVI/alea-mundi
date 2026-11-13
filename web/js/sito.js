@@ -56,7 +56,32 @@
       top.append(li);
     });
     $("#nImp").textContent = G.owners().length + " in gioco";
+    updateTrade();
   }
+  // pannello Tratte: valore in miliardi, stato (attiva, bloccata da chi, sospesa per guerra)
+  const KIND = { mare: "Mare", terra: "Terra", aria: "Aria" };
+  function routeStatus(t) {
+    const s = G.routeState(t);
+    if (s === "ok") return ["attiva", "ok"];
+    if (s === "guerra") return ["sospesa · guerra", "ko"];
+    const by = t.x && t.x.by != null ? " · " + G.name(t.x.by) : "";
+    return [({ blocco: "blocco navale", embargo: "embargo", dirottamento: "dirottamento", sabotaggio: "sabotaggio", calamita: "interrotta" }[s] || s) + by, s === "calamita" ? "mid" : "ko"];
+  }
+  function updateTrade() {
+    const e = G.state.eco, ul = $("#routes");
+    ul.replaceChildren();
+    if (!e || !e.r.length) { $("#tradeSum").textContent = "—"; ul.append(el("li", "empty", "Nessuna tratta commerciale")); return; }
+    let tot = 0;
+    for (const t of e.r) if (G.routeState(t) === "ok") tot += t.v;
+    $("#tradeSum").textContent = `${tot} mld · ${e.r.length} tratte`;
+    for (const t of e.r.slice().sort((a, b) => b.v - a.v)) {
+      const [txt, cls] = routeStatus(t), li = el("li");
+      li.append(el("span", "k " + t.k, KIND[t.k]), el("span", "nm", G.routeName(t)), el("span", "v", t.v + " mld"), el("span", "s " + cls, txt));
+      li.title = `${G.name(G.state.owner[t.a])} ⇄ ${G.name(G.state.owner[t.b])} · ${t.v} miliardi l'anno`;
+      ul.append(li);
+    }
+  }
+  const pct = (m) => (m >= 1 ? "+" : "−") + Math.round(Math.abs(m - 1) * 100) + "%";
   function feed(round, parts, cls) {
     const li = el("li", cls || "");
     li.append(el("span", "r", "R" + round));
@@ -81,6 +106,11 @@
     const forza = el("div", "st"); forza.append("Forza militare ", B("×" + fmtN(mult)), allies ? ` (con ${allies} alleat${allies > 1 ? "i" : "o"})` : "");
     c.replaceChildren(flagImg(o), el("div", "role", role), el("div", "nm", G.name(o)),
       el("div", "st", `${govName(o)} · ${t.count} ${t.count === 1 ? "territorio" : "territori"} · ${fmtPop(t.pop)} ab.`), forza);
+    // fattori che spostano la forza: commercio, blocchi, embarghi, fortuna e sventura
+    const fx = [], tr = G.ecoMod ? G.ecoMod(o) : 1;
+    if (tr > 1) fx.push("Commercio " + pct(tr));
+    for (const m of G.activeMods(o)) fx.push(m.label + " " + pct(m.m));
+    if (fx.length) c.append(el("div", "st fx", fx.slice(0, 3).join(" · ")));
   }
   function stage(n) {
     $("#fight").dataset.stage = String(n);
@@ -123,12 +153,14 @@
   }
 
   async function news(e, ms) {
-    const K = { secession: "Indipendenza", revolt: "Insurrezione", civil: "Guerra civile", merge: "Unione", coup: "Cambio di regime", boom: "Congiuntura favorevole", crisis: "Calamità", rise: "Proclamazione", fall: "Collasso", election: "Elezioni", govcrisis: "Crisi di governo", war: "Guerra", ally: "Diplomazia", peace: "Pace", truce: "Armistizio", breach: "Violazione dei trattati", fed: "Unificazione", exit: "Secessione", unrest: "Disordini", reborn: "Restaurazione" };
+    const K = { secession: "Indipendenza", revolt: "Insurrezione", civil: "Guerra civile", merge: "Unione", coup: "Cambio di regime", boom: "Congiuntura favorevole", crisis: "Calamità", rise: "Proclamazione", fall: "Collasso", election: "Elezioni", govcrisis: "Crisi di governo", war: "Guerra", ally: "Diplomazia", peace: "Pace", truce: "Armistizio", breach: "Violazione dei trattati", fed: "Unificazione", exit: "Secessione", unrest: "Disordini", reborn: "Restaurazione", trade: "Commercio", blockade: "Blocco navale", hijack: "Dirottamento", sabotage: "Sabotaggio", embargo: "Embargo", storm: "Rotte interrotte" };
     $("#newsK").textContent = "Ultim'ora · " + (K[e.type] || "Notizia");
     $("#newsT").textContent = e.text;
     const n = $("#news"); n.classList.remove("hidden"); n.style.animation = "none"; void n.offsetWidth; n.style.animation = "";
     const ids = e.ids || (e.o != null ? G.ownedBy(e.o) : []);
-    M.flash(ids, ["crisis", "war", "breach", "civil", "unrest"].includes(e.type) ? "#ff6b6b" : ["ally", "peace", "truce"].includes(e.type) ? "#7fc8ff" : "#ffd36b", 2200 / speed);
+    const col = ["crisis", "war", "breach", "civil", "unrest", "blockade", "hijack", "sabotage", "embargo"].includes(e.type) ? "#ff6b6b" : ["ally", "peace", "truce", "trade"].includes(e.type) ? "#7fc8ff" : "#ffd36b";
+    M.flash(ids, col, 2200 / speed);
+    if (e.route && window.GD_ROTTE) window.GD_ROTTE.hot(e.route, col);
     await W(ms || 2400);
     n.classList.add("hidden");
   }
@@ -256,12 +288,23 @@
     $("#bReplay").onclick = () => { $("#summary").classList.add("hidden"); play(); };
     // barra laterale: clic sulla linguetta apre il pannello, di nuovo clic lo chiude; N apre/chiude (come in Blender)
     for (const t of document.querySelectorAll(".tab")) t.onclick = () => openPane(t.dataset.pane === openPaneId ? null : t.dataset.pane);
-    try { const last = localStorage.getItem("alea.pane"); if (["board", "feedBox"].includes(last)) openPane(last, true); } catch (e) { /* senza memoria: parte chiusa */ }
+    try { const last = localStorage.getItem("alea.pane"); if (["board", "feedBox", "trade"].includes(last)) openPane(last, true); } catch (e) { /* senza memoria: parte chiusa */ }
+    // tratte commerciali sulla mappa: accese di base, il pulsante (o il tasto T) le spegne; la scelta resta
+    const setRoutes = (v, quiet) => {
+      if (window.GD_ROTTE) window.GD_ROTTE.set(v);
+      const b = $("#bRoutes"); b.setAttribute("aria-pressed", String(v)); b.classList.toggle("on", v);
+      if (!quiet) try { localStorage.setItem("alea.rotte", v ? "1" : "0"); } catch (e) { /* niente */ }
+    };
+    let rOn = true;
+    try { rOn = localStorage.getItem("alea.rotte") !== "0"; } catch (e) { /* niente */ }
+    setRoutes(rOn, true);
+    $("#bRoutes").onclick = () => setRoutes(!(window.GD_ROTTE && window.GD_ROTTE.on));
     document.addEventListener("keydown", (e) => {
       if (e.target.closest && e.target.closest("button") && (e.key === " " || e.key === "Enter")) return;
       if (e.key === " ") { e.preventDefault(); $("#bPlay").click(); }
       if (e.key === "Escape") { $("#summary").classList.add("hidden"); }
       if ((e.key === "n" || e.key === "N") && !e.ctrlKey && !e.metaKey && !e.altKey) openPane(openPaneId ? null : lastPaneId || "board");
+      if ((e.key === "t" || e.key === "T") && !e.ctrlKey && !e.metaKey && !e.altKey) $("#bRoutes").click();
     });
   }
   let openPaneId = null, lastPaneId = null;
@@ -285,7 +328,9 @@
     const tip = $("#tip");
     if (!o || playing) { tip.classList.add("hidden"); return; }
     const t = G.totals(o);
+    const tr = G.tradeOf ? G.tradeOf(o) : 0;
     tip.replaceChildren(flagImg(o), el("div", "nm", G.name(o)), el("div", "st", `${t.count} territori · ${fmtPop(t.pop)} · ${govName(o)}`));
+    if (tr) tip.append(el("div", "st eco", `Commercio ${tr} mld · forza ${pct(G.ecoMod(o))}`));
     tip.classList.remove("hidden");
     const w = tip.offsetWidth, h = tip.offsetHeight;
     tip.style.left = Math.min(window.innerWidth - w - 8, x + 14) + "px";
@@ -325,6 +370,7 @@
   async function start() {
     document.title = NOME;
     $(".logo").textContent = NOME;
+    G.settings.events.economy = true; // economia accesa come nella partita pubblica (forza da commercio nelle schede)
     bindControls();
     try {
       ultimo = await getJSON("dati/ultimo.json");

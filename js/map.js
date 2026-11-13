@@ -555,6 +555,8 @@
     }
 
     if (vmode === "dip" && !fight) drawDiplomacy(k, pxs);
+    // livello esterno in coordinate mondo (sito: tratte commerciali, web/js/rotte.js); l app sul PC non lo usa
+    if (M.overlay) { ctx.setTransform(pxs, 0, 0, pxs, dpr * T.x, dpr * T.y); M.overlay(ctx, k, now, !!fight); }
 
     // ---- livello schermo ----
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -842,5 +844,5 @@
   M.flagEntry = flagEntry;
   M.setView = function (mode) { vmode = mode || "flags"; if (GD.game.state) M.rebuild(); invalidate(); };
   M.getView = () => vmode;
-  M.state = () => ({ k: T.k, baseK, S, dpr, clusters: clusters.length });
+  M.state = () => ({ k: T.k, baseK, S, dpr, clusters: clusters.length, W0 });
 })();
