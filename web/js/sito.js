@@ -65,6 +65,22 @@
   }
   function valid(e) { return e && e.v === 1 && e.inizio && e.inizio.owner && Array.isArray(e.passi); }
 
+  // ---------- bandiere composte (Andrea 13/11) ----------
+  // Gli stati nati in partita hanno la bandiera composta dalle bandiere vere dei membri, come nell'app. La disegna il
+  // server a ogni episodio (server/bandiere.js): qui solo la tabella chiave → file, con la stessa chiave dell'app.
+  const BAND = {};
+  const bkey = (n) => String(n || "").normalize("NFC").replace(/[’‘`´]/g, "'").replace(/\s+/g, " ").trim().toLowerCase();
+  function setBandiere(e) {
+    for (const k in (e && e.bandiere) || {}) { const p = e.bandiere[k]; if (typeof p === "string" && /^bandiere\/[0-9a-f]{16}\.svg$/.test(p)) BAND[k] = "dati/" + p; }
+  }
+  if (!GD.flagLib) GD.flagLib = { key: bkey, size: () => 0, get: () => null };
+  if (!GD.flagComp) GD.flagComp = {};
+  G.compFlag = function (id) {
+    const info = G.compInfo(id);
+    if (!info.members.length) return null;
+    return BAND[bkey(nameIt(id)) + "|" + info.members.slice(0, 4).join(",") + "|" + info.gov + (info.union ? "|u" : "")] || null;
+  };
+
   // ---------- pannelli ----------
   function counts() { const c = {}; for (const id in G.state.owner) c[G.state.owner[id]] = (c[G.state.owner[id]] || 0) + 1; return c; }
   function updateBoard() {
@@ -657,6 +673,7 @@
       if (!/^episodi\/S\d{2}E\d{3}\.json$/.test(String(ultimo.file))) throw new Error("percorso episodio non valido");
       ep = await getJSON("dati/" + ultimo.file);
       if (!valid(ep)) throw new Error("episodio non valido");
+      setBandiere(ep);
     } catch (e) {
       $("#introK").textContent = L("SEGNALE ASSENTE", "NO SIGNAL");
       $("#introP").textContent = L("Non riesco a caricare l'ultimo episodio. Riprovo da solo tra un minuto.", "The latest episode could not be loaded. Retrying automatically in a minute.");

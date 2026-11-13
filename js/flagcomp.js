@@ -395,13 +395,17 @@
         else body += emblem(W / 2, H / 2, H * 0.4);
         break;
       }
-      case 7: { // fascia ornamentale con motivo ripetuto
-        body = rect(0, 0, W, H, a) + rect(0, H * 0.3, W, H * 0.4, b) + goldLine(0, H * 0.3, W, H * 0.3, 7) + goldLine(0, H * 0.7, W, H * 0.7, 7);
-        const n = 9, dw = W / n, dy = H * 0.5, dh = H * 0.16;
-        let p = "", q = "";
-        for (let i = 0; i < n; i++) { const x = dw * i + dw / 2; p += `M${f1(x)} ${f1(dy - dh)}L${f1(x + dw * 0.42)} ${f1(dy)}L${f1(x)} ${f1(dy + dh)}L${f1(x - dw * 0.42)} ${f1(dy)}Z`; q += `M${f1(x)} ${f1(dy - dh * 0.45)}L${f1(x + dw * 0.19)} ${f1(dy)}L${f1(x)} ${f1(dy + dh * 0.45)}L${f1(x - dw * 0.19)} ${f1(dy)}Z`; }
-        body += `<path d="${p}" fill="${c === b ? a : c}" stroke="${GOLD}" stroke-width="5"/><path d="${q}" fill="${GOLD}"/>`;
-        if (rec.t === "isl") body += crescent(W * 0.12, H * 0.15, 42, GOLD);
+      case 7: { // fascia con la figura di ogni membro (una per paese, tutte diverse) su riquadri dei loro colori
+        const k = Math.max(1, Math.min(4, m.length)), y0 = H * 0.26, bh = H * 0.48;
+        body = rect(0, 0, W, H, a) + rect(0, y0, W, bh, b) + goldLine(0, y0, W, y0, 7) + goldLine(0, y0 + bh, W, y0 + bh, 7);
+        const cw = Math.min(W * 0.3, (W * 0.86) / k), gap = (W - cw * k) / (k + 1);
+        for (let i = 0; i < k; i++) {
+          const iso = m[i], t = tinct(iso), x = gap + i * (cw + gap), pad = bh * 0.1;
+          body += `<rect x="${f1(x)}" y="${f1(y0 + pad)}" width="${f1(cw)}" height="${f1(bh - 2 * pad)}" rx="${f1(bh * 0.08)}" fill="${t.field}" stroke="${GOLD}" stroke-width="5"/>`;
+          body += charge(iso, x + cw * 0.12, y0 + pad * 1.6, cw * 0.76, bh - pad * 3.2, t.fig);
+        }
+        if (rec.t === "isl") body += crescent(W * 0.1, H * 0.13, 36, GOLD);
+        else if (rec.t === "mon") body += crown(W / 2, y0 - 10, 90);
         break;
       }
       case 8: { // bandiera d'arme inquartata: in ogni quarto il colore e la figura di un membro (come gli stendardi reali)

@@ -2,8 +2,7 @@
 node_modules/
 build/node_modules/
 js/flags.js
-js/emblems.js
-js/armoria-charges.js
+# js/emblems.js e js/armoria-charges.js ora su GitHub: il server disegna le bandiere composte del sito (server/bandiere.js)
 build/flagcache/
 build/armoria-api/
 build/shots/

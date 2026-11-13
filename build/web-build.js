@@ -56,6 +56,15 @@ if (fs.existsSync(path.join(DATI, "ultimo.json"))) {
   if (!/^episodi\/S\d{2}E\d{3}\.json$/.test(ult.file)) throw new Error("ultimo.json: percorso episodio non valido");
   fs.mkdirSync(path.join(DIST, "dati", "episodi"), { recursive: true });
   fs.copyFileSync(path.join(DATI, ult.file), path.join(DIST, "dati", ult.file));
+  // bandiere composte usate dall'episodio (disegnate dal server, server/bandiere.js)
+  const ep = JSON.parse(fs.readFileSync(path.join(DATI, ult.file), "utf8"));
+  let nb = 0;
+  for (const rel of Object.values(ep.bandiere || {})) {
+    if (!/^bandiere\/[0-9a-f]{16}\.svg$/.test(rel) || !fs.existsSync(path.join(DATI, rel))) continue;
+    fs.mkdirSync(path.join(DIST, "dati", "bandiere"), { recursive: true });
+    fs.copyFileSync(path.join(DATI, rel), path.join(DIST, "dati", rel)); nb++;
+  }
+  console.log(`bandiere composte dell'episodio: ${nb}`);
 }
 
 // regole di sicurezza per Cloudflare Pages (le stesse di build/web-serve.js)
@@ -76,6 +85,11 @@ fs.writeFileSync(path.join(DIST, "_headers"), `/*
 /dati/*
   ! Cache-Control
   Cache-Control: no-store
+/dati/bandiere/*
+  ! Content-Security-Policy
+  ! Cache-Control
+  Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; img-src data:
+  Cache-Control: public, max-age=86400
 `);
 
 let n = 0, size = 0;

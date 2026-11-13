@@ -13,6 +13,7 @@ const path = require("path");
 const { caricaMotore } = require("./motore");
 const P = require("./patch");
 const genera = require("./genera");
+const { bandiereEpisodio, pulisci } = require("./bandiere");
 
 const ORARI = [9, 14, 20]; // ora italiana degli episodi
 const VERSIONE = 1;
@@ -105,9 +106,14 @@ function main() {
     v: VERSIONE, id, stagione: partita.stagione, episodio: partita.episodio, at: ora.toISOString(),
     round, inizio, passi, classifica: classifica(G), fine,
   };
+  // bandiere composte degli stati nati in partita, disegnate qui (il sito non scarica le figure araldiche)
+  try { episodio.bandiere = bandiereEpisodio(G, P, episodio, DATI); } catch (e) { console.log("bandiere composte non disegnate:", e.message); }
 
   scrivi(path.join("episodi", id + ".json"), episodio);
-  if (process.argv.includes("--solo-ultimo")) for (const f of fs.readdirSync(path.join(DATI, "episodi"))) if (f !== id + ".json") fs.unlinkSync(path.join(DATI, "episodi", f));
+  if (process.argv.includes("--solo-ultimo")) {
+    for (const f of fs.readdirSync(path.join(DATI, "episodi"))) if (f !== id + ".json") fs.unlinkSync(path.join(DATI, "episodi", f));
+    pulisci(DATI, episodio.bandiere || {});
+  }
   if (fine) {
     albo.push({ stagione: partita.stagione, vincitore: fine.nome, o: fine.vincitore, round: fine.round, fine: ora.toISOString() });
     scrivi("albo.json", albo);
