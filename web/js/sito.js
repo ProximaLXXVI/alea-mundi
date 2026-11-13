@@ -237,16 +237,26 @@
     $("#stage").textContent = (EN ? ["", "I · Declaration of war", "II · Battle", "III · Outcome"] : ["", "I · Dichiarazione di guerra", "II · Battaglia", "III · Esito"])[n];
   }
   // i dadi si confrontano a coppie (il più alto con il più alto): chi vince la coppia guadagna la differenza
+  // righe di dadi: prima i 3 di ogni parte, poi quelli degli alleati (bordo tratteggiato, bandiera dell'alleato);
+  // con la somma contano i 3 migliori: gli altri restano spenti
+  const diceRows = (l) => Math.max(l.A.length + ((l.ax && l.ax.length) || 0), l.D.length + ((l.dx && l.dx.length) || 0));
   function duelRows(l, upto, rolling) {
     const box = $("#duels"); box.replaceChildren();
-    for (let i = 0; i < l.A.length; i++) {
+    const AA = [...l.A, ...(l.ax || [])], DD = [...l.D, ...(l.dx || [])];
+    for (let i = 0; i < diceRows(l); i++) {
       const row = el("div", "drow2");
       const shown = i < upto;
       const rnd = () => String(1 + Math.floor(Math.random() * 6));
-      const a = el("div", "die a" + (rolling && !shown ? " roll" : ""), shown ? String(l.A[i]) : rolling ? rnd() : "·");
-      const d = el("div", "die d" + (rolling && !shown ? " roll" : ""), shown ? String(l.D[i]) : rolling ? rnd() : "·");
+      const die = (side, arr, keep, helpers, base) => {
+        if (i >= arr.length) return el("div", "die none");
+        const ally = i >= base, e = el("div", "die " + side + (ally ? " ally" : "") + (rolling && !shown ? " roll" : ""), shown ? String(arr[i]) : rolling ? rnd() : "·");
+        if (ally) { const o = helpers[i - base]; e.title = L("Alleato: ", "Ally: ") + G.name(o); const fi = flagImg(o, "aflag"); e.append(fi); }
+        if (shown && keep && !keep[i]) e.classList.add("dim");
+        return e;
+      };
+      const a = die("a", AA, l.ka, l.ahelp || [], l.A.length), d = die("d", DD, l.kd, l.help || [], l.D.length);
       let pip = el("div", "pip", "");
-      if (shown && !l.res.length) pip = el("div", "pip", "+");
+      if (shown && !l.res.length) pip = el("div", "pip", i >= Math.min(l.A.length, l.D.length) ? L("alleato", "ally") : "+");
       else if (shown) {
         const r = l.res[i], v = l.val[i];
         if (r === "a") { a.classList.add("w"); d.classList.add("dim"); pip = el("div", "pip a", "◀ +" + v); }
@@ -270,7 +280,7 @@
   }
   async function battle(l, last) {
     for (let k = 0; k < 6 && !skipping && !REDUCE; k++) { duelRows(l, 0, true); await W(80); }
-    for (let i = 1; i <= l.A.length; i++) { duelRows(l, i, true); await W(750); }
+    for (let i = 1; i <= diceRows(l); i++) { duelRows(l, i, true); await W(750); }
     tally(l, true);
     if (!last) { await W(900); $("#why").replaceChildren(B(L("Parità", "Stalemate")), L("Le forze si equivalgono: lo scontro riprende", "The forces are evenly matched: fighting resumes")); await W(900); }
   }
@@ -342,7 +352,7 @@
     // I · dichiarazione di guerra
     stage(1);
     $("#fight").classList.remove("hidden");
-    card("#cardA", f.ao, true, l.ma, 0); card("#cardD", f.do, false, l.md, help);
+    card("#cardA", f.ao, true, l.ma, (l.ahelp && l.ahelp.length) || 0); card("#cardD", f.do, false, l.md, help);
     $("#duels").replaceChildren(); tally(l, false);
     const viol = L("Violazione dei trattati", "Treaty violation");
     $("#why").replaceChildren(...(f.why ? [B(f.breach ? viol : "Casus belli"), T(f.why)] : f.breach ? [B(viol), L(`${G.name(f.ao)} rompe gli accordi con ${G.name(f.do)}`, `${cap(NP(f.ao))} breaks its agreements with ${NP(f.do)}`)] : []));

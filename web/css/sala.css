@@ -162,6 +162,10 @@ button { font: inherit; color: inherit; }
 .die.d { color: var(--def); }
 .die.w { background: rgba(255, 211, 107, 0.16); border-color: var(--win); }
 .die.dim { opacity: 0.4; }
+.die { position: relative; }
+.die.ally { border-style: dashed; border-color: rgba(255, 211, 107, 0.7); }
+.die.none { visibility: hidden; }
+.die .aflag { position: absolute; right: -6px; bottom: -6px; width: 15px; height: 10px; border-radius: 2px; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6); }
 .die.roll { opacity: 0.5; transform: rotate(14deg) scale(0.92); }
 .pip { font: 600 11px var(--mono); text-align: center; color: var(--muted); }
 .pip.a { color: var(--atk); }
@@ -272,7 +276,7 @@ button { font: inherit; color: inherit; }
   .vs { grid-template-columns: 1fr 1fr; gap: 8px; }
   .mid { grid-column: 1 / 3; grid-row: 2; }
   .fight[data-stage="1"] .mid { display: none; }
-  .duels { flex-direction: row; gap: 10px; }
+  .duels { flex-direction: row; flex-wrap: wrap; justify-content: center; gap: 10px; }
   .drow2 { grid-template-columns: 26px 34px 26px; gap: 3px; }
   .die { width: 26px; height: 26px; font-size: 13px; }
   .card, .card.def { grid-template-columns: 1fr; text-align: left; padding: 6px; }

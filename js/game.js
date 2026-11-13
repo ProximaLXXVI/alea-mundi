@@ -28,6 +28,7 @@
     defenseBonus: 1.0,
     takes: "empire", // empire (scelta di Andrea: l'impero è un pezzo unico) | country (un paese alla volta, come l'originale)
     defenderTakes: true,
+    allyDice: false, // true: ogni alleato vicino al fronte tira un dado in più (max 2), contano i 3 migliori (solo con diceMode sum)
     defTake: "block", // block (il difensore che vince prende il blocco dell'attaccante) | one (solo il territorio da cui parte l'attacco)
     attackerPick: "empire", // empire | country | pop | area | underdog
     seaLinks: true,
@@ -435,12 +436,23 @@
       const dice = (n) => Array.from({ length: n }, () => 1 + rnd(s.sides)).sort((x, y) => y - x);
       const A = dice(s.atkDice), D = dice(s.defDice);
       const help = this.helpers(f);
-      const ma = this.multiplier(f.ao, "a"), md = Math.round(this.multiplier(f.do, "d") * (1 + 0.1 * help.length) * 100) / 100;
+      const dado = s.allyDice && s.diceMode === "sum";
+      const ahelp = dado ? this.helpersA(f) : [];
+      const ma = this.multiplier(f.ao, "a"), md = Math.round(this.multiplier(f.do, "d") * (dado ? 1 : 1 + 0.1 * help.length) * 100) / 100;
       let ap = 0, dp = 0;
       const res = [], val = [];
+      let ax, dx, ka, kd;
       if (s.diceMode === "sum") {
-        ap = A.reduce((x, y) => x + y, 0);
-        dp = D.reduce((x, y) => x + y, 0);
+        // dadi degli alleati (uno a testa) e i 3 migliori di ogni parte; ka/kd = quali dadi contano (base poi alleati)
+        ax = dado ? ahelp.map(() => 1 + rnd(s.sides)) : [];
+        dx = dado ? help.map(() => 1 + rnd(s.sides)) : [];
+        const best = (base, extra, n) => {
+          const all = [...base, ...extra].map((v, i) => [v, i]).sort((p, q) => q[0] - p[0] || p[1] - q[1]);
+          const keep = new Set(all.slice(0, n).map((p) => p[1]));
+          return [all.slice(0, n).reduce((t, p) => t + p[0], 0), [...base, ...extra].map((_, i) => keep.has(i))];
+        };
+        [ap, ka] = best(A, ax, A.length);
+        [dp, kd] = best(D, dx, D.length);
       } else {
         // diff (originale): chi vince la coppia prende la differenza tra i due dadi; pairs: +1 a coppia
         for (let i = 0; i < Math.min(A.length, D.length); i++) {
@@ -452,7 +464,9 @@
       }
       const apts = Math.round(ap * ma * 100) / 100, dpts = Math.round(dp * md * 100) / 100;
       const winner = apts > dpts ? "a" : dpts > apts ? "d" : "tie";
-      return { A, D, res, val, ap, dp, ma, md, apts, dpts, winner, help };
+      const out = { A, D, res, val, ap, dp, ma, md, apts, dpts, winner, help };
+      if (ax && (ax.length || dx.length)) Object.assign(out, { ax, dx, ka, kd, ahelp });
+      return out;
     },
 
     apply(f, r) {
@@ -1008,6 +1022,16 @@
       if (!al.size) return [];
       const out = new Set();
       for (const n of this.adj[f.d] || []) if (al.has(own[n]) && own[n] !== f.ao) out.add(own[n]);
+      return [...out].slice(0, 2);
+    },
+    // alleati di chi attacca che entrano nella guerra con lui: vicini al fronte e senza trattati (pace, alleanza) con il difensore
+    helpersA(f) {
+      const E = this.ev();
+      if (!E.on || !E.diplomacy || !this.state.dip || !f || !f.d) return [];
+      const own = this.state.owner, al = new Set(this.allies(f.ao));
+      if (!al.size) return [];
+      const out = new Set();
+      for (const n of this.adj[f.d] || []) { const x = own[n]; if (al.has(x) && x !== f.do && !this.blocks(x, f.do)) out.add(x); }
       return [...out].slice(0, 2);
     },
     wars(o) { return this.relsOf(o, "war"); },

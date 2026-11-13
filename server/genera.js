@@ -46,6 +46,7 @@
     s.events.economy = true; // tratte commerciali e loro eventi
     s.diceMode = "sum"; // punti = somma dei dadi × forza: la forza conta davvero
     s.defTake = "one"; // il difensore che vince prende solo il territorio da cui parte l'attacco
+    s.allyDice = true; // un dado in più per alleato vicino al fronte (max 2), contano i 3 migliori
   };
   if (typeof module !== "undefined" && module.exports) module.exports = genera;
   else root.GD_GENERA = genera;
