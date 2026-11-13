@@ -219,12 +219,22 @@
     $("#bMap").onclick = () => { $("#intro").classList.add("hidden"); explore(); };
     $("#bExplore").onclick = () => { $("#summary").classList.add("hidden"); };
     $("#bReplay").onclick = () => { $("#summary").classList.add("hidden"); play(); };
-    $("#feedToggle").onclick = () => { const f = $("#feedBox"); const c = f.classList.toggle("collapsed"); $("#feedToggle").textContent = c ? "+" : "−"; $("#feedToggle").setAttribute("aria-expanded", String(!c)); };
+    // barra laterale: clic sulla linguetta apre il pannello, di nuovo clic lo chiude; N apre/chiude (come in Blender)
+    for (const t of document.querySelectorAll(".tab")) t.onclick = () => openPane(t.dataset.pane === openPaneId ? null : t.dataset.pane);
+    try { const last = localStorage.getItem("alea.pane"); if (["board", "feedBox"].includes(last)) openPane(last, true); } catch (e) { /* senza memoria: parte chiusa */ }
     document.addEventListener("keydown", (e) => {
       if (e.target.closest && e.target.closest("button") && (e.key === " " || e.key === "Enter")) return;
       if (e.key === " ") { e.preventDefault(); $("#bPlay").click(); }
       if (e.key === "Escape") { $("#summary").classList.add("hidden"); }
+      if ((e.key === "n" || e.key === "N") && !e.ctrlKey && !e.metaKey && !e.altKey) openPane(openPaneId ? null : lastPaneId || "board");
     });
+  }
+  let openPaneId = null, lastPaneId = null;
+  function openPane(id, quiet) {
+    openPaneId = id; if (id) lastPaneId = id;
+    for (const p of document.querySelectorAll(".pane")) p.classList.toggle("hidden", p.id !== id);
+    for (const t of document.querySelectorAll(".tab")) t.setAttribute("aria-selected", String(t.dataset.pane === id));
+    if (!quiet) try { if (id) localStorage.setItem("alea.pane", id); else localStorage.removeItem("alea.pane"); } catch (e) { /* niente */ }
   }
   function explore() {
     // salta subito alla fine dell'episodio: mappa aggiornata

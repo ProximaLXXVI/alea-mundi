@@ -22,14 +22,22 @@
   <div class="next mono" id="next" title="Prossimo episodio">—</div>
 </header>
 
-<aside class="panel board" id="board" aria-label="Classifica imperi">
-  <div class="ph"><span>Imperi</span><span class="mono" id="nImp">—</span></div>
-  <ol id="top"></ol>
-</aside>
-
-<aside class="panel feed" id="feedBox" aria-label="Registro">
-  <div class="ph"><span>Registro</span><button class="lnk" id="feedToggle" type="button" aria-expanded="true">−</button></div>
-  <ul id="feed" class="mono"></ul>
+<!-- barra laterale a comparsa (come il pannello N di Blender): linguette verticali sul bordo destro -->
+<aside class="side" id="side" aria-label="Pannelli">
+  <div class="tabs" role="tablist" aria-orientation="vertical">
+    <button type="button" role="tab" class="tab" data-pane="board" id="tabBoard" aria-controls="board" aria-selected="false">Imperi</button>
+    <button type="button" role="tab" class="tab" data-pane="feedBox" id="tabFeed" aria-controls="feedBox" aria-selected="false">Registro</button>
+  </div>
+  <div class="panes">
+    <section class="panel pane board hidden" id="board" role="tabpanel" aria-labelledby="tabBoard">
+      <div class="ph"><span>Imperi</span><span class="mono" id="nImp">—</span></div>
+      <ol id="top"></ol>
+    </section>
+    <section class="panel pane feed hidden" id="feedBox" role="tabpanel" aria-labelledby="tabFeed">
+      <div class="ph"><span>Registro</span><span class="mono hint">N per chiudere</span></div>
+      <ul id="feed" class="mono"></ul>
+    </section>
+  </div>
 </aside>
 
 <section class="fight hidden" id="fight" aria-live="polite">
