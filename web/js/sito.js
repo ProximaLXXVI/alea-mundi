@@ -16,6 +16,8 @@
   const L = (it, en) => (EN ? en : it); // testo dell'interfaccia
   const T = (s) => (EN && s ? EN.t(s) : s); // testo generato dal motore
   const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+  const TOUCH = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+  const REDUCE = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const nameIt = G.name.bind(G), origIt = G.origName.bind(G);
   if (EN) { G.name = (o) => EN.nome(nameIt(o)); G.origName = (id) => EN.nome(origIt(id)); } // anche mappa e pannelli
   const NP = (o) => (EN ? EN.P(nameIt(o)) : G.name(o)); // nome dentro una frase ("the Federal Republic of…")
@@ -173,8 +175,7 @@
     while (ul.children.length > 60) ul.lastChild.remove();
   }
   const B = (t) => el("b", null, t);
-  function setMeta() {
-    const r = G.state.round;
+  function setMeta(r = G.state.round) {
     $("#epMeta").textContent = L(`STAGIONE ${ep.stagione} · EPISODIO ${ep.episodio} · ROUND ${Math.min(r, ep.round[1])}`, `SEASON ${ep.stagione} · EPISODE ${ep.episodio} · ROUND ${Math.min(r, ep.round[1])}`);
   }
   function setProgress(i) { $("#progBar").style.width = Math.round((i / ep.passi.length) * 100) + "%"; }
@@ -221,15 +222,15 @@
     const t = $("#tally"); t.replaceChildren();
     if (!final) return;
     const ta = el("div", "ta"), td = el("div", "td");
-    const pts = L(" punti × ", " pts × ");
-    ta.append(`${fmtN(l.ap)}${pts}${fmtN(l.ma)} = `, B(fmtN(l.apts)));
-    td.append(B(fmtN(l.dpts)), ` = ${fmtN(l.dp)}${pts}${fmtN(l.md)}`);
+    const pts = (n) => (n === 1 ? L(" punto × ", " pt × ") : L(" punti × ", " pts × "));
+    ta.append(`${fmtN(l.ap)}${pts(l.ap)}${fmtN(l.ma)} = `, B(fmtN(l.apts)));
+    td.append(B(fmtN(l.dpts)), ` = ${fmtN(l.dp)}${pts(l.dp)}${fmtN(l.md)}`);
     const bar = el("div", "bar"), fill = el("i"), tot = l.apts + l.dpts;
     fill.style.width = (tot ? Math.round((l.apts / tot) * 100) : 50) + "%"; bar.append(fill);
     t.append(ta, el("div", null, L("punteggio", "score")), td, bar);
   }
   async function battle(l, last) {
-    for (let k = 0; k < 6 && !skipping; k++) { duelRows(l, 0, true); await W(80); }
+    for (let k = 0; k < 6 && !skipping && !REDUCE; k++) { duelRows(l, 0, true); await W(80); }
     for (let i = 1; i <= l.A.length; i++) { duelRows(l, i, true); await W(750); }
     tally(l, true);
     if (!last) { await W(900); $("#why").replaceChildren(B(L("Parità", "Stalemate")), L("Le forze si equivalgono: lo scontro riprende", "The forces are evenly matched: fighting resumes")); await W(900); }
@@ -240,12 +241,12 @@
   async function news(e, ms) {
     const K = EN ? KEN : KIT;
     $("#newsK").textContent = L("Ultim'ora · ", "Breaking · ") + (K[e.type] || L("Notizia", "News"));
-    $("#newsT").textContent = T(e.text);
+    $("#newsT").textContent = e.tx || T(e.text);
     const n = $("#news"); n.classList.remove("hidden"); n.style.animation = "none"; void n.offsetWidth; n.style.animation = "";
     const ids = e.ids || (e.o != null ? G.ownedBy(e.o) : []);
     const col = ["crisis", "war", "breach", "civil", "unrest", "blockade", "hijack", "sabotage", "embargo"].includes(e.type) ? "#ff6b6b" : ["ally", "peace", "truce", "trade"].includes(e.type) ? "#7fc8ff" : "#ffd36b";
     M.flash(ids, col, 2200 / speed);
-    if (e.route && window.GD_ROTTE) window.GD_ROTTE.hot(e.route, col);
+    for (const r of e.routes || (e.route ? [e.route] : [])) if (window.GD_ROTTE) window.GD_ROTTE.hot(r, col);
     await W(ms || 2400);
     n.classList.add("hidden");
   }
@@ -267,10 +268,23 @@
       if (o.elim) return [`${cap(nLose)} capitulates`, wA ? `${cap(nWin)} annexes its entire territory` : `The counteroffensive of ${nWin} overwhelms the aggressor`];
       return wA ? [`Victory for ${nWin}`, `${cap(nWin)} annexes ${what}`] : [`Counteroffensive by ${nWin}`, `${cap(nWin)} occupies ${what}`];
     }
-    const what = n > 1 ? `${n} territori di ${nLose}` : n ? G.origName(o.taken[0]) : "";
-    if (!n) return [`Offensiva respinta`, `${nD} mantiene le proprie posizioni`];
-    if (o.elim) return [`${nLose} capitola`, wA ? `${nWin} ne annette l'intero territorio` : `La controffensiva di ${nWin} travolge l'aggressore`];
-    return wA ? [`Vittoria di ${nWin}`, `${nWin} annette ${what}`] : [`Controffensiva di ${nWin}`, `${nWin} occupa ${what}`];
+    const Sg = (x) => cap(G.sog(x)), Di = (x) => G.pa("di", x), v = (x, s, p) => (G.plur(x) ? p : s);
+    const what = n > 1 ? `${n} territori ${Di(nLose)}` : n ? G.sog(G.origName(o.taken[0])) : "";
+    if (!n) return [`Offensiva respinta`, `${Sg(nD)} ${v(nD, "mantiene", "mantengono")} le proprie posizioni`];
+    if (o.elim) return [`${Sg(nLose)} ${v(nLose, "capitola", "capitolano")}`, wA ? `${Sg(nWin)} ne ${v(nWin, "annette", "annettono")} l'intero territorio` : `La controffensiva ${Di(nWin)} travolge l'aggressore`];
+    return wA ? [`Vittoria ${Di(nWin)}`, `${Sg(nWin)} ${v(nWin, "annette", "annettono")} ${what}`] : [`Controffensiva ${Di(nWin)}`, `${Sg(nWin)} ${v(nWin, "occupa", "occupano")} ${what}`];
+  }
+  // fronte e posta in palio: da quale territorio parte l'attacco, verso quale, e quanto si perde
+  // (con la conquista a pezzi chi perde cede tutto il blocco, e tutto l'impero se nel blocco c'è la capitale)
+  function front(f) {
+    const gA = G.takeBlock(f.d, f.do), gD = G.takeBlock(f.a, f.ao);
+    const all = (lst, o) => lst.length === G.ownedBy(o).length && lst.length > 1;
+    const what = (lst, o) => (all(lst, o) ? L(`tutto l'impero (${terr(lst.length)})`, `the whole empire (${terr(lst.length)})`) : terr(lst.length));
+    const tn = (id) => G.origName(id); // in inglese origName è già tradotto
+    const d = el("div", "fr");
+    d.append(B(L("Fronte", "Front")), `${tn(f.a)} → ${tn(f.d)}`, el("br"),
+      B(L("In palio", "At stake")), L(`se vince l'attaccante ${what(gA, f.do)} · se vince il difensore ${what(gD, f.ao)}`, `if the attacker wins ${what(gA, f.do)} · if the defender wins ${what(gD, f.ao)}`));
+    return d;
   }
   async function playFight(p) {
     const f = p.f, l = p.lanci[p.lanci.length - 1];
@@ -282,8 +296,10 @@
     $("#duels").replaceChildren(); tally(l, false);
     const viol = L("Violazione dei trattati", "Treaty violation");
     $("#why").replaceChildren(...(f.why ? [B(f.breach ? viol : "Casus belli"), T(f.why)] : f.breach ? [B(viol), L(`${G.name(f.ao)} rompe gli accordi con ${G.name(f.do)}`, `${cap(NP(f.ao))} breaks its agreements with ${NP(f.do)}`)] : []));
+    $("#why").append(front(f));
+    say(L(`${G.name(f.ao)} attacca ${G.name(f.do)}`, `${NP(f.ao)} attacks ${NP(f.do)}`));
     M.setFight({ a: f.a, d: f.d });
-    await M.focus([...G.takeBlock(f.a, f.ao), ...G.takeBlock(f.d, f.do)], 1100 / speed, { top: 80, bottom: window.innerWidth < 760 ? 300 : 280, maxZoom: 14 });
+    await M.focus([...G.takeBlock(f.a, f.ao), ...G.takeBlock(f.d, f.do)], REDUCE ? 0 : 1100 / speed, { top: 80, bottom: window.innerWidth < 760 ? 300 : 280, maxZoom: 14 });
     await W(2800); // tempo per leggere bandiere e casus belli
     // II · battaglia
     stage(2);
@@ -299,10 +315,11 @@
     $("#cardA").classList.add(wA ? "win" : "lose"); $("#cardD").classList.add(wA ? "lose" : "win");
     const [vh, vs] = verdict(o, wA, nA, nD);
     $("#vHead").textContent = vh; $("#vSub").textContent = vs;
+    say(vh + ". " + vs);
     stage(3);
     roundLog.f.push([cap(nA), cap(nD), vs]);
     feed(G.state.round, [B(cap(nA)), " ⚔ ", B(cap(nD)), o.taken.length ? (wA ? L(" · annessione", " · annexation") : L(" · controffensiva", " · counteroffensive")) : L(" · offensiva respinta", " · offensive repelled")]);
-    if (o.elim) feed(G.state.round, [B(cap(nLose)), L(" capitola", " capitulates")], "ev");
+    if (o.elim) feed(G.state.round, [B(cap(EN ? nLose : G.sog(nLose))), EN ? " capitulates" : G.plur(nLose) ? " capitolano" : " capitola"], "ev");
     updateBoard(); setMeta();
     await W(3500); // tempo per leggere il verdetto
     for (const e of (o.dip || []).filter((x) => !x.minor)) { roundLog.e.push(T(e.text)); feed(G.state.round, [T(e.text)], "ev"); await news(e, 3000); }
@@ -314,13 +331,19 @@
   async function playRound(p, last) {
     applyPatch(p.patch);
     M.rebuild();
-    updateBoard(); setMeta();
+    updateBoard(); setMeta(p.round);
     const evs = (p.eventi || []).filter((e) => !e.minor);
-    if (evs.length) await M.home(900 / speed);
-    for (const e of evs.slice(0, 5)) { feed(p.round, [T(e.text)], "ev"); await news(e, 3000); }
-    for (const e of evs.slice(5)) feed(p.round, [T(e.text)], "ev");
+    if (evs.length) await M.home(REDUCE ? 0 : 900 / speed);
+    // le notizie di commercio non tolgono spazio a guerre e rivoluzioni: se sono più d'una diventano un solo dispaccio
+    const tr = evs.filter((e) => e.type === "trade"), other = evs.filter((e) => e.type !== "trade");
+    const show = other.slice(0, tr.length > 1 ? 4 : 5);
+    if (tr.length === 1) show.push(tr[0]);
+    else if (tr.length > 1) show.push({ type: "trade", tx: L(`${tr.length} accordi commerciali: `, `${tr.length} trade deals: `) + tr.slice(0, 3).map((e) => T(e.text)).join(" · ") + (tr.length > 3 ? " …" : ""), ids: [...new Set(tr.flatMap((e) => (e.o != null ? G.ownedBy(e.o) : [])))], routes: tr.map((e) => e.route).filter(Boolean) });
+    for (const e of evs) feed(p.round, [T(e.text)], "ev");
+    for (const e of show) await news(e, 3000);
     for (const e of evs) roundLog.e.push(T(e.text));
     if (!last) await roundCard(p.round); else roundLog = { f: [], e: [] }; // dopo l'ultimo round c'è già il riepilogo
+    setMeta();
   }
 
   // ---------- scheda di fine round ----------
@@ -337,11 +360,11 @@
     const uf = $("#rcF"), ue = $("#rcE");
     uf.replaceChildren(...(f.length ? f.map(([a, d, out]) => { const li = el("li"); li.append(B(a), " ⚔ ", B(d), el("span", null, " — " + out)); return li; }) : [el("li", null, L("Nessuna battaglia", "No battles"))]));
     ue.replaceChildren(...(e.length ? e.slice(0, 8).map((t) => el("li", null, t)) : [el("li", null, L("Nessun evento di rilievo", "No major events"))]));
-    $("#rcN").textContent = L(`Prossimo: round ${round + 1} · clic per continuare`, `Next: round ${round + 1} · click to continue`);
+    $("#rcN").textContent = L(`Prossimo: round ${round + 1} · ${TOUCH ? "tocca" : "clic"} per continuare`, `Next: round ${round + 1} · ${TOUCH ? "tap" : "click"} to continue`);
     const card = $("#roundCard");
     card.classList.remove("hidden");
     let stop;
-    const clicked = new Promise((res) => { stop = res; card.onclick = res; window.addEventListener("keydown", res, { once: true }); });
+    const clicked = new Promise((res) => { card.onclick = res; stop = (e) => { if ([" ", "Enter", "Escape"].includes(e.key)) { e.preventDefault(); res(); } }; window.addEventListener("keydown", stop); });
     await Promise.race([W(Math.min(11000, 4000 + 1100 * (f.length + Math.min(8, e.length)))), clicked]);
     window.removeEventListener("keydown", stop);
     card.onclick = null;
@@ -351,7 +374,7 @@
 
   let playing = false;
   async function play() {
-    if (playing) return;
+    if (playing || !ep) return;
     playing = true; skipping = false; paused = false; setPauseBtn();
     document.body.classList.add("playing");
     resetToStart();
@@ -394,7 +417,11 @@
     if (!k.length) key.append(el("li", null, L("Un episodio di assestamento: nessun grande ribaltone.", "A quiet episode: no major upheavals.")));
     $("#sumK").textContent = ep.fine ? L("FINE DELLA STAGIONE ", "END OF SEASON ") + ep.stagione : L(`FINE EPISODIO ${ep.episodio} · ROUND ${ep.round[0]}–${ep.round[1]}`, `END OF EPISODE ${ep.episodio} · ROUNDS ${ep.round[0]}–${ep.round[1]}`);
     $("#sumH").textContent = ep.fine ? L(`${ep.fine.nome} conquista il mondo`, `${cap(EN ? EN.P(ep.fine.nome) : ep.fine.nome)} conquers the world`) : L("Com'è cambiato il mondo", "How the world has changed");
+    let sn = $("#sumNext");
+    if (!sn) { sn = el("p", "sumnext mono"); sn.id = "sumNext"; $("#summary .btns").before(sn); }
+    sn.textContent = nextText();
     $("#summary").classList.remove("hidden");
+    $("#bExplore").focus();
     void now;
   }
 
@@ -405,7 +432,7 @@
     $("#bSpeed").onclick = () => { speed = speed === 1 ? 2 : speed === 2 ? 4 : 1; $("#bSpeed").textContent = speed + "×"; };
     $("#bSkip").onclick = () => { if (playing) { skipping = true; paused = false; } };
     $("#bWatch").onclick = () => { $("#intro").classList.add("hidden"); play(); };
-    $("#bMap").onclick = () => { $("#intro").classList.add("hidden"); explore(); };
+    $("#bMap").onclick = () => { if (!ep) return; $("#intro").classList.add("hidden"); explore(); };
     $("#bExplore").onclick = () => { $("#summary").classList.add("hidden"); };
     $("#bReplay").onclick = () => { $("#summary").classList.add("hidden"); play(); };
     // barra laterale: clic sulla linguetta apre il pannello, di nuovo clic lo chiude; N apre/chiude (come in Blender)
@@ -425,6 +452,9 @@
     $("#bLang").onclick = () => { try { localStorage.setItem("alea.lang", EN ? "it" : "en"); } catch (e) { /* niente */ } location.reload(); };
     document.addEventListener("keydown", (e) => {
       if (e.target.closest && e.target.closest("button") && (e.key === " " || e.key === "Enter")) return;
+      if (!ep) return;
+      if (!$("#intro").classList.contains("hidden")) { if (e.key === " " || e.key === "Enter") { e.preventDefault(); $("#bWatch").click(); } return; }
+      if (!$("#roundCard").classList.contains("hidden")) return;
       if (e.key === " ") { e.preventDefault(); $("#bPlay").click(); }
       if (e.key === "Escape") { $("#summary").classList.add("hidden"); }
       if ((e.key === "n" || e.key === "N") && !e.ctrlKey && !e.metaKey && !e.altKey) openPane(openPaneId ? null : lastPaneId || "board");
@@ -462,19 +492,42 @@
     tip.style.top = Math.min(window.innerHeight - h - 8, y + 14) + "px";
   }
 
+  // "Prossimo episodio: oggi alle 20:00 (ora italiana)"
+  function nextText() {
+    if (!ultimo || !ultimo.prossimo) return "";
+    const d = new Date(ultimo.prossimo), R = { timeZone: "Europe/Rome" };
+    const ora = d.toLocaleTimeString(LOC, { hour: "2-digit", minute: "2-digit", ...R });
+    const g = (x) => x.toLocaleDateString("it", R), oggi = g(d) === g(new Date()), dom = g(d) === g(new Date(Date.now() + 864e5));
+    const quando = oggi ? L("oggi", "today") : dom ? L("domani", "tomorrow") : d.toLocaleDateString(LOC, { weekday: "long", ...R });
+    return L(`Prossimo episodio: ${quando} alle ${ora} (ora italiana)`, `Next episode: ${quando} at ${ora} (Italian time)`);
+  }
+  // annuncio per i lettori di schermo: una frase per fase, non ogni cambio dei dadi
+  function say(t) { const s = $("#sr"); if (s) s.textContent = t; }
   // ---------- contatore al prossimo episodio ----------
+  let nuovo = false, lastCheck = 0;
   function tickNext() {
     const n = $("#next");
+    if (nuovo) return; // l'avviso del nuovo episodio resta finché non si ricarica
     if (!ultimo || !ultimo.prossimo) { n.textContent = ""; return; }
     const ms = new Date(ultimo.prossimo).getTime() - Date.now();
-    if (ms <= 0) { n.textContent = L("nuovo episodio in arrivo…", "new episode coming…"); return; }
+    if (ms <= 0) {
+      // l'episodio parte qualche minuto dopo l'orario (GitHub): si controlla ogni minuto finché non arriva
+      if (Date.now() - lastCheck > 60000) { lastCheck = Date.now(); checkNew(); }
+      n.textContent = -ms > 90 * 60000 ? L("episodio in ritardo · riprova più tardi", "episode delayed · check back later") : L("nuovo episodio in preparazione…", "new episode being prepared…");
+      return;
+    }
     const s = Math.floor(ms / 1000);
     n.replaceChildren(document.createTextNode(L("prossimo episodio ", "next episode ")), B(`${pad2(Math.floor(s / 3600))}:${pad2(Math.floor((s % 3600) / 60))}:${pad2(s % 60)}`));
   }
   async function checkNew() {
     try {
       const u = await getJSON("dati/ultimo.json");
-      if (u && ultimo && u.id !== ultimo.id) { ultimo = u; $("#next").textContent = L("nuovo episodio disponibile · ricarica la pagina", "new episode available · reload the page"); }
+      if (u && ultimo && u.id !== ultimo.id) {
+        ultimo = u; nuovo = true;
+        const b = el("button", "newep", L("▶ Nuovo episodio: guardalo ora", "▶ New episode: watch it now"));
+        b.type = "button"; b.onclick = () => location.reload();
+        $("#next").replaceChildren(b);
+      }
     } catch (e) { /* rete assente: si riprova */ }
   }
 
@@ -526,7 +579,8 @@
       if (!valid(ep)) throw new Error("episodio non valido");
     } catch (e) {
       $("#introK").textContent = L("SEGNALE ASSENTE", "NO SIGNAL");
-      $("#introP").textContent = L("Non riesco a caricare l'ultimo episodio. Riprova tra qualche minuto.", "The latest episode could not be loaded. Please try again in a few minutes.");
+      $("#introP").textContent = L("Non riesco a caricare l'ultimo episodio. Riprovo da solo tra un minuto.", "The latest episode could not be loaded. Retrying automatically in a minute.");
+      setTimeout(() => location.reload(), 60000);
       return;
     }
     G.state = P.clone(ep.inizio);
@@ -537,14 +591,15 @@
     M.init($("#map"), tipOf, tipOf);
     updateBoard(); setMeta();
     const at = new Date(ep.at), fresh = Date.now() - at.getTime() < 20 * 60 * 1000;
-    $("#live").classList.toggle("on", fresh); $("#liveTxt").textContent = fresh ? L("IN ONDA", "ON AIR") : "REPLAY";
-    const ora = at.toLocaleTimeString(LOC, { hour: "2-digit", minute: "2-digit" });
-    const oggi = at.toDateString() === new Date().toDateString();
+    $("#live").classList.toggle("on", fresh); $("#liveTxt").textContent = fresh ? L("IN ONDA", "ON AIR") : L("REPLICA", "REPLAY");
+    const ROMA = { timeZone: "Europe/Rome" };
+    const ora = at.toLocaleTimeString(LOC, { hour: "2-digit", minute: "2-digit", ...ROMA });
+    const oggi = at.toLocaleDateString("it", ROMA) === new Date().toLocaleDateString("it", ROMA);
     // bandiere pronte prima di partire (al massimo 6 secondi di attesa): niente mappa che si riempie a pezzi
     $("#introK").textContent = L("CARICAMENTO BANDIERE…", "LOADING FLAGS…");
     await preloadFlags(6000);
     M.rebuild(); // disegna gli imperi a bandiere già pronte (senza, la mappa restava vuota fino al primo scontro)
-    const quando = oggi ? L("OGGI", "TODAY") : at.toLocaleDateString(LOC, { day: "numeric", month: "short" }).toUpperCase();
+    const quando = oggi ? L("OGGI", "TODAY") : at.toLocaleDateString(LOC, { day: "numeric", month: "short", ...ROMA }).toUpperCase();
     $("#introK").textContent = L(`STAGIONE ${ep.stagione} · EPISODIO ${ep.episodio} · ${quando} ALLE ${ora}`, `SEASON ${ep.stagione} · EPISODE ${ep.episodio} · ${quando} AT ${ora}`);
     $("#bWatch").disabled = false; $("#bMap").disabled = false;
     $("#bWatch").focus();

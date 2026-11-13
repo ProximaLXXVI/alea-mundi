@@ -3,6 +3,8 @@
   const GD = (window.GD = window.GD || {});
   const META = window.GEO_DATA.meta;
   const IDS = Object.keys(META);
+  // nomi di paese senza articolo: "di Cuba", "Malta capitola" (vedi di, sog)
+  const NOART = /^(Cuba|Malta|Cipro|Singapore|Monaco|San|Santa|Sant'|Saint|Sint|Taiwan|Gibuti|Hong|Macao|Gibilterra|Tonga|Samoa|Nauru|Tuvalu|Kiribati|Vanuatu|Palau|Timor|Barbados|Guernsey|Jersey|Aruba|Curaçao|Montserrat|Anguilla|Niue|Guam|Mayotte|Grenada|Dominica|Giamaica|Trinidad|Tokelau|Pitcairn|Bonaire|Israele|Haiti|Mauritius|Tahiti|Gran Bretagna|Rep\.|Terr\.)/;
   const MAPFLAGS = new Set(["u-maghreb", "b-af"]); // bandiere che disegnano una cartina dei territori (vedi mapOk)
   GD.META = META;
   GD.IDS = IDS;
@@ -820,8 +822,7 @@
       if (/^(Isole|Filippine|Maldive|Comore|Seychelles|Bahamas|Fær|Figi|Antille)/.test(x)) return "delle " + x;
       if (/^[AEIOUÀÈÉÌÒÙ]/i.test(x)) return "d'" + x;
       const w = x.split(/[\s-]/)[0];
-      const noArt = /^(Cuba|Malta|Cipro|Singapore|Monaco|San|Santa|Sant'|Saint|Sint|Taiwan|Gibuti|Hong|Macao|Gibilterra|Tonga|Samoa|Nauru|Tuvalu|Kiribati|Vanuatu|Palau|Timor|Barbados|Guernsey|Jersey|Aruba|Curaçao|Montserrat|Anguilla|Niue|Guam|Mayotte|Grenada|Dominica|Giamaica|Trinidad|Tokelau|Pitcairn|Bonaire|Israele|Haiti|Mauritius|Tahiti|Gran Bretagna|Rep\.|Terr\.)/;
-      if (noArt.test(x) || /a$/.test(w)) return "di " + x;
+      if (NOART.test(x) || /a$/.test(w)) return "di " + x;
       return (/^(Z|S[^aeiou]|Gn|Ps|X|Y)/.test(x) ? "dello " : "del ") + x;
     },
     // articolo per i nomi-titolo (Regno Unito, Federazione Mondiale, Impero Russo…); null per i nomi di paese semplici
@@ -840,6 +841,25 @@
     // preposizione articolata: prep("in", "Regno Unito") = "nel Regno Unito"; prep("in", "Italia") = "in Italia"
     // nome con il suo articolo: "la Francia", "l'Impero Russo", "Cuba"
     ar(x) { const a = this.art(x); return a ? a + (a === "l'" ? "" : " ") + x : x; },
+    // soggetto con l'articolo anche per i nomi di paese: "la Francia", "il Messico", "le Filippine", "l'Italia", "Cuba"
+    sog(x) {
+      if (this.art(x)) return this.ar(x);
+      if (NOART.test(x)) return x;
+      const d = this.di(x), A = { "degli ": "gli ", "dei ": "i ", "delle ": "le ", "del ": "il ", "dello ": "lo " };
+      for (const k in A) if (d.startsWith(k)) return A[k] + x;
+      if (d.startsWith("d'")) return "l'" + x;
+      if (/^(Kenya|Botswana|Ghana|Malawi|Venezuela|Guatemala|Canada|Nicaragua|Panama|Ruanda|Burundi|Uganda|Lesotho)$/.test(x.split(/[\s-]/)[0])) return (/^[AEIOU]/.test(x) ? "l'" : "il ") + x;
+      return /a$/.test(x.split(/[\s-]/)[0]) ? "la " + x : x;
+    },
+    // il soggetto è plurale? (le Filippine, gli Stati Uniti): per accordare il verbo
+    plur(x) { return /^(i|gli|le) /.test(this.sog(x)); },
+    // preposizione + articolo del soggetto: pa("di", "Malaysia") = "della Malaysia", pa("di", "Cuba") = "di Cuba"
+    pa(p, x) {
+      const s = this.sog(x), m = s.match(/^(il|lo|la|i|gli|le) (.*)$/), a = m ? m[1] : s.startsWith("l'") ? "l'" : null;
+      if (!a) return p + " " + x;
+      const T = { in: { il: "nel", lo: "nello", la: "nella", "l'": "nell'", i: "nei", gli: "negli", le: "nelle" }, da: { il: "dal", lo: "dallo", la: "dalla", "l'": "dall'", i: "dai", gli: "dagli", le: "dalle" }, a: { il: "al", lo: "allo", la: "alla", "l'": "all'", i: "ai", gli: "agli", le: "alle" }, di: { il: "del", lo: "dello", la: "della", "l'": "dell'", i: "dei", gli: "degli", le: "delle" }, su: { il: "sul", lo: "sullo", la: "sulla", "l'": "sull'", i: "sui", gli: "sugli", le: "sulle" } }[p];
+      return T[a] + (a === "l'" ? "" : " ") + x;
+    },
     prep(p, x) {
       const a = this.art(x);
       if (!a) return p + " " + x;
