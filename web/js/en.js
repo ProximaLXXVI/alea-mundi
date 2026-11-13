@@ -255,7 +255,11 @@
   rule(`Pace tra (.+): cessano le ostilità`, (m) => `Peace between ${list(m[1])}: hostilities cease`);
   rule(`Armistizio tra (.+) dopo (\\d+) battaglie`, (m) => `Armistice between ${list(m[1])} after ${m[2]} battles`);
   // capitale perduta e ripresa (capitalFall)
-  rule(`Cade la capitale ${DI}(.+?)(?:: (torna indipendente|tornano indipendenti) (.+?))?(?:[;:] il governo si rifugia ${IN}(.+))?`, (m) => `The capital of ${P(m[1])} falls${m[3] ? `: ${list(m[3])} ${m[2] === "torna indipendente" ? "regains" : "regain"} independence` : ""}${m[4] ? `${m[3] ? ";" : ":"} the government flees to ${P(m[4])}` : ""}`);
+  // elenco dei paesi liberati: "l'Armenia e la Bulgaria" → senza articoli italiani prima di tradurre
+  const noArt = (s) => s.replace(/(^|, | e )(?:il |lo |la |l'|i |gli |le )/g, "$1");
+  const cadeCoda = (m, i) => `${m[i + 1] ? `: ${list(noArt(m[i + 1]))} ${m[i] === "torna indipendente" ? "regains" : "regain"} independence` : ""}${m[i + 2] ? `${m[i + 1] ? ";" : ":"} the government flees to ${P(m[i + 2])}` : ""}`;
+  rule(`Cade la capitale ${DI}(.+?)(?:: (torna indipendente|tornano indipendenti) (.+?))?(?:[;:] il governo si rifugia ${IN}(.+))?`, (m) => `The capital of ${P(m[1])} falls${cadeCoda(m, 2)}`);
+  rule(`Cade ${ART}(.+?), capitale ${DI}(.+?)(?:: (torna indipendente|tornano indipendenti) (.+?))?(?:[;:] il governo si rifugia ${IN}(.+))?`, (m) => `${cap(P(m[1]))}, capital of ${P(m[2])}, falls${cadeCoda(m, 3)}`);
   rule(`Liberazione ${DI}(.+?): il governo ${DI}(.+) torna a casa`, (m) => `${cap(P(m[1]))} liberated: the government of ${P(m[2])} returns home`);
   // interventi degli spettatori (server/interventi.js)
   rule(`Intervento degli spettatori: sostegno (?:a |al |allo |alla |all'|ai |agli |alle )(.+): forza \\+15% per 3 round`, (m) => `Viewers' intervention: support for ${P(m[1])}: strength +15% for 3 rounds`);
