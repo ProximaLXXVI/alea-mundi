@@ -75,11 +75,26 @@
   }
   if (!GD.flagLib) GD.flagLib = { key: bkey, size: () => 0, get: () => null };
   if (!GD.flagComp) GD.flagComp = {};
+  // prima la bandiera disegnata dal server; se manca (stati nati nella modalità libera) la disegna il generatore dell'app,
+  // quando è arrivato (loadGeneratore)
+  const compCache = {};
   G.compFlag = function (id) {
     const info = G.compInfo(id);
     if (!info.members.length) return null;
-    return BAND[bkey(nameIt(id)) + "|" + info.members.slice(0, 4).join(",") + "|" + info.gov + (info.union ? "|u" : "")] || null;
+    const name = nameIt(id), k = bkey(name) + "|" + info.members.slice(0, 4).join(",") + "|" + info.gov + (info.union ? "|u" : "");
+    if (BAND[k]) return BAND[k];
+    if (!GD.flagComp.render) return null;
+    if (!(k in compCache)) { try { compCache[k] = GD.flagComp.render(GD.flagComp.recipe(name, info)); } catch (e) { compCache[k] = null; } }
+    return compCache[k];
   };
+  // generatore delle bandiere composte (stessi file dell'app): script uno dopo l'altro, una volta sola
+  let genP = null;
+  function loadGeneratore() {
+    if (!genP) genP = ["emblems.js", "armoria-charges.js", "armoria.js", "armoria-bbox.js", "flagcomp.js"].reduce((pr, f) => pr.then(() => new Promise((res) => {
+      const s = document.createElement("script"); s.src = "js/" + f; s.async = false; s.onload = res; s.onerror = res; document.head.append(s);
+    })), Promise.resolve()).then(() => { if (M.refresh) M.refresh(); });
+    return genP;
+  }
 
   // ---------- pannelli ----------
   function counts() { const c = {}; for (const id in G.state.owner) c[G.state.owner[id]] = (c[G.state.owner[id]] || 0) + 1; return c; }
@@ -614,6 +629,7 @@
     G.settings.showNames = "never"; G.settings.events.economy = true;
     G.buildAdj();
     $("#epMeta").textContent = L("I dadi rotolano…", "Rolling the dice…");
+    await Promise.race([loadGeneratore(), new Promise((r) => setTimeout(r, 15000))]); // bandiere composte come nell'app
     await new Promise((r) => setTimeout(r, 30)); // lascia disegnare la pagina prima dei calcoli
     const g = window.GD_GENERA(G, P, 3);
     libera.episodio++;
@@ -701,6 +717,8 @@
     $("#bWatch").disabled = false; $("#bMap").disabled = false; $("#bFree").disabled = !window.GD_GENERA;
     $("#bWatch").focus();
     tickNext(); setInterval(tickNext, 1000); setInterval(checkNew, 5 * 60 * 1000);
+    const saveData = navigator.connection && navigator.connection.saveData;
+    if (!saveData) setTimeout(loadGeneratore, 4000);
   }
   start();
 })();
