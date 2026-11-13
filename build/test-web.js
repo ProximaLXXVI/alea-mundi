@@ -33,6 +33,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   if (Wd >= 700) { await p.mouse.move(Wd * 0.62, Hd * 0.32); await wait(400); }
   await shot(p, "7-mappa");
   if (await p.$("#tabTrade")) { await p.mouse.move(5, 5); await p.click("#tabTrade"); await wait(1200); await shot(p, "8-tratte"); }
+  if (await p.$("#tabHist")) { await p.click("#tabHist"); await wait(800); const b = await p.$("#histChart svg"); if (b) { const r = await b.boundingBox(); await p.mouse.move(r.x + r.width * 0.6, r.y + r.height / 2); } await wait(400); await shot(p, "9-storia"); }
   console.log(errs.length ? errs.join("\n") : "nessun errore in console");
   await b.close();
 })().catch((e) => { console.error("TEST FALLITO:", e.message); process.exit(1); });

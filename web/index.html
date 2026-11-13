@@ -29,6 +29,7 @@
     <button type="button" role="tab" class="tab" data-pane="board" id="tabBoard" aria-controls="board" aria-selected="false">Imperi</button>
     <button type="button" role="tab" class="tab" data-pane="feedBox" id="tabFeed" aria-controls="feedBox" aria-selected="false">Registro</button>
     <button type="button" role="tab" class="tab" data-pane="trade" id="tabTrade" aria-controls="trade" aria-selected="false">Tratte</button>
+    <button type="button" role="tab" class="tab" data-pane="hist" id="tabHist" aria-controls="hist" aria-selected="false">Storia</button>
   </div>
   <div class="panes">
     <section class="panel pane board hidden" id="board" role="tabpanel" aria-labelledby="tabBoard">
@@ -43,6 +44,12 @@
       <div class="ph"><span>Tratte</span><span class="mono" id="tradeSum">—</span></div>
       <ul id="routes"></ul>
       <div class="legend mono"><span class="k mare">Mare</span><span class="k terra">Terra</span><span class="k aria">Aria</span><span>valore in miliardi l&#39;anno · T mostra/nasconde</span></div>
+    </section>
+    <section class="panel pane hist hidden" id="hist" role="tabpanel" aria-labelledby="tabHist">
+      <div class="ph"><span>Storia della stagione</span></div>
+      <div class="hc" id="histChart"></div>
+      <div class="hr mono" id="histRead"></div>
+      <ol id="histLeg"></ol>
     </section>
   </div>
 </aside>

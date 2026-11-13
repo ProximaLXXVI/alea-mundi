@@ -74,6 +74,7 @@
     });
     $("#nImp").textContent = G.owners().length + L(" in gioco", " in play");
     updateTrade();
+    updateHistory();
   }
   // pannello Tratte: valore in miliardi, stato (attiva, bloccata da chi, sospesa per guerra)
   const KIND = { mare: L("Mare", "Sea"), terra: L("Terra", "Land"), aria: L("Aria", "Air") };
@@ -100,6 +101,68 @@
     }
   }
   const pct = (m) => (m >= 1 ? "+" : "−") + Math.round(Math.abs(m - 1) * 100) + "%";
+
+  // pannello Storia: territori dei 6 imperi più grandi della stagione, un punto a round (state.hist del motore).
+  // Colori = palette dell'app (validata per daltonici sullo sfondo scuro); legenda sempre presente con i valori;
+  // passando sul grafico una linea verticale mostra i numeri di quel round.
+  const HCOL = ["#3987e5", "#d95926", "#199e70", "#c98500", "#d55181", "#9085e9"];
+  const SVGNS = "http://www.w3.org/2000/svg";
+  const sv = (tag, at) => { const e = document.createElementNS(SVGNS, tag); for (const k in at) e.setAttribute(k, at[k]); return e; };
+  function updateHistory() {
+    const box = $("#histChart"), leg = $("#histLeg"), read = $("#histRead");
+    if (!box || openPaneId !== "hist") return;
+    const hist = G.state.hist || [];
+    box.replaceChildren(); leg.replaceChildren(); read.textContent = "";
+    if (hist.length < 2) { leg.append(el("li", "empty", L("Il grafico si riempie round dopo round.", "The chart fills in round by round."))); return; }
+    const peak = {};
+    for (const [, s] of hist) for (const o in s) peak[o] = Math.max(peak[o] || 0, s[o]);
+    const series = Object.keys(peak).sort((a, b) => peak[b] - peak[a]).slice(0, 6);
+    const W = 266, H = 150, pl = 24, pr = 6, pt = 6, pb = 18;
+    const r0 = hist[0][0], r1 = hist[hist.length - 1][0], ymax = Math.max(4, ...series.map((o) => peak[o]));
+    const X = (r) => pl + ((r - r0) / Math.max(1, r1 - r0)) * (W - pl - pr), Y = (v) => pt + (1 - v / ymax) * (H - pt - pb);
+    const svg = sv("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": L("Territori dei 6 imperi più grandi nel tempo", "Territories of the 6 largest empires over time") });
+    const step = ymax > 80 ? 40 : ymax > 40 ? 20 : ymax > 20 ? 10 : 5;
+    for (let v = 0; v <= ymax; v += step) {
+      svg.append(sv("line", { x1: pl, x2: W - pr, y1: Y(v), y2: Y(v), stroke: "rgba(255,255,255,0.07)" }));
+      const t = sv("text", { x: pl - 4, y: Y(v) + 3, "text-anchor": "end", class: "ax" }); t.textContent = v; svg.append(t);
+    }
+    const tA = sv("text", { x: pl, y: H - 4, class: "ax" }); tA.textContent = "R" + r0;
+    const tB = sv("text", { x: W - pr, y: H - 4, "text-anchor": "end", class: "ax" }); tB.textContent = "R" + r1;
+    svg.append(tA, tB);
+    series.forEach((o, si) => {
+      const first = hist.findIndex(([, s]) => s[o]);
+      let last = -1; hist.forEach(([, s], i) => { if (s[o]) last = i; });
+      const pts = [];
+      for (let i = first; i <= Math.min(hist.length - 1, last + 1); i++) pts.push(X(hist[i][0]).toFixed(1) + "," + Y(hist[i][1][o] || 0).toFixed(1));
+      svg.append(sv("path", { d: "M" + pts.join("L"), fill: "none", stroke: HCOL[si], "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }));
+      if (last === hist.length - 1) svg.append(sv("circle", { cx: X(hist[last][0]), cy: Y(hist[last][1][o]), r: 4, fill: HCOL[si], stroke: "#0b1320", "stroke-width": 2 }));
+    });
+    const hx = sv("line", { y1: pt, y2: H - pb, stroke: "rgba(255,255,255,0.4)", visibility: "hidden" });
+    const hit = sv("rect", { x: pl, y: 0, width: W - pl - pr, height: H, fill: "transparent" });
+    svg.append(hx, hit);
+    box.append(svg);
+    // legenda: colore, bandiera, nome, territori adesso (massimo nella stagione)
+    const now = counts();
+    series.forEach((o, si) => {
+      const li = el("li"), chip = el("i"); chip.style.background = HCOL[si];
+      li.append(chip, flagImg(o), el("span", "nm", G.name(o)), el("span", "v", now[o] ? String(now[o]) : "—"));
+      li.title = `${G.name(o)} · ${L("massimo", "peak")} ${peak[o]}`;
+      leg.append(li);
+    });
+    const show = (i) => {
+      const [rr, s] = hist[i];
+      hx.setAttribute("x1", X(rr)); hx.setAttribute("x2", X(rr)); hx.setAttribute("visibility", "visible");
+      const rows = series.map((o, si) => [si, s[o] || 0, o]).filter((q) => q[1]).sort((a, b) => b[1] - a[1]).slice(0, 3);
+      read.textContent = `R${rr} · ` + (rows.length ? rows.map(([, v, o]) => `${G.name(o)} ${v}`).join(" · ") : "—");
+    };
+    hit.addEventListener("pointermove", (ev) => {
+      const b = svg.getBoundingClientRect(), r = r0 + (((ev.clientX - b.left) / b.width) * W - pl) / (W - pl - pr) * (r1 - r0);
+      let i = 0; for (let j = 0; j < hist.length; j++) if (Math.abs(hist[j][0] - r) < Math.abs(hist[i][0] - r)) i = j;
+      show(i);
+    });
+    hit.addEventListener("pointerleave", () => { hx.setAttribute("visibility", "hidden"); read.textContent = L("Passa sul grafico per i valori di ogni round", "Hover the chart for each round's values"); });
+    read.textContent = L("Passa sul grafico per i valori di ogni round", "Hover the chart for each round's values");
+  }
   function feed(round, parts, cls) {
     const li = el("li", cls || "");
     li.append(el("span", "r", "R" + round));
@@ -317,7 +380,7 @@
     $("#bReplay").onclick = () => { $("#summary").classList.add("hidden"); play(); };
     // barra laterale: clic sulla linguetta apre il pannello, di nuovo clic lo chiude; N apre/chiude (come in Blender)
     for (const t of document.querySelectorAll(".tab")) t.onclick = () => openPane(t.dataset.pane === openPaneId ? null : t.dataset.pane);
-    try { const last = localStorage.getItem("alea.pane"); if (["board", "feedBox", "trade"].includes(last)) openPane(last, true); } catch (e) { /* senza memoria: parte chiusa */ }
+    try { const last = localStorage.getItem("alea.pane"); if (["board", "feedBox", "trade", "hist"].includes(last)) openPane(last, true); } catch (e) { /* senza memoria: parte chiusa */ }
     // tratte commerciali sulla mappa: accese di base, il pulsante (o il tasto T) le spegne; la scelta resta
     const setRoutes = (v, quiet) => {
       if (window.GD_ROTTE) window.GD_ROTTE.set(v);
@@ -343,6 +406,7 @@
     openPaneId = id; if (id) lastPaneId = id;
     for (const p of document.querySelectorAll(".pane")) p.classList.toggle("hidden", p.id !== id);
     for (const t of document.querySelectorAll(".tab")) t.setAttribute("aria-selected", String(t.dataset.pane === id));
+    if (id === "hist" && G.state) updateHistory();
     if (!quiet) try { if (id) localStorage.setItem("alea.pane", id); else localStorage.removeItem("alea.pane"); } catch (e) { /* niente */ }
   }
   function explore() {
@@ -407,7 +471,7 @@
     attr("#map", "aria-label", "World map of the empires"); attr("#side", "aria-label", "Panels"); attr("#ctrl", "aria-label", "Episode controls");
     attr("#next", "title", "Next episode"); attr("#bSpeed", "aria-label", "Speed"); attr("#bSkip", "aria-label", "Skip to the end of the episode");
     attr("#bRoutes", "aria-label", "Trade routes on the map"); attr("#bRoutes", "title", "Trade routes (T)");
-    set("#tabBoard", "Empires"); set("#tabFeed", "Log"); set("#tabTrade", "Routes");
+    set("#tabBoard", "Empires"); set("#tabFeed", "Log"); set("#tabTrade", "Routes"); set("#tabHist", "History"); set("#hist .ph span", "History of the season");
     set("#board .ph span", "Empires"); set("#feedBox .ph span", "Log"); set("#feedBox .hint", "N to close"); set("#trade .ph span", "Routes");
     set("#trade .legend .k.mare", "Sea"); set("#trade .legend .k.terra", "Land"); set("#trade .legend .k.aria", "Air");
     set("#trade .legend span:last-child", "value in billions per year · T shows/hides");

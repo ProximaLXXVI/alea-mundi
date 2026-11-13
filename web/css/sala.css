@@ -97,7 +97,20 @@ button { font: inherit; color: inherit; }
 .k.terra { color: #f0b44c; background: rgba(240, 180, 76, 0.12); }
 .k.aria { color: #ececf6; background: rgba(236, 236, 246, 0.1); }
 .trade .legend { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 12px 10px; border-top: 1px solid var(--panel-line); font-size: 10px; color: var(--muted); }
-.card .st.fx { color: #f0b44c; }
+.card .st.fx { color: #f0b44c; }
+/* pannello Storia */
+.hist .hc { padding: 8px 12px 0; }
+.hist .hc svg { display: block; width: 100%; height: auto; touch-action: none; }
+.hist .hc .ax { font: 9px var(--mono); fill: var(--muted); }
+.hist .hr { padding: 2px 12px 6px; font-size: 10px; color: var(--muted); min-height: 14px; }
+.hist ol { list-style: none; margin: 0; padding: 0 0 8px; overflow-y: auto; }
+.hist li { display: grid; grid-template-columns: 10px 24px 1fr auto; align-items: center; gap: 8px; padding: 4px 12px; font-size: 12px; }
+.hist li i { width: 10px; height: 10px; border-radius: 3px; }
+.hist li .flag { width: 24px; height: 16px; border-radius: 2px; }
+.hist li .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hist li .v { font: 11px var(--mono); color: var(--muted); }
+.hist li.empty { display: block; color: var(--muted); }
+
 #bRoutes { opacity: 0.45; }
 #bRoutes.on { opacity: 1; color: #5fb4ff; }
 
