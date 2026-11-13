@@ -1,6 +1,7 @@
 // Alea Mundi — tratte commerciali sulla mappa (dati in GD.game.state.eco, vedi js/economia.js).
 // Le tratte attive non hanno una linea fissa: si vede il mezzo (nave, aereo, convoglio) con una scia che si dissolve.
-// Navi: dal porto vero (js/porti.js) lungo la rete delle rotte marittime (stretti, canali, capi), mai sopra la terra.
+// Navi: dal porto vero (js/porti.js) sulla rotta più breve in mare (js/mare-rotta.js: griglia controllata sulle coste vere,
+// stretti e canali), mai sopra la terra. La linea si disegna dritta in lon/lat, come è stata controllata.
 // Aerei: rotta ortodromica (la più breve sul globo, la curva dei voli lunghi). Convogli: da centro a centro tra vicini.
 // Più valore = scia più spessa e più mezzi (fino a 3). Bloccate: rosse tratteggiate con una croce; sospese per
 // guerra: rosse puntinate. Disegnate da js/map.js (M.overlay) in coordinate mondo: seguono zoom e spostamenti.
@@ -8,7 +9,7 @@
 (function () {
   "use strict";
   const GD = window.GD, G = GD.game, M = GD.map, CEN = window.GD_CENTRI || {};
-  const PORTI = window.GD_PORTI || {}, MARE = window.GD_MARE || { n: {}, e: [] };
+  const PORTI = window.GD_PORTI || {}, ROTTA = window.GD_MARE_ROTTA;
   const COL = { mare: "95,180,255", terra: "240,180,76", aria: "236,236,246" };
   const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const d3 = window.d3;
@@ -16,36 +17,20 @@
 
   // ---------- geometria ----------
   const gd = (p, q) => d3.geoDistance(p, q); // radianti
-  const NODES = MARE.n, ADJ = {};
-  for (const s of MARE.e) { const [a, b] = s.split(" "), d = gd(NODES[a], NODES[b]); (ADJ[a] = ADJ[a] || []).push([b, d]); (ADJ[b] = ADJ[b] || []).push([a, d]); }
-  const near = (p) => Object.keys(NODES).map((k) => [k, gd(p, NODES[k])]).sort((x, y) => x[1] - y[1]).slice(0, 2);
-  // rotta marittima più corta tra due porti: Dijkstra sulla rete (ogni porto si aggancia ai due nodi più vicini)
-  function seaRoute(pa, pb) {
-    const direct = gd(pa, pb);
-    if (direct < 0.05) return { d: direct, pts: [pa, pb] }; // porti vicini (~300 km): dritto
-    const end = new Map(near(pb).map(([k, d]) => [k, d]));
-    const dist = { S: 0 }, prev = {}, done = new Set();
-    for (const [k, d] of near(pa)) { dist[k] = d; prev[k] = "S"; }
-    for (;;) {
-      let u = null;
-      for (const k in dist) if (!done.has(k) && (u === null || dist[k] < dist[u])) u = k;
-      if (u === null || u === "E") break;
-      done.add(u);
-      const nb = (ADJ[u] || []).slice();
-      if (end.has(u)) nb.push(["E", end.get(u)]);
-      for (const [v, w] of nb) if (!done.has(v) && (dist[v] == null || dist[u] + w < dist[v])) { dist[v] = dist[u] + w; prev[v] = u; }
-    }
-    if (dist.E == null) return { d: direct, pts: [pa, pb] };
-    const path = [];
-    for (let k = prev.E; k && k !== "S"; k = prev[k]) path.unshift(NODES[k]);
-    return { d: dist.E, pts: [pa, ...path, pb] };
-  }
-  // punti geografici → linea in coordinate mondo, archi densificati sul globo; spezzata dove passa l'antimeridiano
-  function build(ll) {
+  // punti geografici → linea in coordinate mondo; spezzata dove passa l'antimeridiano.
+  // lin = tratti dritti in lon/lat (navi: è la linea controllata sulle coste), altrimenti archi sul globo (aerei).
+  function build(ll, lin) {
     const pts = [];
     for (let i = 0; i < ll.length; i++) {
       if (i === 0) { pts.push(ll[0]); continue; }
-      const a = ll[i - 1], b = ll[i], n = Math.max(1, Math.ceil((gd(a, b) * 6371) / 220)), f = d3.geoInterpolate(a, b);
+      const a = ll[i - 1], b = ll[i];
+      if (lin) {
+        let dl = b[0] - a[0]; if (dl > 180) dl -= 360; else if (dl < -180) dl += 360;
+        const n = Math.max(1, Math.ceil(Math.max(Math.abs(dl), Math.abs(b[1] - a[1])) / 0.5));
+        for (let j = 1; j <= n; j++) { const lo = a[0] + (dl * j) / n; pts.push([((((lo + 180) % 360) + 360) % 360) - 180, a[1] + ((b[1] - a[1]) * j) / n]); }
+        continue;
+      }
+      const n = Math.max(1, Math.ceil((gd(a, b) * 6371) / 220)), f = d3.geoInterpolate(a, b);
       for (let j = 1; j <= n; j++) pts.push(f(j / n));
     }
     const out = [], cum = [0];
@@ -85,15 +70,18 @@
     return { p, c: cum, L: tot };
   }
   const cache = new Map();
+  let budget = 3;
   function geom(t) {
     const key = t.id + "|" + t.a + "|" + t.b + "|" + t.k;
     if (cache.has(key)) return cache.get(key);
     let g = null;
     if (!M.project || !d3) return null;
-    if (t.k === "mare" && PORTI[t.a] && PORTI[t.b]) {
-      let best = null;
-      for (const pa of PORTI[t.a]) for (const pb of PORTI[t.b]) { const r = seaRoute(pa, pb); if (!best || r.d < best.d) best = r; }
-      g = build(best.pts);
+    if (t.k === "mare") {
+      // calcolo della rotta: al massimo 3 nuove per disegno, così all'apertura il sito non si blocca
+      if (budget <= 0) return null;
+      budget--;
+      const r = ROTTA && PORTI[t.a] && PORTI[t.b] ? ROTTA.route(t.a, t.b) : null;
+      g = r ? build(r.pts, true) : null; // senza rotta in mare la nave non si disegna: mai una linea sopra la terra
     } else if (CEN[t.a] && CEN[t.b]) {
       // aerei: ortodromica; se passa vicino al polo (che su questa mappa è tutto il bordo alto) un arco disegnato
       // sulla mappa, che esce da un lato e rientra dall'altro quando serve. Convogli: da centro a centro.
@@ -148,6 +136,7 @@
   function draw(X, k, now, fight) {
     const st = G.state, e = st && st.eco;
     if (!on || !e || !e.r.length) return;
+    budget = 3;
     X.save();
     X.lineCap = "round";
     const A0 = fight ? 0.22 : 1;

@@ -128,17 +128,8 @@
   GD.hintColor = (id) => { const e = flags.get(GD.game.flagSrc(id)); return e && e.hex ? e.hex : null; };
 
   // disegna la bandiera "a coprire" il rettangolo r; pxScale = pixel reali per unità
-  // stretch: deformazione massima ammessa per far vedere più bandiera su territori molto larghi o stretti
-  // quanto una bandiera può allungarsi per seguire la forma del paese prima di essere tagliata:
-  // con 1 la Russia (larga e bassa) mostrava solo la striscia blu centrale (segnalato da Andrea 13/11/2026)
-  const FLAG_STRETCH = 1.35;
-  // La bandiera resta intera (al massimo allungata di FLAG_STRETCH) al centro del riquadro e i suoi bordi
-  // proseguono fino a riempirlo: le strisce della Russia continuano ai lati, quelle della Mongolia sopra e sotto,
-  // e stemmi e simboli restano sempre visibili. Prima la bandiera si allungava o si tagliava per coprire tutto
-  // e si perdevano i simboli (Russia solo blu, Impero Mongolo irriconoscibile: Andrea 13/11/2026).
-  // R (facoltativo) = rettangolo esterno da coprire, di solito tutto l'impero: i bordi della bandiera proseguono fin lì,
-  // angoli compresi. Prima arrivavano solo al riquadro centrale e il resto dell'impero prendeva il colore principale
-  // in tinta unita (Yemen con un blocco rosso di fianco: Andrea 13/11/2026).
+  // Ora serve solo per le icone (schede, elenchi); sulla mappa gli imperi usano fillFlag (bandiera stesa, mai tagliata).
+  // stretch: deformazione massima ammessa; R (facoltativo) = rettangolo esterno coperto prolungando i bordi.
   function drawFlag(X, src, r, pxScale, stretch = 1, R = r) {
     const e = flagEntry(src);
     const rw = r[2] - r[0], rh = r[3] - r[1];
@@ -162,6 +153,17 @@
     if (R0 > ov && T0 > ov) X.drawImage(L, cw - k - 1, k, 1, 1, x + w - ov, y0, R0 + ov, T0 + ov);
     if (L0 > ov && B0 > ov) X.drawImage(L, k, ch - k - 1, 1, 1, x0, y + h - ov, L0 + ov, B0 + ov);
     if (R0 > ov && B0 > ov) X.drawImage(L, cw - k - 1, ch - k - 1, 1, 1, x + w - ov, y + h - ov, R0 + ov, B0 + ov);
+  }
+
+  // Bandiera di un impero: stesa su tutto il riquadro r, allungata quanto serve, mai tagliata e senza colori aggiunti.
+  // Niente più bordi prolungati né tinte unite ai lati (Messico sugli Stati Uniti con California verde e sud in
+  // tinta unita; Andrea 13/11/2026: "piuttosto teniamole stretchate, ma nessun altro colore oltre alla bandiera").
+  function fillFlag(X, src, r, pxScale) {
+    const e = flagEntry(src), w = r[2] - r[0], h = r[3] - r[1];
+    if (!(w > 0 && h > 0)) return;
+    const ov = 0.75 / pxScale; // un pixel scarso di margine: niente orlo trasparente sulla costa al bordo del riquadro
+    if (!e.ready) { X.fillStyle = e.avg; X.fillRect(r[0] - ov, r[1] - ov, w + 2 * ov, h + 2 * ov); return; }
+    X.drawImage(bestLod(e, Math.max(w, h * e.ar) * pxScale), r[0] - ov, r[1] - ov, w + 2 * ov, h + 2 * ov);
   }
 
   // ---------------- proiezione e geometrie ----------------
@@ -265,7 +267,6 @@
           if (gap(cl.rect, er) <= s * 0.3) { er = union(er, cl.rect); main.add(cl); grew = true; }
         }
       }
-      er = coreRect([...main], er);
       for (const cl of list) {
         const key = main.has(cl) ? er.map((v) => v.toFixed(1)).join(",") : "solo";
         if (cl.erKey !== key && cl.erKey !== undefined) bmpRects.push(cl.b);
@@ -280,26 +281,6 @@
     if (!bmpLastFull) bmpFull = true;
     M.render();
   };
-  // riquadro della bandiera di un impero: il grosso delle sue terre, non tutto il rettangolo che lo contiene.
-  // Con imperi grandi o a forma di L (Russia + Mongolia + Cina, isole lontane) il rettangolo intero era quasi tutto
-  // mare o vuoto e si vedeva solo un pezzo di bandiera (segnalato da Andrea 13/11/2026). Si tagliano le code:
-  // il 5% delle terre più a ovest/est/nord/sud, pesando ogni territorio per la sua superficie.
-  const CORE_TRIM = 0.05;
-  function coreRect(list, fallback) {
-    const boxes = [];
-    for (const cl of list) for (const id of cl.ids) { const c = C[id]; if (c && c.a > 0) boxes.push([c.core, c.a]); }
-    if (boxes.length < 2) return fallback;
-    const q = (axis, f) => {
-      const lo = axis ? 1 : 0, hi = axis ? 3 : 2;
-      let a = Infinity, b = -Infinity, tot = 0;
-      for (const [r, w] of boxes) { a = Math.min(a, r[lo]); b = Math.max(b, r[hi]); tot += w; }
-      const cdf = (x) => { let s0 = 0; for (const [r, w] of boxes) { const d = r[hi] - r[lo]; s0 += w * (d <= 0 ? (x >= r[lo] ? 1 : 0) : Math.min(1, Math.max(0, (x - r[lo]) / d))); } return s0 / tot; };
-      for (let i = 0; i < 40; i++) { const m = (a + b) / 2; if (cdf(m) < f) a = m; else b = m; }
-      return (a + b) / 2;
-    };
-    const r = [q(0, CORE_TRIM), q(1, CORE_TRIM), q(0, 1 - CORE_TRIM), q(1, 1 - CORE_TRIM)];
-    return r[2] - r[0] > 1 && r[3] - r[1] > 1 ? r : fallback;
-  }
   function makeCluster(o, ids) {
     let str = "", b = null, area = 0, maxA = -1, big = null;
     for (const id of ids) { const c = C[id]; str += c.str; b = union(b, c.b); area += c.a; if (c.a > maxA) { maxA = c.a; big = c; } }
@@ -323,16 +304,18 @@
   function drawCluster(X, cl, pxs, src, erO) {
     if (vcol) { X.fillStyle = vcol[cl.o] || "#3d4b55"; X.fill(cl.path); return; }
     src = src || GD.game.flagSrc(cl.o);
-    const e = flagEntry(src), er = erO !== undefined ? erO : cl.er === undefined ? cl.rect : cl.er;
-    const solid = e.dom || e.avg;
-    if (!er) { X.fillStyle = solid; X.fill(cl.path); return; }
+    // riquadro: quello comune del corpo principale dell'impero; i pezzi staccati e lontani usano il proprio
+    const er = (erO !== undefined ? erO : cl.er) || cl.rect;
     X.save();
     X.clip(cl.path);
-    // fondo col colore principale: le code dell'impero fuori dal riquadro della bandiera non restano vuote
-    X.fillStyle = solid; X.fill(cl.path);
-    drawFlag(X, src, er, pxs, FLAG_STRETCH, cl.b || er); // i bordi della bandiera coprono tutto l'impero
+    fillFlag(X, src, er, pxs);
     X.restore();
-    // isole lontane comprese: prendono anche loro il prolungamento della bandiera, mai una tinta unita inventata
+    // isole e pezzi fuori dal riquadro: ognuno con la bandiera intera in piccolo, mai una tinta unita
+    const slack = Math.max(er[2] - er[0], er[3] - er[1]) * 0.01;
+    for (const p of cl.outliers) {
+      if (inside(p.b, er, slack)) continue;
+      X.save(); X.clip(p.p); fillFlag(X, src, p.b, pxs); X.restore();
+    }
   }
   function strokeBorders(X, list, pxs) {
     X.lineJoin = "round";
@@ -527,7 +510,7 @@
       const p = new Path2D();
       p.rect(b[0] - 1, b[1] - 1, b[2] - b[0] + 2, b[3] - b[1] + 2);
       p.moveTo(f.ox + rad, f.oy); p.arc(f.ox, f.oy, rad, 0, Math.PI * 2);
-      ctx.save(); ctx.clip(p, "evenodd"); if (f.col) { ctx.fillStyle = f.col; ctx.fill(C[f.id].path); } else drawFlag(ctx, f.src, f.rect, pxs, FLAG_STRETCH); ctx.restore();
+      ctx.save(); ctx.clip(p, "evenodd"); if (f.col) { ctx.fillStyle = f.col; ctx.fill(C[f.id].path); } else fillFlag(ctx, f.src, f.rect, pxs); ctx.restore();
       ctx.beginPath(); ctx.arc(f.ox, f.oy, rad, 0, Math.PI * 2);
       ctx.strokeStyle = `rgba(255,255,255,${0.75 * (1 - e)})`; ctx.lineWidth = 2.2 / k; ctx.stroke();
       ctx.restore();

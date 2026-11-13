@@ -13,6 +13,10 @@ on:
         description: "Gioca un episodio anche fuori orario"
         type: boolean
         default: false
+      solo_sito:
+        description: "Pubblica solo il sito aggiornato (codice nuovo), senza giocare un episodio"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -46,16 +50,17 @@ jobs:
       - name: Gioca l'episodio
         id: ep
         run: |
+          if [ "${{ inputs.solo_sito }}" = "true" ]; then echo "pubblica=1" >> "$GITHUB_OUTPUT"; echo "solo il sito: nessun episodio"; exit 0; fi
           ARGS="--dati dati --solo-ultimo"
           if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ inputs.forza }}" != "true" ]; then ARGS="$ARGS --solo-se-orario"; fi
           node server/episodio.js $ARGS
 
       - name: Prepara il sito
-        if: steps.ep.outputs.fatto == '1'
+        if: steps.ep.outputs.fatto == '1' || steps.ep.outputs.pubblica == '1'
         run: node build/web-build.js --dati dati
 
       - name: Pubblica su Cloudflare Pages
-        if: steps.ep.outputs.fatto == '1'
+        if: steps.ep.outputs.fatto == '1' || steps.ep.outputs.pubblica == '1'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

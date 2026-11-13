@@ -3,6 +3,7 @@
   const GD = (window.GD = window.GD || {});
   const META = window.GEO_DATA.meta;
   const IDS = Object.keys(META);
+  const MAPFLAGS = new Set(["u-maghreb", "b-af"]); // bandiere che disegnano una cartina dei territori (vedi mapOk)
   GD.META = META;
   GD.IDS = IDS;
 
@@ -109,7 +110,19 @@
       if (n && n.flag) {
         const f = n.flag;
         if (f[0] === "=") return (META[f.slice(1)] && window.FLAG_DATA[META[f.slice(1)].f]) || GD.fallbackFlag(id);
-        if (/^[hub]-/.test(f)) return window.FLAG_DATA[f] || GD.fallbackFlag(id);
+        if (/^[hub]-/.test(f)) {
+          // bandiera con cartina e territori che non corrispondono (anche nelle partite già in corso, prima del controllo):
+          // torna la bandiera del fondatore (Andrea 13/11/2026, Unione del Maghreb Arabo senza il Sahara Occidentale)
+          if (MAPFLAGS.has(f) && !this.mapOk(f, this.ownedBy(id))) {
+            const b = this.baseOf(id).flag;
+            if (b && b !== f && !MAPFLAGS.has(b)) {
+              if (b[0] === "=") return (META[b.slice(1)] && window.FLAG_DATA[META[b.slice(1)].f]) || GD.fallbackFlag(id);
+              return /^[hub]-/.test(b) ? window.FLAG_DATA[b] || GD.fallbackFlag(id) : b;
+            }
+            return (META[id] && window.FLAG_DATA[META[id].f]) || GD.fallbackFlag(id);
+          }
+          return window.FLAG_DATA[f] || GD.fallbackFlag(id);
+        }
         return f;
       }
       const f = META[id] && META[id].f;
@@ -1163,6 +1176,7 @@
     // bandiere che disegnano una cartina: si usano solo se l'impero possiede i territori disegnati, altrimenti
     // resta la bandiera del fondatore (Andrea 13/11/2026: Unione del Maghreb Arabo con il Sahara Occidentale ancora indipendente)
     mapOk(flag, ids) {
+      if (!MAPFLAGS.has(flag)) return true;
       const set = new Set(ids);
       if (flag === "u-maghreb") return ["MAR", "DZA", "TUN", "LBY", "MRT", "SAH"].every((x) => set.has(x));
       if (flag === "b-af") { const af = IDS.filter((x) => META[x].cont === "Africa" && !META[x].parent); return af.filter((x) => set.has(x)).length >= 0.9 * af.length; }
