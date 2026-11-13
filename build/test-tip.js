@@ -24,5 +24,12 @@ const BASE = process.argv[2] || "http://localhost:8378", wait = (ms) => new Prom
   await p.click("#bWatch"); await wait(5000);
   await prova("episodio");
   await p.screenshot({ path: path.join(__dirname, "shots", "tip-episodio.png") });
+  // modalità libera (Gioca tu): mondo nuovo
+  await p.goto(BASE + "/", { waitUntil: "load" });
+  await p.waitForFunction(() => !document.querySelector("#bFree").disabled, { timeout: 30000 });
+  await p.click("#bFree"); await wait(800); await p.click("#fNew"); await wait(6000);
+  await prova("libera");
+  await p.screenshot({ path: path.join(__dirname, "shots", "tip-libera.png") });
+  console.log("sopra la mappa:", await p.evaluate(() => { const e = document.elementFromPoint(800, 300); return e && (e.id || e.className || e.tagName); }));
   console.log("errori:", errs.length ? errs : "nessuno"); await b.close();
 })();
