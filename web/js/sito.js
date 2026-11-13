@@ -494,6 +494,7 @@
     $("#bMap").onclick = () => { if (!ep) return; $("#intro").classList.add("hidden"); explore(); };
     $("#bExplore").onclick = () => { $("#summary").classList.add("hidden"); };
     $("#bReplay").onclick = () => { $("#summary").classList.add("hidden"); play(); };
+    $("#bShare").onclick = () => { const b = $("#bShare"); b.disabled = true; shareCard().finally(() => { b.disabled = false; }); };
     $("#bFree").onclick = () => { $("#intro").classList.add("hidden"); freeMenu(); };
     $("#bMio").onclick = () => { if (G.state) mioMenu(); };
     $("#mioOk").onclick = () => { $("#mioBox").classList.add("hidden"); mioSet($("#mioSel").value); };
@@ -601,6 +602,61 @@
         $("#next").replaceChildren(b);
       }
     } catch (e) { /* rete assente: si riprova */ }
+  }
+
+  // ---------- condivisione: immagine riassunto 1200×675 ----------
+  function wrap(x, text, maxW) {
+    const out = []; let line = "";
+    for (const w of String(text).split(" ")) { const t = line ? line + " " + w : w; if (x.measureText(t).width > maxW && line) { out.push(line); line = w; } else line = t; }
+    if (line) out.push(line);
+    return out;
+  }
+  const loadI = (src) => new Promise((res) => { if (!src) return res(null); const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
+  async function shareCard() {
+    const Wc = 1200, Hc = 675, c = document.createElement("canvas"); c.width = Wc; c.height = Hc;
+    const x = c.getContext("2d"), map = $("#map"), PW = 460;
+    x.fillStyle = "#08131c"; x.fillRect(0, 0, Wc, Hc);
+    // mappa: riempie la parte sinistra (com'è adesso sullo schermo)
+    const mw = Wc - PW + 40, k = Math.min(mw / map.width, (Hc * 1.25) / map.height); // tutta la larghezza del mondo
+    x.drawImage(map, (mw - map.width * k) / 2, (Hc - map.height * k) / 2, map.width * k, map.height * k);
+    const g = x.createLinearGradient(Wc - PW - 80, 0, Wc - PW + 20, 0); g.addColorStop(0, "rgba(8,19,28,0)"); g.addColorStop(1, "rgba(8,19,28,0.97)");
+    x.fillStyle = g; x.fillRect(Wc - PW - 80, 0, 100, Hc); x.fillStyle = "rgba(8,19,28,0.97)"; x.fillRect(Wc - PW + 20, 0, PW, Hc);
+    const X0 = Wc - PW + 44, F = (w, s) => `${w} ${s}px "Segoe UI", system-ui, sans-serif`;
+    let y = 58;
+    x.fillStyle = "#5fd4ff"; x.font = F(800, 26); x.fillText(NOME.toUpperCase().split("").join(" "), X0, y);
+    y += 30; x.fillStyle = "#9fb3c2"; x.font = F(600, 15);
+    x.fillText(libera ? L(`LA MIA PARTITA · ROUND ${ep.round[0]}–${ep.round[1]}`, `MY GAME · ROUNDS ${ep.round[0]}–${ep.round[1]}`) : L(`STAGIONE ${ep.stagione} · EPISODIO ${ep.episodio}`, `SEASON ${ep.stagione} · EPISODE ${ep.episodio}`), X0, y);
+    y += 44; x.fillStyle = "#f4f7f9"; x.font = F(800, 30);
+    for (const ln of wrap(x, $("#sumH").textContent, PW - 70).slice(0, 2)) { x.fillText(ln, X0, y); y += 36; }
+    y += 8; x.font = F(700, 13); x.fillStyle = "#ffd36b"; x.fillText(L("PIÙ TERRITORI", "MOST TERRITORIES"), X0, y); y += 14;
+    const rows = G.ranking("count").slice(0, 5);
+    const flags = await Promise.all(rows.map((r) => loadI(G.flagSrc(r.o))));
+    rows.forEach((r, i) => {
+      y += 34;
+      if (flags[i]) x.drawImage(flags[i], X0, y - 20, 36, 24);
+      x.fillStyle = "#f4f7f9"; x.font = F(600, 17);
+      let nm = G.name(r.o); while (x.measureText(nm).width > PW - 175 && nm.length > 4) nm = nm.slice(0, -2);
+      x.fillText(nm === G.name(r.o) ? nm : nm + "…", X0 + 48, y - 2);
+      x.fillStyle = "#5fd4ff"; x.font = F(700, 17); x.textAlign = "right"; x.fillText(String(r.count), Wc - 40, y - 2); x.textAlign = "left";
+    });
+    const key = [...document.querySelectorAll("#sumKey li")].map((li) => li.textContent);
+    if (key.length) {
+      y += 40; x.font = F(700, 13); x.fillStyle = "#ffd36b"; x.fillText(L("MOMENTO CHIAVE", "KEY MOMENT"), X0, y); y += 26;
+      x.font = F(500, 16); x.fillStyle = "#dfe8ee";
+      for (const ln of wrap(x, key[0], PW - 80).slice(0, 3)) { x.fillText(ln, X0, y); y += 22; }
+    }
+    if (mioOk()) { y += 18; x.font = F(600, 15); x.fillStyle = "#ffd36b"; for (const ln of wrap(x, "★ " + mioStato(), PW - 80).slice(0, 2)) { x.fillText(ln, X0, y); y += 20; } }
+    x.fillStyle = "#9fb3c2"; x.font = F(500, 14);
+    x.fillText(location.host + L(" · episodi alle 9, 14 e 20", " · episodes at 9, 14 and 20 CET"), X0, Hc - 30);
+    let blob = null;
+    try { blob = await new Promise((res) => c.toBlob(res, "image/png")); } catch (e) { blob = null; }
+    if (!blob) { say(L("Immagine non disponibile", "Image not available")); return; }
+    const name = `alea-mundi-${libera ? "mia-partita" : ep.id || "episodio"}.png`;
+    const file = new File([blob], name, { type: "image/png" });
+    const text = L(`${$("#sumH").textContent} — ${NOME}`, `${$("#sumH").textContent} — ${NOME}`);
+    try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: NOME, text: text + " " + location.origin }); return; } } catch (e) { if (e && e.name === "AbortError") return; }
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   }
 
   // ---------- il tuo paese ----------
@@ -749,7 +805,7 @@
     set("#bWatch", "▶ Watch the episode"); set("#bMap", "Go to the map");
     set("#sumK", "END OF EPISODE"); set("#sumH", "How the world has changed");
     const h3 = document.querySelectorAll("#summary h3"); if (h3[0]) h3[0].textContent = "Most territories"; if (h3[1]) h3[1].textContent = "Key moments";
-    set("#bExplore", "Explore the map"); set("#mioK", "YOUR COUNTRY"); set("#mioH", "Follow a country"); set("#mioOk", "Follow this country"); set("#mioNo", "Close");
+    set("#bExplore", "Explore the map"); set("#bShare", "Share"); set("#mioK", "YOUR COUNTRY"); set("#mioH", "Follow a country"); set("#mioOk", "Follow this country"); set("#mioNo", "Close");
     set("#mioP", "Pick a country: every episode we tell you what happens to it, who conquers it and when it is free again.");
     const ms = $("#mioSel"); if (ms) ms.setAttribute("aria-label", "Country to follow"); set("#bReplay", "Replay"); set("#bFree", "🎲 Play yourself"); set("#bLive", "Back to the live show");
     set("#freeK", "FREE PLAY"); set("#freeH", "Play yourself: go as far as you like");
