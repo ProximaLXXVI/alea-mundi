@@ -72,6 +72,11 @@ function main() {
   }
   const G = caricaMotore();
   let partita = leggi("stato.json", null);
+  // c'è già stato almeno un episodio ma lo stato manca o è illeggibile (rete, file rovinato): ci si ferma.
+  // Senza questo controllo partirebbe una stagione nuova e il salvataggio cancellerebbe la partita in corso.
+  if (!partita && fs.existsSync(path.join(DATI, "ultimo.json")) && !process.argv.includes("--nuova-stagione")) {
+    throw new Error("stato.json mancante o illeggibile ma ultimo.json esiste: episodio annullato (per ripartire da zero: --nuova-stagione)");
+  }
   const albo = leggi("albo.json", []);
 
   // stagione nuova: prima volta, oppure la stagione precedente è finita
@@ -125,7 +130,7 @@ function main() {
   const fine = G.state.over ? { vincitore: G.state.over.winner, nome: G.name(G.state.over.winner), round: G.state.over.round } : null;
   const episodio = {
     v: VERSIONE, id, stagione: partita.stagione, episodio: partita.episodio, at: ora.toISOString(),
-    round: [r0, G.state.round - 1], inizio, passi, classifica: classifica(G), fine,
+    round: [r0, G.state.over && passi.length && passi[passi.length - 1].k === "scontro" ? G.state.round : G.state.round - 1], inizio, passi, classifica: classifica(G), fine,
   };
 
   scrivi(path.join("episodi", id + ".json"), episodio);

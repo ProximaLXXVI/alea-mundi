@@ -236,15 +236,15 @@
     if (!last) { await W(900); $("#why").replaceChildren(B(L("Parità", "Stalemate")), L("Le forze si equivalgono: lo scontro riprende", "The forces are evenly matched: fighting resumes")); await W(900); }
   }
 
-  const KIT = { secession: "Indipendenza", revolt: "Insurrezione", civil: "Guerra civile", merge: "Unione", coup: "Cambio di regime", boom: "Congiuntura favorevole", crisis: "Calamità", rise: "Proclamazione", fall: "Collasso", election: "Elezioni", govcrisis: "Crisi di governo", war: "Guerra", ally: "Diplomazia", peace: "Pace", truce: "Armistizio", breach: "Violazione dei trattati", fed: "Unificazione", exit: "Secessione", unrest: "Disordini", reborn: "Restaurazione", trade: "Commercio", blockade: "Blocco navale", hijack: "Dirottamento", sabotage: "Sabotaggio", embargo: "Embargo", storm: "Rotte interrotte" };
-  const KEN = { secession: "Independence", revolt: "Uprising", civil: "Civil war", merge: "Union", coup: "Regime change", boom: "Windfall", crisis: "Calamity", rise: "Proclamation", fall: "Collapse", election: "Elections", govcrisis: "Government crisis", war: "War", ally: "Diplomacy", peace: "Peace", truce: "Armistice", breach: "Treaty violation", fed: "Unification", exit: "Secession", unrest: "Unrest", reborn: "Restoration", trade: "Trade", blockade: "Naval blockade", hijack: "Hijacking", sabotage: "Sabotage", embargo: "Embargo", storm: "Routes disrupted" };
+  const KIT = { secession: "Indipendenza", revolt: "Insurrezione", civil: "Guerra civile", merge: "Unione", coup: "Cambio di regime", boom: "Congiuntura favorevole", crisis: "Calamità", rise: "Proclamazione", fall: "Collasso", election: "Elezioni", govcrisis: "Crisi di governo", war: "Guerra", ally: "Diplomazia", peace: "Pace", truce: "Armistizio", breach: "Violazione dei trattati", fed: "Unificazione", exit: "Secessione", unrest: "Disordini", reborn: "Restaurazione", trade: "Commercio", blockade: "Blocco navale", hijack: "Dirottamento", sabotage: "Sabotaggio", embargo: "Embargo", storm: "Rotte interrotte", tradeclose: "Commercio interrotto" };
+  const KEN = { secession: "Independence", revolt: "Uprising", civil: "Civil war", merge: "Union", coup: "Regime change", boom: "Windfall", crisis: "Calamity", rise: "Proclamation", fall: "Collapse", election: "Elections", govcrisis: "Government crisis", war: "War", ally: "Diplomacy", peace: "Peace", truce: "Armistice", breach: "Treaty violation", fed: "Unification", exit: "Secession", unrest: "Unrest", reborn: "Restoration", trade: "Trade", blockade: "Naval blockade", hijack: "Hijacking", sabotage: "Sabotage", embargo: "Embargo", storm: "Routes disrupted", tradeclose: "Trade halted" };
   async function news(e, ms) {
     const K = EN ? KEN : KIT;
     $("#newsK").textContent = L("Ultim'ora · ", "Breaking · ") + (K[e.type] || L("Notizia", "News"));
     $("#newsT").textContent = e.tx || T(e.text);
     const n = $("#news"); n.classList.remove("hidden"); n.style.animation = "none"; void n.offsetWidth; n.style.animation = "";
     const ids = e.ids || (e.o != null ? G.ownedBy(e.o) : []);
-    const col = ["crisis", "war", "breach", "civil", "unrest", "blockade", "hijack", "sabotage", "embargo"].includes(e.type) ? "#ff6b6b" : ["ally", "peace", "truce", "trade"].includes(e.type) ? "#7fc8ff" : "#ffd36b";
+    const col = ["crisis", "war", "breach", "civil", "unrest", "blockade", "hijack", "sabotage", "embargo", "tradeclose"].includes(e.type) ? "#ff6b6b" : ["ally", "peace", "truce", "trade"].includes(e.type) ? "#7fc8ff" : "#ffd36b";
     M.flash(ids, col, 2200 / speed);
     for (const r of e.routes || (e.route ? [e.route] : [])) if (window.GD_ROTTE) window.GD_ROTTE.hot(r, col);
     await W(ms || 2400);

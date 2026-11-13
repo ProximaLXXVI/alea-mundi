@@ -9,7 +9,8 @@
 (function () {
   "use strict";
   const GD = window.GD, G = GD.game, M = GD.map, CEN = window.GD_CENTRI || {};
-  const PORTI = window.GD_PORTI || {}, ROTTA = window.GD_MARE_ROTTA;
+  const PORTI = window.GD_PORTI || {}, ROTTA = window.GD_MARE_ROTTA, AIR = window.GD_AEROPORTI || {};
+  const hubLL = (id) => AIR[id] || CEN[id];
   const COL = { mare: "95,180,255", terra: "240,180,76", aria: "236,236,246" };
   const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const d3 = window.d3;
@@ -69,6 +70,24 @@
     }
     return { p, c: cum, L: tot };
   }
+  // punto a metà del confine comune tra due territori (lon, lat), dai dati della mappa
+  const borders = new Map();
+  function border(a, b) {
+    const key = a < b ? a + "|" + b : b + "|" + a;
+    if (borders.has(key)) return borders.get(key);
+    let p = null;
+    try {
+      const topo = window.GEO_DATA && window.GEO_DATA.topology, tj = window.topojson;
+      if (topo && tj) {
+        const mesh = tj.mesh(topo, topo.objects.countries, (x, y) => x !== y && ((x.id === a && y.id === b) || (x.id === b && y.id === a)));
+        let best = null;
+        for (const l of mesh.coordinates || []) if (!best || l.length > best.length) best = l;
+        if (best && best.length) p = best[Math.floor(best.length / 2)];
+      }
+    } catch (e) { p = null; }
+    borders.set(key, p);
+    return p;
+  }
   const cache = new Map();
   let budget = 3;
   function geom(t) {
@@ -85,8 +104,16 @@
     } else if (CEN[t.a] && CEN[t.b]) {
       // aerei: ortodromica; se passa vicino al polo (che su questa mappa è tutto il bordo alto) un arco disegnato
       // sulla mappa, che esce da un lato e rientra dall'altro quando serve. Convogli: da centro a centro.
-      g = t.k === "aria" && polar(CEN[t.a], CEN[t.b]) ? arcWrap(CEN[t.a], CEN[t.b]) : build([CEN[t.a], CEN[t.b]]);
-      if (t.k === "terra") { const a = GD.centroid(t.a), b = GD.centroid(t.b); if (a && b) g = { p: [[a[0], a[1], false], [b[0], b[1], false]], c: [0, Math.hypot(b[0] - a[0], b[1] - a[1])], L: Math.hypot(b[0] - a[0], b[1] - a[1]) }; }
+      if (t.k === "aria") { const a = hubLL(t.a), b = hubLL(t.b); g = polar(a, b) ? arcWrap(a, b) : build([a, b]); }
+      if (t.k === "terra") {
+        const a = GD.centroid(t.a), b = GD.centroid(t.b), m = border(t.a, t.b);
+        const pts = a && b ? (m ? [a, M.project(m), b] : [a, b]).filter(Boolean) : null;
+        if (pts && pts.length >= 2) {
+          const c = [0];
+          for (let i = 1; i < pts.length; i++) c.push(c[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+          g = { p: pts.map((q) => [q[0], q[1], false]), c, L: c[c.length - 1] };
+        }
+      }
     }
     if (g && g.p.length < 2) g = null;
     cache.set(key, g);

@@ -19,6 +19,21 @@
     const s = Math.sin(((q[1] - p[1]) * rad) / 2) ** 2 + Math.cos(p[1] * rad) * Math.cos(q[1] * rad) * Math.sin(((q[0] - p[0]) * rad) / 2) ** 2;
     return Math.round(2 * R * Math.asin(Math.sqrt(s)));
   };
+  const kmLL = (p, q) => {
+    const s = Math.sin(((q[1] - p[1]) * rad) / 2) ** 2 + Math.cos(p[1] * rad) * Math.cos(q[1] * rad) * Math.sin(((q[0] - p[0]) * rad) / 2) ** 2;
+    return 2 * R * Math.asin(Math.sqrt(s));
+  };
+  // aeroporto di un territorio (js/porti.js: grandi città), altrimenti il centro geografico
+  const hub = (id) => (window.GD_AEROPORTI && window.GD_AEROPORTI[id]) || CEN[id];
+  const kmAir = (a, b) => (hub(a) && hub(b) ? Math.round(kmLL(hub(a), hub(b))) : 0);
+  // peso economico per area (circa il reddito per abitante rispetto alla media mondiale): il commercio segue
+  // l'economia, non solo la popolazione (prima India–Pakistan valeva più di Germania–Francia)
+  const ECO = { "Northern America": 10, "Western Europe": 8, "Northern Europe": 8, "Australia and New Zealand": 8, "Southern Europe": 5, "Eastern Asia": 3.5,
+    "Western Asia": 3, "Eastern Europe": 2.5, "South America": 1.6, "Caribbean": 1.3, "Central America": 1.2, "South-Eastern Asia": 1.3, "Southern Africa": 1,
+    "Polynesia": 1, "Northern Africa": 0.8, "Central Asia": 0.8, "Micronesia": 0.8, "Melanesia": 0.6, "Southern Asia": 0.4,
+    "Western Africa": 0.3, "Eastern Africa": 0.3, "Middle Africa": 0.3 };
+  const mass = (id) => (META[id].pop || 0) * (ECO[META[id].sub] || 1);
+  const ECOLAB = new Set(["Blocco navale", "Dirottamento", "Sabotaggio", "Embargo"]);
   const pick = (list, w) => {
     let tot = 0; const ws = list.map((x) => { const v = Math.max(0, w(x)); tot += v; return v; });
     if (!tot) return null;
@@ -44,9 +59,11 @@
       if (!this.state.eco) return 0;
       const own = this.state.owner;
       let v = 0;
-      for (const t of this.state.eco.r) if ((own[t.a] === o || own[t.b] === o) && this.routeState(t) === "ok") v += t.v;
+      for (const t of this.state.eco.r) if ((own[t.a] === o || own[t.b] === o) && this.routeLive(t) && this.routeState(t) === "ok") v += t.v;
       return v;
     },
+    // la tratta è ancora tra gli imperi che l'hanno aperta? (dopo una conquista si decide a fine round se continua)
+    routeLive(t) { const own = this.state.owner; return own[t.a] !== own[t.b] && (t.oa == null || (own[t.a] === t.oa && own[t.b] === t.ob)); },
     // forza in più per chi commercia: +1% ogni 10 di valore, al massimo +10%
     ecoMod(o) { return this.ecoOn() ? 1 + Math.min(0.1, Math.floor(this.tradeOf(o) / 10) / 100) : 1; },
     // rancore lasciato da dirottamenti e blocchi: o attacca q più volentieri (fattore per la scelta del bersaglio)
@@ -64,12 +81,12 @@
     // quanto due imperi sono portati a commerciare (0 = mai): trattati, affinità dei governi, stabilità interna
     //   alleati ×4 · pace firmata ×1,5 (×2,5 nei 6 round dopo la firma: si riaprono i commerci) · armistizio ×0,3 · guerra 0
     //   governi affini ×1,4, ostili ×0,45 · governo instabile (stabilità < 30) ×0,6
-    relF(a, b) {
+    relF(a, b, nuova) {
       const st = this.state, r = st.dip ? this.rel(a, b) : null, L = window.GD_LORE;
       let f = 1;
-      if (r) f *= r.t === "ally" ? 4 : r.t === "peace" ? (st.round - (r.since || 0) <= 6 ? 2.5 : 1.5) : r.t === "truce" ? 0.3 : r.t === "war" ? 0 : 1;
+      if (r) f *= r.t === "ally" ? 4 : r.t === "peace" ? (st.round - (r.since || 0) <= this.ts(15) ? 2.5 : 1.5) : r.t === "truce" ? 0.3 : r.t === "war" ? 0 : 1;
       if (L && st.pol) {
-        f *= this.compat(this.ideo(a), this.ideo(b)) ? 1.4 : 0.45;
+        f *= this.compat(this.ideo(a), this.ideo(b)) ? 1.4 : nuova ? 0.08 : 0.45;
         if (Math.min(this.pol(a).stab, this.pol(b).stab) < 30) f *= 0.6;
       }
       return f;
@@ -80,21 +97,24 @@
       if (!e || !this.ecoOn()) return 1;
       const own = this.state.owner;
       let v = 0;
-      for (const t of e.r) if (((own[t.a] === o && own[t.b] === q) || (own[t.a] === q && own[t.b] === o)) && this.routeState(t) === "ok") v += t.v;
+      for (const t of e.r) if (((own[t.a] === o && own[t.b] === q) || (own[t.a] === q && own[t.b] === o)) && this.routeLive(t) && this.routeState(t) === "ok") v += t.v;
       return v >= 60 ? 0.35 : v >= 25 ? 0.6 : 1;
     },
     // una nuova tratta: sceglie il tipo, poi una coppia di territori di imperi diversi secondo popolazione, distanza e relazioni
-    newRoute(e, agg) {
+    newRoute(e, agg, only, kind) {
       const own = this.state.owner, st = this.state;
       const used = {}; for (const t of e.r) { used[t.a] = (used[t.a] || 0) + 1; used[t.b] = (used[t.b] || 0) + 1; }
       const busy = (id) => (used[id] || 0) >= 2;
       const dup = (a, b) => e.r.some((t) => (t.a === a && t.b === b) || (t.a === b && t.b === a));
-      const ok = (a, b) => own[a] !== own[b] && !busy(a) && !busy(b) && !dup(a, b) && !(st.dip && this.atWar(own[a], own[b])) && CEN[a] && CEN[b];
+      const pairOk = (a, b) => !only || (own[a] === only[0] && own[b] === only[1]) || (own[a] === only[1] && own[b] === only[0]);
+      const ok = (a, b) => own[a] !== own[b] && pairOk(a, b) && !busy(a) && !busy(b) && !dup(a, b) && !(st.dip && this.atWar(own[a], own[b])) && CEN[a] && CEN[b];
       const pop = (id) => META[id].pop || 0;
-      const rf = {}, RF = (a, b) => { const x = own[a], y = own[b], key = x < y ? x + "|" + y : y + "|" + x; return rf[key] != null ? rf[key] : (rf[key] = this.relF(x, y)); };
-      // modello gravitazionale: più popolazione ai capi, più scambi; la distanza pesa poco (il mare costa poco)
-      const W = (kind) => ([a, b]) => Math.sqrt(pop(a) * pop(b)) * RF(a, b) / (kind === "terra" ? 1 : 1 + km(a, b) / 9000);
-      const k = pick(["mare", "terra", "aria"], (x) => ({ mare: 0.45, terra: 0.35, aria: 0.2 }[x]));
+      const rf = {}, RF = (a, b) => { const x = own[a], y = own[b], key = x < y ? x + "|" + y : y + "|" + x; return rf[key] != null ? rf[key] : (rf[key] = this.relF(x, y, true)); };
+      // modello gravitazionale: peso economico dei due capi, relazioni tra i governi, distanza (più lontano, meno scambi)
+      // e un premio per i paesi dello stesso continente
+      const near = (a, b) => (META[a].cont === META[b].cont ? 1.4 : 1);
+      const W = (kind) => ([a, b]) => Math.sqrt(mass(a) * mass(b)) * RF(a, b) * near(a, b) / (kind === "terra" ? 1 : 1 + (kind === "aria" ? kmAir(a, b) : km(a, b)) / 2500);
+      const k = kind || pick(["mare", "terra", "aria"], (x) => ({ mare: 0.45, terra: 0.35, aria: 0.2 }[x]));
       let pair = null;
       if (k === "terra") {
         const c = [];
@@ -105,19 +125,20 @@
         const PORTI = window.GD_PORTI;
         const ports = Object.keys(own).filter((id) => (PORTI ? PORTI[id] : META[id].sea.length && pop(id) > 2e6)).sort((x, y) => pop(y) - pop(x)).slice(0, 90);
         const c = [];
-        for (let i = 0; i < ports.length; i++) for (let j = i + 1; j < ports.length; j++) { const a = ports[i], b = ports[j]; if (ok(a, b) && km(a, b) > 1500) c.push([a, b]); }
+        for (let i = 0; i < ports.length; i++) for (let j = i + 1; j < ports.length; j++) { const a = ports[i], b = ports[j]; if (ok(a, b) && km(a, b) > 800) c.push([a, b]); }
         pair = pick(c, W("mare"));
       } else {
-        const caps = Object.keys(agg).filter((o) => agg[o].pop >= 40e6).map((o) => this.home(o)).filter(Boolean);
+        const caps = Object.keys(agg).filter((o) => agg[o].pop >= 40e6).map((o) => this.capital(o)).filter((id) => id && META[id].pop >= 5e6);
         const c = [];
-        for (let i = 0; i < caps.length; i++) for (let j = i + 1; j < caps.length; j++) { const a = caps[i], b = caps[j]; if (ok(a, b) && km(a, b) > 2500) c.push([a, b]); }
+        for (let i = 0; i < caps.length; i++) for (let j = i + 1; j < caps.length; j++) { const a = caps[i], b = caps[j]; if (ok(a, b) && kmAir(a, b) > 2500) c.push([a, b]); }
         pair = pick(c, W("aria"));
       }
       if (!pair) return null;
       const [a, b] = pair;
       const rr = st.dip ? this.rel(own[a], own[b]) : null;
-      const v = Math.max(2, Math.min(120, Math.round((Math.sqrt(pop(a) * pop(b)) / 1e6) * FATT[k] * (rr && rr.t === "ally" ? 1.3 : 1))));
-      const t = { id: e.seq++, k, a, b, v, r: st.round };
+      // valore in miliardi l'anno: cresce meno che in proporzione con l'economia dei due capi (tetto 120)
+      const v = Math.max(2, Math.min(120, Math.round(4 * Math.pow(Math.sqrt(mass(a) * mass(b)) / 1e6, 0.55) * FATT[k] * (rr && rr.t === "ally" ? 1.3 : 1))));
+      const t = { id: e.seq++, k, a, b, v, r: st.round, oa: own[a], ob: own[b] };
       e.r.push(t);
       return t;
     },
@@ -130,23 +151,34 @@
       const agg = {};
       for (const id in own) { const o = own[id]; (agg[o] = agg[o] || { pop: 0, n: 0 }).pop += META[id].pop; agg[o].n++; }
       const N = (o) => this.name(o), di = (o) => this.prep("di", N(o));
-      const mod = (o, m, label, n) => (st.mods[o] = st.mods[o] || []).push({ m, until: r + n, label });
+      const mod = (o, m, label, n) => { st.mods[o] = (st.mods[o] || []).filter((x) => !ECOLAB.has(x.label)); st.mods[o].push({ m, until: r + n, label }); };
       const big = (o) => o != null && this.ownedBy(o).length && this.isSig(o);
+      const ev0 = ev.length;
       const push = (t, type, text, o, minor, extra) => ev.push(Object.assign({ type, o, ids: [t.a, t.b], route: t.id, text, minor: minor && !big(o) }, extra || {}));
 
       // 1. tratte diventate interne (stesso impero ai due capi) o vecchie: si chiudono senza notizia
+      for (const t of e.r) if (t.oa == null) { t.oa = own[t.a]; t.ob = own[t.b]; } // tratte nate prima di questo controllo
       e.r = e.r.filter((t) => own[t.a] != null && own[t.b] != null && own[t.a] !== own[t.b] && !(r - t.r > 30 && Math.random() < 0.04));
-      for (const t of e.r) if (t.x && t.x.until < r) delete t.x;
+      for (const t of e.r) if (t.x && (t.x.until < r || (t.x.by != null && !this.ownedBy(t.x.by).length))) delete t.x;
+      // 1a. un capo ha cambiato padrone: la tratta continua solo se i nuovi padroni vanno d'accordo, altrimenti chiude
+      e.r = e.r.filter((t) => {
+        if (own[t.a] === t.oa && own[t.b] === t.ob) return true;
+        const x = own[t.a], y = own[t.b];
+        if (!(st.dip && this.atWar(x, y)) && Math.random() < Math.min(0.8, this.relF(x, y) / 3)) { t.oa = x; t.ob = y; return true; }
+        const occ = x !== t.oa ? t.a : t.b;
+        push(t, "tradeclose", any([`Conquista ${this.prep("di", this.origName(occ))}: chiusa la tratta ${this.routeName(t)}`, `Occupazione ${this.prep("di", this.origName(occ))}: sospesa la tratta ${this.routeName(t)}`]), own[occ], true);
+        return false;
+      });
       // 1b. relazioni che si guastano: una guerra che dura più di 4 round chiude la tratta per sempre;
       //     governi diventati ostili (non alleati) interrompono gli scambi (6% a round)
       if (st.dip) e.r = e.r.filter((t) => {
         const oa = own[t.a], ob = own[t.b], rl = this.rel(oa, ob);
         if (rl && rl.t === "war" && r - (rl.since || r) > 4) {
-          push(t, "embargo", any([`Guerra prolungata: chiusa la tratta ${this.routeName(t)}`, `Commerci interrotti dalla guerra: ${NOME[t.k]} ${this.routeName(t)}`]), oa, true);
+          push(t, "tradeclose", any([`Guerra prolungata: chiusa la tratta ${this.routeName(t)}`, `Commerci interrotti dalla guerra: ${NOME[t.k]} ${this.routeName(t)}`]), oa, true);
           return false;
         }
         if (window.GD_LORE && st.pol && !(rl && rl.t === "ally") && !this.compat(this.ideo(oa), this.ideo(ob)) && Math.random() < 0.06) {
-          push(t, "embargo", any([`Rottura diplomatica: ${N(oa)} e ${N(ob)} chiudono la tratta ${this.routeName(t)}`, `Regimi ostili: soppressa la tratta ${this.routeName(t)}`]), oa, true);
+          push(t, "tradeclose", any([`Rottura diplomatica: ${N(oa)} e ${N(ob)} chiudono la tratta ${this.routeName(t)}`, `Regimi ostili: soppressa la tratta ${this.routeName(t)}`]), oa, true);
           return false;
         }
         return true;
@@ -157,6 +189,21 @@
       const owners = Object.keys(agg).length;
       const target = Math.min(36, Math.max(10, Math.ceil(owners / 4)));
       let made = 0;
+      const linked = (a, b) => e.r.some((t) => (own[t.a] === a && own[t.b] === b) || (own[t.a] === b && own[t.b] === a));
+      const pacts = [];
+      if (st.dip) for (const k in st.dip) {
+        const x = st.dip[k], i = k.indexOf("|"), a = k.slice(0, i), b = k.slice(i + 1);
+        if ((x.t === "ally" || x.t === "peace") && r - (x.since || 0) <= 1 && agg[a] && agg[b] && !linked(a, b)) pacts.push([a, b, x.t]);
+      }
+      for (const [a, b, tp] of pacts.slice(0, 2)) {
+        let t = null;
+        for (const kd of ["terra", "mare", "aria"].sort(() => Math.random() - 0.5)) if ((t = this.newRoute(e, agg, [a, b], kd))) break;
+        if (!t) continue;
+        made++;
+        push(t, "trade", tp === "ally"
+          ? any([`Accordo commerciale tra alleati: ${NOME[t.k]} ${this.routeName(t)}`, `L'alleanza si estende ai commerci: ${NOME[t.k]} ${this.routeName(t)}`])
+          : any([`Riapertura dei commerci dopo la pace: ${NOME[t.k]} ${this.routeName(t)}`, `Normalizzazione dei rapporti: ${NOME[t.k]} ${this.routeName(t)}`]), big(own[t.a]) ? own[t.a] : own[t.b], t.v < 30);
+      }
       for (let i = 0; i < 10 && e.r.length < target && made < (e.r.length < target * 0.6 ? 5 : 2); i++) {
         const t = this.newRoute(e, agg);
         if (!t) continue;
@@ -167,7 +214,7 @@
         if (t.v >= 30) push(t, "trade", any({
           mare: [`Accordo commerciale: nuova rotta navale ${this.routeName(t)}`, `Aperta la rotta navale ${this.routeName(t)}`],
           terra: [`Aperto il corridoio commerciale ${this.routeName(t)}`, `Accordo doganale: corridoio ${this.routeName(t)}`],
-          aria: [`Inaugurato il ponte aereo ${this.routeName(t)}`, `Accordo aereo: nuova tratta ${this.routeName(t)}`],
+          aria: [`Inaugurata la linea aerea ${this.routeName(t)}`, `Accordo aereo: nuova tratta ${this.routeName(t)}`],
         }[t.k]), big(oa) ? oa : ob, true);
       }
 
@@ -177,9 +224,11 @@
         // imperi in guerra con un capo che hanno una costa a meno di 900 km da uno dei due porti
         const out = [];
         if (!st.dip) return out;
+        const PO = window.GD_PORTI || {};
         for (const [end, vic] of [[t.a, own[t.a]], [t.b, own[t.b]]]) for (const q of this.wars(vic)) {
-          if (q === own[t.a] || q === own[t.b]) continue;
-          if (META[end].sea.some(([x, d]) => d <= 900 && own[x] === q)) out.push([vic, q]);
+          if (q === own[t.a] || q === own[t.b] || !agg[q] || agg[q].pop < 0.3 * agg[vic].pop) continue;
+          const ports = PO[end] || (CEN[end] ? [CEN[end]] : []);
+          if (this.ownedBy(q).some((x) => META[x].sea.length && CEN[x] && ports.some((p) => kmLL(p, CEN[x]) <= 900))) out.push([vic, q]);
         }
         return out;
       };
@@ -190,17 +239,17 @@
         // blocco navale: la guerra arriva sul mare
         if (t.k === "mare") {
           const en = enemiesNear(t);
-          if (en.length && Math.random() < 0.35) {
+          if (en.length && !(t.cool > r) && Math.random() < 0.35) {
             const [vic, by] = any(en);
             t.x = { k: "blocco", by, until: r + 2 };
+            t.cool = r + 5; // dopo il blocco, qualche round di respiro sulla stessa rotta
             mod(vic, 0.9, "Blocco navale", 2);
             e.of[vic + "|" + by] = { k: "blocco", until: r + 6 };
             push(t, "blockade", any([`Blocco navale ${di(by)}: chiusa la rotta ${RN}`, `La flotta ${di(by)} blocca la rotta ${RN}`, `Porti assediati: ${N(by)} chiude la rotta ${RN}`]), vic, false, { by });
             n++; continue;
           }
         }
-        const x = Math.random();
-        if ((t.k === "mare" || t.k === "aria") && x < 0.018) {
+        if ((t.k === "mare" || t.k === "aria") && Math.random() < 0.018) {
           // dirottamento: pirati, oppure un vicino ostile (allora lascia un motivo di guerra)
           const vic = Math.random() < 0.5 ? oa : ob, oth = vic === oa ? ob : oa;
           const hostile = Object.keys(agg).filter((q) => q !== vic && q !== oth && st.dip && (this.atWar(vic, q) || (window.GD_LORE && !this.compat(this.ideo(vic), this.ideo(q)))) && (this.adj[this.home(vic)] || []).some((y) => own[y] === q));
@@ -214,27 +263,29 @@
           push(t, "hijack", txt, vic, !by, by ? { by } : null);
           n++; continue;
         }
-        if (t.k === "terra" && x < 0.03) {
+        if (t.k === "terra" && Math.random() < 0.025) {
           t.x = { k: "sabotaggio", until: r + 2 };
           mod(oa, 0.95, "Sabotaggio", 2); mod(ob, 0.95, "Sabotaggio", 2);
           push(t, "sabotage", any([`Sabotaggio della ferrovia ${RN}`, `Attentato al valico di frontiera ${RN}`, `Oleodotto ${RN} sabotato`, `Ponte di confine distrutto: corridoio ${RN} chiuso`]), big(oa) ? oa : ob, true);
           n++; continue;
         }
-        if (x < 0.045 && window.GD_LORE && !this.compat(this.ideo(oa), this.ideo(ob))) {
+        if (window.GD_LORE && !(st.dip && this.blocks(oa, ob)) && !this.compat(this.ideo(oa), this.ideo(ob)) && Math.random() < 0.02) {
           // embargo tra regimi ostili: chiude tutte le loro tratte
           const [by, vic] = agg[oa].pop >= agg[ob].pop ? [oa, ob] : [ob, oa];
-          for (const u of e.r) if ((own[u.a] === by && own[u.b] === vic) || (own[u.a] === vic && own[u.b] === by)) u.x = { k: "embargo", by, until: r + 3 };
+          for (const u of e.r) if (((own[u.a] === by && own[u.b] === vic) || (own[u.a] === vic && own[u.b] === by)) && !(u.x && u.x.until >= r)) u.x = { k: "embargo", by, until: r + 3 };
           mod(vic, 0.9, "Embargo", 3);
           e.of[vic + "|" + by] = { k: "embargo", until: r + 5 };
-          push(t, "embargo", any([`Embargo: ${N(by)} sospende i commerci con ${this.ar(N(vic))}`, `Sanzioni ${di(by)} contro ${this.ar(N(vic))}: tratte chiuse`]), by, false, { by });
+          push(t, "embargo", any([`Embargo: ${N(by)} sospende i commerci con ${this.sog(N(vic))}`, `Sanzioni ${di(by)} contro ${this.sog(N(vic))}: tratte chiuse`]), by, false, { by });
           n++; continue;
         }
-        if (t.k === "mare" && x < 0.06) {
+        if (t.k === "mare" && Math.random() < 0.02) {
           t.x = { k: "calamita", until: r + 1 };
           push(t, "storm", any([`Uragano sulla rotta ${RN}: traffico sospeso`, `Sciopero dei portuali: rotta ${RN} ferma`, `Attacco informatico ai porti: rotta ${RN} ferma`, `Portacontainer incagliata: rotta ${RN} bloccata`]), big(oa) ? oa : ob, true);
           n++; continue;
         }
       }
+      let main = 0;
+      for (let i = ev0; i < ev.length; i++) if (["trade", "tradeclose", "storm", "hijack", "sabotage"].includes(ev[i].type) && !ev[i].minor && main++ >= 1) ev[i].minor = true;
       return ev;
     },
   });

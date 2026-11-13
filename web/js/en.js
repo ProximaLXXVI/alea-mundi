@@ -35,6 +35,7 @@
   });
   // nomi fissi che le regole renderebbero male
   const FIXED = {
+    "Regno d'Arabia": "Kingdom of Arabia", Intermarium: "Intermarium",
     "Repubblica Popolare Cinese": "People's Republic of China", "Repubblica Socialista del Vietnam": "Socialist Republic of Vietnam",
     "Gran Colombia": "Gran Colombia", "India Indivisa": "Undivided India", "Impero Qing": "Qing Empire", "Impero Maurya": "Maurya Empire",
     "Impero Inca": "Inca Empire", "Impero Khmer": "Khmer Empire", "Regno Unito": "United Kingdom", "Stati Uniti": "United States",
@@ -183,7 +184,7 @@
     "Regime in crisi: guerra per il consenso": "Regime in crisis: war to rally support", "Crisi interna: si cerca un nemico esterno": "Domestic crisis: seeking a foreign enemy",
     "Dottrina dello spazio vitale": "Doctrine of living space",
   };
-  const KIND = { "rotta navale": "sea route", "rotta": "route", corridoio: "corridor", "ponte aereo": "air bridge", tratta: "route" };
+  const KIND = { "rotta navale": "sea route", "rotta": "route", corridoio: "corridor", "ponte aereo": "air bridge", "linea aerea": "air link", "tratta aerea": "air route", tratta: "route" };
 
   // ---------- modelli ----------
   const ART = "(?:il |lo |la |l'|i |gli |le )?";
@@ -254,6 +255,8 @@
   rule(`Pace tra (.+): cessano le ostilità`, (m) => `Peace between ${list(m[1])}: hostilities cease`);
   rule(`Armistizio tra (.+) dopo (\\d+) battaglie`, (m) => `Armistice between ${list(m[1])} after ${m[2]} battles`);
   rule(`Cessate il fuoco tra (.+)`, (m) => `Ceasefire between ${list(m[1])}`);
+  rule(`Cessano le ostilità tra (.+)`, (m) => `Hostilities cease between ${list(m[1])}`);
+  rule(`Fronte silenzioso: tregua di fatto tra (.+)`, (m) => `Quiet front: de facto truce between ${list(m[1])}`);
   rule(`(?:Guerra finale|Inizia la guerra finale): restano (\\d+) imperi, .+`, (m) => `Final war: ${m[1]} empires remain, all treaties void`);
   // disordini dopo le conquiste
   rule(`Territori occupati in rivolta contro ${ART}(.+)`, (m) => `Occupied territories revolt against ${P(m[1])}`);
@@ -261,7 +264,7 @@
   rule(`Disordini nei territori annessi ${DA}(.+)`, (m) => `Unrest in the lands annexed by ${P(m[1])}`);
   rule(`(.+) non riesce a governare le terre conquistate: disordini e rivolte`, (m) => `${P(m[1])} cannot govern its conquests: unrest and revolts`);
   // cronaca
-  rule(`Cade (.+) \\(fino a (\\d+) territori\\), eliminato da (.+)`, (m) => `Fall of ${P(m[1])} (peak of ${m[2]} territories), eliminated by ${P(m[3])}`);
+  rule(`Cade ${ART}(.+) \\(fino a (\\d+) territori\\), eliminato ${DA}(.+)`, (m) => `Fall of ${P(m[1])} (peak of ${m[2]} territories), eliminated by ${P(m[3])}`);
   // commercio
   const RK = "(rotta navale|corridoio|tratta aerea)", rk = (x) => ({ "rotta navale": "sea route", corridoio: "corridor", "tratta aerea": "air route" }[x]);
   rule(`Accordo commerciale tra alleati: ${RK} (.+)`, (m) => `Trade agreement between allies: ${rk(m[1])} ${route(m[2])}`);
@@ -277,6 +280,9 @@
   rule(`Aperto il corridoio commerciale (.+)`, (m) => `Trade corridor ${route(m[1])} opened`);
   rule(`Accordo doganale: corridoio (.+)`, (m) => `Customs agreement: corridor ${route(m[1])}`);
   rule(`Inaugurato il ponte aereo (.+)`, (m) => `Air bridge ${route(m[1])} inaugurated`);
+  rule(`Inaugurata la linea aerea (.+)`, (m) => `New air link ${route(m[1])}`);
+  rule(`Conquista ${DI}(.+): chiusa la tratta (.+)`, (m) => `Conquest of ${nome(m[1])}: route ${route(m[2])} closed`);
+  rule(`Occupazione ${DI}(.+): sospesa la tratta (.+)`, (m) => `Occupation of ${nome(m[1])}: route ${route(m[2])} suspended`);
   rule(`Accordo aereo: nuova tratta (.+)`, (m) => `Air agreement: new route ${route(m[1])}`);
   rule(`Blocco navale ${DI}(.+?): chiusa la rotta (.+)`, (m) => `Naval blockade by ${P(m[1])}: route ${route(m[2])} closed`);
   rule(`La flotta ${DI}(.+?) blocca la rotta (.+)`, (m) => `The fleet of ${P(m[1])} blockades route ${route(m[2])}`);

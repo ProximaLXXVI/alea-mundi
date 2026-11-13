@@ -36,9 +36,15 @@ jobs:
       - name: Stato della partita (ramo dati)
         run: |
           mkdir -p dati
-          if git ls-remote --exit-code --heads origin dati >/dev/null; then
+          set +e
+          git ls-remote --exit-code --heads origin dati >/dev/null
+          rc=$?
+          set -e
+          if [ $rc -eq 0 ]; then
             git fetch --depth=1 origin dati
             git --work-tree=dati checkout origin/dati -- .
+          elif [ $rc -ne 2 ]; then
+            echo "impossibile leggere il ramo dati (codice $rc): mi fermo per non cancellare la partita"; exit 1
           fi
           git reset -q
 
@@ -59,16 +65,6 @@ jobs:
         if: steps.ep.outputs.fatto == '1' || steps.ep.outputs.pubblica == '1'
         run: node build/web-build.js --dati dati
 
-      - name: Pubblica su Cloudflare Pages
-        if: steps.ep.outputs.fatto == '1' || steps.ep.outputs.pubblica == '1'
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          # la prima volta crea il progetto aleamundi (indirizzo aleamundi.pages.dev); dopo dà errore "esiste già" e si prosegue
-          npx --yes wrangler@4.161.0 pages project create aleamundi --production-branch=main || true
-          npx --yes wrangler@4.161.0 pages deploy dist --project-name=aleamundi --branch=main --commit-dirty=true
-
       - name: Salva lo stato (ramo dati)
         if: steps.ep.outputs.fatto == '1'
         run: |
@@ -79,3 +75,13 @@ jobs:
           git add -A
           git commit -q -m "stato dopo $(cat ultimo.json | node -e 'process.stdin.on("data",d=>console.log(JSON.parse(d).id))')"
           git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" dati:dati
+
+      - name: Pubblica su Cloudflare Pages
+        if: steps.ep.outputs.fatto == '1' || steps.ep.outputs.pubblica == '1'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          # la prima volta crea il progetto aleamundi (indirizzo aleamundi.pages.dev); dopo dà errore "esiste già" e si prosegue
+          npx --yes wrangler@4.161.0 pages project create aleamundi --production-branch=main || true
+          npx --yes wrangler@4.161.0 pages deploy dist --project-name=aleamundi --branch=main --commit-dirty=true

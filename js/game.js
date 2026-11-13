@@ -159,7 +159,15 @@
     },
     // capitale di un impero: il suo territorio più popoloso (il potere si sposta dove c'è più gente:
     // se Dominica conquista la Francia, la capitale diventa la Francia, non un'isola dei Caraibi)
-    capital(o) { return this.home(o); },
+    // capitale: il territorio più popoloso dell'impero; quella attuale resta finché ha almeno il 40% della popolazione
+    // del più popoloso (niente cambi a ogni conquista). Prima restava sempre sull'isola del fondatore: gli imperi nati
+    // da un microstato perdevano tutto solo se si prendeva quell'isola (vincitori di stagione quasi sempre isole).
+    capital(o) {
+      const h = this.home(o);
+      let best = h;
+      for (const id of this.ownedBy(o)) if (!best || META[id].pop > META[best].pop) best = id;
+      return h && best && META[h].pop >= 0.4 * META[best].pop ? h : best;
+    },
     // cosa si prende vincendo in modalità impero: il pezzo raggiungibile a piedi; se in quel pezzo c'è la capitale crolla tutto l'impero
     takeBlock(id, o) {
       const b = this.block(id, o);
@@ -395,7 +403,7 @@
           };
           const k = pickWeighted(keys, W2), o = k.slice(0, k.indexOf("|")), want = wt[o] || this.wants(o);
           const [a, d] = pickWeighted(edges[k], ([x, y]) => (this.isLand(x, y) ? 3 : 1) * (want[y] || 1));
-          return { a, d, ao: o, do: own[d], why: this.why(o, own[d], edges[k], want, agg) };
+          return { a, d, ao: o, do: own[d], why: this.why(o, own[d], [[a, d]], want, agg) };
         }
       }
       while (owners.length) {
@@ -475,7 +483,7 @@
           st.unrest = st.unrest || {};
           st.unrest[win] = st.round + this.ts(12);
           const winName = this.name(win);
-          let txt = any([`Territori occupati in rivolta contro ${this.ar(winName)}`, `Occupazione insostenibile: insurrezioni contro ${this.ar(winName)}`, `Disordini nei territori annessi ${this.prep("da", winName)}`]);
+          let txt = any([`Territori occupati in rivolta contro ${this.sog(winName)}`, `Occupazione insostenibile: insurrezioni contro ${this.sog(winName)}`, `Disordini nei territori annessi ${this.prep("da", winName)}`]);
           if ((E.coup || E.politics) && window.GD_POLITICA && !"GDCIE".includes(this.gov(win)) && Math.random() < 0.4) {
             const r0 = this.regimeChange(win, Math.random() < 0.55 ? "G" : "D", Math.random() < 0.5 ? "Sovraestensione e golpe militare" : "Sovraestensione e pieni poteri al governo");
             if (r0) txt = r0.text;
@@ -497,12 +505,19 @@
       const asc = taken.length ? this.updateTitle(win) : null;
       if (asc) this.chron(asc.o, asc.text, "rise");
       for (const e of dip) if (!e.minor && e.type === "breach") this.chron(e.o, e.text, e.type);
-      if (elim && ((st.peak && st.peak[elim]) || 0) >= 5) this.chron(win, `Cade ${this.name(elim)} (fino a ${st.peak[elim]} territori), eliminato da ${this.name(win)}`, "elim");
+      if (elim && ((st.peak && st.peak[elim]) || 0) >= 5) this.chron(win, `Cade ${this.sog(this.name(elim))} (fino a ${st.peak[elim]} territori), eliminato ${this.prep("da", this.name(win))}`, "elim");
       if (taken.length && !elim) this.updateTitle(lose);
       if (taken.length) this.save();
       return { win, lose, taken, prev, elim, asc, dip };
     },
 
+    // un paese torna in vita (secessione, insurrezione): se era stato eliminato riparte con il suo nome vero,
+    // non con il titolo dell'impero di cui era a capo ("Insurrezione: Califfato Universale si libera…" era l'Afghanistan)
+    revive(id) {
+      const st = this.state;
+      delete st.eliminated[id];
+      if (META[id] && st.nations[id] && this.ownedBy(id).length === 1) delete st.nations[id];
+    },
     activeMods(o) {
       const l = (this.state.mods && this.state.mods[o]) || [];
       return l.filter((x) => x.until >= this.state.round);
@@ -669,6 +684,13 @@
       if (META[o]) return { n: META[o].n, flag: null };
       return { n: (n && n.n) || o, flag: (n && n.flag) || null };
     },
+    // il nome è compatibile con chi governa? (Regno = monarchia; Impero, Zarato, Sultanato = monarchia o regime)
+    fits(n, gv) {
+      if (/^(Regno|Regni)\b/.test(n)) return "MA".includes(gv);
+      if (/^(Impero|Zarato|Sultanato)\b/.test(n)) return "MADG".includes(gv);
+      if (/^(Califfato|Emirato)\b/.test(n)) return "IEMA".includes(gv);
+      return true;
+    },
     titleFor(o) {
       const t = this._titleFor(o);
       if (!t || t.n === this.name(o)) return t; // controlla i doppioni anche per i nomi piccoli (due "Unione del Medio Oriente")
@@ -679,7 +701,7 @@
       const SH = { GBR: "Gran Bretagna", MCO: "Monaco" }, k = this.founder(o);
       const A = this.di(SH[k] || this.origName(k).replace(/^Rep. Pop. di /, ""));
       const n = { M: "Impero " + A, A: "Impero " + A, R: "Repubblica Federale " + A, F: "Stati Uniti " + A, D: "Unione " + A, G: "Stato Federale " + A, C: "Unione Socialista " + A, I: "Repubblica Islamica " + A, E: "Emirato Islamico " + A }[this.gov(o)] || "Federazione " + A;
-      return Object.assign({}, t, { n: taken.has(n) ? t.n + " " + A : n });
+      return Object.assign({}, t, { n: taken.has(n) ? t.n + " " + A : n, flag: null });
     },
     _titleFor(o) {
       const P = window.GD_POLITICA, FD = window.FLAG_DATA;
@@ -687,12 +709,16 @@
       const key = this.founder(o), gv = this.gov(o), nat = this.nation(o);
       const SH = { GBR: "Gran Bretagna", MCO: "Monaco" };
       const nm = (x) => SH[x] || this.origName(x).replace(/^Rep. Pop. di /, "");
-      const short = nm(key);
+      const short = nm(key); // il nome resta quello del fondatore (con la capitale tutti i vincitori diventavano "di Cina")
       const di = (x) => this.di(x);
       const fl = (k) => (k && (k[0] === "=" || FD[k]) ? k : null); // bandiera vera solo se scaricata
       // livello con isteresi: si perde solo scendendo sotto il 75% della soglia
-      let tier = cnt >= 40 ? 3 : cnt >= 15 ? 2 : 0;
-      if (nat && nat.tier > tier && cnt >= Math.ceil((nat.tier === 3 ? 40 : 15) * 0.75)) tier = nat.tier;
+      // livello 3 (Federazione Mondiale, Impero Universale): almeno 40 territori e il 40% di quelli in gioco, e uno solo
+      // alla volta (prima a 40 territori, il 14% del mondo, e ne convivevano due o tre)
+      const T3 = Math.max(40, Math.ceil(0.4 * Object.keys(this.state.owner).length));
+      const other3 = this.owners().some((x) => x !== o && this.state.nations[x] && this.state.nations[x].tier === 3);
+      let tier = cnt >= T3 && !other3 ? 3 : cnt >= 15 ? 2 : 0;
+      if (nat && nat.tier > tier && cnt >= Math.ceil((nat.tier === 3 ? T3 : 15) * 0.75)) tier = nat.tier;
       if (!P) return null;
       if (nat && nat.fed && tier < 3) return null;
       const share = (fn) => ids.filter(fn).length / cnt;
@@ -704,13 +730,13 @@
       if (mine.length) {
         const id0 = this.ideo(o), MOD = ["lib", "con", "soc"];
         const grp = (i) => (["naz", "mon", "mil"].includes(i) ? "aut" : MOD.includes(i) ? "dem" : null);
-        const nameFor = (c, i) => (i === "com" && gv !== "C" ? null : c.n[i] || (grp(i) && c.n[grp(i)]) || null);
+        const nameFor = (c, i) => { const n = i === "com" && gv !== "C" ? null : c.n[i] || (grp(i) && c.n[grp(i)]) || null; return n && this.fits(n, gv) ? n : null; };
         const flagFor = (c, i) => fl((c.f && (c.f[i] || (grp(i) && c.f[grp(i)]))) || null);
         const ext = ids.filter((x) => x !== key && META[x].parent !== key); // conquiste vere (senza le regioni interne)
         const have = (c) => (c.req && !c.req.every((x) => own.has(x)) ? -1 : c.m === "*" ? ext.length : c.m.filter((x) => own.has(x) && META[x].parent !== key).length);
         const cur = nat && nat.rule && nat.rule.startsWith("c:") ? mine.find((c) => "c:" + c.id === nat.rule) : null;
         // il nome proclamato resta finché non cambia il regime (i moderati non lo cambiano)
-        if (cur && nat.rgov === gv && have(cur) >= Math.ceil(cur.need * 0.75) && (nameFor(cur, id0) === nat.n || (MOD.includes(id0) && !nameFor(cur, id0))))
+        if (cur && nat.rgov === gv && this.fits(nat.n, gv) && have(cur) >= Math.ceil(cur.need * 0.75) && (nameFor(cur, id0) === nat.n || (MOD.includes(id0) && !nameFor(cur, id0))))
           return { n: nat.n, flag: nat.flag || null, rule: nat.rule, tier: Math.max(tier, 1) };
         let best = null, bh = -1;
         for (const c of mine) { const h = have(c); if (nameFor(c, id0) && h >= c.need && h > bh) { best = c; bh = h; } }
@@ -724,7 +750,7 @@
         if (tier === 3) {
           rule = "t3";
           n = { M: "Impero Universale " + di(short), A: "Impero Universale " + di(short), D: "Impero Universale " + di(short), G: "Impero Universale " + di(short), C: "Repubblica Socialista Mondiale", I: "Califfato Universale", E: "Califfato Universale", R: "Federazione Mondiale", F: "Stati Uniti della Terra" }[gv];
-          flag = nat && nat.tier >= 2 ? nat.flag || null : null;
+          flag = nat && nat.tier === 3 ? nat.flag || null : null; // non la bandiera del livello 2 (UE sulla Federazione Mondiale)
           if (!flag && autocr && H && H.wiki) flag = fl("h-" + key);
         } else if (arab && gv !== "C") {
           rule = "t2-arab";
@@ -751,7 +777,7 @@
       // unioni realmente esistite (vince quella con più membri; a parità resta quella attuale)
       let best = null, bc = 0;
       for (const u of P.UNIONS) {
-        if (!u.m.includes(key) || (u.founders && !u.founders.includes(key)) || (u.gov && u.gov !== gv) || (u.req && !u.req.every((x) => x === key || own.has(x)))) continue;
+        if (!u.m.includes(key) || (u.founders && !u.founders.includes(key)) || (u.gov && u.gov !== gv) || !this.fits(u.n, gv) || (u.req && !u.req.every((x) => x === key || own.has(x)))) continue;
         const c = u.m.filter((x) => own.has(x) && (x === key || META[x].parent !== key)).length; // le regioni interne non contano
         if (c < u.need) continue;
         if (c > bc || (c === bc && nat && nat.rule === "u:" + u.id)) { best = u; bc = c; }
@@ -795,7 +821,11 @@
       const nat = st.nations[o];
       const b0 = this.baseOf(o);
       const LR = window.GD_LORE;
-      const n0 = { C: (LR && LR.COMNAME[key]) || "Repubblica Popolare " + di(X), I: "Repubblica Islamica " + di(X), E: "Emirato Islamico " + di(X), R: META[o] ? X : b0.n }[ng] || b0.n;
+      let bn = b0.n;
+      const IDN = { C: /Popolare|Socialist|Democratica/, I: /Islamica/, E: /Emirato/ };
+      if (!META[o] && /^(Repubblica Popolare|Repubblica Islamica|Emirato Islamico|Unione Socialista|Repubblica Socialista|Repubblica Democratica)/.test(bn) && !(IDN[ng] && IDN[ng].test(bn)))
+        bn = ({ R: "Repubblica ", F: "Repubblica Federale ", M: "Regno ", A: "Regno " }[ng] || "Stato ") + di(X);
+      const n0 = { C: (LR && LR.COMNAME[key]) || "Repubblica Popolare " + di(X), I: "Repubblica Islamica " + di(X), E: "Emirato Islamico " + di(X), R: META[o] ? X : bn }[ng] || bn;
       st.nations[o] = Object.assign({ home: this.home(o), born: st.round }, nat || {}, { n0, gov: ng, kind: "coup" });
       if (b0.flag) st.nations[o].f0 = b0.flag; else delete st.nations[o].f0;
       st.nations[o].n = n0; if (b0.flag) st.nations[o].flag = b0.flag; else delete st.nations[o].flag;
@@ -862,7 +892,7 @@
     },
     prep(p, x) {
       const a = this.art(x);
-      if (!a) return p + " " + x;
+      if (!a) return p === "in" && !this.plur(x) ? "in " + x : this.pa(p, x);
       const T = { in: { il: "nel", lo: "nello", la: "nella", "l'": "nell'", i: "nei", gli: "negli", le: "nelle" }, da: { il: "dal", lo: "dallo", la: "dalla", "l'": "dall'", i: "dai", gli: "dagli", le: "dalle" }, a: { il: "al", lo: "allo", la: "alla", "l'": "all'", i: "ai", gli: "agli", le: "alle" }, di: { il: "del", lo: "dello", la: "della", "l'": "dell'", i: "dei", gli: "degli", le: "delle" } }[p];
       return T[a] + (a === "l'" ? "" : " ") + x;
     },
@@ -947,7 +977,7 @@
       const d = this.state.dip;
       if (!d) return null;
       const k = this.rkey(a, b), r = d[k];
-      if (r && r.until != null && r.until < this.state.round) { delete d[k]; return null; }
+      if (r && r.until != null && r.until < this.state.round) return null; // scaduta: la toglie (e la annuncia) rollDiplomacy
       return r || null;
     },
     setRel(a, b, v) { const st = this.state; st.dip = st.dip || {}; v.since = st.round; st.dip[this.rkey(a, b)] = v; return v; },
@@ -988,7 +1018,7 @@
       let r = this.rel(ao, d0);
       if (r && r.t !== "war") {
         const what = { ally: any(["tradisce l'alleanza", "rinnega l'alleanza"]), peace: "viola il trattato di pace", truce: "viola l'armistizio" }[r.t] || "rompe il patto";
-        out.push({ type: "breach", o: ao, ids: [f.a, f.d], text: `${N(ao)} ${what} e attacca ${this.ar(N(d0))}` });
+        out.push({ type: "breach", o: ao, ids: [f.a, f.d], text: `${N(ao)} ${what} e attacca ${this.sog(N(d0))}` });
         r = null;
       }
       if (!r) {
@@ -998,10 +1028,11 @@
       }
       r.n = (r.n || 0) + 1; r.last = st.round; r.s = r.s || {}; r.s[win] = (r.s[win] || 0) + taken.length;
       const joined = [];
-      for (const al of this.allies(d0)) {
+      const fallen = !this.ownedBy(ao).length || !this.ownedBy(d0).length; // guerra già decisa: nessun intervento
+      for (const al of fallen ? [] : this.allies(d0)) {
         if (al === ao || st.eliminated[al]) continue;
         const x = this.rel(al, ao);
-        if (x && x.t === "war") continue;
+        if (x) continue; // già in guerra, oppure legato anche all'aggressore (alleanza, pace): resta neutrale
         this.setRel(al, ao, { t: "war", n: 0, s: {} });
         joined.push(al);
       }
@@ -1022,8 +1053,9 @@
         st.finale = st.round;
         for (const k of Object.keys(d)) if (d[k].t !== "war") delete d[k];
         const all = Object.values(agg).flat(), lead = Object.keys(agg).sort((x, y) => agg[y].length - agg[x].length)[0];
-        ev.push({ type: "war", o: lead, ids: all, minor: false, text: "Guerra finale: restano 10 imperi, decaduti tutti i trattati" });
-        this.chron(lead, "Guerra finale: restano 10 imperi, decaduti tutti i trattati", "war");
+        const tf = `Guerra finale: restano ${Object.keys(agg).length} imperi, decaduti tutti i trattati`;
+        ev.push({ type: "war", o: lead, ids: all, minor: false, text: tf });
+        this.chron(lead, tf, "war");
       }
       if (st.finale) { for (const k of Object.keys(d)) { const i = k.indexOf("|"); if (!agg[k.slice(0, i)] || !agg[k.slice(i + 1)] || (r - (d[k].last || d[k].since) >= this.ts(10))) delete d[k]; } return; }
       for (const k of Object.keys(d)) {
@@ -1039,13 +1071,17 @@
           continue;
         }
         if (x.t === "war") {
-          if (r - (x.last || x.since) >= this.ts(10)) { delete d[k]; continue; } // la guerra si spegne da sola
-          if (x.n >= 3 && Math.random() < 0.04 * f) {
+          if (r - (x.last || x.since) >= this.ts(10)) { // la guerra si spegne da sola
+            delete d[k];
+            ev.push({ type: "truce", o: a, ids, text: any([`Cessano le ostilità tra ${N(a)} e ${N(b)}`, `Fronte silenzioso: tregua di fatto tra ${N(a)} e ${N(b)}`]) });
+            continue;
+          }
+          if (x.n >= 2 && Math.random() < 0.15 * f) {
             const sa = (x.s && x.s[a]) || 0, sb = (x.s && x.s[b]) || 0;
-            if (Math.abs(sa - sb) >= 3) {
+            if (sa !== sb) {
               const w = sa > sb ? a : b, l = w === a ? b : a;
               d[k] = { t: "peace", since: r, until: r + this.ts(20 + rnd(16)) };
-              const surr = agg[l].length <= agg[w].length * 2;
+              const surr = agg[l].length * 2 <= agg[w].length; // capitola chi è molto più piccolo del vincitore
               ev.push({ type: "peace", o: w, ids, text: surr ? any([`${N(l)} capitola: pace con ${N(w)} dopo ${x.n} battaglie`, `Resa incondizionata: ${N(l)} firma la pace con ${N(w)}`]) : any([`Trattato di pace tra ${N(l)} e ${N(w)} dopo ${x.n} battaglie`, `Pace tra ${N(l)} e ${N(w)}: cessano le ostilità`]) });
             } else {
               d[k] = { t: "truce", since: r, until: r + this.ts(6 + rnd(7)) };
@@ -1069,12 +1105,12 @@
             if (this.rel(a, b) || !this.compat(ia, this.ideo(b)) || this.allies(b).length >= 3) continue;
             let c = this.wars(b).find((x) => wa.has(x)) || null;
             if (!c) { const nb2 = this.neighbors(b, agg); for (const y of nbs) if (y !== b && nb2.has(y) && agg[y].length >= 5 && agg[y].length >= 2 * Math.max(agg[a].length, agg[b].length)) c = y; }
-            if (c) opts.push([b, c]);
+            if (c && !this.blocks(a, c) && !this.blocks(b, c)) opts.push([b, c]);
           }
           if (!opts.length) continue;
           const [b, c] = opts[rnd(opts.length)];
           this.setRel(a, b, { t: "ally", until: r + this.ts(30 + rnd(30)) });
-          ev.push({ type: "ally", o: a, ids: [...agg[a], ...agg[b]], text: any([`${N(a)} e ${N(b)} si alleano contro ${this.ar(N(c))}`, `Patto di difesa tra ${N(a)} e ${N(b)} contro ${this.ar(N(c))}`]) });
+          ev.push({ type: "ally", o: a, ids: [...agg[a], ...agg[b]], text: any([`${N(a)} e ${N(b)} si alleano contro ${this.sog(N(c))}`, `Patto di difesa tra ${N(a)} e ${N(b)} contro ${this.sog(N(c))}`]) });
           break;
         }
       }
@@ -1255,7 +1291,7 @@
           const id = pickWeighted(c, (x) => (META[x].cat === "dep" ? 0.3 : 1));
           const from = own[id];
           own[id] = id;
-          if (st.eliminated[id]) delete st.eliminated[id];
+          this.revive(id);
           used.add(from);
           return { type: "secession", ids: [id], o: id, from, text: any([`${this.name(id)} dichiara l'indipendenza ${this.prep("da", this.name(from))}`, `${this.name(id)} proclama l'indipendenza ${this.prep("da", this.name(from))}`, `${this.name(id)} si separa ${this.prep("da", this.name(from))}`]) };
         },
@@ -1277,7 +1313,7 @@
           const war = (x) => { if (E.diplomacy) this.setRel(o, x, { t: "war", n: 0, s: {} }); };
           if (Math.random() < 0.5 || (ri !== "com" && ri !== "isl")) {
             own[id] = id;
-            if (st.eliminated[id]) delete st.eliminated[id];
+            this.revive(id);
             war(id);
             return { type: "revolt", ids: [id], o: id, from: o, text: any([`Insurrezione: ${this.name(id)} si libera ${this.prep("da", this.name(o))}`, `${this.name(id)} insorge e si libera ${this.prep("da", this.name(o))}`]) };
           }
