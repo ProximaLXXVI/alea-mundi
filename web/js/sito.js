@@ -572,9 +572,13 @@
   }
 
   // tooltip sugli imperi (mouse) e tocco (telefono)
-  function showTip(o, x, y) {
+  // scheda del paese: al passaggio del mouse sulla mappa; durante l'episodio solo al clic (Andrea 13/11), e sparisce da sola
+  let tipT = 0;
+  function showTip(o, x, y, click) {
     const tip = $("#tip");
-    if (!o || playing) { tip.classList.add("hidden"); return; }
+    clearTimeout(tipT);
+    if (!o || (playing && !click)) { tip.classList.add("hidden"); return; }
+    if (playing) tipT = setTimeout(() => tip.classList.add("hidden"), 4500);
     const t = G.totals(o);
     const tr = G.tradeOf ? G.tradeOf(o) : 0;
     tip.replaceChildren(flagImg(o), el("div", "nm", G.name(o)), el("div", "st", `${terr(t.count)} · ${fmtPop(t.pop)} · ${govName(o)}`));
@@ -1074,8 +1078,8 @@
     startCounts = counts();
     G.buildAdj();
     // mappa dell'app (js/map.js): stessa grafica del gioco sul PC
-    const tipOf = (id, e) => showTip(id && G.state.owner[id], e ? e.clientX : 0, e ? e.clientY : 0);
-    M.init($("#map"), tipOf, tipOf);
+    const tipOf = (click) => (id, e) => { if (playing && !click) return; showTip(id && G.state.owner[id], e ? e.clientX : 0, e ? e.clientY : 0, click); };
+    M.init($("#map"), tipOf(true), tipOf(false));
     updateBoard(); setMeta(); mioBtn();
     loadIo().then(() => { spPunti(); if (openPaneId === "spect") spRender(false); });
     const at = new Date(ep.at), fresh = Date.now() - at.getTime() < 20 * 60 * 1000;
