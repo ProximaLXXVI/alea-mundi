@@ -174,8 +174,53 @@
         X.lineWidth = lw * 1.6; strokeLine(X, g);
         X.globalAlpha = A0;
       }
-      // porti, capitali e valichi agli estremi
-      for (const q of [g.p[0], g.p[g.p.length - 1]]) { X.fillStyle = ok ? `rgba(${COL[t.k]},0.55)` : "rgba(255,95,80,0.8)"; X.beginPath(); X.arc(q[0], q[1], 1.6 / k, 0, Math.PI * 2); X.fill(); }
+      // porti, aeroporti e scali agli estremi: un'icona per posto (anche se ci arrivano più tratte)
+      for (const [q, end] of [[g.p[0], 0], [g.p[g.p.length - 1], 1]]) {
+        const key = t.k + "|" + Math.round(q[0]) + "|" + Math.round(q[1]);
+        const h = hubs.get(key) || { x: q[0], y: q[1], k: t.k, ok: false, glow: 0 };
+        h.ok = h.ok || ok;
+        if (ok) h.glow = Math.max(h.glow, arrive(t, g, k, now, end));
+        hubs.set(key, h);
+      }
+    }
+    for (const h of hubs.values()) hub(X, h, k);
+    hubs.clear();
+    X.restore();
+  }
+  const hubs = new Map();
+  // quanto un mezzo è vicino a un estremo (0-1): fa brillare il porto quando una nave arriva o parte
+  function arrive(t, g, k, now, end) {
+    if (reduce) return 0;
+    const nv = Math.min(3, 1 + Math.floor(t.v / 35)), per = Math.max(7000, (g.L * k * 40) / (t.k === "aria" ? 2.2 : 1)), near = 22 / k;
+    let best = 0;
+    for (let j = 0; j < nv; j++) {
+      const s = ((now / per + t.id * 0.37 + j / nv) % 1) * g.L, d = end ? g.L - s : s;
+      if (d < near) best = Math.max(best, 1 - d / near);
+    }
+    return best;
+  }
+  function hub(X, h, k) {
+    const col = h.ok ? COL[h.k] : "255,95,80";
+    X.save(); X.translate(h.x, h.y); X.scale(1 / k, 1 / k);
+    if (h.glow > 0) { X.fillStyle = `rgba(${col},${(0.35 * h.glow).toFixed(3)})`; X.beginPath(); X.arc(0, 0, 6 + 6 * h.glow, 0, Math.PI * 2); X.fill(); }
+    X.fillStyle = "rgba(6,12,20,0.92)"; X.strokeStyle = `rgba(${col},${h.ok ? 0.95 : 0.85})`; X.lineWidth = 1.3;
+    X.beginPath(); X.arc(0, 0, 5.5, 0, Math.PI * 2); X.fill(); X.stroke();
+    X.strokeStyle = X.fillStyle = `rgb(${col})`; X.lineWidth = 1.1; X.lineCap = "round";
+    X.beginPath();
+    if (h.k === "mare") {
+      // ancora: fusto, anello, traversa e marre
+      X.moveTo(0, -2.2); X.lineTo(0, 3); X.moveTo(-1.8, -1); X.lineTo(1.8, -1); X.stroke();
+      X.beginPath(); X.arc(0, -3, 0.9, 0, Math.PI * 2); X.stroke();
+      X.beginPath(); X.arc(0, 0.6, 2.6, 0.2 * Math.PI, 0.8 * Math.PI); X.stroke();
+    } else if (h.k === "aria") {
+      // aeroporto: aereo che punta in alto
+      X.moveTo(0, -3.6); X.lineTo(0.6, -1); X.lineTo(3.4, 0.6); X.lineTo(3.4, 1.3); X.lineTo(0.6, 0.4); X.lineTo(0.5, 2.2); X.lineTo(1.4, 3); X.lineTo(1.4, 3.5);
+      X.lineTo(0, 3); X.lineTo(-1.4, 3.5); X.lineTo(-1.4, 3); X.lineTo(-0.5, 2.2); X.lineTo(-0.6, 0.4); X.lineTo(-3.4, 1.3); X.lineTo(-3.4, 0.6); X.lineTo(-0.6, -1); X.closePath();
+      X.fill();
+    } else {
+      // scalo terrestre: vagone su rotaia
+      X.rect(-2.4, -2.4, 4.8, 3.6); X.fill();
+      X.beginPath(); X.moveTo(-3, 2.6); X.lineTo(3, 2.6); X.stroke();
     }
     X.restore();
   }
