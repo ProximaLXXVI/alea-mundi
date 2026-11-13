@@ -223,8 +223,9 @@
     if (!final) return;
     const ta = el("div", "ta"), td = el("div", "td");
     const pts = (n) => (n === 1 ? L(" punto × ", " pt × ") : L(" punti × ", " pts × "));
-    ta.append(`${fmtN(l.ap)}${pts(l.ap)}${fmtN(l.ma)} = `, B(fmtN(l.apts)));
-    td.append(B(fmtN(l.dpts)), ` = ${fmtN(l.dp)}${pts(l.dp)}${fmtN(l.md)}`);
+    ta.append(B(fmtN(l.apts)), el("span", null, `${fmtN(l.ap)}${pts(l.ap)}${fmtN(l.ma)}`));
+    td.append(B(fmtN(l.dpts)), el("span", null, `${fmtN(l.dp)}${pts(l.dp)}${fmtN(l.md)}`));
+    if (l.apts !== l.dpts) (l.apts > l.dpts ? ta : td).classList.add("win");
     const bar = el("div", "bar"), fill = el("i"), tot = l.apts + l.dpts;
     fill.style.width = (tot ? Math.round((l.apts / tot) * 100) : 50) + "%"; bar.append(fill);
     t.append(ta, el("div", null, L("punteggio", "score")), td, bar);

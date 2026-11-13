@@ -54,7 +54,12 @@
       if (this.state.dip && this.atWar(a, b)) return "guerra";
       return "ok";
     },
-    routeName(t) { return `${this.origName(t.a)}–${this.origName(t.b)}`; },
+    // nome di chi governa i due capi (se è lo stesso impero, i territori); prev: i padroni di prima (chiusure per conquista)
+    routeName(t, prev) {
+      const own = this.state.owner, oa = prev ? t.oa : own[t.a], ob = prev ? t.ob : own[t.b];
+      if (oa == null || ob == null || oa === ob) return `${this.origName(t.a)}–${this.origName(t.b)}`;
+      return `${this.name(oa)}–${this.name(ob)}`;
+    },
     tradeOf(o) {
       if (!this.state.eco) return 0;
       const own = this.state.owner;
@@ -166,7 +171,7 @@
         const x = own[t.a], y = own[t.b];
         if (!(st.dip && this.atWar(x, y)) && Math.random() < Math.min(0.8, this.relF(x, y) / 3)) { t.oa = x; t.ob = y; return true; }
         const occ = x !== t.oa ? t.a : t.b;
-        push(t, "tradeclose", any([`Conquista ${this.prep("di", this.origName(occ))}: chiusa la tratta ${this.routeName(t)}`, `Occupazione ${this.prep("di", this.origName(occ))}: sospesa la tratta ${this.routeName(t)}`]), own[occ], true);
+        push(t, "tradeclose", any([`Conquista ${this.prep("di", this.origName(occ))}: chiusa la tratta ${this.routeName(t, true)}`, `Occupazione ${this.prep("di", this.origName(occ))}: sospesa la tratta ${this.routeName(t, true)}`]), own[occ], true);
         return false;
       });
       // 1b. relazioni che si guastano: una guerra che dura più di 4 round chiude la tratta per sempre;
