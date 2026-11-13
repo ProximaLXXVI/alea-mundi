@@ -178,7 +178,7 @@
     "Profanazione di un santuario nazionale": "National shrine desecrated", "Diga contesa": "Disputed dam", "Rappresaglia per il dirottamento": "Retaliation for the hijacking",
     "Ritorsione per il cargo sequestrato": "Retaliation for the seized cargo", "Rottura del blocco navale": "Breaking the naval blockade",
     "Rappresaglia per il blocco navale": "Retaliation for the naval blockade", "Ritorsione contro l'embargo": "Retaliation against the embargo",
-    "Guerra commerciale degenerata": "Trade war escalates", "Scontro ideologico": "Ideological clash", "Regime in crisi": "Regime in crisis", "Crisi interna": "Domestic crisis",
+    "Guerra commerciale degenerata": "Trade war escalates", "Rivalità storica": "Historic rivalry", "Nemico giurato": "Sworn enemy", "Resa dei conti": "Day of reckoning", "Scontro ideologico": "Ideological clash", "Regime in crisi": "Regime in crisis", "Crisi interna": "Domestic crisis",
   };
   const WHYFIX = {
     "Regime in crisi: guerra per il consenso": "Regime in crisis: war to rally support", "Crisi interna: si cerca un nemico esterno": "Domestic crisis: seeking a foreign enemy",
@@ -260,6 +260,10 @@
   const cadeCoda = (m, i) => `${m[i + 1] ? `: ${list(noArt(m[i + 1]))} ${m[i] === "torna indipendente" ? "regains" : "regain"} independence` : ""}${m[i + 2] ? `${m[i + 1] ? ";" : ":"} the government flees to ${P(m[i + 2])}` : ""}`;
   rule(`Cade la capitale ${DI}(.+?)(?:: (torna indipendente|tornano indipendenti) (.+?))?(?:[;:] il governo si rifugia ${IN}(.+))?`, (m) => `The capital of ${P(m[1])} falls${cadeCoda(m, 2)}`);
   rule(`Cade ${ART}(.+?), capitale ${DI}(.+?)(?:: (torna indipendente|tornano indipendenti) (.+?))?(?:[;:] il governo si rifugia ${IN}(.+))?`, (m) => `${cap(P(m[1]))}, capital of ${P(m[2])}, falls${cadeCoda(m, 3)}`);
+  // rivalità storiche
+  rule(`Nasce una rivalità storica: (.+) contro (.+)`, (m) => `A historic rivalry is born: ${P(m[1])} vs ${P(m[2])}`);
+  rule(`Nemici giurati: (.+) contro (.+) \\((\\d+) scontri dal round (\\d+)\\)`, (m) => `Sworn enemies: ${P(m[1])} vs ${P(m[2])} (${m[3]} clashes since round ${m[4]})`);
+  rule(`Fine di una rivalità storica: ${ART}(.+?) (cade|cadono) per mano ${DI}(.+)`, (m) => `End of a historic rivalry: ${P(m[1])} ${m[2] === "cadono" ? "fall" : "falls"} at the hands of ${P(m[3])}`);
   rule(`Liberazione ${DI}(.+?): il governo ${DI}(.+) torna a casa`, (m) => `${cap(P(m[1]))} liberated: the government of ${P(m[2])} returns home`);
   // interventi degli spettatori (server/interventi.js)
   rule(`Intervento degli spettatori: sostegno (?:a |al |allo |alla |all'|ai |agli |alle )(.+): forza \\+15% per 5 round`, (m) => `Viewers' intervention: support for ${P(m[1])}: strength +15% for 5 rounds`);

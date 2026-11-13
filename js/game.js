@@ -29,7 +29,8 @@
     takes: "empire", // empire (scelta di Andrea: l'impero è un pezzo unico) | country (un paese alla volta, come l'originale)
     defenderTakes: true,
     capitalFall: "all", // all (chi prende la capitale prende tutto l'impero) | real (l'impero perde la capitale e si riorganizza)
-    allyDice: false, // true: ogni alleato vicino al fronte tira un dado in più (max 2), contano i 3 migliori (solo con diceMode sum)
+    allyDice: false,
+    rivals: false, // rivalità storiche: chi si scontra spesso diventa nemico giurato (partita pubblica e libera) // true: ogni alleato vicino al fronte tira un dado in più (max 2), contano i 3 migliori (solo con diceMode sum)
     defTake: "block", // block (il difensore che vince prende il blocco dell'attaccante) | one (solo il territorio da cui parte l'attacco)
     attackerPick: "empire", // empire | country | pop | area | underdog
     seaLinks: true,
@@ -81,6 +82,7 @@
     return items[items.length - 1];
   }
   const pickObj = (w) => pickWeighted(Object.keys(w).filter((k) => w[k] > 0), (k) => w[k]);
+  const RIV_N = 3, RIV_W = 2, RIV_GAP = 60; // rivalità: scontri per nascere, peso nella scelta, pausa (ts) che azzera il conto
   const listIt = (a) => (a.length > 1 ? a.slice(0, -1).join(", ") + " e " + a[a.length - 1] : a[0] || "");
 
   const G = (GD.game = {
@@ -407,7 +409,7 @@
             if (dr[o] == null) dr[o] = this.drive(o, agg[o].ids.length);
             if (!wt[o]) wt[o] = this.wants(o);
             const lost = edges[k].some(([, d]) => wt[o][d] === 4) ? 3 : edges[k].some(([, d]) => wt[o][d]) ? 1.8 : 1;
-            return dr[o] * this.prey(o, q, agg[o].pop, agg[q].pop) * (dipOn && this.atWar(o, q) ? 6 : 1) * lost * Math.sqrt(edges[k].length) * (this.ecoGrudge ? this.ecoGrudge(o, q) : 1) * (this.ecoBond ? this.ecoBond(o, q) : 1);
+            return dr[o] * this.prey(o, q, agg[o].pop, agg[q].pop) * (dipOn && this.atWar(o, q) ? 6 : 1) * (this.rival(o, q) ? RIV_W : 1) * lost * Math.sqrt(edges[k].length) * (this.ecoGrudge ? this.ecoGrudge(o, q) : 1) * (this.ecoBond ? this.ecoBond(o, q) : 1);
           };
           const k = pickWeighted(keys, W2), o = k.slice(0, k.indexOf("|")), want = wt[o] || this.wants(o);
           const [a, d] = pickWeighted(edges[k], ([x, y]) => (this.isLand(x, y) ? 3 : 1) * (want[y] || 1));
@@ -421,7 +423,7 @@
         if (fr.length) {
           const want = this.wants(o), pw = {};
           const pr = (y) => { const q = own[y]; if (!ST) return 1; if (pw[q] == null) pw[q] = this.prey(o, q, agg[o].pop, agg[q].pop); return pw[q]; };
-          const [a, d] = pickWeighted(fr, ([x, y]) => (this.isLand(x, y) ? 3 : 1) * (dipOn && this.atWar(o, own[y]) ? 6 : 1) * (want[y] || 1) * pr(y));
+          const [a, d] = pickWeighted(fr, ([x, y]) => (this.isLand(x, y) ? 3 : 1) * (dipOn && this.atWar(o, own[y]) ? 6 : 1) * (this.rival(o, own[y]) ? RIV_W : 1) * (want[y] || 1) * pr(y));
           return { a, d, ao: o, do: own[d] };
         }
         for (const p of bl) blockedAll.push([o, p]);
@@ -526,6 +528,8 @@
         }
       }
       const dip = E.on && E.diplomacy && window.GD_LORE ? this.onAttack(f, win, taken) : [];
+      const rv = this.rivalry(f, win, elim, nWin0, nElim0);
+      if (rv) dip.push(rv);
       for (const e of dip) if (!e.minor) st.news.unshift({ r: st.round, at: st.total + 1, text: e.text, o: e.o, type: e.type });
       st.log.unshift({ r: st.round, at: st.total + 1, a: f.a, d: f.d, ao: f.ao, do: f.do, w: win, t: taken, A: r.A, D: r.D, ap: r.apts, dp: r.dpts, p: s.takes === "empire" && taken.length && !elim ? 1 : undefined });
       if (st.log.length > 400) st.log.length = 400;
@@ -542,6 +546,34 @@
       if (taken.length && !elim) this.updateTitle(lose);
       if (taken.length) this.save();
       return { win, lose, taken, prev, elim, asc, dip, fall };
+    },
+
+    // rivalità storiche: st.riv["a|b"] = { n: scontri recenti, first, last, on: round in cui è nata, w: vittorie }
+    rival(a, b) { const r = this.state.riv && this.state.riv[this.rkey(a, b)]; return r && r.on ? r : null; },
+    rivalsOf(o) {
+      const out = [], riv = this.state.riv || {};
+      for (const k in riv) { if (!riv[k].on) continue; const [a, b] = k.split("|"); if (a === o || b === o) out.push({ o: a === o ? b : a, ...riv[k] }); }
+      return out;
+    },
+    rivalry(f, win, elim, nWin, nElim) {
+      if (!this.settings.rivals || f.ao === f.do) return null;
+      const st = this.state, N = (x) => this.name(x);
+      st.riv = st.riv || {};
+      const k = this.rkey(f.ao, f.do);
+      if (elim) { // uno dei due sparisce: la rivalità si chiude
+        const r = st.riv[k]; delete st.riv[k];
+        for (const x in st.riv) if (x.split("|").includes(elim)) delete st.riv[x];
+        if (r && r.on) { const ne = (r.nm && r.nm[elim]) || nElim; const text = `Fine di una rivalità storica: ${this.sog(ne)} ${this.plur(ne) ? "cadono" : "cade"} per mano ${this.prep("di", nWin)}`; this.chron(win, text, "rival"); return { type: "rival", o: win, ids: [f.a, f.d], text }; }
+        return null;
+      }
+      const r = st.riv[k] || (st.riv[k] = { n: 0, first: st.round, w: {} });
+      if (!r.on && r.last != null && st.round - r.last > this.ts(RIV_GAP)) { r.n = 0; r.first = st.round; r.w = {}; } // troppo tempo senza scontri: si riparte
+      r.n++; r.last = st.round; r.w[win] = (r.w[win] || 0) + 1; r.nm = { [f.ao]: N(f.ao), [f.do]: N(f.do) }; // nomi dell'ultimo scontro (per la notizia finale)
+      if (r.on || r.n < RIV_N || Object.keys(r.w).length < 2 || !this.isSig(f.ao) || !this.isSig(f.do)) return null; // serve un botta e risposta
+      r.on = st.round;
+      const text = any([`Nasce una rivalità storica: ${N(f.ao)} contro ${N(f.do)}`, `Nemici giurati: ${N(f.ao)} contro ${N(f.do)} (${r.n} scontri dal round ${r.first})`]);
+      this.chron(f.ao, text, "rival");
+      return { type: "rival", o: f.ao, ids: [...this.ownedBy(f.ao), ...this.ownedBy(f.do)], text };
     },
 
     // l'impero o ha perso la capitale cap: i territori conquistati da poco tornano indipendenti, il governo si sposta
@@ -692,6 +724,8 @@
       const X = (i) => L.IDEO[i] || { n: i, s: i, a: "i" }, p = this.pol(o);
       const cb = this.ecoCasus && this.ecoCasus(o, q); // rappresaglia per dirottamenti, blocchi, embarghi
       if (cb) return cb;
+      const rv = this.rival(o, q);
+      if (rv && Math.random() < 0.6) return any([`Rivalità storica: ${N}`, `Nemico giurato: ${N}`, `Resa dei conti: ${N}`]);
       if (this.atWar(o, q)) return any([`Ostilità in corso: ${N}`, `Riapertura del fronte: ${N}`, `Nuova offensiva: ${N}`]);
       const lost = ed.find(([, d]) => want[d] === 4);
       if (lost) return any([`Recupero dei territori perduti: ${this.origName(lost[1])}`, `Revanscismo: ${this.origName(lost[1])}`]);

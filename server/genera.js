@@ -52,6 +52,7 @@
     s.diceMode = "sum"; // punti = somma dei dadi × forza: la forza conta davvero
     s.defTake = "one"; // il difensore che vince prende solo il territorio da cui parte l'attacco
     s.allyDice = true;
+    s.rivals = true; // rivalità storiche (nemici giurati)
     s.capitalFall = "real"; // perdere la capitale: territori recenti liberi, governo in esilio nel più popoloso dei fedeli // un dado in più per alleato vicino al fronte (max 2), contano i 3 migliori
   };
   if (typeof module !== "undefined" && module.exports) module.exports = genera;

@@ -13,6 +13,7 @@ const EN = ctx.window.GD_EN;
 const names = new Set(), texts = new Set();
 for (let s = 0; s < N; s++) {
   const G = caricaMotore(); G.newGame("storia"); G.settings.events.economy = true;
+  if (process.argv.includes("--pubblica")) require("../server/genera").regole(G); // regole della partita pubblica (rivalità, capitale…)
   for (let r = 0; r < 400 && !G.state.over; r++) {
     while (G.state.fight < G.settings.fightsPerRound && !G.state.over) {
       const f = G.pickFight(); if (!f) break;
