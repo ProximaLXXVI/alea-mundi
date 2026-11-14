@@ -184,6 +184,15 @@
     "Regime in crisi: guerra per il consenso": "Regime in crisis: war to rally support", "Crisi interna: si cerca un nemico esterno": "Domestic crisis: seeking a foreign enemy",
     "Dottrina dello spazio vitale": "Doctrine of living space",
   };
+  // leader, coalizioni e finali (js/potenze.js)
+  Object.assign(WHY, {
+    "Attacco alla capitale": "Strike on the capital", "Attacco mirato della coalizione": "Targeted coalition strike", "Fronte della coalizione": "Coalition front",
+    "Piano di conquista dell'Europa": "Plan to conquer Europe", "Piano di conquista dell'Asia": "Plan to conquer Asia", "Piano di conquista dell'Africa": "Plan to conquer Africa",
+    "Piano di conquista delle Americhe": "Plan to conquer the Americas", "Piano di conquista dell'Oceania": "Plan to conquer Oceania", "Piano di conquista del mondo": "Plan to conquer the world",
+    "Guerra preventiva": "Preventive war", "Minaccia crescente": "Growing threat", "Fermare l'ascesa": "Halting the rise", "Guerra diversiva": "Diversionary war",
+  });
+  const REGEN = { "l'Europa": "Europe", "l'Asia": "Asia", "l'Africa": "Africa", "le Americhe": "the Americas", "l'Oceania": "Oceania", "il mondo": "the world", "dell'Europa": "Europe", "dell'Asia": "Asia", "dell'Africa": "Africa", "delle Americhe": "the Americas", "dell'Oceania": "Oceania", "del mondo": "the world" };
+  const CAREN = { conquistatore: "conqueror", conquistatrice: "conqueror", paranoico: "paranoid", paranoica: "paranoid", opportunista: "opportunist", prudente: "cautious", pacifista: "pacifist" };
   const KIND = { "rotta navale": "sea route", "rotta": "route", corridoio: "corridor", "ponte aereo": "air bridge", "linea aerea": "air link", "tratta aerea": "air route", tratta: "route" };
 
   // ---------- modelli ----------
@@ -260,6 +269,29 @@
   const cadeCoda = (m, i) => `${m[i + 1] ? `: ${list(noArt(m[i + 1]))} ${m[i] === "torna indipendente" ? "regains" : "regain"} independence` : ""}${m[i + 2] ? `${m[i + 1] ? ";" : ":"} the government flees to ${P(m[i + 2])}` : ""}`;
   rule(`Cade la capitale ${DI}(.+?)(?:: (torna indipendente|tornano indipendenti) (.+?))?(?:[;:] il governo si rifugia ${IN}(.+))?`, (m) => `The capital of ${P(m[1])} falls${cadeCoda(m, 2)}`);
   rule(`Cade ${ART}(.+?), capitale ${DI}(.+?)(?:: (torna indipendente|tornano indipendenti) (.+?))?(?:[;:] il governo si rifugia ${IN}(.+))?`, (m) => `${cap(P(m[1]))}, capital of ${P(m[2])}, falls${cadeCoda(m, 3)}`);
+  // leader e piani di conquista (js/potenze.js)
+  const REGX = "(l'Europa|l'Asia|l'Africa|le Americhe|l'Oceania|il mondo)", REGDX = "(dell'Europa|dell'Asia|dell'Africa|delle Americhe|dell'Oceania|del mondo)";
+  const svanisce = (x) => (x ? `: the plan to dominate ${REGEN[x]} dies with them` : "");
+  rule(`(.+?): muore (.+), al potere dal round (\\d+)(?:: svanisce il piano di dominare ${REGX})?`, (m) => `${cap(P(m[1]))}: ${m[2]} dies, in power since round ${m[3]}${svanisce(m[4])}`);
+  rule(`(.+?): (.+) lascia il potere dopo (\\d+) round(?:: svanisce il piano di dominare ${REGX})?`, (m) => `${cap(P(m[1]))}: ${m[2]} steps down after ${m[3]} rounds${svanisce(m[4])}`);
+  rule(`(.+?): cade (.+?): svanisce il piano di dominare ${REGX}`, (m) => `${cap(P(m[1]))}: ${m[2]} falls${svanisce(m[3])}`);
+  rule(`Nuovo leader ${IN}(.+?): (.+) \\((conquistatore|conquistatrice|paranoico|paranoica|opportunista|prudente|pacifista)\\)`, (m) => `New leader in ${P(m[1])}: ${m[2]} (${CAREN[m[3]]})`);
+  rule(`(.+?) domina ${REGX}: (.+) ora punta al mondo intero`, (m) => `${cap(P(m[1]))} dominates ${REGEN[m[2]]}: ${m[3]} now aims for the whole world`);
+  rule(`(.+), alla guida ${DI}(.+?), annuncia il suo piano: dominare ${REGX}`, (m) => `${m[1]}, leader of ${P(m[2])}, announces a plan: to dominate ${REGEN[m[3]]}`);
+  rule(`(.+?): (.+) proclama la conquista ${REGDX}`, (m) => `${cap(P(m[1]))}: ${m[2]} proclaims the conquest of ${REGEN[m[3]]}`);
+  // coalizioni, guerra totale, pace ed equilibrio
+  rule(`(?:Grande coalizione|Nasce la coalizione) contro ${ART}(.+?): (.+)`, (m) => `Grand coalition against ${P(m[1])}: ${list(m[2])}`);
+  rule(`(.+) si schiera(no)? con ${ART}(.+)`, (m) => `${list(m[1])} ${m[2] ? "side" : "sides"} with ${P(m[3])}`);
+  rule(`Si scioglie la coalizione contro ${ART}(.+)`, (m) => `The coalition against ${P(m[1])} disbands`);
+  rule(`Vittoria della coalizione: cade ${ART}(.+)`, (m) => `Victory for the coalition: ${P(m[1])} falls`);
+  rule(`Guerra totale: (.+) punta al mondo, decaduti tutti i trattati`, (m) => `Total war: ${P(m[1])} aims for the world, all treaties void`);
+  rule(`Fine della guerra totale: (.+) rinuncia al dominio del mondo`, (m) => `End of the total war: ${P(m[1])} gives up on world domination`);
+  rule(`Congresso di pace: (\\d+) potenze firmano la pace generale`, (m) => `Peace congress: ${m[1]} powers sign a general peace`);
+  rule(`Il mondo in pace: (\\d+) round senza battaglie`, (m) => `The world at peace: ${m[1]} rounds without battles`);
+  rule(`Pace universale: dopo (\\d+) round senza battaglie le potenze depongono le armi`, (m) => `Universal peace: after ${m[1]} rounds without battles the powers lay down their arms`);
+  rule(`(.+) domina il mondo: le ultime terre libere si sottomettono`, (m) => `${cap(P(m[1]))} rules the world: the last free lands submit`);
+  rule(`Equilibrio delle potenze: (.+) si spartiscono il mondo`, (m) => `Balance of power: ${list(m[1])} divide the world`);
+  rule(`Guerra fredda: (.+) si spartiscono le sfere d'influenza`, (m) => `Cold war: ${list(m[1])} divide the spheres of influence`);
   // rivalità storiche
   rule(`Nasce una rivalità storica: (.+) contro (.+)`, (m) => `A historic rivalry is born: ${P(m[1])} vs ${P(m[2])}`);
   rule(`Nemici giurati: (.+) contro (.+) \\((\\d+) scontri dal round (\\d+)\\)`, (m) => `Sworn enemies: ${P(m[1])} vs ${P(m[2])} (${m[3]} clashes since round ${m[4]})`);

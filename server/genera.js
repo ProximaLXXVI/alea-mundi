@@ -17,6 +17,7 @@
       while (G.state.fight < s.fightsPerRound && !G.state.over) {
         const prima = P.clone(G.state);
         const f = G.pickFight();
+        if (!f && G.calmRound && G.calmRound()) break; // nessuno vuole rompere i trattati: round di pace
         if (!f) { G.state.over = { winner: G.owners()[0], round: G.state.round, total: G.state.total }; break; }
         const lanci = [];
         let res;
@@ -41,7 +42,9 @@
         passi.push({ k: "fineRound", round: G.state.round - 1, eventi, patch: P.diff(prima, G.state) });
       }
     }
-    const fine = G.state.over ? { vincitore: G.state.over.winner, nome: G.name(G.state.over.winner), round: G.state.over.round } : null;
+    const ov = G.state.over;
+    // tipo di finale (js/potenze.js): impero universale, pace universale, equilibrio delle potenze (podio)
+    const fine = ov ? { vincitore: ov.winner, nome: G.name(ov.winner), round: ov.round, tipo: ov.kind || "impero", podio: ov.podio ? ov.podio.map((o) => ({ o, nome: G.name(o) })) : undefined } : null;
     const r1 = G.state.over && passi.length && passi[passi.length - 1].k === "scontro" ? G.state.round : G.state.round - 1;
     return { inizio, passi, round: [r0, r1], fine };
   }
@@ -53,6 +56,7 @@
     s.defTake = "one"; // il difensore che vince prende solo il territorio da cui parte l'attacco
     s.allyDice = true;
     s.rivals = true; // rivalità storiche (nemici giurati)
+    s.endings = true; // leader con carattere, paura, coalizioni per affinità, pace universale ed equilibrio (js/potenze.js, Andrea 14/11)
     s.capitalFall = "real"; // perdere la capitale: territori recenti liberi, governo in esilio nel più popoloso dei fedeli // un dado in più per alleato vicino al fronte (max 2), contano i 3 migliori
   };
   if (typeof module !== "undefined" && module.exports) module.exports = genera;

@@ -142,7 +142,7 @@ async function main() {
   const quote = fine ? null : quoteStagione(G);
   const vincitore = fine ? { o: fine.vincitore, f: G.founder(fine.vincitore), nome: fine.nome } : null;
   if (fine) {
-    albo.push({ stagione: partita.stagione, vincitore: fine.nome, o: fine.vincitore, f: vincitore.f, round: fine.round, fine: ora.toISOString() });
+    albo.push({ stagione: partita.stagione, vincitore: fine.nome, o: fine.vincitore, f: vincitore.f, round: fine.round, fine: ora.toISOString(), tipo: fine.tipo, podio: fine.podio ? fine.podio.map((p) => p.nome) : undefined });
     scrivi("albo.json", albo);
   }
   scrivi("stato.json", partita);

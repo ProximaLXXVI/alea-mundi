@@ -409,10 +409,11 @@
             if (dr[o] == null) dr[o] = this.drive(o, agg[o].ids.length);
             if (!wt[o]) wt[o] = this.wants(o);
             const lost = edges[k].some(([, d]) => wt[o][d] === 4) ? 3 : edges[k].some(([, d]) => wt[o][d]) ? 1.8 : 1;
-            return dr[o] * this.prey(o, q, agg[o].pop, agg[q].pop) * (dipOn && this.atWar(o, q) ? 6 : 1) * (this.rival(o, q) ? RIV_W : 1) * lost * Math.sqrt(edges[k].length) * (this.ecoGrudge ? this.ecoGrudge(o, q) : 1) * (this.ecoBond ? this.ecoBond(o, q) : 1);
+            return dr[o] * this.prey(o, q, agg[o].pop, agg[q].pop) * (dipOn && this.atWar(o, q) ? 6 : 1) * (this.rival(o, q) ? RIV_W : 1) * lost * Math.sqrt(edges[k].length) * (this.ecoGrudge ? this.ecoGrudge(o, q) : 1) * (this.ecoBond ? this.ecoBond(o, q) : 1) * (this.pairW ? this.pairW(o, q, edges[k]) : 1);
           };
           const k = pickWeighted(keys, W2), o = k.slice(0, k.indexOf("|")), want = wt[o] || this.wants(o);
-          const [a, d] = pickWeighted(edges[k], ([x, y]) => (this.isLand(x, y) ? 3 : 1) * (want[y] || 1));
+          const ew = this.edgeW ? this.edgeW(o, own[edges[k][0][1]]) : null; // coalizioni sulla capitale, piani di conquista
+          const [a, d] = pickWeighted(edges[k], ([x, y]) => (this.isLand(x, y) ? 3 : 1) * (want[y] || 1) * (ew ? ew(y) : 1));
           return { a, d, ao: o, do: own[d], why: this.why(o, own[d], [[a, d]], want, agg) };
         }
       }
@@ -430,6 +431,8 @@
         owners = owners.filter((x) => x !== o);
       }
       // nessuno può attaccare senza rompere un trattato: qualcuno lo rompe
+      // con i leader (js/potenze.js) lo rompe solo chi lo vuole: altrimenti nessuna battaglia (round di pace)
+      if (blockedAll.length && s.endings && this.breachPick) { const b = this.breachPick(blockedAll); if (!b) return null; const [o, [a, d]] = b; return { a, d, ao: o, do: own[d], breach: true }; }
       if (blockedAll.length) { const [o, [a, d]] = blockedAll[rnd(blockedAll.length)]; return { a, d, ao: o, do: own[d], breach: true }; }
       return null;
     },
@@ -441,7 +444,9 @@
       const help = this.helpers(f);
       const dado = s.allyDice && s.diceMode === "sum";
       const ahelp = dado ? this.helpersA(f) : [];
-      const ma = this.multiplier(f.ao, "a"), md = Math.round(this.multiplier(f.do, "d") * (dado ? 1 : 1 + 0.1 * help.length) * 100) / 100;
+      let ma = this.multiplier(f.ao, "a"), md = Math.round(this.multiplier(f.do, "d") * (dado ? 1 : 1 + 0.1 * help.length) * 100) / 100;
+      const pm = this.pairMod ? this.pairMod(f.ao, f.do) : null; // fronte comune della coalizione, guerra su più fronti (js/potenze.js)
+      if (pm) { ma = Math.round(ma * pm.a * 100) / 100; md = Math.round(md * pm.d * 100) / 100; }
       let ap = 0, dp = 0;
       const res = [], val = [];
       let ax, dx, ka, kd;
@@ -628,6 +633,7 @@
     endRound() {
       const st = this.state;
       const events = st.over ? [] : this.rollEvents();
+      if (!st.over && this.settings.endings && this.checkEnd) this.checkEnd(events); // pace universale, equilibrio (js/potenze.js)
       st.round++;
       st.fight = 0;
       st.news.unshift(...events.map((e) => ({ r: st.round - 1, at: st.total, text: e.text, o: e.o, type: e.type, minor: e.minor || undefined })));
@@ -710,6 +716,7 @@
       if (dem && p.stab < 35) w *= 0.7;
       if (!dem && p.stab < 35) w *= 1.4;
       if (this.activeMods(o).some((x) => x.m > 1)) w *= 1.3; // boom economico, riforma militare: ci si sente forti
+      if (this.leadDrive) w *= this.leadDrive(o); // carattere del leader (js/potenze.js)
       return w;
     },
     // perche si attacca (modalita Storia): il motivo piu forte, scritto in breve
@@ -724,6 +731,8 @@
       const X = (i) => L.IDEO[i] || { n: i, s: i, a: "i" }, p = this.pol(o);
       const cb = this.ecoCasus && this.ecoCasus(o, q); // rappresaglia per dirottamenti, blocchi, embarghi
       if (cb) return cb;
+      const pw = this.potWhy && this.potWhy(o, q, ed); // coalizione, piano di conquista, paura, guerra diversiva (js/potenze.js)
+      if (pw) return pw;
       const rv = this.rival(o, q);
       if (rv && Math.random() < 0.6) return any([`Rivalità storica: ${N}`, `Nemico giurato: ${N}`, `Resa dei conti: ${N}`]);
       if (this.atWar(o, q)) return any([`Ostilità in corso: ${N}`, `Riapertura del fronte: ${N}`, `Nuova offensiva: ${N}`]);
@@ -1147,7 +1156,7 @@
       const st = this.state, r = st.round, f = this.ev().freq, N = (x) => this.name(x);
       const d = (st.dip = st.dip || {});
       // guerra finale: con 10 imperi rimasti alleanze e trattati si sciolgono, nessuno ne firma più
-      if (!st.finale && Object.keys(agg).length <= 10) {
+      if (!st.finale && Object.keys(agg).length <= 10 && !this.settings.endings) { // con i finali nuovi decide js/potenze.js (guerra totale)
         st.finale = st.round;
         for (const k of Object.keys(d)) if (d[k].t !== "war") delete d[k];
         const all = Object.values(agg).flat(), lead = Object.keys(agg).sort((x, y) => agg[y].length - agg[x].length)[0];
@@ -1526,6 +1535,9 @@
       // 7. politica interna (elezioni, crisi, svolte, rivoluzioni) e diplomazia (alleanze, paci, armistizi)
       if (E.politics && window.GD_LORE) this.rollPolitics(ev, used, mkAgg());
       if (E.diplomacy && window.GD_LORE) this.rollDiplomacy(ev, used, mkAgg());
+      if (this.settings.endings && this.rollLeaders && window.GD_LORE) { // leader, coalizioni, pace (js/potenze.js)
+        this.rollLeaders(ev, used, mkAgg()); this.rollCoalitions(ev, used, mkAgg()); this.rollPace(ev, used, mkAgg());
+      }
       if (E.economy && this.rollTrade) this.rollTrade(ev); // tratte commerciali (js/economia.js)
       for (const e of ev) if (e.from && e.from !== e.o && !this.ownedBy(e.from).length) st.eliminated[e.from] = { round: st.round, by: e.o };
       for (const e of ev) { if (e.from) this.updateTitle(e.from, true); if (e.o && e.type !== "coup") this.updateTitle(e.o, true); }
@@ -1590,6 +1602,7 @@
       for (let r = 0; r < rounds && !this.state.over; r++) {
         while (this.state.fight < s.fightsPerRound && !this.state.over) {
           const f = this.pickFight();
+          if (!f && this.calmRound && this.calmRound()) break; // round di pace
           if (!f) { this.state.over = { winner: this.owners()[0], round: this.state.round, total: this.state.total }; break; }
           let res, tries = 0;
           do { res = this.roll(f); tries++; } while (res.winner === "tie" && s.tieRule === "reroll" && tries < 20);

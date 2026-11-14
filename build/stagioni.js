@@ -10,7 +10,7 @@ for (let s = 0; s < N; s++) {
   const META = G.state && require("vm") && null;
   for (let r = 0; r < 600 && !G.state.over; r++) {
     while (G.state.fight < G.settings.fightsPerRound && !G.state.over) {
-      const f = G.pickFight(); if (!f) { G.state.over = { winner: G.owners()[0], round: G.state.round }; break; }
+      const f = G.pickFight(); if (!f && G.calmRound && G.calmRound()) break; if (!f) { G.state.over = { winner: G.owners()[0], round: G.state.round }; break; }
       let res; do { res = G.roll(f); } while (res.winner === "tie");
       const o = G.apply(f, res);
       if (o.taken.length >= 100) swings++;

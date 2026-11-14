@@ -134,6 +134,7 @@ button { font: inherit; color: inherit; }
 .k.aria { color: #ececf6; background: rgba(236, 236, 246, 0.1); }
 .trade .legend { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 12px 10px; border-top: 1px solid var(--panel-line); font-size: 10px; color: var(--muted); }
 .card .st.fx { color: #f0b44c; }
+.card .st.ld { color: var(--hover); }
 /* pannello Storia */
 .hist .hc { padding: 8px 12px 0; }
 .hist .hc svg { display: block; width: 100%; height: auto; touch-action: none; }

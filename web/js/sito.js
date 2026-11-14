@@ -215,14 +215,26 @@
     while (ul.children.length > 60) ul.lastChild.remove();
   }
   const B = (t) => el("b", null, t);
+  // data della partita (Andrea 14/11): un round = un anno, il round 1 è il 2026; ogni stagione riparte da oggi
+  const ANNO0 = 2025, anno = (r) => ANNO0 + r;
   function setMeta(r = G.state.round) {
-    if (libera) { $("#epMeta").textContent = L(`LA TUA PARTITA · STAGIONE ${ep.stagione} · ROUND ${Math.min(r, ep.round[1])}`, `YOUR GAME · SEASON ${ep.stagione} · ROUND ${Math.min(r, ep.round[1])}`); return; }
-    $("#epMeta").textContent = L(`STAGIONE ${ep.stagione} · EPISODIO ${ep.episodio} · ROUND ${Math.min(r, ep.round[1])}`, `SEASON ${ep.stagione} · EPISODE ${ep.episodio} · ROUND ${Math.min(r, ep.round[1])}`);
+    const rr = Math.min(r, ep.round[1]);
+    if (libera) { $("#epMeta").textContent = L(`LA TUA PARTITA · STAGIONE ${ep.stagione} · ANNO ${anno(rr)} · ROUND ${rr}`, `YOUR GAME · SEASON ${ep.stagione} · YEAR ${anno(rr)} · ROUND ${rr}`); return; }
+    $("#epMeta").textContent = L(`STAGIONE ${ep.stagione} · EPISODIO ${ep.episodio} · ANNO ${anno(rr)} · ROUND ${rr}`, `SEASON ${ep.stagione} · EPISODE ${ep.episodio} · YEAR ${anno(rr)} · ROUND ${rr}`);
   }
   function setProgress(i) { $("#progBar").style.width = Math.round((i / ep.passi.length) * 100) + "%"; }
 
   // ---------- scontro: carte, dadi, conteggio ----------
   const fmtN = (n) => dec(String(Math.round(n * 100) / 100));
+  // leader al governo (js/potenze.js): "Viktor Volkov · conquistatore · piano: l'Europa"
+  const CAREN = { conquistatore: "conqueror", conquistatrice: "conqueror", paranoico: "paranoid", paranoica: "paranoid", opportunista: "opportunist", prudente: "cautious", pacifista: "pacifist" };
+  const PIANO = { eu: ["l'Europa", "Europe"], as: ["l'Asia", "Asia"], af: ["l'Africa", "Africa"], am: ["le Americhe", "the Americas"], oc: ["l'Oceania", "Oceania"], mondo: ["il mondo", "the world"] };
+  function leaderLine(o) {
+    const l = G.leadInfo ? G.leadInfo(o) : null;
+    if (!l) return "";
+    return `${l.n} · ${EN ? CAREN[l.car] || l.car : l.car}` + (l.plan ? " · " + L(`vuole dominare ${PIANO[l.plan][0]}`, `wants to dominate ${PIANO[l.plan][1]}`) : "");
+  }
+  let fightOther = {};
   function card(sel, o, atk, mult, allies) {
     const c = $(sel); c.className = "card " + (atk ? "atk" : "def");
     const t = G.totals(o);
@@ -234,7 +246,12 @@
     const fx = [], tr = G.ecoMod ? G.ecoMod(o) : 1;
     if (tr > 1) fx.push(L("Commercio ", "Trade ") + pct(tr));
     for (const m of G.activeMods(o)) fx.push((EN ? EN.label(m.label) : m.label) + " " + pct(m.m));
+    // fronte comune della coalizione, guerra su più fronti (js/potenze.js)
+    const other = atk ? fightOther.d : fightOther.a;
+    if (G.pairModInfo && other != null) for (const [lab, v] of G.pairModInfo(o, other)) fx.push((EN ? { "Guerra su più fronti": "Fighting on many fronts", "Fronte comune": "Common front" }[lab] : lab) + " " + pct(v));
     if (fx.length) c.append(el("div", "st fx", fx.slice(0, 3).join(" · ")));
+    const ld = leaderLine(o);
+    if (ld) c.append(el("div", "st ld", ld));
   }
   function stage(n) {
     $("#fight").dataset.stage = String(n);
@@ -289,8 +306,8 @@
     if (!last) { await W(900); $("#why").replaceChildren(B(L("Parità", "Stalemate")), L("Le forze si equivalgono: lo scontro riprende", "The forces are evenly matched: fighting resumes")); await W(900); }
   }
 
-  const KIT = { secession: "Indipendenza", revolt: "Insurrezione", civil: "Guerra civile", merge: "Unione", coup: "Cambio di regime", boom: "Congiuntura favorevole", crisis: "Calamità", rise: "Proclamazione", fall: "Collasso", election: "Elezioni", govcrisis: "Crisi di governo", war: "Guerra", ally: "Diplomazia", peace: "Pace", truce: "Armistizio", breach: "Violazione dei trattati", fed: "Unificazione", exit: "Secessione", unrest: "Disordini", reborn: "Restaurazione", trade: "Commercio", blockade: "Blocco navale", hijack: "Dirottamento", sabotage: "Sabotaggio", embargo: "Embargo", storm: "Rotte interrotte", tradeclose: "Commercio interrotto", mio: "★ Il tuo paese", viewer: "Intervento degli spettatori", rival: "Rivalità storica" };
-  const KEN = { secession: "Independence", revolt: "Uprising", civil: "Civil war", merge: "Union", coup: "Regime change", boom: "Windfall", crisis: "Calamity", rise: "Proclamation", fall: "Collapse", election: "Elections", govcrisis: "Government crisis", war: "War", ally: "Diplomacy", peace: "Peace", truce: "Armistice", breach: "Treaty violation", fed: "Unification", exit: "Secession", unrest: "Unrest", reborn: "Restoration", trade: "Trade", blockade: "Naval blockade", hijack: "Hijacking", sabotage: "Sabotage", embargo: "Embargo", storm: "Routes disrupted", tradeclose: "Trade halted", mio: "★ Your country", viewer: "Viewers' intervention", rival: "Historic rivalry" };
+  const KIT = { secession: "Indipendenza", revolt: "Insurrezione", civil: "Guerra civile", merge: "Unione", coup: "Cambio di regime", boom: "Congiuntura favorevole", crisis: "Calamità", rise: "Proclamazione", fall: "Collasso", election: "Elezioni", govcrisis: "Crisi di governo", war: "Guerra", ally: "Diplomazia", peace: "Pace", truce: "Armistizio", breach: "Violazione dei trattati", fed: "Unificazione", exit: "Secessione", unrest: "Disordini", reborn: "Restaurazione", trade: "Commercio", blockade: "Blocco navale", hijack: "Dirottamento", sabotage: "Sabotaggio", embargo: "Embargo", storm: "Rotte interrotte", tradeclose: "Commercio interrotto", mio: "★ Il tuo paese", viewer: "Intervento degli spettatori", rival: "Rivalità storica", plan: "Piano di conquista", coal: "Coalizione", leader: "Al potere", eq: "Guerra fredda", end: "Fine della stagione" };
+  const KEN = { secession: "Independence", revolt: "Uprising", civil: "Civil war", merge: "Union", coup: "Regime change", boom: "Windfall", crisis: "Calamity", rise: "Proclamation", fall: "Collapse", election: "Elections", govcrisis: "Government crisis", war: "War", ally: "Diplomacy", peace: "Peace", truce: "Armistice", breach: "Treaty violation", fed: "Unification", exit: "Secession", unrest: "Unrest", reborn: "Restoration", trade: "Trade", blockade: "Naval blockade", hijack: "Hijacking", sabotage: "Sabotage", embargo: "Embargo", storm: "Routes disrupted", tradeclose: "Trade halted", mio: "★ Your country", viewer: "Viewers' intervention", rival: "Historic rivalry", plan: "Conquest plan", coal: "Coalition", leader: "In power", eq: "Cold war", end: "End of the season" };
   // tempo di lettura: più lungo per i testi lunghi; Invio, → o un clic passano subito alla notizia dopo
   const readMs = (s) => Math.max(4500, Math.min(9000, 3000 + 45 * String(s || "").length));
   let newsNext = null;
@@ -303,7 +320,7 @@
     const z = ids.length ? M.focus(ids, REDUCE ? 0 : 800 / speed, { top: ph ? 230 : 190, bottom: ph ? 90 : 110, maxZoom: 10 }) : Promise.resolve();
     const n = $("#news"); n.classList.remove("hidden"); n.style.animation = "none"; void n.offsetWidth; n.style.animation = "";
     await z;
-    const col = e.type === "mio" || e.type === "viewer" ? "#ffd36b" : ["crisis", "war", "breach", "civil", "unrest", "blockade", "hijack", "sabotage", "embargo", "tradeclose"].includes(e.type) ? "#ff6b6b" : ["ally", "peace", "truce", "trade"].includes(e.type) ? "#7fc8ff" : "#ffd36b";
+    const col = e.type === "mio" || e.type === "viewer" || e.type === "end" ? "#ffd36b" : ["plan", "coal", "crisis", "war", "breach", "civil", "unrest", "blockade", "hijack", "sabotage", "embargo", "tradeclose"].includes(e.type) ? "#ff6b6b" : ["ally", "peace", "truce", "trade"].includes(e.type) ? "#7fc8ff" : "#ffd36b";
     M.flash(ids, col, 2200 / speed);
     for (const r of e.routes || (e.route ? [e.route] : [])) if (window.GD_ROTTE) window.GD_ROTTE.hot(r, col);
     const ms = readMs($("#newsT").textContent);
@@ -356,6 +373,7 @@
     // I · dichiarazione di guerra
     stage(1);
     $("#fight").classList.remove("hidden");
+    fightOther = { a: f.ao, d: f.do };
     card("#cardA", f.ao, true, l.ma, (l.ahelp && l.ahelp.length) || 0); card("#cardD", f.do, false, l.md, help);
     $("#duels").replaceChildren(); tally(l, false);
     const viol = L("Violazione dei trattati", "Treaty violation");
@@ -416,7 +434,7 @@
     await mioDopo(null);
     if (show.length) await M.home(REDUCE ? 0 : 700 / speed);
     for (const e of evs) roundLog.e.push(T(e.text));
-    lastInfo = L(`Fine del round ${p.round}`, `End of round ${p.round}`) + (evs.length ? " · " + L(`${evs.length} notizie`, `${evs.length} news`) : "");
+    lastInfo = L(`Fine del round ${p.round} (${anno(p.round)})`, `End of round ${p.round} (${anno(p.round)})`) + (evs.length ? " · " + L(`${evs.length} notizie`, `${evs.length} news`) : "");
     if (!last) await roundCard(p.round); else roundLog = { f: [], e: [] }; // dopo l'ultimo round c'è già il riepilogo
     setMeta();
   }
@@ -429,7 +447,7 @@
     const f = roundLog.f, e = roundLog.e;
     roundLog = { f: [], e: [] };
     if (skipping || (!f.length && !e.length)) return;
-    $("#rcK").textContent = L(`FINE DEL ROUND ${round}`, `END OF ROUND ${round}`);
+    $("#rcK").textContent = L(`FINE DEL ROUND ${round} · ANNO ${anno(round)}`, `END OF ROUND ${round} · YEAR ${anno(round)}`);
     $("#rcH").textContent = L("Il punto della situazione", "Situation report");
     $("#rcA").textContent = L("Battaglie", "Battles"); $("#rcB").textContent = L("Eventi", "Events");
     const uf = $("#rcF"), ue = $("#rcE");
@@ -525,6 +543,14 @@
     M.home(800);
     showSummary();
   }
+  // titolo della fine stagione: impero universale, pace universale o equilibrio delle potenze (js/potenze.js)
+  function fineTitolo(fi) {
+    const nm = (x) => (EN ? EN.P(x) : x), podio = (fi.podio || []).map((p) => nm(p.nome));
+    const lst = (a) => (a.length > 1 ? a.slice(0, -1).join(", ") + L(" e ", " and ") + a[a.length - 1] : a[0] || "");
+    if (fi.tipo === "pace") return L(`Pace universale: ${lst(podio)} depongono le armi`, `Universal peace: ${lst(podio)} lay down their arms`);
+    if (fi.tipo === "equilibrio") return L(`Equilibrio delle potenze: ${lst(podio)} si spartiscono il mondo`, `Balance of power: ${lst(podio)} divide the world`);
+    return L(`${fi.nome} conquista il mondo`, `${cap(nm(fi.nome))} conquers the world`);
+  }
   function showSummary() {
     const now = counts(), rows = G.ranking("count").slice(0, 5), ol = $("#sumTop");
     ol.replaceChildren();
@@ -541,7 +567,7 @@
     for (const c of k) key.append(el("li", null, T(c.t)));
     if (!k.length) key.append(el("li", null, L("Un episodio di assestamento: nessun grande ribaltone.", "A quiet episode: no major upheavals.")));
     $("#sumK").textContent = ep.fine ? L("FINE DELLA STAGIONE ", "END OF SEASON ") + ep.stagione : L(`FINE EPISODIO ${ep.episodio} · ROUND ${ep.round[0]}–${ep.round[1]}`, `END OF EPISODE ${ep.episodio} · ROUNDS ${ep.round[0]}–${ep.round[1]}`);
-    $("#sumH").textContent = ep.fine ? L(`${ep.fine.nome} conquista il mondo`, `${cap(EN ? EN.P(ep.fine.nome) : ep.fine.nome)} conquers the world`) : L("Com'è cambiato il mondo", "How the world has changed");
+    $("#sumH").textContent = ep.fine ? fineTitolo(ep.fine) : L("Com'è cambiato il mondo", "How the world has changed");
     let sn = $("#sumNext");
     if (!sn) { sn = el("p", "sumnext mono"); sn.id = "sumNext"; $("#summary .btns").before(sn); }
     sn.textContent = libera ? "" : nextText();
@@ -642,6 +668,8 @@
     const t = G.totals(o);
     const tr = G.tradeOf ? G.tradeOf(o) : 0;
     tip.replaceChildren(flagImg(o), el("div", "nm", G.name(o)), el("div", "st", `${terr(t.count)} · ${fmtPop(t.pop)} · ${govName(o)}`));
+    const ld = leaderLine(o);
+    if (ld) tip.append(el("div", "st", ld));
     if (tr) tip.append(el("div", "st eco", L(`Commercio ${tr} mld · forza ${pct(G.ecoMod(o))}`, `Trade ${tr} bn · strength ${pct(G.ecoMod(o))}`)));
     tip.classList.remove("hidden");
     const w = tip.offsetWidth, h = tip.offsetHeight;
