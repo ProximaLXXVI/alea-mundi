@@ -83,9 +83,11 @@
     return P.map((p, i) => [C[i], p]).filter(([c]) => c >= 0 && S.rep[c] !== 255);
   }
   // territorio A → territorio B (id di js/porti.js). Restituisce { d: gradi d'arco, pts: [[lon,lat]...] } oppure null
-  function route(idA, idB) {
+  // ia, ib: porto scelto per quella tratta (indice in js/porti.js); se manca o non è agganciato, tutti i porti
+  function route(idA, idB, ia, ib) {
     if (!init()) return null;
-    const A = anchors(idA), B = anchors(idB);
+    const pickA = (id, i) => { const all = anchors(id); if (i == null) return all; const one = all.filter(([, p]) => p === root.GD_PORTI[id][i]); return one.length ? one : all; };
+    const A = pickA(idA, ia), B = pickA(idB, ib);
     if (!A.length || !B.length) return null;
     const { W, H, mv, pen, cosY, g, from, stamp, closed } = S;
     const gen = ++S.gen;

@@ -24,7 +24,12 @@
     return 2 * R * Math.asin(Math.sqrt(s));
   };
   // aeroporto di un territorio (js/porti.js: grandi città), altrimenti il centro geografico
-  const hub = (id) => (window.GD_AEROPORTI && window.GD_AEROPORTI[id]) || CEN[id];
+  // aeroporti di un territorio (uno o più), il primo è il principale
+  const airs = (id) => { const x = window.GD_AEROPORTI && window.GD_AEROPORTI[id]; return x ? (Array.isArray(x[0]) ? x : [x]) : CEN[id] ? [CEN[id]] : []; };
+  const hub = (id) => airs(id)[0];
+  const nPorti = (id) => (window.GD_PORTI && window.GD_PORTI[id] ? window.GD_PORTI[id].length : 0);
+  // scali di un territorio per tipo: più porti, aeroporti o confini lunghi = più tratte possibili (max 5)
+  const scali = (id) => Math.max(nPorti(id), airs(id).length, 1);
   const kmAir = (a, b) => (hub(a) && hub(b) ? Math.round(kmLL(hub(a), hub(b))) : 0);
   // peso economico per area (circa il reddito per abitante rispetto alla media mondiale): il commercio segue
   // l'economia, non solo la popolazione (prima India–Pakistan valeva più di Germania–Francia)
@@ -110,10 +115,11 @@
     newRoute(e, agg, only, kind) {
       const own = this.state.owner, st = this.state;
       const used = {}; for (const t of e.r) { used[t.a] = (used[t.a] || 0) + 1; used[t.b] = (used[t.b] || 0) + 1; }
-      const busy = (id) => (used[id] || 0) >= 2;
-      const dup = (a, b) => e.r.some((t) => (t.a === a && t.b === b) || (t.a === b && t.b === a));
+      const busy = (id) => (used[id] || 0) >= Math.min(5, 1 + scali(id));
+      // due paesi grandi (≥ 30 M) possono avere due corridoi terrestri tra loro, con valichi diversi
+      const dup = (a, b, kk) => { const n = e.r.filter((t) => (t.a === a && t.b === b) || (t.a === b && t.b === a)).length; return n >= (kk === "terra" && pop(a) >= 30e6 && pop(b) >= 30e6 ? 2 : 1); };
       const pairOk = (a, b) => !only || (own[a] === only[0] && own[b] === only[1]) || (own[a] === only[1] && own[b] === only[0]);
-      const ok = (a, b) => own[a] !== own[b] && pairOk(a, b) && !busy(a) && !busy(b) && !dup(a, b) && !(st.dip && this.atWar(own[a], own[b])) && CEN[a] && CEN[b];
+      const ok = (a, b, kk) => own[a] !== own[b] && pairOk(a, b) && !busy(a) && !busy(b) && !dup(a, b, kk) && !(st.dip && this.atWar(own[a], own[b])) && CEN[a] && CEN[b];
       const pop = (id) => META[id].pop || 0;
       const rf = {}, RF = (a, b) => { const x = own[a], y = own[b], key = x < y ? x + "|" + y : y + "|" + x; return rf[key] != null ? rf[key] : (rf[key] = this.relF(x, y, true)); };
       // modello gravitazionale: peso economico dei due capi, relazioni tra i governi, distanza (più lontano, meno scambi)
@@ -124,7 +130,7 @@
       let pair = null;
       if (k === "terra") {
         const c = [];
-        for (const a in own) for (const b of META[a].land) if (a < b && own[b] != null && ok(a, b)) c.push([a, b]);
+        for (const a in own) for (const b of META[a].land) if (a < b && own[b] != null && ok(a, b, "terra")) c.push([a, b]);
         pair = pick(c, W("terra"));
       } else if (k === "mare") {
         // porti veri (js/porti.js): solo i territori che ne hanno uno; senza l elenco, i territori costieri più popolosi
@@ -145,6 +151,10 @@
       // valore in miliardi l'anno: cresce meno che in proporzione con l'economia dei due capi (tetto 120)
       const v = Math.max(2, Math.min(120, Math.round(4 * Math.pow(Math.sqrt(mass(a) * mass(b)) / 1e6, 0.55) * FATT[k] * (rr && rr.t === "ally" ? 1.3 : 1))));
       const t = { id: e.seq++, k, a, b, v, r: st.round, oa: own[a], ob: own[b] };
+      // scalo di ogni capo: porto o aeroporto meno usato dalle tratte già aperte (così si vedono più porti e aeroporti)
+      const libero = (id, n, key) => { if (n < 2) return undefined; const c = new Array(n).fill(0); for (const u of e.r) if (u.k === k) { if (u.a === id && u[key + "a"] != null) c[u[key + "a"]]++; if (u.b === id && u[key + "b"] != null) c[u[key + "b"]]++; } const m = Math.min(...c), ok = c.map((x, i) => (x === m ? i : -1)).filter((i) => i >= 0); return ok[rnd(ok.length)]; };
+      if (k === "mare") { const x = libero(a, nPorti(a), "p"), y = libero(b, nPorti(b), "p"); if (x != null) t.pa = x; if (y != null) t.pb = y; }
+      if (k === "aria") { const x = libero(a, airs(a).length, "h"), y = libero(b, airs(b).length, "h"); if (x != null) t.ha = x; if (y != null) t.hb = y; }
       e.r.push(t);
       return t;
     },

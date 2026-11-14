@@ -10,7 +10,7 @@
   "use strict";
   const GD = window.GD, G = GD.game, M = GD.map, CEN = window.GD_CENTRI || {};
   const PORTI = window.GD_PORTI || {}, ROTTA = window.GD_MARE_ROTTA, AIR = window.GD_AEROPORTI || {};
-  const hubLL = (id) => AIR[id] || CEN[id];
+  const hubLL = (id, i) => { const x = AIR[id]; if (!x) return CEN[id]; if (!Array.isArray(x[0])) return x; return x[i != null && x[i] ? i : 0]; }; // aeroporto scelto dalla tratta
   const COL = { mare: "95,180,255", terra: "240,180,76", aria: "236,236,246", nero: "190,120,255" }; // nero = contrabbando
   const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const d3 = window.d3;
@@ -72,21 +72,25 @@
   }
   // punto a metà del confine comune tra due territori (lon, lat), dai dati della mappa
   const borders = new Map();
-  function border(a, b) {
+  // valico sul confine comune: a metà del tratto più lungo, oppure (tratte diverse) a un quarto o tre quarti,
+  // così due corridoi tra gli stessi paesi o tratte diverse non passano dallo stesso punto
+  function border(a, b, id) {
     const key = a < b ? a + "|" + b : b + "|" + a;
-    if (borders.has(key)) return borders.get(key);
-    let p = null;
-    try {
-      const topo = window.GEO_DATA && window.GEO_DATA.topology, tj = window.topojson;
-      if (topo && tj) {
-        const mesh = tj.mesh(topo, topo.objects.countries, (x, y) => x !== y && ((x.id === a && y.id === b) || (x.id === b && y.id === a)));
-        let best = null;
-        for (const l of mesh.coordinates || []) if (!best || l.length > best.length) best = l;
-        if (best && best.length) p = best[Math.floor(best.length / 2)];
-      }
-    } catch (e) { p = null; }
-    borders.set(key, p);
-    return p;
+    let line = borders.get(key);
+    if (line === undefined) {
+      line = null;
+      try {
+        const topo = window.GEO_DATA && window.GEO_DATA.topology, tj = window.topojson;
+        if (topo && tj) {
+          const mesh = tj.mesh(topo, topo.objects.countries, (x, y) => x !== y && ((x.id === a && y.id === b) || (x.id === b && y.id === a)));
+          for (const l of mesh.coordinates || []) if (!line || l.length > line.length) line = l;
+        }
+      } catch (e) { line = null; }
+      borders.set(key, line);
+    }
+    if (!line || !line.length) return null;
+    const f = [0.5, 0.25, 0.75][(id || 0) % 3];
+    return line[Math.min(line.length - 1, Math.floor(line.length * f))];
   }
   const cache = new Map();
   let budget = 3;
@@ -99,12 +103,12 @@
       // calcolo della rotta: al massimo 3 nuove per disegno, così all'apertura il sito non si blocca
       if (budget <= 0) return null;
       budget--;
-      const r = ROTTA && PORTI[t.a] && PORTI[t.b] ? ROTTA.route(t.a, t.b) : null;
+      const r = ROTTA && PORTI[t.a] && PORTI[t.b] ? ROTTA.route(t.a, t.b, t.pa, t.pb) : null;
       g = r ? build(r.pts, true) : null; // senza rotta in mare la nave non si disegna: mai una linea sopra la terra
     } else if (CEN[t.a] && CEN[t.b]) {
       // aerei: ortodromica; se passa vicino al polo (che su questa mappa è tutto il bordo alto) un arco disegnato
       // sulla mappa, che esce da un lato e rientra dall'altro quando serve. Convogli: da centro a centro.
-      if (t.k === "aria") { const a = hubLL(t.a), b = hubLL(t.b); g = polar(a, b) ? arcWrap(a, b) : build([a, b]); }
+      if (t.k === "aria") { const a = hubLL(t.a, t.ha), b = hubLL(t.b, t.hb); g = polar(a, b) ? arcWrap(a, b) : build([a, b]); }
       if (t.k === "nero" && CEN[t.h]) {
         // contrabbando: dal primo paese al porto franco neutrale e poi all'altro (linee spezzate, piccoli carichi)
         const pts = [GD.centroid(t.a), GD.centroid(t.h), GD.centroid(t.b)].filter(Boolean);
@@ -115,7 +119,7 @@
         }
       }
       if (t.k === "terra") {
-        const a = GD.centroid(t.a), b = GD.centroid(t.b), m = border(t.a, t.b);
+        const a = GD.centroid(t.a), b = GD.centroid(t.b), m = border(t.a, t.b, t.id);
         const pts = a && b ? (m ? [a, M.project(m), b] : [a, b]).filter(Boolean) : null;
         if (pts && pts.length >= 2) {
           const c = [0];
