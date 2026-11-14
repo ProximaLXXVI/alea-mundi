@@ -1029,7 +1029,7 @@
       this.updateTitle(o, true);
       const after = this.name(o);
       const EX = ["naz", "com", "isl"];
-      return { changed: true, ideo: ng, big: after !== before || EX.includes(ng) || EX.includes(cur) || this.totals(o).pop >= 100e6, text: `${early ? "Elezioni anticipate" : "Elezioni"} ${this.prep("in", before)}: vincono ${L.IDEO[ng].a} ${L.IDEO[ng].n}` + (after !== before ? `, che proclamano ${after}` : "") };
+      return { changed: true, ideo: ng, big: after !== before || EX.includes(ng) || EX.includes(cur) || this.totals(o).pop >= 100e6, text: `${early ? "Elezioni anticipate" : "Elezioni"} ${this.prep("in", before)}: vincono ${L.IDEO[ng].a} ${L.IDEO[ng].n}` + (after !== before ? `, che proclamano ${after}` + this.exileNote(o, after) : "") };
     },
     regimeEvent(o, ng, what) { const r = this.regimeChange(o, ng, what); return r ? { type: "coup", text: r.text } : null; },
     rollPolitics(ev, used, agg) {
@@ -1346,6 +1346,18 @@
       if (flag === "b-af") { const af = IDS.filter((x) => META[x].cont === "Africa" && !META[x].parent); return af.filter((x) => set.has(x)).length >= 0.9 * af.length; }
       return true;
     },
+    // chi tiene la capitale di un governo in esilio e ne usa il nome nel titolo: l'esilio non lo riconosce (Andrea 14/11)
+    exileNote(o, after) {
+      const st = this.state;
+      if (!st.exile) return "";
+      for (const E in st.exile) {
+        const c = st.exile[E];
+        if (st.owner[c] !== o || !this.ownedBy(E).length) continue;
+        const base = this.origName(this.founder(E)); // il paese di chi è in esilio, non la capitale che aveva conquistato
+        if (base && after.includes(base)) return `: il governo ${this.pa("di", this.name(E))} in esilio non la riconosce`;
+      }
+      return "";
+    },
     updateTitle(o, quiet) {
       if (this.settings.ascent === false) return null;
       if (this.custom[o] && this.custom[o].name) return null; // nome scelto da Andrea: non si tocca
@@ -1369,7 +1381,7 @@
       if (after === before && this.flagSrc(o) === beforeFlag) return null;
       if (quiet || after === before) return null; // stesso nome, cambia solo la bandiera: niente notizia
       const up = !!t && t.tier >= prevTier;
-      const text = up ? any([`${before} si proclama ${after}`, `${before} diventa ${after}`]) : any([`${before} si sfalda: torna ${after}`, `${before} si disgrega: resta ${after}`]);
+      const text = up ? any([`${before} si proclama ${after}`, `${before} diventa ${after}`]) + this.exileNote(o, after) : any([`${before} si sfalda: torna ${after}`, `${before} si disgrega: resta ${after}`]);
       st.news.unshift({ r: st.round, at: st.total, text, o, type: up ? "rise" : "fall" });
       return up ? { type: "rise", o, ids: this.ownedBy(o), text, level: t.tier } : null;
     },

@@ -209,6 +209,8 @@
   const born = (s) => (s ? `: ${P(s)} is proclaimed` : "");
   const R = [];
   const rule = (re, fn) => R.push([new RegExp("^" + re + "$"), fn]);
+  // governo in esilio che non riconosce il nuovo titolo di chi tiene la sua capitale
+  rule(`(.+): il governo ${DI}(.+?) in esilio non la riconosce`, (m) => { const f = frase(m[1]); return f ? `${f}: the government of ${P(m[2])} in exile does not recognise it` : null; });
 
   // fortuna e sventura
   rule(`(${Object.keys(FORT).map(esc).join("|")}) ${IN}(.+): forza ([+−-]\\d+%) per (\\d+) round`, (m) => `${FORT[m[1]]} in ${P(m[2])}: strength ${m[3]} for ${m[4]} rounds`);

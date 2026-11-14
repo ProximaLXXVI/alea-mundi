@@ -21,6 +21,10 @@
   const nameIt = G.name.bind(G), origIt = G.origName.bind(G);
   if (EN) { G.name = (o) => EN.nome(nameIt(o)); G.origName = (id) => EN.nome(origIt(id)); } // anche mappa e pannelli
   const NP = (o) => (EN ? EN.P(nameIt(o)) : G.name(o)); // nome dentro una frase ("the Federal Republic of…")
+  // governo in esilio (Andrea 14/11): chi ha perso la capitale si chiama "… in esilio" sulla mappa, nei pannelli e nelle schede
+  // (solo nell'interfaccia: il motore e le notizie usano il nome vero)
+  const inEsilio = (o) => !!(G.state && G.state.exile && G.state.exile[o] && G.state.seat && G.state.seat[o]);
+  const NM = (o) => (inEsilio(o) ? G.name(o) + L(" in esilio", " in exile") : G.name(o));
   const LOC = L("it-IT", "en-GB");
 
   // ---------- utilità ----------
@@ -108,10 +112,10 @@
     const max = rows.length ? rows[0].count : 1;
     rows.forEach((r, i) => {
       const li = el("li");
-      li.append(el("span", "n", String(i + 1)), flagImg(r.o), el("span", "nm", G.name(r.o)), el("span", "v", String(r.count)));
+      li.append(el("span", "n", String(i + 1)), flagImg(r.o), el("span", "nm", NM(r.o)), el("span", "v", String(r.count)));
       const bar = el("div", "bar"), fill = el("i"); fill.style.width = Math.round((r.count / max) * 100) + "%"; fill.style.background = colorOf(r.o); bar.append(fill);
       li.append(el("span"), el("span"), bar);
-      li.title = `${G.name(r.o)} · ${terr(r.count)} · ${fmtPop(r.pop)} ${L("abitanti", "inhabitants")}`;
+      li.title = `${NM(r.o)} · ${terr(r.count)} · ${fmtPop(r.pop)} ${L("abitanti", "inhabitants")}`;
       top.append(li);
     });
     $("#nImp").textContent = G.owners().length + L(" in gioco", " in play");
@@ -130,8 +134,8 @@
     now.replaceChildren(); top.replaceChildren();
     for (const r of G.ranking("count").slice(0, 8)) {
       const l = lead[r.o], li = el("li"), box = el("div"), nm = el("div", "nm"), sub = el("div", "sub");
-      if (l) { nm.append(B(l.n), " · "); const c = el("span", l.c, carTxt(l.c, l.g)); sub.append(G.name(r.o) + " · " + L("dal ", "since ") + anno(l.since)); nm.append(c); if (l.plan) sub.append(" · ", el("span", "conq", L(`vuole dominare ${PIANO[l.plan.k][0]}`, `wants to dominate ${PIANO[l.plan.k][1]}`))); }
-      else { nm.append(B(G.name(r.o))); sub.append(L("leader non ancora noto", "leader not yet known")); }
+      if (l) { nm.append(B(l.n), " · "); const c = el("span", l.c, carTxt(l.c, l.g)); sub.append(NM(r.o) + " · " + L("dal ", "since ") + anno(l.since)); nm.append(c); if (l.plan) sub.append(" · ", el("span", "conq", L(`vuole dominare ${PIANO[l.plan.k][0]}`, `wants to dominate ${PIANO[l.plan.k][1]}`))); }
+      else { nm.append(B(NM(r.o))); sub.append(L("leader non ancora noto", "leader not yet known")); }
       box.append(nm, sub); li.append(flagImg(r.o), box); now.append(li);
     }
     const best = G.leadTop ? G.leadTop(8) : [];
@@ -266,7 +270,7 @@
     const t = G.totals(o);
     const forza = el("div", "st");
     forza.append(L("Forza militare ", "Military strength "), B("×" + fmtN(mult)), allies ? L(` (con ${allies} alleat${allies > 1 ? "i" : "o"})`, ` (with ${allies} all${allies > 1 ? "ies" : "y"})`) : "");
-    c.replaceChildren(flagImg(o), el("div", "role", atk ? L("Attaccante", "Attacker") : L("Difensore", "Defender")), el("div", "nm", G.name(o)),
+    c.replaceChildren(flagImg(o), el("div", "role", atk ? L("Attaccante", "Attacker") : L("Difensore", "Defender")), el("div", "nm", NM(o)),
       el("div", "st", `${govName(o)} · ${terr(t.count)} · ${fmtPop(t.pop)} ${L("ab.", "pop.")}`), forza);
     // fattori che spostano la forza: commercio, blocchi, embarghi, fortuna e sventura
     const fx = [], tr = G.ecoMod ? G.ecoMod(o) : 1;
@@ -734,9 +738,10 @@
     if (busy) tipT = setTimeout(() => tip.classList.add("hidden"), 4500);
     const t = G.totals(o);
     const tr = G.tradeOf ? G.tradeOf(o) : 0;
-    tip.replaceChildren(flagImg(o), el("div", "nm", G.name(o)), el("div", "st", `${terr(t.count)} · ${fmtPop(t.pop)} · ${govName(o)}`));
+    tip.replaceChildren(flagImg(o), el("div", "nm", NM(o)), el("div", "st", `${terr(t.count)} · ${fmtPop(t.pop)} · ${govName(o)}`));
     const ld = leaderLine(o);
     if (ld) tip.append(el("div", "st", ld));
+    if (inEsilio(o)) { const sd = G.state.seat[o], cp = G.state.exile[o]; tip.append(el("div", "st", L(`Governo in esilio ${G.prep("in", G.origName(sd))} · capitale occupata: ${G.origName(cp)}`, `Government in exile in ${G.origName(sd)} · capital occupied: ${G.origName(cp)}`))); }
     if (tr) tip.append(el("div", "st eco", L(`Commercio ${tr} mld · forza ${pct(G.ecoMod(o))}`, `Trade ${tr} bn · strength ${pct(G.ecoMod(o))}`)));
     tip.classList.remove("hidden");
     const w = tip.offsetWidth, h = tip.offsetHeight;
