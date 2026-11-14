@@ -499,7 +499,7 @@
   let playing = false;
   async function play() {
     if (playing || !ep) return;
-    playing = true; skipping = false; paused = false; setPauseBtn();
+    playing = true; skipping = false; paused = false; setPauseBtn(); closeScheda();
     document.body.classList.add("playing");
     resetToStart();
     for (let i = 0; i < ep.passi.length; i++) {
@@ -537,7 +537,7 @@
   function stepWait(i) {
     return new Promise((res) => {
       waiting = true;
-      stepGo = () => { waiting = false; stepGo = null; stepHide(); res(); };
+      stepGo = () => { waiting = false; stepGo = null; stepHide(); closeScheda(); res(); };
       stepBar(L("Esplora la mappa, poi continua", "Explore the map, then continue"), lastInfo || "", nextLabel(i), () => stepGo && stepGo());
       setPauseBtn();
     });
@@ -702,6 +702,7 @@
       if (newsNext && (e.key === "Enter" || e.key === "ArrowRight")) { e.preventDefault(); newsNext(); return; }
       if (waiting && stepGo && (e.key === "Enter" || e.key === "ArrowRight")) { e.preventDefault(); stepGo(); return; }
       if (e.key === " ") { e.preventDefault(); $("#bPlay").click(); }
+      if (e.key === "Escape" && schedaO != null) { closeScheda(); return; }
       if (e.key === "Escape" && !$("#summary").classList.contains("hidden")) $("#bExplore").click();
       if ((e.key === "a" || e.key === "A") && !e.ctrlKey && !e.metaKey && !e.altKey) $("#bMode").click();
       if ((e.key === "n" || e.key === "N") && !e.ctrlKey && !e.metaKey && !e.altKey) openPane(openPaneId ? null : lastPaneId || "board");
@@ -734,7 +735,7 @@
     const tip = $("#tip");
     clearTimeout(tipT);
     const busy = playing && !waiting; // in pausa tra due scontri la mappa si esplora come a episodio finito
-    if (!o || (busy && !click)) { tip.classList.add("hidden"); return; }
+    if (!o || (busy && !click) || (schedaO != null && !click)) { tip.classList.add("hidden"); return; } // con la scheda aperta niente schedina
     if (busy) tipT = setTimeout(() => tip.classList.add("hidden"), 4500);
     const t = G.totals(o);
     const tr = G.tradeOf ? G.tradeOf(o) : 0;
@@ -747,6 +748,83 @@
     const w = tip.offsetWidth, h = tip.offsetHeight;
     tip.style.left = Math.min(window.innerWidth - w - 8, x + 14) + "px";
     tip.style.top = Math.min(window.innerHeight - h - 8, y + 14) + "px";
+  }
+
+  // ---------- scheda dell'impero (clic su un territorio) ----------
+  let schedaO = null;
+  function closeScheda() {
+    if (schedaO == null && $("#scheda").classList.contains("hidden")) return;
+    schedaO = null; $("#scheda").classList.add("hidden"); M.setSpot && M.setSpot(null);
+  }
+  function openScheda(o, id) {
+    if (o == null || !G.ownedBy(o).length) return closeScheda();
+    schedaO = o;
+    $("#tip").classList.add("hidden");
+    const st = G.state, t = G.totals(o), lst = (a) => (a.length ? a.join(", ") : "—");
+    const box = $("#scBody"), kids = [];
+    // intestazione: bandiera, nome, governo
+    const h = el("div", "sch"), txt = el("div");
+    const nm = el("div", "scnm", NM(o)); nm.id = "scNm";
+    txt.append(nm, el("div", "scsub", govName(o) + (inEsilio(o) ? " · " + L("governo in esilio", "government in exile") : "")));
+    h.append(flagImg(o), txt); kids.push(h);
+    // numeri
+    const num = el("div", "scnum");
+    const cell = (v, k) => { const d = el("div"); d.append(B(v), el("span", null, k)); return d; };
+    const p = st.pol && st.pol[o];
+    num.append(cell(String(t.count), L("territori", "territories")), cell(fmtPop(t.pop), L("abitanti", "people")), cell("×" + fmtN(G.multiplier(o)), L("forza", "strength")),
+      cell(String(G.tradeOf ? G.tradeOf(o) : 0), L("mld commercio", "bn trade")), cell(p ? Math.round(p.stab) + "%" : "—", L("stabilità", "stability")), cell(String((st.peak && st.peak[o]) || t.count), L("massimo", "peak")));
+    kids.push(num);
+    // territorio cliccato
+    if (id && st.owner[id] === o) {
+      kids.push(el("h4", null, L("Territorio", "Territory")));
+      const since = st.since && st.since[id];
+      const cap = G.capital(o);
+      kids.push(el("p", null, `${G.origName(id)} · ${fmtPop((META[id] && META[id].pop) || 0)}` + (id === cap ? L(" · capitale", " · capital") : "") + (since != null && id !== G.founder(o) ? L(` · nell'impero dal ${anno(since)}`, ` · in the empire since ${anno(since)}`) : "")));
+      if (inEsilio(o)) kids.push(el("p", "muted", L(`Capitale occupata: ${G.origName(st.exile[o])} · sede del governo: ${G.origName(st.seat[o])}`, `Capital occupied: ${G.origName(st.exile[o])} · seat of government: ${G.origName(st.seat[o])}`)));
+      else kids.push(el("p", "muted", L(`Capitale: ${G.origName(cap)}`, `Capital: ${G.origName(cap)}`)));
+    }
+    // leader
+    const l = st.lead && st.lead[o];
+    if (l) {
+      kids.push(el("h4", null, L("Al governo", "In power")));
+      const pp = el("p"); pp.append(B(l.n), ` · ${carTxt(l.c, l.g)} · ${L("dal", "since")} ${anno(l.since)}`);
+      if (l.plan) pp.append(" · ", el("span", "war", L(`vuole dominare ${PIANO[l.plan.k][0]}`, `wants to dominate ${PIANO[l.plan.k][1]}`)));
+      kids.push(pp);
+    }
+    // diplomazia
+    const rels = (tt) => (G.relsOf ? G.relsOf(o, tt) : []).filter((x) => G.ownedBy(x).length).map((x) => G.name(x));
+    const dip = el("ul");
+    const riga = (cls, lab, a) => { if (!a.length) return; const li = el("li"); li.append(el("span", cls, lab + ": "), lst(a)); dip.append(li); };
+    riga("war", L("In guerra con", "At war with"), rels("war"));
+    riga("ally", L("Alleati", "Allies"), rels("ally"));
+    riga("peace", L("Pace con", "At peace with"), rels("peace"));
+    riga("peace", L("Armistizio con", "Truce with"), rels("truce"));
+    if (st.coal) {
+      if (st.coal[o]) riga("war", L("Coalizione contro di lui", "Coalition against it"), st.coal[o].m.filter((x) => G.ownedBy(x).length).map((x) => G.name(x)));
+      for (const X in st.coal) if (st.coal[X].m.includes(o) && G.ownedBy(X).length) riga("ally", L("Nella coalizione contro", "In the coalition against"), [G.name(X)]);
+    }
+    if (G.rivalsOf) riga("war", L("Rivali storici", "Historic rivals"), G.rivalsOf(o).filter((x) => G.ownedBy(x).length).map((x) => G.name(x)));
+    kids.push(el("h4", null, L("Diplomazia", "Diplomacy")), dip.children.length ? dip : el("p", "muted", L("Nessun trattato e nessuna guerra.", "No treaties and no wars.")));
+    // tratte
+    const own = st.owner, rr = ((st.eco && st.eco.r) || []).filter((x) => own[x.a] === o || own[x.b] === o || (x.k === "nero" && own[x.h] === o)).sort((a, b) => b.v - a.v);
+    if (rr.length) {
+      const ul = el("ul");
+      for (const x of rr.slice(0, 8)) { const [s0] = routeStatus(x); ul.append(el("li", null, `${KIND[x.k]} · ${G.routeName(x)}${x.k === "nero" ? " via " + G.name(x.hn) : ""} · ${x.v} ${MLD} · ${s0}`)); }
+      kids.push(el("h4", null, L("Tratte commerciali", "Trade routes")), ul);
+    }
+    // storia
+    const ch = (st.chron || []).filter((c) => c.o === o).slice(-6).reverse();
+    if (ch.length) { const ul = el("ul"); for (const c of ch) ul.append(el("li", null, `${anno(c.r)} · ${T(c.t)}`)); kids.push(el("h4", null, L("La sua storia", "Its history")), ul); }
+    // territori
+    const ids = G.ownedBy(o).slice().sort((a, b) => ((META[b] && META[b].pop) || 0) - ((META[a] && META[a].pop) || 0));
+    kids.push(el("h4", null, L(`Territori (${ids.length})`, `Territories (${ids.length})`)), el("p", "terr", ids.slice(0, 40).map((x) => G.origName(x)).join(", ") + (ids.length > 40 ? L(` e altri ${ids.length - 40}`, ` and ${ids.length - 40} more`) : "")));
+    box.replaceChildren(...kids);
+    $("#scheda").classList.remove("hidden");
+    $("#scheda").scrollTop = 0;
+    if (M.setSpot) M.setSpot(o);
+    // l'impero resta visibile accanto alla scheda (a destra su computer, sopra su telefono)
+    const ph = window.innerWidth <= 700, sc = $("#scheda").getBoundingClientRect();
+    M.focus(G.ownedBy(o), REDUCE ? 0 : 700, ph ? { top: 120, bottom: window.innerHeight - sc.top + 10, maxZoom: 14 } : { top: 90, bottom: 90, left: sc.right + 10, maxZoom: 14 });
   }
 
   // "Prossimo episodio: oggi alle 20:00 (ora italiana)"
@@ -1248,7 +1326,10 @@
     G.buildAdj();
     // mappa dell'app (js/map.js): stessa grafica del gioco sul PC
     const tipOf = (click) => (id, e) => { if (playing && !waiting && !click) return; showTip(id && G.state.owner[id], e ? e.clientX : 0, e ? e.clientY : 0, click); };
-    M.init($("#map"), tipOf(true), tipOf(false));
+    // clic: durante lo scontro la schedina veloce; a mappa ferma (pausa tra gli scontri, esplorazione) la scheda completa
+    const onClick = (id, e) => { if (playing && !waiting) return tipOf(true)(id, e); const o = id && G.state.owner[id]; if (o != null) openScheda(o, id); else closeScheda(); };
+    M.init($("#map"), onClick, tipOf(false));
+    $("#scX").onclick = closeScheda;
     updateBoard(); setMeta(); mioBtn();
     loadIo().then(() => { spPunti(); if (openPaneId === "spect") spRender(false); });
     const at = new Date(ep.at), fresh = Date.now() - at.getTime() < 20 * 60 * 1000;

@@ -412,6 +412,14 @@
       const { A, D, bA, bD } = fo();
       if (D != null && D !== A) glowOwner(X, D, "#62d9e0", 2.4, 14, k, bD);
       if (A != null) glowOwner(X, A, "#ff9466", 2.4, 14, k, bA);
+    } else if (spot != null) {
+      X.setTransform(1, 0, 0, 1, 0, 0);
+      X.fillStyle = "rgba(3,12,20,0.66)"; X.fillRect(0, 0, w, h);
+      X.setTransform(pxs, 0, 0, pxs, dpr * t.x, dpr * t.y);
+      const hl = clusters.filter((cl) => cl.o === spot);
+      for (const cl of hl) drawCluster(X, cl, pxs);
+      strokeBorders(X, hl, pxs);
+      glowOwner(X, spot, "#ffd36b", 2.4, 14, k, null);
     }
   }
   // proprietari in lotta; in modalità "impero" solo il pezzo raggiungibile a piedi (bA, bD) si illumina
@@ -481,7 +489,7 @@
       ctx.setTransform(pxs, 0, 0, pxs, dpr * T.x, dpr * T.y);
       ctx.imageSmoothingEnabled = true;
       ctx.drawImage(bmp, 0, 0, W0, H0);
-      if (fight && G.settings.dimOthers) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = "rgba(3,12,20,0.58)"; ctx.fillRect(0, 0, canvas.width, canvas.height); }
+      if ((fight && G.settings.dimOthers) || (spot != null && !fight)) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = spot != null && !fight ? "rgba(3,12,20,0.66)" : "rgba(3,12,20,0.58)"; ctx.fillRect(0, 0, canvas.width, canvas.height); }
     }
     // la vcache copre il mondo nel rettangolo vRect: la disegno in coordinate mondo
     ctx.setTransform(pxs, 0, 0, pxs, dpr * T.x, dpr * T.y);
@@ -620,7 +628,7 @@
         drawFlag(X, src, [r + 2 - r * 1.4, 2, r + 2 + r * 1.4, r * 2 + 2], dpr); X.restore();
       }) : null;
       const fw = fo(), inFight = fight && ((own[id] === fw.A && (!fw.bA || fw.bA.has(id))) || (own[id] === fw.D && (!fw.bD || fw.bD.has(id))));
-      const dim = fight && G.settings.dimOthers && !inFight;
+      const dim = (fight && G.settings.dimOthers && !inFight) || (!fight && spot != null && own[id] !== spot);
       ctx.globalAlpha = dim ? 0.35 : 1;
       if (sp) ctx.drawImage(sp, x - r - 2, y - r - 2, r * 2 + 4, r * 2 + 4);
       else if (vcol) { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fillStyle = vcol[own[id]] || "#3d4b55"; ctx.fill(); }
@@ -665,7 +673,7 @@
       const box = [x - sp.cw / 2, y - fs / 2 - 2, x + sp.cw / 2, y + fs / 2 + 2];
       if (placed.some((b) => !(box[2] < b[0] || box[0] > b[2] || box[3] < b[1] || box[1] > b[3]))) continue;
       placed.push(box); named.add(cl.o);
-      const dim = fight && G.settings.dimOthers && cl.o !== fw.A && cl.o !== fw.D;
+      const dim = (fight && G.settings.dimOthers && cl.o !== fw.A && cl.o !== fw.D) || (!fight && spot != null && cl.o !== spot);
       ctx.globalAlpha = dim ? 0.25 : 0.92;
       ctx.drawImage(sp, x - sp.cw / 2, y - sp.ch / 2, sp.cw, sp.ch);
       ctx.globalAlpha = 1;
@@ -688,17 +696,20 @@
     let b = null;
     for (const id of ids) if (C[id]) b = union(b, C[id].core);
     if (!b) return Promise.resolve();
-    const top = opts.top ?? 80, bottom = opts.bottom ?? 250;
-    const vh = Math.max(200, sh - top - bottom), vw = sw * 0.86;
+    const top = opts.top ?? 80, bottom = opts.bottom ?? 250, left = opts.left || 0; // left: spazio occupato a sinistra (scheda)
+    const vh = Math.max(200, sh - top - bottom), vw = (sw - left) * 0.86;
     const w = Math.max(b[2] - b[0], 4), h = Math.max(b[3] - b[1], 4);
     const k = Math.max(baseK, Math.min(baseK * (opts.maxZoom || 22), vw / w, vh / h) * 0.85);
     const cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2;
-    return go(d3.zoomIdentity.translate(sw / 2 - k * cx, top + vh / 2 - k * cy).scale(k), dur);
+    return go(d3.zoomIdentity.translate(left + (sw - left) / 2 - k * cx, top + vh / 2 - k * cy).scale(k), dur);
   };
   M.focusOwner = (o, dur) => M.focus(GD.game.ownedBy(o), dur, { top: 90, bottom: 90, maxZoom: 14 });
 
   // ---------------- effetti ----------------
   M.setFight = function (f) { fight = f; sceneVer++; M.render(); };
+  // riflettore (sito, Andrea 14/11): un impero in luce, il resto del mondo in ombra; null lo spegne
+  let spot = null;
+  M.setSpot = function (o) { if (spot !== o) { spot = o == null ? null : o; sceneVer++; M.render(); } };
   M.refresh = function () { sceneVer++; M.render(); };
   M.snapshot = function (ids) {
     const out = {}, own = {};
