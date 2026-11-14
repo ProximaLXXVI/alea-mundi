@@ -85,7 +85,14 @@
   <div class="prog" id="prog" aria-hidden="true"><div id="progBar"></div></div>
   <button type="button" id="bRoutes" class="mono" aria-label="Tratte commerciali sulla mappa" aria-pressed="true" title="Tratte commerciali (T)">⇄</button>
   <button type="button" id="bSkip" aria-label="Vai alla fine dell'episodio">⏭</button>
+  <button type="button" id="bMode" class="mono" aria-pressed="true" title="Passo passo: ti fermi dopo ogni scontro (A per cambiare)">PASSO</button>
 </nav>
+
+<!-- passo passo (Andrea 14/11): dopo ogni scontro ci si ferma, si esplora la mappa, poi si fa partire il prossimo -->
+<div class="stepbar hidden" id="stepBar" role="region" aria-label="Prossimo passo">
+  <div class="sbt"><div class="sbk mono" id="sbK"></div><div class="sbi" id="sbI"></div></div>
+  <button type="button" id="sbGo"></button>
+</div>
 
 <div class="tip hidden" id="tip" role="tooltip"></div>
 
@@ -108,7 +115,7 @@
   <div class="box">
     <div class="k mono" id="freeK">MODALITÀ LIBERA</div>
     <h2 id="freeH">Gioca tu: vai avanti quanto vuoi</h2>
-    <p id="freeP">I dadi li tiri tu: ogni volta cinque round nuovi, giocati qui sul tuo dispositivo. La partita ufficiale non cambia.</p>
+    <p id="freeP">I dadi li tiri tu: un round alla volta, giocato qui sul tuo dispositivo. La partita ufficiale non cambia.</p>
     <div class="btns col">
       <button type="button" class="primary" id="fResume">Riprendi la tua partita</button>
       <button type="button" id="fCont">Continua da questo episodio</button>

@@ -37,6 +37,10 @@
   function colorOf(o) { const h = M.flagAvg && M.flagAvg(o); return h || "#5fd4ff"; }
   // ---------- tempo: pausa e velocità ----------
   let speed = 1, paused = false, skipping = false;
+  // passo passo (Andrea 14/11): dopo ogni scontro la riproduzione si ferma, la mappa si esplora liberamente e un
+  // pulsante fa partire il passo dopo. Vale per la diretta e per Gioca tu; "AUTO" torna alla TV continua. Scelta salvata.
+  let stepMode = true, waiting = false, stepGo = null, lastInfo = "";
+  try { stepMode = localStorage.getItem("alea.passo") !== "0"; } catch (e) { /* niente */ }
   function W(ms) {
     return new Promise((res) => {
       let left = ms, last = performance.now();
@@ -375,6 +379,7 @@
     $("#cardA").classList.add(wA ? "win" : "lose"); $("#cardD").classList.add(wA ? "lose" : "win");
     const [vh, vs] = verdict(o, wA, nA, nD);
     $("#vHead").textContent = vh; $("#vSub").textContent = vs;
+    lastInfo = vh + " — " + vs;
     say(vh + ". " + vs);
     stage(3);
     roundLog.f.push([cap(nA), cap(nD), vs]);
@@ -411,6 +416,7 @@
     await mioDopo(null);
     if (show.length) await M.home(REDUCE ? 0 : 700 / speed);
     for (const e of evs) roundLog.e.push(T(e.text));
+    lastInfo = L(`Fine del round ${p.round}`, `End of round ${p.round}`) + (evs.length ? " · " + L(`${evs.length} notizie`, `${evs.length} news`) : "");
     if (!last) await roundCard(p.round); else roundLog = { f: [], e: [] }; // dopo l'ultimo round c'è già il riepilogo
     setMeta();
   }
@@ -434,7 +440,8 @@
     card.classList.remove("hidden");
     let stop;
     const clicked = new Promise((res) => { card.onclick = res; stop = (e) => { if ([" ", "Enter", "Escape"].includes(e.key)) { e.preventDefault(); res(); } }; window.addEventListener("keydown", stop); });
-    await Promise.race([W(Math.min(11000, 4000 + 1100 * (f.length + Math.min(8, e.length)))), clicked]);
+    // passo passo: resta aperta finché non la chiudi tu
+    await Promise.race([W(stepMode ? Infinity : Math.min(11000, 4000 + 1100 * (f.length + Math.min(8, e.length)))), clicked]);
     window.removeEventListener("keydown", stop);
     card.onclick = null;
     card.classList.add("hidden");
@@ -454,8 +461,52 @@
       else if (p.k === "spettatori") await playSpettatori(p);
       else await playRound(p, i === ep.passi.length - 1);
       setProgress(i + 1);
+      if (stepMode && !skipping && i < ep.passi.length - 1) await stepWait(i);
     }
     finish();
+  }
+
+  // ---------- passo passo ----------
+  // barra in basso: cosa è appena successo + pulsante per il passo dopo; intanto mappa, schede e pannelli sono liberi
+  function stepBar(k, info, label, go) {
+    $("#sbK").textContent = k; $("#sbI").textContent = info; $("#sbGo").textContent = label;
+    $("#sbGo").onclick = go;
+    $("#stepBar").classList.remove("hidden");
+    $("#sbGo").focus({ preventScroll: true });
+  }
+  function stepHide() { $("#stepBar").classList.add("hidden"); $("#sbGo").onclick = null; }
+  // etichetta del prossimo passo: "Scontro 2 di 3 · round 14", "Notizie di fine round 14"
+  function nextLabel(i) {
+    const nx = ep.passi[i + 1], R = G.state.round;
+    if (nx.k === "scontro") {
+      let n = 1;
+      for (let j = i; j >= 0 && ep.passi[j].k === "scontro"; j--) n++;
+      return L(`▶ Scontro ${n} di ${G.settings.fightsPerRound} · round ${R}`, `▶ Battle ${n} of ${G.settings.fightsPerRound} · round ${R}`);
+    }
+    if (nx.k === "fineRound") return L(`▶ Notizie di fine round ${nx.round}`, `▶ End of round ${nx.round} news`);
+    return L("▶ Continua", "▶ Continue");
+  }
+  function stepWait(i) {
+    return new Promise((res) => {
+      waiting = true;
+      stepGo = () => { waiting = false; stepGo = null; stepHide(); res(); };
+      stepBar(L("Esplora la mappa, poi continua", "Explore the map, then continue"), lastInfo || "", nextLabel(i), () => stepGo && stepGo());
+      setPauseBtn();
+    });
+  }
+  // Gioca tu, tra un round e l'altro: barra con il round successivo
+  function freeBar() {
+    if (!libera || playing) return;
+    const R = G.state.over ? 1 : G.state.round;
+    stepBar(L(`La tua partita · stagione ${libera.stagione}`, `Your game · season ${libera.stagione}`), L("Esplora la mappa quanto vuoi", "Explore the map as long as you like"),
+      G.state.over ? L("▶ Nuovo mondo", "▶ New world") : L(`▶ Gioca il round ${R}`, `▶ Play round ${R}`), () => { stepHide(); freeNext(); });
+  }
+  function setMode(v, quiet) {
+    stepMode = v;
+    const b = $("#bMode"); b.textContent = v ? L("PASSO", "STEP") : "AUTO"; b.setAttribute("aria-pressed", String(v));
+    b.title = v ? L("Passo passo: ti fermi dopo ogni scontro (A per cambiare)", "Step by step: pause after every battle (A to switch)") : L("Automatico: l'episodio scorre da solo (A per cambiare)", "Automatic: the episode plays on its own (A to switch)");
+    if (!quiet) try { localStorage.setItem("alea.passo", v ? "1" : "0"); } catch (e) { /* niente */ }
+    if (!v && stepGo) stepGo();
   }
   function resetToStart() {
     roundLog = { f: [], e: [] };
@@ -466,7 +517,7 @@
     $("#feed").replaceChildren(); updateBoard(); setMeta(); setProgress(0);
   }
   function finish() {
-    playing = false; skipping = false;
+    playing = false; skipping = false; waiting = false; stepGo = null; stepHide();
     document.body.classList.remove("playing");
     $("#fight").classList.add("hidden"); $("#news").classList.add("hidden");
     M.setFight(null); G.buildAdj(); M.rebuild();
@@ -497,22 +548,28 @@
     $("#bFreeNext").classList.toggle("hidden", !libera);
     $("#bLive").classList.toggle("hidden", !libera);
     $("#bExplore").classList.toggle("primary", !libera);
-    if (libera) $("#bFreeNext").textContent = ep.fine ? L("▶ Nuovo mondo", "▶ New world") : L("▶ Avanti: altri 5 round", "▶ Continue: 5 more rounds");
-    if (libera) $("#sumK").textContent = ep.fine ? L("FINE DELLA TUA STAGIONE ", "END OF YOUR SEASON ") + ep.stagione : L(`LA TUA PARTITA · ROUND ${ep.round[0]}–${ep.round[1]}`, `YOUR GAME · ROUNDS ${ep.round[0]}–${ep.round[1]}`);
+    if (libera) $("#bFreeNext").textContent = ep.fine ? L("▶ Nuovo mondo", "▶ New world") : L(`▶ Gioca il round ${G.state.round}`, `▶ Play round ${G.state.round}`);
+    const rr = ep.round[0] === ep.round[1] ? String(ep.round[0]) : `${ep.round[0]}–${ep.round[1]}`;
+    if (libera) $("#sumK").textContent = ep.fine ? L("FINE DELLA TUA STAGIONE ", "END OF YOUR SEASON ") + ep.stagione : L(`LA TUA PARTITA · FINE DEL ROUND ${rr}`, `YOUR GAME · END OF ROUND ${rr}`);
     $("#summary").classList.remove("hidden");
     (libera ? $("#bFreeNext") : $("#bExplore")).focus();
     void now;
   }
 
   // ---------- controlli ----------
-  function setPauseBtn() { const b = $("#bPlay"); b.textContent = paused || !playing ? "▶" : "❚❚"; b.setAttribute("aria-label", paused || !playing ? L("Riproduci", "Play") : L("Pausa", "Pause")); }
+  function setPauseBtn() { const st = paused || !playing || waiting; const b = $("#bPlay"); b.textContent = st ? "▶" : "❚❚"; b.setAttribute("aria-label", st ? L("Riproduci", "Play") : L("Pausa", "Pause")); }
   function bindControls() {
-    $("#bPlay").onclick = () => { if (!playing) { $("#summary").classList.add("hidden"); play(); return; } paused = !paused; setPauseBtn(); const bar = $("#newsH i"); if (bar) bar.style.animationPlayState = paused ? "paused" : "running"; };
+    $("#bPlay").onclick = () => {
+      if (waiting && stepGo) { stepGo(); return; }
+      if (!playing) { $("#summary").classList.add("hidden"); stepHide(); if (libera) freeNext(); else play(); return; }
+      paused = !paused; setPauseBtn(); const bar = $("#newsH i"); if (bar) bar.style.animationPlayState = paused ? "paused" : "running"; };
     $("#bSpeed").onclick = () => { speed = speed === 1 ? 2 : speed === 2 ? 4 : 1; $("#bSpeed").textContent = speed + "×"; };
-    $("#bSkip").onclick = () => { if (playing) { skipping = true; paused = false; } };
+    $("#bSkip").onclick = () => { if (playing) { skipping = true; paused = false; if (stepGo) stepGo(); } };
+    setMode(stepMode, true);
+    $("#bMode").onclick = () => setMode(!stepMode);
     $("#bWatch").onclick = () => { $("#intro").classList.add("hidden"); play(); };
     $("#bMap").onclick = () => { if (!ep) return; $("#intro").classList.add("hidden"); explore(); };
-    $("#bExplore").onclick = () => { $("#summary").classList.add("hidden"); };
+    $("#bExplore").onclick = () => { $("#summary").classList.add("hidden"); freeBar(); };
     $("#bReplay").onclick = () => { $("#summary").classList.add("hidden"); play(); };
     $("#bShare").onclick = () => { const b = $("#bShare"); b.disabled = true; shareCard().finally(() => { b.disabled = false; }); };
     $("#bFree").onclick = () => { $("#intro").classList.add("hidden"); freeMenu(); };
@@ -547,8 +604,10 @@
       if (!$("#mioBox").classList.contains("hidden")) { if (e.key === "Escape") $("#mioBox").classList.add("hidden"); return; }
       if (!$("#roundCard").classList.contains("hidden") || !$("#freeBox").classList.contains("hidden")) return;
       if (newsNext && (e.key === "Enter" || e.key === "ArrowRight")) { e.preventDefault(); newsNext(); return; }
+      if (waiting && stepGo && (e.key === "Enter" || e.key === "ArrowRight")) { e.preventDefault(); stepGo(); return; }
       if (e.key === " ") { e.preventDefault(); $("#bPlay").click(); }
-      if (e.key === "Escape") { $("#summary").classList.add("hidden"); }
+      if (e.key === "Escape" && !$("#summary").classList.contains("hidden")) $("#bExplore").click();
+      if ((e.key === "a" || e.key === "A") && !e.ctrlKey && !e.metaKey && !e.altKey) $("#bMode").click();
       if ((e.key === "n" || e.key === "N") && !e.ctrlKey && !e.metaKey && !e.altKey) openPane(openPaneId ? null : lastPaneId || "board");
       if ((e.key === "t" || e.key === "T") && !e.ctrlKey && !e.metaKey && !e.altKey) $("#bRoutes").click();
     });
@@ -577,8 +636,9 @@
   function showTip(o, x, y, click) {
     const tip = $("#tip");
     clearTimeout(tipT);
-    if (!o || (playing && !click)) { tip.classList.add("hidden"); return; }
-    if (playing) tipT = setTimeout(() => tip.classList.add("hidden"), 4500);
+    const busy = playing && !waiting; // in pausa tra due scontri la mappa si esplora come a episodio finito
+    if (!o || (busy && !click)) { tip.classList.add("hidden"); return; }
+    if (busy) tipT = setTimeout(() => tip.classList.add("hidden"), 4500);
     const t = G.totals(o);
     const tr = G.tradeOf ? G.tradeOf(o) : 0;
     tip.replaceChildren(flagImg(o), el("div", "nm", G.name(o)), el("div", "st", `${terr(t.count)} · ${fmtPop(t.pop)} · ${govName(o)}`));
@@ -1000,6 +1060,7 @@
   }
   async function freeNext() {
     if (playing) return;
+    stepHide(); $("#summary").classList.add("hidden");
     if (G.state.over) { G.newGame("storia"); libera.stagione++; libera.episodio = 0; } // stagione finita: mondo nuovo
     G.settings.showNames = "never"; window.GD_GENERA.regole(G);
     G.buildAdj();
@@ -1007,7 +1068,8 @@
     await Promise.race([loadGeneratore(), new Promise((r) => setTimeout(r, 15000))]); // bandiere composte come nell'app
     await new Promise((r) => setTimeout(r, 30)); // lascia disegnare la pagina prima dei calcoli
     const cq = freeCoda; freeCoda = [];
-    const g = window.GD_GENERA(G, P, 5, { pre: () => (INTV && cq.length ? INTV.applica(G, cq).eventi : []) });
+    // un round per volta (Andrea 14/11; prima 5)
+    const g = window.GD_GENERA(G, P, 1, { pre: () => (INTV && cq.length ? INTV.applica(G, cq).eventi : []) });
     libera.episodio++;
     ep = { v: 1, id: "libera", stagione: libera.stagione, episodio: libera.episodio, at: new Date().toISOString(), round: g.round, inizio: g.inizio, passi: g.passi, fine: g.fine };
     freeSave(); // G.state qui è la fine dei cinque round: si riparte da lì
@@ -1051,7 +1113,8 @@
     set("#mioP", "Pick a country: every episode we tell you what happens to it, who conquers it and when it is free again.");
     const ms = $("#mioSel"); if (ms) ms.setAttribute("aria-label", "Country to follow"); set("#bReplay", "Replay"); set("#bFree", "🎲 Play yourself"); set("#bPot", "⚔ Your power"); set("#bLive", "Back to the live show");
     set("#freeK", "FREE PLAY"); set("#freeH", "Play yourself: go as far as you like");
-    set("#freeP", "You roll the dice: five new rounds each time, played right here on your device. The official game does not change.");
+    set("#freeP", "You roll the dice: one round at a time, played right here on your device. The official game does not change.");
+    attr("#bMode", "aria-label", "Step by step or automatic"); attr("#stepBar", "aria-label", "Next step");
     set("#fCont", "Continue from this episode"); set("#fNew", "New world"); set("#fBack", "Cancel");
   }
   async function start() {
@@ -1078,7 +1141,7 @@
     startCounts = counts();
     G.buildAdj();
     // mappa dell'app (js/map.js): stessa grafica del gioco sul PC
-    const tipOf = (click) => (id, e) => { if (playing && !click) return; showTip(id && G.state.owner[id], e ? e.clientX : 0, e ? e.clientY : 0, click); };
+    const tipOf = (click) => (id, e) => { if (playing && !waiting && !click) return; showTip(id && G.state.owner[id], e ? e.clientX : 0, e ? e.clientY : 0, click); };
     M.init($("#map"), tipOf(true), tipOf(false));
     updateBoard(); setMeta(); mioBtn();
     loadIo().then(() => { spPunti(); if (openPaneId === "spect") spRender(false); });
