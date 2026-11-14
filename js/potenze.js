@@ -44,10 +44,11 @@
   // ---------- caratteri ----------
   // probabilità per ideologia: i regimi estremi producono più conquistatori e paranoici, le democrazie più prudenti e pacifisti
   const CARP = {
-    naz: { conq: 35, para: 25, opp: 25, prud: 10, paci: 5 }, mil: { conq: 30, para: 30, opp: 25, prud: 15, paci: 0 },
-    com: { conq: 20, para: 35, opp: 20, prud: 20, paci: 5 }, isl: { conq: 25, para: 30, opp: 20, prud: 20, paci: 5 },
-    mon: { conq: 15, para: 15, opp: 30, prud: 30, paci: 10 }, con: { conq: 6, para: 14, opp: 30, prud: 35, paci: 15 },
-    lib: { conq: 2, para: 6, opp: 22, prud: 35, paci: 35 }, soc: { conq: 2, para: 6, opp: 17, prud: 35, paci: 40 },
+    // conquistatori rari (Andrea 14/11: "bisogna rimanere realisti"): al massimo 1 su 5 nei regimi nazionalisti
+    naz: { conq: 20, para: 30, opp: 30, prud: 15, paci: 5 }, mil: { conq: 15, para: 35, opp: 30, prud: 20, paci: 0 },
+    com: { conq: 10, para: 40, opp: 20, prud: 25, paci: 5 }, isl: { conq: 12, para: 35, opp: 23, prud: 25, paci: 5 },
+    mon: { conq: 6, para: 20, opp: 34, prud: 30, paci: 10 }, con: { conq: 2, para: 15, opp: 33, prud: 35, paci: 15 },
+    lib: { conq: 0.5, para: 6, opp: 23, prud: 35, paci: 35.5 }, soc: { conq: 0.5, para: 6, opp: 18, prud: 35, paci: 40.5 },
   };
   const CARN = { conq: ["conquistatore", "conquistatrice"], para: ["paranoico", "paranoica"], opp: ["opportunista", "opportunista"], prud: ["prudente", "prudente"], paci: ["pacifista", "pacifista"] };
   const DRIVE = { conq: 1.6, para: 1.2, opp: 1.1, prud: 0.8, paci: 0.45 }; // voglia di guerra
@@ -61,7 +62,7 @@
 
   // finali: numeri in round veri (non scalati), come li ha scelti Andrea
   // numeri tarati con le simulazioni (build/test-finali.js); G.POT si può cambiare per le prove
-  const K = (G.POT = { PACE_N: 10, EQ_N: 20, EQ_MIN: 0.07, EQ_SUM: 0.4, EQ_MAX: 0.45, FINE_MAX: 400, COAL_W: 2.5, COAL_B: 1.1, CAP_W: 2, FR_N: 4, FR_P: 0.03, THR: 0.2, DET: 0.2, COAL_P: 0.35, SFALDA: 0.5 });
+  const K = (G.POT = { PACE_N: 10, EQ_N: 20, EQ_MIN: 0.07, EQ_SUM: 0.4, EQ_MAX: 0.45, FINE_MAX: 400, COAL_W: 2.5, COAL_B: 1.1, CAP_W: 2, FR_N: 4, FR_P: 0.03, THR: 0.25, DET: 0.2, COAL_P: 0.12, SFALDA: 0.5, PIANI: 1, PIANO_GAP: 20 });
 
   Object.assign(G, {
     // ---------- leader ----------
@@ -113,7 +114,9 @@
     rollLeaders(ev, used, agg) {
       const st = this.state, r = st.round, N = (x) => this.name(x);
       st.lead = st.lead || {};
-      for (const o of Object.keys(st.lead)) if (!agg[o]) { this.leadRecord(st.lead[o], o, "sconfitto"); delete st.lead[o]; }
+      for (const o of Object.keys(st.lead)) if (!agg[o]) { if (st.lead[o].plan) st.pianoFine = r; this.leadRecord(st.lead[o], o, "sconfitto"); delete st.lead[o]; }
+      // in Ultim'ora solo i leader delle 5 potenze più grandi (gli altri nel registro)
+      const top5 = new Set(Object.keys(agg).sort((a, b) => agg[b].length - agg[a].length).slice(0, 5));
       for (const o of Object.keys(agg)) {
         const l = this.lead(o), gv = this.gov(o), i = this.ideo(o), dem = "RFM".includes(gv), p = this.pol(o);
         l.peak = Math.max(l.peak || 0, agg[o].length);
@@ -124,14 +127,17 @@
         else if (dem && p.lastE === r && l.since < r && Math.random() < 0.5) why = "vote"; // stesso partito, nuovo leader
         if (!why) continue;
         const nl = (st.lead[o] = this.newLeader(o));
+        if (l.plan) st.pianoFine = r;
         const lost = l.plan ? `: svanisce il piano di dominare ${REG[l.plan.k]}` : "";
         const dies = why === "end" && Math.random() < 0.5;
         this.leadRecord(l, o, why === "end" ? (dies ? "morto" : "ritirato") : why === "vote" ? "sostituito" : "deposto");
-        if (why === "end" && sig) ev.push({ type: "leader", o, ids: agg[o], minor: !l.plan && !this.isSig(o), text: (dies ? `${N(o)}: muore ${l.n}, al potere dal round ${l.since}` : `${N(o)}: ${l.n} lascia il potere dopo ${r - l.since} round`) + lost });
-        else if (lost && sig) ev.push({ type: "leader", o, ids: agg[o], text: `${N(o)}: cade ${l.n}${lost}` });
-        if (sig && ["conq", "para", "paci"].includes(nl.c)) ev.push({ type: "leader", o, ids: agg[o], minor: !this.isSig(o), text: `Nuovo leader ${this.prep("in", N(o))}: ${nl.n} (${CARN[nl.c][nl.g]})` });
+        if (why === "end" && sig) ev.push({ type: "leader", o, ids: agg[o], minor: !l.plan && !top5.has(o), text: (dies ? `${N(o)}: muore ${l.n}, al potere dal round ${l.since}` : `${N(o)}: ${l.n} lascia il potere dopo ${r - l.since} round`) + lost });
+        else if (lost && sig) ev.push({ type: "leader", o, ids: agg[o], minor: false, text: `${N(o)}: cade ${l.n}${lost}` });
+        if (sig && ["conq", "para", "paci"].includes(nl.c)) ev.push({ type: "leader", o, ids: agg[o], minor: !top5.has(o) || nl.c === "para", text: `Nuovo leader ${this.prep("in", N(o))}: ${nl.n} (${CARN[nl.c][nl.g]})` });
       }
-      // piani di conquista: solo i conquistatori alla guida di una potenza
+      // piani di conquista: solo un conquistatore alla guida di una grande potenza, uno alla volta nel mondo,
+      // e dopo la fine di un piano passano almeno 20 anni prima del prossimo
+      let attivi = Object.keys(agg).filter((o) => st.lead[o] && st.lead[o].plan).length;
       for (const o of Object.keys(agg)) {
         const l = this.lead(o), n = agg[o].length;
         if (l.c !== "conq") continue;
@@ -143,8 +149,11 @@
           }
           continue;
         }
-        if (n < 6 && this.totals(o).pop < 80e6) continue;
-        if (Math.random() > 0.25) continue;
+        if (attivi >= K.PIANI || r - (st.pianoFine || -99) < K.PIANO_GAP) continue;
+        if (n < 10 || this.totals(o).pop < 100e6 || r - l.since < 3) continue;
+        if (Math.random() > 0.08) continue;
+        attivi++;
+        if (this._dbg) this._dbg.piani = (this._dbg.piani || 0) + 1;
         let k = contK(this.capital(o));
         if (this.planOwned(o, k) >= 0.7) k = "mondo";
         l.plan = { k, since: r };
@@ -243,10 +252,10 @@
     threat(x, agg, T) {
       const n = agg[x].length;
       if (n < 6) return false;
-      if (this.lead(x).plan && n >= 8) return true;
+      if (this.lead(x).plan && n >= 10) return true;
       if (n >= K.THR * T) return true;
       const g = this.growth()[x];
-      return !!(g && g.then != null && n >= 12 && n >= 1.6 * Math.max(3, g.then));
+      return !!(g && g.then != null && n >= 20 && n >= 2 * Math.max(3, g.then)); // crescita davvero eccezionale
     },
     rollCoalitions(ev, used, agg) {
       const st = this.state, r = st.round, N = (x) => this.name(x), T = Object.keys(st.owner).length;
@@ -269,7 +278,7 @@
         }
         if (c.m.length < 2 || r - c.ok > 12) {
           delete st.coal[X];
-          ev.push({ type: "coal", o: X, ids: agg[X], minor: !this.isSig(X), text: `Si scioglie la coalizione contro ${this.sog(N(X))}` });
+          ev.push({ type: "coal", o: X, ids: agg[X], minor: true, text: `Si scioglie la coalizione contro ${this.sog(N(X))}` });
         }
       }
       if (st.finale || Object.keys(st.coal).length >= 2 || Math.random() > K.COAL_P) return;
