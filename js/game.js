@@ -113,7 +113,7 @@
       const lf = this.libFlag(id);
       if (lf) return lf;
       const n = this.nation(id);
-      if (n && GD.flagComp && GD.flagLib && !(n.flag && /^[hub]-/.test(n.flag)) && !this.isOrigName(this.name(id))) { const cf = this.compFlag(id); if (cf) return cf; }
+      if (n && !n.ns && GD.flagComp && GD.flagLib && !(n.flag && /^[hub]-/.test(n.flag)) && !this.isOrigName(this.name(id))) { const cf = this.compFlag(id); if (cf) return cf; }
       if (n && n.flag) {
         const f = n.flag;
         if (f[0] === "=") return (META[f.slice(1)] && window.FLAG_DATA[META[f.slice(1)].f]) || GD.fallbackFlag(id);
@@ -903,6 +903,7 @@
       const P = window.GD_POLITICA;
       if (!P) return null;
       const st = this.state, key = this.founder(o), cur = this.gov(o);
+      if (this.nsEnd) this.nsEnd(o); // cade un regime nazionalsocialista: torna il nome di prima (js/potenze.js)
       const mus = this.muslim(o);
       const T = {
         R: { G: 55, D: 25, C: 10, I: mus ? 10 : 0 }, F: { G: 50, D: 30, C: 10, I: mus ? 10 : 0 }, M: { R: 40, G: 30, D: 15, I: mus ? 15 : 0 }, A: { R: 35, G: 30, D: 15, I: mus ? 20 : 0 },
@@ -1369,14 +1370,14 @@
       const t = this.titleFor(o);
       if (t && t.flag && !this.mapOk(t.flag, this.ownedBy(o))) t.flag = null; // bandiera con cartina che non corrisponde
       const base = this.baseOf(o);
-      const keep = nat ? { home: nat.home, born: nat.born, n0: nat.n0, f0: nat.f0, gov: nat.gov, kind: nat.kind, fed: nat.fed, parts: nat.parts, reb: nat.reb } : {};
+      const keep = nat ? { home: nat.home, born: nat.born, n0: nat.n0, f0: nat.f0, gov: nat.gov, kind: nat.kind, fed: nat.fed, parts: nat.parts, reb: nat.reb, ns: nat.ns, nsPrev: nat.nsPrev } : {};
       if (t) {
         st.nations[o] = Object.assign({ home: this.home(o), born: st.round }, keep, { n: t.n, flag: t.flag || base.flag, rule: t.rule, tier: t.tier, rgov: this.gov(o), kind: keep.kind === "ascesa" || !keep.kind ? "ascesa" : keep.kind });
       } else if (nat) {
         if (META[o] && !nat.n0 && !nat.gov) delete st.nations[o];
         else st.nations[o] = Object.assign({}, keep, { n: base.n, flag: base.flag, rule: null, tier: 0 });
       }
-      for (const k of ["flag", "n0", "f0", "gov", "fed", "parts", "reb"]) if (st.nations[o] && st.nations[o][k] == null) delete st.nations[o][k];
+      for (const k of ["flag", "n0", "f0", "gov", "fed", "parts", "reb", "ns", "nsPrev"]) if (st.nations[o] && st.nations[o][k] == null) delete st.nations[o][k];
       const after = this.name(o);
       if (after === before && this.flagSrc(o) === beforeFlag) return null;
       if (quiet || after === before) return null; // stesso nome, cambia solo la bandiera: niente notizia
@@ -1549,7 +1550,7 @@
       if (E.politics && window.GD_LORE) this.rollPolitics(ev, used, mkAgg());
       if (E.diplomacy && window.GD_LORE) this.rollDiplomacy(ev, used, mkAgg());
       if (this.settings.endings && this.rollLeaders && window.GD_LORE) { // leader, coalizioni, pace (js/potenze.js)
-        this.rollLeaders(ev, used, mkAgg()); this.rollCoalitions(ev, used, mkAgg()); this.rollPace(ev, used, mkAgg());
+        this.rollNs(ev, used, mkAgg()); this.rollLeaders(ev, used, mkAgg()); this.rollCoalitions(ev, used, mkAgg()); this.rollPace(ev, used, mkAgg());
       }
       if (E.economy && this.rollTrade) this.rollTrade(ev); // tratte commerciali (js/economia.js)
       for (const e of ev) if (e.from && e.from !== e.o && !this.ownedBy(e.from).length) st.eliminated[e.from] = { round: st.round, by: e.o };

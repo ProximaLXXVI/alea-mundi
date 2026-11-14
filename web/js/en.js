@@ -52,7 +52,7 @@
   };
   const PRE = { Nuovo: "New", Nuova: "New", Sacro: "Holy", Sacra: "Holy", Gran: "Grand" };
   const ADJ = {
-    Federale: "Federal", Federativa: "Federative", Popolare: "People's", Socialista: "Socialist", Socialiste: "Socialist", Islamica: "Islamic", Islamico: "Islamic",
+    Federale: "Federal", Federativa: "Federative", Popolare: "People's", Nazionalsocialista: "National Socialist", Socialista: "Socialist", Socialiste: "Socialist", Islamica: "Islamic", Islamico: "Islamic",
     Unito: "United", Unita: "United", Uniti: "United", Unite: "United", Universale: "Universal", Mondiale: "World", Democratica: "Democratic", Democratico: "Democratic",
     Sovietica: "Soviet", Sovietiche: "Soviet", Araba: "Arab", Arabe: "Arab", Arabo: "Arab", Libera: "Free", Libero: "Free", Indipendente: "Independent",
     Rivoluzionaria: "Revolutionary", Provvisorio: "Provisional", Militare: "Military", Confederale: "Confederal", Orientale: "Eastern", Occidentale: "Western",
@@ -272,6 +272,7 @@
   const cadeCoda = (m, i) => `${m[i + 1] ? `: ${list(noArt(m[i + 1]))} ${m[i] === "torna indipendente" ? "regains" : "regain"} independence` : ""}${m[i + 2] ? `${m[i + 1] ? ";" : ":"} the government flees to ${P(m[i + 2])}` : ""}`;
   rule(`Cade la capitale ${DI}(.+?)(?:: (torna indipendente|tornano indipendenti) (.+?))?(?:[;:] il governo si rifugia ${IN}(.+))?`, (m) => `The capital of ${P(m[1])} falls${cadeCoda(m, 2)}`);
   rule(`Cade ${ART}(.+?), capitale ${DI}(.+?)(?:: (torna indipendente|tornano indipendenti) (.+?))?(?:[;:] il governo si rifugia ${IN}(.+))?`, (m) => `${cap(P(m[1]))}, capital of ${P(m[2])}, falls${cadeCoda(m, 3)}`);
+  rule(`Il Partito Nazionalsocialista prende il potere ${IN}?(.+?): nasce (.+)`, (m) => `The National Socialist Party seizes power in ${P(m[1])}: ${P(m[2])} is proclaimed`);
   // leader e piani di conquista (js/potenze.js)
   const REGX = "(l'Europa|l'Asia|l'Africa|le Americhe|l'Oceania|il mondo)", REGDX = "(dell'Europa|dell'Asia|dell'Africa|delle Americhe|dell'Oceania|del mondo)";
   const svanisce = (x) => (x ? `: the plan to dominate ${REGEN[x]} dies with them` : "");

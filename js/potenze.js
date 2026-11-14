@@ -50,6 +50,10 @@
     mon: { conq: 6, para: 20, opp: 34, prud: 30, paci: 10 }, con: { conq: 2, para: 15, opp: 33, prud: 35, paci: 15 },
     lib: { conq: 0.5, para: 6, opp: 23, prud: 35, paci: 35.5 }, soc: { conq: 0.5, para: 6, opp: 18, prud: 35, paci: 40.5 },
   };
+  // regimi nazionalsocialisti (Andrea 14/11, "mondi paralleli, sperando che non succeda mai"): leader quasi sempre aggressivi
+  CARP.ns = { conq: 45, para: 40, opp: 15, prud: 0, paci: 0 };
+  // bandiera inventata con l'estetica dei regimi totalitari, senza riprodurre simboli reali vietati
+  const NSFLAG = "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 600"><rect width="900" height="600" fill="#a8172a"/><rect y="58" width="900" height="24" fill="#141414"/><rect y="518" width="900" height="24" fill="#141414"/><circle cx="450" cy="300" r="170" fill="#f2efe8" stroke="#141414" stroke-width="12"/><g fill="#141414"><polygon points="436,180 468,180 476,204 455,218 440,204"/><polygon points="414,194 436,186 436,200"/><polygon points="440,218 470,218 480,330 455,382 430,330"/><polygon points="440,234 326,206 342,236 314,248 336,272 312,290 338,308 432,300"/><polygon points="470,234 584,206 568,236 596,248 574,272 598,290 572,308 478,300"/><polygon points="440,372 470,372 492,424 455,408 418,424"/></g></svg>');
   const CARN = { conq: ["conquistatore", "conquistatrice"], para: ["paranoico", "paranoica"], opp: ["opportunista", "opportunista"], prud: ["prudente", "prudente"], paci: ["pacifista", "pacifista"] };
   const DRIVE = { conq: 1.6, para: 1.2, opp: 1.1, prud: 0.8, paci: 0.45 }; // voglia di guerra
   const BREACH = { conq: 0.5, para: 0.25, opp: 0.15, prud: 0.04, paci: 0.01 }; // voglia di rompere un trattato quando tutti i confini sono in pace
@@ -62,7 +66,7 @@
 
   // finali: numeri in round veri (non scalati), come li ha scelti Andrea
   // numeri tarati con le simulazioni (build/test-finali.js); G.POT si può cambiare per le prove
-  const K = (G.POT = { PACE_N: 10, EQ_N: 20, EQ_MIN: 0.07, EQ_SUM: 0.4, EQ_MAX: 0.45, FINE_MAX: 400, COAL_W: 2.5, COAL_B: 1.1, CAP_W: 2, FR_N: 4, FR_P: 0.03, THR: 0.25, DET: 0.2, COAL_P: 0.12, SFALDA: 0.5, PIANI: 1, PIANO_GAP: 20 });
+  const K = (G.POT = { PACE_N: 10, EQ_N: 20, EQ_MIN: 0.07, EQ_SUM: 0.4, EQ_MAX: 0.45, FINE_MAX: 400, COAL_W: 2.5, COAL_B: 1.1, CAP_W: 2, FR_N: 4, FR_P: 0.03, THR: 0.25, DET: 0.2, COAL_P: 0.12, SFALDA: 0.5, NS_P: 0.008, PIANI: 1, PIANO_GAP: 20 });
 
   Object.assign(G, {
     // ---------- leader ----------
@@ -77,7 +81,8 @@
       const dem = "RFM".includes(gv);
       const g = Math.random() < (dem ? 0.35 : 0.08) ? 1 : 0;
       const first = any(g ? pool.f : pool.m), last = any(pool.c);
-      return { n: pool.inv ? `${last} ${first}` : `${first} ${last}`, g, c: pickW(CARP[i] || CARP.con), i, gov: gv, since: st.round, end: dem ? null : st.round + 25 + rnd(40) };
+      const ns = st.nations && st.nations[o] && st.nations[o].ns;
+      return { n: pool.inv ? `${last} ${first}` : `${first} ${last}`, g, c: pickW(CARP[ns ? "ns" : i] || CARP.con), i, gov: gv, since: st.round, end: dem ? null : st.round + 25 + rnd(40) };
     },
     // albo dei leader della stagione: chi ha guidato un impero di almeno 6 territori, quando lascia il potere
     leadRecord(l, o, x) {
@@ -162,6 +167,43 @@
       }
     },
 
+    // ---------- regimi nazionalsocialisti ----------
+    // raro: un paese nazionalista in crisi (sconfitte, crisi economica, governo debole) cade nelle mani del Partito
+    // Nazionalsocialista. Nuovo nome, bandiera, leader aggressivo. Se il regime cade (golpe, rivoluzione) torna il nome di prima.
+    isNs(o) { const n = this.state.nations && this.state.nations[o]; return !!(n && n.ns); },
+    rollNs(ev, used, agg) {
+      const st = this.state, r = st.round, N = (x) => this.name(x);
+      for (const o of Object.keys(agg)) {
+        if (used.has(o) || this.isNs(o) || agg[o].length < 4 || this.ideo(o) !== "naz" || this.custom[o]) continue;
+        const p = this.pol(o), crisi = p.stab < 30 || p.lost >= 2 || this.activeMods(o).some((x) => x.m < 1);
+        if (!crisi || Math.random() > K.NS_P) continue;
+        const before = N(o);
+        if ("RFM".includes(this.gov(o))) this.regimeChange(o, "D", null);
+        const nat = (st.nations[o] = st.nations[o] || { home: this.home(o), born: r });
+        nat.nsPrev = { n0: nat.n0, f0: nat.f0, n: nat.n, flag: nat.flag };
+        const X = this.origName(this.founder(o));
+        nat.ns = 1; nat.gov = "D"; nat.n0 = nat.n = "Stato Nazionalsocialista " + this.di(X); nat.f0 = nat.flag = NSFLAG; nat.tier = 0; delete nat.rule;
+        p.ideo = "naz"; p.since = r;
+        st.lead = st.lead || {};
+        if (st.lead[o]) this.leadRecord(st.lead[o], o, "deposto");
+        st.lead[o] = this.newLeader(o);
+        this.updateTitle(o, true);
+        const text = `Il Partito Nazionalsocialista prende il potere ${this.prep("in", before)}: nasce ${N(o)}`;
+        ev.push({ type: "coup", o, ids: agg[o], minor: false, text });
+        this.chron(o, text, "coup");
+        used.add(o);
+        if (this._dbg) this._dbg.ns = (this._dbg.ns || 0) + 1;
+      }
+    },
+    // il regime cade: si torna al nome e alla bandiera di prima (chiamata da regimeChange)
+    nsEnd(o) {
+      const nat = this.state.nations && this.state.nations[o];
+      if (!nat || !nat.ns) return;
+      const pv = nat.nsPrev || {};
+      for (const k of ["n0", "f0", "n", "flag"]) { if (pv[k] != null) nat[k] = pv[k]; else delete nat[k]; }
+      delete nat.ns; delete nat.nsPrev;
+    },
+
     // ---------- paura: chi cresce troppo in fretta ----------
     // territori adesso e circa 8 round fa (dalla storia della stagione), calcolati una volta per round
     growth() {
@@ -185,6 +227,7 @@
       const l = this.lead(o), p = this.pol(o), dem = "RFM".includes(this.gov(o));
       let w = DRIVE[l.c] || 1;
       if (l.plan) w *= 1.3;
+      if (this.state.nations && this.state.nations[o] && this.state.nations[o].ns) w *= 1.3;
       if (dem && p.stab < 30 && (l.c === "opp" || l.c === "conq")) w *= 1.3; // guerra diversiva anche nelle democrazie
       return w;
     },

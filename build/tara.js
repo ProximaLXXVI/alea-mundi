@@ -11,7 +11,7 @@ if (process.argv[2] === "--figlio") {
       const f = G.pickFight(); if (!f && G.calmRound()) break; if (!f) { G.state.over = { winner: G.owners()[0], round: G.state.round }; break; }
       let res; do { res = G.roll(f); } while (res.winner === "tie"); G.apply(f, res);
     }
-    if (!G.state.over) for (const e of G.endRound()) if ((!e.minor || e.type === "nero") && ["coal", "leader", "plan", "eq", "war", "peace", "nero"].includes(e.type) || e.type === "nero") { const k = "n_" + e.type + (/^Scoperta|^Contrabbando smascherato/.test(e.text) ? "S" : /^(Grande|Nasce)/.test(e.text) ? "+" : /^Guerra totale/.test(e.text) ? "T" : /^Congresso/.test(e.text) ? "C" : ""); G._dbg[k] = (G._dbg[k] || 0) + 1; }
+    if (!G.state.over) for (const e of G.endRound()) if ((!e.minor || e.type === "nero") && ["coal", "leader", "plan", "eq", "war", "peace", "nero", "coup"].includes(e.type) || e.type === "nero") { const k = "n_" + e.type + (/^Scoperta|^Contrabbando smascherato/.test(e.text) ? "S" : /^(Grande|Nasce)/.test(e.text) ? "+" : /^Guerra totale/.test(e.text) ? "T" : /^Congresso/.test(e.text) ? "C" : ""); G._dbg[k] = (G._dbg[k] || 0) + 1; }
     const c = {}; for (const id in G.state.owner) c[G.state.owner[id]] = (c[G.state.owner[id]] || 0) + 1;
     const top = Math.max(...Object.values(c)) / Object.keys(G.state.owner).length;
     for (const t of [25, 50, 75, 90]) if (top * 100 >= t && G._dbg["p" + t] == null) G._dbg["p" + t] = G.state.round;

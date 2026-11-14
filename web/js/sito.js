@@ -33,7 +33,7 @@
   const dec = (s) => (EN ? s : s.replace(".", ","));
   const fmtPop = (n) => (n >= 1e9 ? dec((n / 1e9).toFixed(2)) + L(" Mld", " bn") : n >= 1e6 ? Math.round(n / 1e6) + " M" : Math.round(n / 1e3) + " k");
   const pad2 = (n) => String(n).padStart(2, "0");
-  const govName = (o) => { const g = (LORE.GOVN && LORE.GOVN[G.gov(o)]) || ""; return EN ? EN.gov(g) : g; };
+  const govName = (o) => { if (G.isNs && G.isNs(o)) return L("Regime nazionalsocialista", "National Socialist regime"); const g = (LORE.GOVN && LORE.GOVN[G.gov(o)]) || ""; return EN ? EN.gov(g) : g; };
   const terr = (n) => n + " " + (n === 1 ? L("territorio", "territory") : L("territori", "territories"));
   const MLD = L("mld", "bn");
 
