@@ -186,6 +186,7 @@
   };
   // leader, coalizioni e finali (js/potenze.js)
   Object.assign(WHY, {
+    "Rappresaglia contro il contrabbando": "Retaliation against smuggling", "Porto franco nel mirino": "Free port in the crosshairs",
     "Attacco alla capitale": "Strike on the capital", "Attacco mirato della coalizione": "Targeted coalition strike", "Fronte della coalizione": "Coalition front",
     "Piano di conquista dell'Europa": "Plan to conquer Europe", "Piano di conquista dell'Asia": "Plan to conquer Asia", "Piano di conquista dell'Africa": "Plan to conquer Africa",
     "Piano di conquista delle Americhe": "Plan to conquer the Americas", "Piano di conquista dell'Oceania": "Plan to conquer Oceania", "Piano di conquista del mondo": "Plan to conquer the world",
@@ -293,6 +294,20 @@
   rule(`(.+) domina il mondo: le ultime terre libere si sottomettono`, (m) => `${cap(P(m[1]))} rules the world: the last free lands submit`);
   rule(`Equilibrio delle potenze: (.+) si spartiscono il mondo`, (m) => `Balance of power: ${list(m[1])} divide the world`);
   rule(`Guerra fredda: (.+) si spartiscono le sfere d'influenza`, (m) => `Cold war: ${list(m[1])} divide the spheres of influence`);
+  // mercato nero (js/economia.js)
+  rule(`Mercato nero: (.+) e (.+?) commerciano di nascosto via (.+)`, (m) => `Black market: ${P(m[1])} and ${P(m[2])} trade in secret via ${P(m[3])}`);
+  rule(`Contrabbando via (.+?): riprendono di nascosto i traffici tra (.+) e (.+)`, (m) => `Smuggling via ${P(m[1])}: ${P(m[2])} and ${P(m[3])} resume trading in secret`);
+  rule(`Scoperta la rete di contrabbando tra (.+) e (.+?) via (.+?): sequestri e arresti`, (m) => `Smuggling ring between ${P(m[1])} and ${P(m[2])} via ${P(m[3])} uncovered: seizures and arrests`);
+  rule(`Contrabbando smascherato: (.+?) accusa ${ART}(.+) di fare da porto franco`, (m) => `Smuggling exposed: ${P(m[1])} accuses ${P(m[2])} of acting as a free port`);
+  // interventi degli spettatori (14/11)
+  rule(`Intervento degli spettatori: contrabbando tra (.+) e (.+?) via (.+)`, (m) => `Viewers' intervention: smuggling between ${P(m[1])} and ${P(m[2])} via ${P(m[3])}`);
+  rule(`Intervento degli spettatori: denunciata la rete di contrabbando tra (.+) e (.+?) via (.+)`, (m) => `Viewers' intervention: smuggling ring between ${P(m[1])} and ${P(m[2])} via ${P(m[3])} exposed`);
+  rule(`Intervento degli spettatori: fuga di notizie: svelati i piani di guerra di (.+) \\((.+)\\)`, (m) => `Viewers' intervention: leak: the war plans of ${m[1]} (${P(m[2])}) exposed`);
+  rule(`Intervento degli spettatori: finanziata l'opposizione ${IN}(.+): governo più debole`, (m) => `Viewers' intervention: opposition funded in ${P(m[1])}: weaker government`);
+  rule(`Intervento degli spettatori: aiuti umanitari ${A}(.+): superata la crisi`, (m) => `Viewers' intervention: humanitarian aid to ${P(m[1])}: crisis overcome`);
+  rule(`Intervento degli spettatori: mercenari al soldo ${DI}(.+): forza \\+25% nel prossimo scontro`, (m) => `Viewers' intervention: mercenaries hired by ${P(m[1])}: strength +25% in the next battle`);
+  rule(`Intervento degli spettatori: mediazione riuscita, pace tra (.+)`, (m) => `Viewers' intervention: mediation succeeds, peace between ${list(m[1])}`);
+  rule(`Intervento degli spettatori: mediazione fallita, (.+?) rifiuta la pace con (.+)`, (m) => `Viewers' intervention: mediation fails, ${P(m[1])} rejects peace with ${P(m[2])}`);
   // rivalità storiche
   rule(`Nasce una rivalità storica: (.+) contro (.+)`, (m) => `A historic rivalry is born: ${P(m[1])} vs ${P(m[2])}`);
   rule(`Nemici giurati: (.+) contro (.+) \\((\\d+) scontri dal round (\\d+)\\)`, (m) => `Sworn enemies: ${P(m[1])} vs ${P(m[2])} (${m[3]} clashes since round ${m[4]})`);

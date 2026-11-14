@@ -235,9 +235,12 @@
       if (!this.settings.endings || !window.GD_LORE) return null;
       const f = this.fronts(ao), g = this.fronts(d0), st = this.state;
       const ca = st.coal && st.coal[d0] && st.coal[d0].m.includes(ao), cd = st.coal && st.coal[ao] && st.coal[ao].m.includes(d0);
-      const a = (1 - f) * (ca ? K.COAL_B : 1), d = (1 - g) * (cd ? K.COAL_B : 1);
+      const mc = (o) => (st.merc && st.merc[o] >= st.round ? 1.25 : 1); // mercenari degli spettatori: un solo scontro
+      const a = (1 - f) * (ca ? K.COAL_B : 1) * mc(ao), d = (1 - g) * (cd ? K.COAL_B : 1) * mc(d0);
       return a === 1 && d === 1 ? null : { a, d };
     },
+    // dopo ogni scontro: i mercenari hanno combattuto e se ne vanno
+    afterFight(f) { const st = this.state; if (st.merc) { delete st.merc[f.ao]; delete st.merc[f.do]; for (const o in st.merc) if (st.merc[o] < st.round) delete st.merc[o]; if (!Object.keys(st.merc).length) delete st.merc; } },
     fronts(o) { const n = this.wars(o).length; return n > K.FR_N ? K.FR_P * Math.min(4, n - K.FR_N) : 0; },
     // etichette per la scheda della battaglia nel sito
     pairModInfo(o, other) {
@@ -245,6 +248,7 @@
       const out = [], f = this.fronts(o), st = this.state;
       if (f) out.push(["Guerra su più fronti", 1 - f]);
       if (st.coal && st.coal[other] && st.coal[other].m.includes(o)) out.push(["Fronte comune", K.COAL_B]);
+      if (st.merc && st.merc[o] >= st.round) out.push(["Mercenari", 1.25]);
       return out;
     },
 
@@ -284,7 +288,19 @@
       if (st.finale || Object.keys(st.coal).length >= 2 || Math.random() > K.COAL_P) return;
       const cands = Object.keys(agg).filter((x) => !st.coal[x] && agg[x].length < K.SFALDA * T && this.threat(x, agg, T)).sort((a, b) => agg[b].length - agg[a].length);
       if (!cands.length) return;
-      const X = cands[0], iX = this.ideo(X), join = [], side = [];
+      this.makeCoalition(cands[0], agg, ev, used);
+    },
+    // fuga di notizie degli spettatori: i vicini scoprono i piani del conquistatore e si coalizzano subito
+    forceCoalition(X, ev) {
+      const st = this.state, agg = {};
+      for (const id in st.owner) (agg[st.owner[id]] = agg[st.owner[id]] || []).push(id);
+      st.coal = st.coal || {};
+      if (!agg[X] || st.coal[X]) return false;
+      return this.makeCoalition(X, agg, ev, new Set());
+    },
+    makeCoalition(X, agg, ev, used) {
+      const st = this.state, r = st.round, N = (x) => this.name(x);
+      const iX = this.ideo(X), join = [], side = [];
       for (const y of this.neighbors(X, agg)) {
         if (!agg[y] || st.coal[y] || (agg[y].length < 2 && this.totals(y).pop < 10e6)) continue; // isolette e microstati restano fuori
         const rel = this.rel(y, X), ly = this.lead(y);
@@ -295,7 +311,7 @@
         if (ly.c === "paci" && Math.random() < 0.5) continue;
         join.push(y);
       }
-      if (join.length < 2) return;
+      if (join.length < 2) return false;
       join.sort((a, b) => agg[b].length - agg[a].length);
       const m = join.slice(0, 6);
       for (let i = 0; i < m.length; i++) for (let j = i + 1; j < m.length; j++) this.setRel(m[i], m[j], { t: "ally", until: r + this.ts(40) });
@@ -308,6 +324,7 @@
       this.chron(X, txt, "coal");
       const sd = st.coal[X].w;
       if (sd.length) ev.push({ type: "ally", o: X, ids: [...agg[X], ...sd.flatMap((y) => agg[y])], minor: !this.isSig(X), text: `${listIt(sd.map(N))} ${sd.length > 1 ? "si schierano" : "si schiera"} con ${this.sog(N(X))}` });
+      return true;
     },
 
     // ---------- pace e guerra totale ----------

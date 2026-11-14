@@ -11,7 +11,7 @@
   const GD = window.GD, G = GD.game, M = GD.map, CEN = window.GD_CENTRI || {};
   const PORTI = window.GD_PORTI || {}, ROTTA = window.GD_MARE_ROTTA, AIR = window.GD_AEROPORTI || {};
   const hubLL = (id) => AIR[id] || CEN[id];
-  const COL = { mare: "95,180,255", terra: "240,180,76", aria: "236,236,246" };
+  const COL = { mare: "95,180,255", terra: "240,180,76", aria: "236,236,246", nero: "190,120,255" }; // nero = contrabbando
   const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const d3 = window.d3;
   let on = true, hot = [], debug = /rotte-debug/.test(location.hash);
@@ -105,6 +105,15 @@
       // aerei: ortodromica; se passa vicino al polo (che su questa mappa è tutto il bordo alto) un arco disegnato
       // sulla mappa, che esce da un lato e rientra dall'altro quando serve. Convogli: da centro a centro.
       if (t.k === "aria") { const a = hubLL(t.a), b = hubLL(t.b); g = polar(a, b) ? arcWrap(a, b) : build([a, b]); }
+      if (t.k === "nero" && CEN[t.h]) {
+        // contrabbando: dal primo paese al porto franco neutrale e poi all'altro (linee spezzate, piccoli carichi)
+        const pts = [GD.centroid(t.a), GD.centroid(t.h), GD.centroid(t.b)].filter(Boolean);
+        if (pts.length === 3) {
+          const c = [0];
+          for (let i = 1; i < pts.length; i++) c.push(c[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+          g = { p: pts.map((q) => [q[0], q[1], false]), c, L: c[c.length - 1] };
+        }
+      }
       if (t.k === "terra") {
         const a = GD.centroid(t.a), b = GD.centroid(t.b), m = border(t.a, t.b);
         const pts = a && b ? (m ? [a, M.project(m), b] : [a, b]).filter(Boolean) : null;

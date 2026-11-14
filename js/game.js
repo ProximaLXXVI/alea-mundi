@@ -540,6 +540,7 @@
       if (st.log.length > 400) st.log.length = 400;
       st.fight++;
       st.total++;
+      if (this.afterFight && s.endings) this.afterFight(f); // mercenari consumati (js/potenze.js)
       if (this.owners().length <= 1) st.over = { winner: win, round: st.round, total: st.total };
       this.save();
       const rb = taken.length && E.on ? this.rebirth(win, taken) : null;

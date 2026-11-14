@@ -145,7 +145,7 @@
     }
   }
   // pannello Tratte: valore in miliardi, stato (attiva, bloccata da chi, sospesa per guerra)
-  const KIND = { mare: L("Mare", "Sea"), terra: L("Terra", "Land"), aria: L("Aria", "Air") };
+  const KIND = { mare: L("Mare", "Sea"), terra: L("Terra", "Land"), aria: L("Aria", "Air"), nero: L("Nero", "Black") };
   function routeStatus(t) {
     const s = G.routeState(t);
     if (s === "ok") return [L("attiva", "active"), "ok"];
@@ -163,7 +163,7 @@
     $("#tradeSum").textContent = `${tot} ${MLD} · ${e.r.length} ${L("tratte", "routes")}`;
     for (const t of e.r.slice().sort((a, b) => b.v - a.v)) {
       const [txt, cls] = routeStatus(t), li = el("li");
-      li.append(el("span", "k " + t.k, KIND[t.k]), el("span", "nm", G.routeName(t)), el("span", "v", t.v + " " + MLD), el("span", "s " + cls, txt));
+      li.append(el("span", "k " + t.k, KIND[t.k]), el("span", "nm", G.routeName(t) + (t.k === "nero" && t.hn != null ? L(" via ", " via ") + G.name(t.hn) : "")), el("span", "v", t.v + " " + MLD), el("span", "s " + cls, txt));
       li.title = `${G.name(G.state.owner[t.a])} ⇄ ${G.name(G.state.owner[t.b])} · ${t.v} ${L("miliardi l'anno", "billion a year")}`;
       ul.append(li);
     }
@@ -274,7 +274,7 @@
     for (const m of G.activeMods(o)) fx.push((EN ? EN.label(m.label) : m.label) + " " + pct(m.m));
     // fronte comune della coalizione, guerra su più fronti (js/potenze.js)
     const other = atk ? fightOther.d : fightOther.a;
-    if (G.pairModInfo && other != null) for (const [lab, v] of G.pairModInfo(o, other)) fx.push((EN ? { "Guerra su più fronti": "Fighting on many fronts", "Fronte comune": "Common front" }[lab] : lab) + " " + pct(v));
+    if (G.pairModInfo && other != null) for (const [lab, v] of G.pairModInfo(o, other)) fx.push((EN ? { "Guerra su più fronti": "Fighting on many fronts", "Fronte comune": "Common front", Mercenari: "Mercenaries" }[lab] : lab) + " " + pct(v));
     if (fx.length) c.append(el("div", "st fx", fx.slice(0, 3).join(" · ")));
     const ld = leaderLine(o);
     if (ld) c.append(el("div", "st ld", ld));
@@ -332,8 +332,8 @@
     if (!last) { await W(900); $("#why").replaceChildren(B(L("Parità", "Stalemate")), L("Le forze si equivalgono: lo scontro riprende", "The forces are evenly matched: fighting resumes")); await W(900); }
   }
 
-  const KIT = { secession: "Indipendenza", revolt: "Insurrezione", civil: "Guerra civile", merge: "Unione", coup: "Cambio di regime", boom: "Congiuntura favorevole", crisis: "Calamità", rise: "Proclamazione", fall: "Collasso", election: "Elezioni", govcrisis: "Crisi di governo", war: "Guerra", ally: "Diplomazia", peace: "Pace", truce: "Armistizio", breach: "Violazione dei trattati", fed: "Unificazione", exit: "Secessione", unrest: "Disordini", reborn: "Restaurazione", trade: "Commercio", blockade: "Blocco navale", hijack: "Dirottamento", sabotage: "Sabotaggio", embargo: "Embargo", storm: "Rotte interrotte", tradeclose: "Commercio interrotto", mio: "★ Il tuo paese", viewer: "Intervento degli spettatori", rival: "Rivalità storica", plan: "Piano di conquista", coal: "Coalizione", leader: "Al potere", eq: "Guerra fredda", end: "Fine della stagione" };
-  const KEN = { secession: "Independence", revolt: "Uprising", civil: "Civil war", merge: "Union", coup: "Regime change", boom: "Windfall", crisis: "Calamity", rise: "Proclamation", fall: "Collapse", election: "Elections", govcrisis: "Government crisis", war: "War", ally: "Diplomacy", peace: "Peace", truce: "Armistice", breach: "Treaty violation", fed: "Unification", exit: "Secession", unrest: "Unrest", reborn: "Restoration", trade: "Trade", blockade: "Naval blockade", hijack: "Hijacking", sabotage: "Sabotage", embargo: "Embargo", storm: "Routes disrupted", tradeclose: "Trade halted", mio: "★ Your country", viewer: "Viewers' intervention", rival: "Historic rivalry", plan: "Conquest plan", coal: "Coalition", leader: "In power", eq: "Cold war", end: "End of the season" };
+  const KIT = { secession: "Indipendenza", revolt: "Insurrezione", civil: "Guerra civile", merge: "Unione", coup: "Cambio di regime", boom: "Congiuntura favorevole", crisis: "Calamità", rise: "Proclamazione", fall: "Collasso", election: "Elezioni", govcrisis: "Crisi di governo", war: "Guerra", ally: "Diplomazia", peace: "Pace", truce: "Armistizio", breach: "Violazione dei trattati", fed: "Unificazione", exit: "Secessione", unrest: "Disordini", reborn: "Restaurazione", trade: "Commercio", blockade: "Blocco navale", hijack: "Dirottamento", sabotage: "Sabotaggio", embargo: "Embargo", storm: "Rotte interrotte", tradeclose: "Commercio interrotto", mio: "★ Il tuo paese", viewer: "Intervento degli spettatori", rival: "Rivalità storica", nero: "Mercato nero", plan: "Piano di conquista", coal: "Coalizione", leader: "Al potere", eq: "Guerra fredda", end: "Fine della stagione" };
+  const KEN = { secession: "Independence", revolt: "Uprising", civil: "Civil war", merge: "Union", coup: "Regime change", boom: "Windfall", crisis: "Calamity", rise: "Proclamation", fall: "Collapse", election: "Elections", govcrisis: "Government crisis", war: "War", ally: "Diplomacy", peace: "Peace", truce: "Armistice", breach: "Treaty violation", fed: "Unification", exit: "Secession", unrest: "Unrest", reborn: "Restoration", trade: "Trade", blockade: "Naval blockade", hijack: "Hijacking", sabotage: "Sabotage", embargo: "Embargo", storm: "Routes disrupted", tradeclose: "Trade halted", mio: "★ Your country", viewer: "Viewers' intervention", rival: "Historic rivalry", nero: "Black market", plan: "Conquest plan", coal: "Coalition", leader: "In power", eq: "Cold war", end: "End of the season" };
   // tempo di lettura: più lungo per i testi lunghi; Invio, → o un clic passano subito alla notizia dopo
   const readMs = (s) => Math.max(4500, Math.min(9000, 3000 + 45 * String(s || "").length));
   let newsNext = null;
@@ -940,12 +940,17 @@
     if (!libera && ep) { const s = P.clone(ep.inizio); for (const p of ep.passi) P.apply(s, p.patch); G.state = s; G.buildAdj(); }
     let out = [];
     try {
-      if (tipo === "sostegno" || tipo === "crisi") out = G.owners().map((o) => [G.capital(o), G.name(o)]).sort((a, b) => a[1].localeCompare(b[1], LOC));
-      else if (tipo === "sabotaggio") out = ((G.state.eco && G.state.eco.r) || []).filter((t) => G.routeLive(t) && G.routeState(t) === "ok").sort((a, b) => b.v - a.v).map((t) => [String(t.id), `${G.routeName(t)} · ${t.v} ${MLD}`]);
-      else if (tipo === "tregua") {
+      const tutti = () => G.owners().map((o) => [G.capital(o), G.name(o)]).sort((a, b) => a[1].localeCompare(b[1], LOC));
+      const st = G.state, cnt = counts();
+      if (tipo === "sostegno" || tipo === "crisi" || tipo === "opposizione" || tipo === "mercenari") out = tutti();
+      else if (tipo === "sabotaggio") out = ((st.eco && st.eco.r) || []).filter((t) => t.k !== "nero" && G.routeLive(t) && G.routeState(t) === "ok").sort((a, b) => b.v - a.v).map((t) => [String(t.id), `${G.routeName(t)} · ${t.v} ${MLD}`]);
+      else if (tipo === "denuncia") out = ((st.eco && st.eco.r) || []).filter((t) => t.k === "nero" && G.routeLive(t)).map((t) => [String(t.id), `${G.routeName(t)} ${L("via", "via")} ${G.name(t.hn)}`]);
+      else if (tipo === "fuga") out = Object.keys(st.lead || {}).filter((o) => st.lead[o].c === "conq" && (cnt[o] || 0) >= 6).map((o) => [G.capital(o), `${G.name(o)} · ${st.lead[o].n}`]);
+      else if (tipo === "aiuti") out = G.owners().filter((o) => (st.mods[o] || []).some((m) => m.m < 1 && !/spettatori|fomentati/i.test(m.label))).map((o) => [G.capital(o), `${G.name(o)} · ${(st.mods[o].find((m) => m.m < 1) || {}).label || ""}`]);
+      else if (tipo === "tregua" || tipo === "mediazione" || tipo === "contrabbando") {
         for (const k in G.state.dip || {}) {
           const i = k.indexOf("|"), a = k.slice(0, i), b = k.slice(i + 1);
-          if (G.ownedBy(a).length && G.ownedBy(b).length && G.atWar(a, b)) out.push([G.capital(a) + "|" + G.capital(b), `${G.name(a)} – ${G.name(b)}`]);
+          if (G.ownedBy(a).length && G.ownedBy(b).length && G.atWar(a, b) && (tipo !== "contrabbando" || (G.blackOpen && G.blackOpen(a, b, 0, null, true, true)))) out.push([G.capital(a) + "|" + G.capital(b), `${G.name(a)} – ${G.name(b)}`]);
         }
       }
     } finally { if (G.state !== keep) { G.state = keep; G.buildAdj(); } }
@@ -975,13 +980,13 @@
     if (spTipo) {
       const opts = bersagli(spTipo), sel = el("select");
       sel.setAttribute("aria-label", L("Bersaglio", "Target"));
-      if (!opts.length) kids.push(el("p", "spmsg", spTipo === "tregua" ? L("Nessuna guerra in corso adesso.", "No wars right now.") : L("Nessun bersaglio disponibile.", "No target available.")));
+      if (!opts.length) kids.push(el("p", "spmsg", INTV.TIPI[spTipo].due ? L("Nessuna guerra in corso adesso.", "No wars right now.") : L("Nessun bersaglio disponibile.", "No target available.")));
       else {
         for (const [v, t] of opts) sel.append(new Option(t, v));
         const ok = el("button", "spok", libera ? L("Fai l'intervento", "Make the intervention") : L(`Conferma (${INTV.TIPI[spTipo].costo} punti)`, `Confirm (${INTV.TIPI[spTipo].costo} points)`)); ok.type = "button";
         const msg = el("p", "spmsg");
         ok.onclick = async () => {
-          const v = sel.value, [a, b2] = spTipo === "tregua" ? v.split("|") : [v, null];
+          const v = sel.value, [a, b2] = INTV.TIPI[spTipo].due ? v.split("|") : [v, null];
           ok.disabled = true;
           if (libera) { freeCoda.push({ n: Date.now() + freeCoda.length, tipo: spTipo, a, b: b2 }); msg.textContent = L("Fatto: va in onda all'inizio dei prossimi round.", "Done: it airs at the start of the next rounds."); ok.disabled = false; return; }
           const r = await api("intervento", { id: myId, tipo: spTipo, a, b: b2 });
@@ -1197,7 +1202,7 @@
     attr("#bRoutes", "aria-label", "Trade routes on the map"); attr("#bRoutes", "title", "Trade routes (T)");
     set("#tabBoard", "Empires"); set("#tabFeed", "Log"); set("#tabTrade", "Routes"); set("#tabHist", "History"); set("#hist .ph span", "History of the season");
     set("#board .ph span", "Empires"); set("#feedBox .ph span", "Log"); set("#feedBox .hint", "N to close"); set("#trade .ph span", "Routes");
-    set("#trade .legend .k.mare", "Sea"); set("#trade .legend .k.terra", "Land"); set("#trade .legend .k.aria", "Air");
+    set("#trade .legend .k.mare", "Sea"); set("#trade .legend .k.terra", "Land"); set("#trade .legend .k.aria", "Air"); set("#trade .legend .k.nero", "Smuggling");
     set("#trade .legend span:last-child", "value in billions per year · T shows/hides");
     set("#introK", "LOADING…"); set("#intro h1", "The world goes to war with dice");
     set("#introP", "A new episode airs every day at 9:00, 14:00 and 20:00 (Italian time): rising empires, revolutions, alliances and betrayals.");

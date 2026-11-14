@@ -132,6 +132,7 @@ button { font: inherit; color: inherit; }
 .k.mare { color: #5fb4ff; background: rgba(95, 180, 255, 0.12); }
 .k.terra { color: #f0b44c; background: rgba(240, 180, 76, 0.12); }
 .k.aria { color: #ececf6; background: rgba(236, 236, 246, 0.1); }
+.k.nero { color: #be78ff; background: rgba(190, 120, 255, 0.14); }
 .trade .legend { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 12px 10px; border-top: 1px solid var(--panel-line); font-size: 10px; color: var(--muted); }
 .card .st.fx { color: #f0b44c; }
 .card .st.ld { color: var(--hover); }

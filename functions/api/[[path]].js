@@ -173,7 +173,7 @@ export async function onRequest(ctx) {
         return json({ ok: true });
       }
       const T = INT.TIPI[b.tipo], terr = /^[A-Za-z0-9_-]{1,12}$/;
-      if (!T || !terr.test(String(b.a || "")) || (b.tipo === "tregua" && !terr.test(String(b.b || "")))) return json({ errore: "intervento non valido" }, 400);
+      if (!T || !terr.test(String(b.a || "")) || (T.due && !terr.test(String(b.b || "")))) return json({ errore: "intervento non valido" }, 400);
       if (g.punti < T.costo) return json({ errore: "punti insufficienti" }, 400);
       const mio = await DB.prepare("SELECT COUNT(*) AS c FROM interventi WHERE id = ? AND stato = 'coda'").bind(b.id).first();
       if (mio.c >= 1) return json({ errore: "hai già un intervento in attesa per il prossimo episodio" }, 400);

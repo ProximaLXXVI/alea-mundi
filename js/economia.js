@@ -51,6 +51,7 @@
     routeState(t) {
       const own = this.state.owner, a = own[t.a], b = own[t.b];
       if (t.x && t.x.until >= this.state.round) return t.x.k;
+      if (t.k === "nero") return "ok"; // il contrabbando passa anche in guerra
       if (this.state.dip && this.atWar(a, b)) return "guerra";
       return "ok";
     },
@@ -64,11 +65,11 @@
       if (!this.state.eco) return 0;
       const own = this.state.owner;
       let v = 0;
-      for (const t of this.state.eco.r) if ((own[t.a] === o || own[t.b] === o) && this.routeLive(t) && this.routeState(t) === "ok") v += t.v;
+      for (const t of this.state.eco.r) if ((own[t.a] === o || own[t.b] === o || (t.k === "nero" && own[t.h] === o)) && this.routeLive(t) && this.routeState(t) === "ok") v += t.v;
       return v;
     },
     // la tratta è ancora tra gli imperi che l'hanno aperta? (dopo una conquista si decide a fine round se continua)
-    routeLive(t) { const own = this.state.owner; return own[t.a] !== own[t.b] && (t.oa == null || (own[t.a] === t.oa && own[t.b] === t.ob)); },
+    routeLive(t) { const own = this.state.owner; return own[t.a] !== own[t.b] && (t.oa == null || (own[t.a] === t.oa && own[t.b] === t.ob)) && (t.k !== "nero" || own[t.h] === t.hn); },
     // forza in più per chi commercia: +1% ogni 10 di valore, al massimo +10%
     ecoMod(o) { return this.ecoOn() ? 1 + Math.min(0.1, Math.floor(this.tradeOf(o) / 10) / 100) : 1; },
     // rancore lasciato da dirottamenti e blocchi: o attacca q più volentieri (fattore per la scelta del bersaglio)
@@ -80,7 +81,7 @@
       const e = this.state.eco, g = e && e.of && e.of[o + "|" + q];
       if (!g || g.until < this.state.round) return null;
       const N = this.name(q);
-      return { dirottamento: any([`Rappresaglia per il dirottamento: ${N}`, `Ritorsione per il cargo sequestrato: ${N}`]), blocco: any([`Rottura del blocco navale: ${N}`, `Rappresaglia per il blocco navale: ${N}`]), embargo: any([`Ritorsione contro l'embargo: ${N}`, `Guerra commerciale degenerata: ${N}`]) }[g.k] || null;
+      return { contrabbando: any([`Rappresaglia contro il contrabbando: ${N}`, `Porto franco nel mirino: ${N}`]), dirottamento: any([`Rappresaglia per il dirottamento: ${N}`, `Ritorsione per il cargo sequestrato: ${N}`]), blocco: any([`Rottura del blocco navale: ${N}`, `Rappresaglia per il blocco navale: ${N}`]), embargo: any([`Ritorsione contro l'embargo: ${N}`, `Guerra commerciale degenerata: ${N}`]) }[g.k] || null;
     },
 
     // quanto due imperi sono portati a commerciare (0 = mai): trattati, affinità dei governi, stabilità interna
@@ -102,7 +103,7 @@
       if (!e || !this.ecoOn()) return 1;
       const own = this.state.owner;
       let v = 0;
-      for (const t of e.r) if (((own[t.a] === o && own[t.b] === q) || (own[t.a] === q && own[t.b] === o)) && this.routeLive(t) && this.routeState(t) === "ok") v += t.v;
+      for (const t of e.r) if (t.k !== "nero" && ((own[t.a] === o && own[t.b] === q) || (own[t.a] === q && own[t.b] === o)) && this.routeLive(t) && this.routeState(t) === "ok") v += t.v;
       return v >= 60 ? 0.35 : v >= 25 ? 0.6 : 1;
     },
     // una nuova tratta: sceglie il tipo, poi una coppia di territori di imperi diversi secondo popolazione, distanza e relazioni
@@ -148,6 +149,37 @@
       return t;
     },
 
+    // ---------- mercato nero (Andrea 14/11) ----------
+    // due imperi divisi da guerra o embargo continuano a commerciare di nascosto passando da un paese neutrale (porto franco).
+    // Rende poco (30% del valore), arricchisce anche il neutrale, può essere scoperta: sequestro e incidente diplomatico.
+    // dry: controlla soltanto se il contrabbando è possibile (per l'elenco dei bersagli nel sito)
+    blackOpen(oa, ob, v0, ev, forced, dry) {
+      const st = this.state, own = st.owner, r = st.round, e = this.eco();
+      if (oa == null || ob == null || oa === ob || !this.ownedBy(oa).length || !this.ownedBy(ob).length) return null;
+      if (e.r.some((t) => t.k === "nero" && ((t.oa === oa && t.ob === ob) || (t.oa === ob && t.ob === oa)))) return null;
+      if (!forced && e.r.filter((t) => t.k === "nero").length >= 4) return null;
+      const side = (o) => { const s0 = new Set(); for (const id of this.ownedBy(o)) for (const y of this.adj[id] || []) s0.add(y); return s0; };
+      const A = side(oa), B = side(ob), comuni = [], vicini = [];
+      const neutral = (n) => n != null && n !== oa && n !== ob && !(st.dip && (this.atWar(n, oa) || this.atWar(n, ob)));
+      // il territorio dell'impero o più vicino a h (con h confinante, se c'è)
+      const near = (o, h) => { let best = null, d = Infinity; for (const id of this.ownedBy(o)) if (CEN[id]) { const k0 = km(id, h) * ((this.adj[id] || []).includes(h) ? 0.5 : 1); if (k0 < d) { d = k0; best = id; } } return [best, d]; };
+      for (const h of new Set([...A, ...B])) {
+        if (!neutral(own[h]) || !CEN[h]) continue;
+        if (A.has(h) && B.has(h)) comuni.push(h);
+        else if (near(A.has(h) ? ob : oa, h)[1] <= 1500) vicini.push(h); // confina con uno, l'altro è a meno di 1.500 km
+      }
+      const cand = comuni.length ? comuni : vicini;
+      if (!cand.length) return null;
+      if (dry) return true;
+      const h = pick(cand, (x) => Math.sqrt(1 + (META[x].pop || 0) / 1e6) * (META[x].sea.length ? 1.5 : 1));
+      const a = near(oa, h)[0], b = near(ob, h)[0];
+      if (!a || !b) return null;
+      const t = { id: e.seq++, k: "nero", a, b, h, hn: own[h], v: Math.max(2, Math.round((v0 || 20) * 0.3)), r, oa, ob, until: r + 8 + rnd(10) };
+      e.r.push(t);
+      const N = (o) => this.name(o);
+      if (ev) ev.push({ type: "nero", o: own[h], ids: [a, h, b], route: t.id, minor: !forced && !(this.isSig(oa) || this.isSig(ob)), text: any([`Mercato nero: ${N(oa)} e ${N(ob)} commerciano di nascosto via ${N(own[h])}`, `Contrabbando via ${N(own[h])}: riprendono di nascosto i traffici tra ${N(oa)} e ${N(ob)}`]) });
+      return t;
+    },
     // fine round: tratte che nascono, si chiudono, eventi. Le notizie finiscono in ev come gli altri eventi.
     rollTrade(ev) {
       const st = this.state, own = st.owner, r = st.round, e = this.eco();
@@ -164,10 +196,13 @@
       // 1. tratte diventate interne (stesso impero ai due capi) o vecchie: si chiudono senza notizia
       for (const t of e.r) if (t.oa == null) { t.oa = own[t.a]; t.ob = own[t.b]; } // tratte nate prima di questo controllo
       e.r = e.r.filter((t) => own[t.a] != null && own[t.b] != null && own[t.a] !== own[t.b] && !(r - t.r > 30 && Math.random() < 0.04));
+      // le rotte nere finiscono quando scadono, cambiano i padroni, il neutrale entra in guerra o tornano i commerci legali
+      const nemici = (x, y) => st.dip && (this.atWar(x, y) || e.r.some((u) => u.x && u.x.k === "embargo" && u.x.until >= r && ((own[u.a] === x && own[u.b] === y) || (own[u.a] === y && own[u.b] === x))) || (e.of && (e.of[x + "|" + y] || e.of[y + "|" + x])));
+      e.r = e.r.filter((t) => t.k !== "nero" || (t.until >= r && own[t.a] === t.oa && own[t.b] === t.ob && own[t.h] === t.hn && nemici(t.oa, t.ob) && !(st.dip && (this.atWar(t.hn, t.oa) || this.atWar(t.hn, t.ob)))));
       for (const t of e.r) if (t.x && (t.x.until < r || (t.x.by != null && !this.ownedBy(t.x.by).length))) delete t.x;
       // 1a. un capo ha cambiato padrone: la tratta continua solo se i nuovi padroni vanno d'accordo, altrimenti chiude
       e.r = e.r.filter((t) => {
-        if (own[t.a] === t.oa && own[t.b] === t.ob) return true;
+        if (t.k === "nero" || (own[t.a] === t.oa && own[t.b] === t.ob)) return true;
         const x = own[t.a], y = own[t.b];
         if (!(st.dip && this.atWar(x, y)) && Math.random() < Math.min(0.8, this.relF(x, y) / 3)) { t.oa = x; t.ob = y; return true; }
         const occ = x !== t.oa ? t.a : t.b;
@@ -176,10 +211,13 @@
       });
       // 1b. relazioni che si guastano: una guerra che dura più di 4 round chiude la tratta per sempre;
       //     governi diventati ostili (non alleati) interrompono gli scambi (6% a round)
+      const nero = this.settings.blackMarket, chiuse = [];
       if (st.dip) e.r = e.r.filter((t) => {
+        if (t.k === "nero") return true;
         const oa = own[t.a], ob = own[t.b], rl = this.rel(oa, ob);
         if (rl && rl.t === "war" && r - (rl.since || r) > 4) {
           push(t, "tradeclose", any([`Guerra prolungata: chiusa la tratta ${this.routeName(t)}`, `Commerci interrotti dalla guerra: ${NOME[t.k]} ${this.routeName(t)}`]), oa, true);
+          chiuse.push([oa, ob, t.v]);
           return false;
         }
         if (window.GD_LORE && st.pol && !(rl && rl.t === "ally") && !this.compat(this.ideo(oa), this.ideo(ob)) && Math.random() < 0.06) {
@@ -188,6 +226,9 @@
         }
         return true;
       });
+
+      // 1c. dove un commercio ricco si chiude per la guerra, a volte nasce il mercato nero
+      if (nero) for (const [oa, ob, v] of chiuse) if (v >= 15 && Math.random() < 0.3) this.blackOpen(oa, ob, v, ev, false);
 
       // 2. nuove tratte: obiettivo tra 10 e 36 secondo quanti imperi restano (il commercio è tra imperi diversi);
       //    finché sono poche ne nascono fino a 5 a round, poi 2
@@ -209,7 +250,8 @@
           ? any([`Accordo commerciale tra alleati: ${NOME[t.k]} ${this.routeName(t)}`, `L'alleanza si estende ai commerci: ${NOME[t.k]} ${this.routeName(t)}`])
           : any([`Riapertura dei commerci dopo la pace: ${NOME[t.k]} ${this.routeName(t)}`, `Normalizzazione dei rapporti: ${NOME[t.k]} ${this.routeName(t)}`]), big(own[t.a]) ? own[t.a] : own[t.b], t.v < 30);
       }
-      for (let i = 0; i < 10 && e.r.length < target && made < (e.r.length < target * 0.6 ? 5 : 2); i++) {
+      const legali = () => e.r.filter((t) => t.k !== "nero").length;
+      for (let i = 0; i < 10 && legali() < target && made < (legali() < target * 0.6 ? 5 : 2); i++) {
         const t = this.newRoute(e, agg);
         if (!t) continue;
         made++;
@@ -241,6 +283,17 @@
         if (n >= 3) break;
         if (this.routeState(t) !== "ok") continue;
         const oa = own[t.a], ob = own[t.b], RN = this.routeName(t);
+        if (t.k === "nero") {
+          // scoperta: sequestri, e chi è più forte se la prende con il porto franco (incidente diplomatico)
+          if (Math.random() < 0.07) {
+            const by = agg[oa] && agg[ob] && agg[oa].pop >= agg[ob].pop ? oa : ob;
+            e.r = e.r.filter((u) => u !== t);
+            e.of[by + "|" + t.hn] = { k: "contrabbando", until: r + 6 };
+            push(t, "nero", any([`Scoperta la rete di contrabbando tra ${N(oa)} e ${N(ob)} via ${N(t.hn)}: sequestri e arresti`, `Contrabbando smascherato: ${N(by)} accusa ${this.sog(N(t.hn))} di fare da porto franco`]), by, !(this.isSig(oa) || this.isSig(ob)));
+            n++;
+          }
+          continue;
+        }
         // blocco navale: la guerra arriva sul mare
         if (t.k === "mare") {
           const en = enemiesNear(t);
@@ -281,6 +334,7 @@
           mod(vic, 0.9, "Embargo", 3);
           e.of[vic + "|" + by] = { k: "embargo", until: r + 5 };
           push(t, "embargo", any([`Embargo: ${N(by)} sospende i commerci con ${this.sog(N(vic))}`, `Sanzioni ${di(by)} contro ${this.sog(N(vic))}: tratte chiuse`]), by, false, { by });
+          if (nero && Math.random() < 0.3) this.blackOpen(by, vic, t.v, ev, false);
           n++; continue;
         }
         if (t.k === "mare" && Math.random() < 0.02) {
@@ -290,7 +344,7 @@
         }
       }
       let main = 0;
-      for (let i = ev0; i < ev.length; i++) if (["trade", "tradeclose", "storm", "hijack", "sabotage"].includes(ev[i].type) && !ev[i].minor && main++ >= 1) ev[i].minor = true;
+      for (let i = ev0; i < ev.length; i++) if (["trade", "tradeclose", "storm", "hijack", "sabotage", "nero"].includes(ev[i].type) && !ev[i].minor && main++ >= 1) ev[i].minor = true;
       return ev;
     },
   });
