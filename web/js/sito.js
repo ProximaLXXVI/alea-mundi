@@ -117,6 +117,32 @@
     $("#nImp").textContent = G.owners().length + L(" in gioco", " in play");
     updateTrade();
     updateHistory();
+    updateLeaders();
+  }
+  // ---------- pannello Leader (js/potenze.js) ----------
+  const ESITO = { morto: ["morto", "died"], ritirato: ["ritirato", "retired"], deposto: ["deposto", "deposed"], sostituito: ["sostituito", "replaced"], sconfitto: ["sconfitto", "defeated"] };
+  const esito = (x, g) => { const e = ESITO[x]; if (!e) return ""; return EN ? e[1] : (x === "ritirato" ? "si è " : "") + (g ? e[0].replace(/o$/, "a") : e[0]); };
+  const carTxt = (c, g) => { const it = G.carName ? G.carName(c, g) : c; return EN ? CAREN[it] || it : it; };
+  function updateLeaders() {
+    if (openPaneId !== "lead" || !G.state) return;
+    $("#ldAnno").textContent = L("ANNO ", "YEAR ") + anno(Math.max(1, G.state.round - 1));
+    const now = $("#ldNow"), top = $("#ldTop"), lead = G.state.lead || {};
+    now.replaceChildren(); top.replaceChildren();
+    for (const r of G.ranking("count").slice(0, 8)) {
+      const l = lead[r.o], li = el("li"), box = el("div"), nm = el("div", "nm"), sub = el("div", "sub");
+      if (l) { nm.append(B(l.n), " · "); const c = el("span", l.c, carTxt(l.c, l.g)); sub.append(G.name(r.o) + " · " + L("dal ", "since ") + anno(l.since)); nm.append(c); if (l.plan) sub.append(" · ", el("span", "conq", L(`vuole dominare ${PIANO[l.plan.k][0]}`, `wants to dominate ${PIANO[l.plan.k][1]}`))); }
+      else { nm.append(B(G.name(r.o))); sub.append(L("leader non ancora noto", "leader not yet known")); }
+      box.append(nm, sub); li.append(flagImg(r.o), box); now.append(li);
+    }
+    const best = G.leadTop ? G.leadTop(8) : [];
+    if (!best.length) top.append(el("li", "noflag", L("Nessuno, per ora.", "Nobody, for now.")));
+    for (const x of best) {
+      const li = el("li", "noflag"), box = el("div"), nm = el("div", "nm"), sub = el("div", "sub");
+      nm.append(B(x.n), " · ", el("span", x.c, carTxt(x.c, x.g)));
+      sub.append(`${EN ? EN.nome(x.e) : x.e} · ${anno(x.da)}–${x.a ? anno(x.a) : L("oggi", "today")} · ${L("fino a", "up to")} ${terr(x.pk)}` + (x.x ? " · " + esito(x.x, x.g) : ""));
+      if (x.pl) sub.append(" · ", el("span", "conq", L(`voleva ${PIANO[x.pl][0]}`, `wanted ${PIANO[x.pl][1]}`)));
+      box.append(nm, sub); li.append(box); top.append(li);
+    }
   }
   // pannello Tratte: valore in miliardi, stato (attiva, bloccata da chi, sospesa per guerra)
   const KIND = { mare: L("Mare", "Sea"), terra: L("Terra", "Land"), aria: L("Aria", "Air") };
@@ -534,13 +560,53 @@
     G.buildAdj(); M.rebuild(); M.home(0);
     $("#feed").replaceChildren(); updateBoard(); setMeta(); setProgress(0);
   }
-  function finish() {
+  // ---------- bollettino di guerra: ogni 105 round (una settimana di episodi) ----------
+  const SETT = 105;
+  function bollettino() {
+    if (!ep || ep.fine || !G.state.hist) return null;
+    const k = Math.floor(ep.round[1] / SETT);
+    if (k < 1 || ep.round[0] > k * SETT) return null;
+    const r0 = (k - 1) * SETT, r1 = k * SETT, H = G.state.hist;
+    const at = (r) => { let x = H[0]; for (const h of H) if (h[0] <= r) x = h; return x ? x[1] : {}; };
+    const a = at(r0 || 1), b = at(r1);
+    const ids = new Set([...Object.keys(a), ...Object.keys(b)]), d = [];
+    for (const o of ids) d.push([o, (b[o] || 0) - (a[o] || 0), a[o] || 0, b[o] || 0]);
+    const sale = d.filter((x) => x[1] > 0).sort((x, y) => y[1] - x[1]).slice(0, 3);
+    const crolla = d.filter((x) => x[1] < 0 && x[2] >= 5).sort((x, y) => x[1] - y[1]).slice(0, 3);
+    // i più pericolosi: impero di oggi (almeno 4 territori) pesato per carattere e piano di conquista
+    const CW = { conq: 2, para: 1.4, opp: 1.1, prud: 0.6, paci: 0.3 }, cnt = counts(), LD = G.state.lead || {};
+    const lead = Object.keys(LD).filter((o) => (cnt[o] || 0) >= 4).map((o) => Object.assign({ o }, LD[o], { pl: LD[o].plan ? LD[o].plan.k : null }))
+      .sort((x, y) => cnt[y.o] * (CW[y.c] || 1) * (y.pl ? 1.5 : 1) - cnt[x.o] * (CW[x.c] || 1) * (x.pl ? 1.5 : 1)).slice(0, 3);
+    const ch = (G.state.chron || []).filter((c) => c.r > r0 && c.r <= r1);
+    const n = (kk, re) => ch.filter((c) => c.k === kk && (!re || re.test(c.t))).length;
+    return { k, r0, r1, sale, crolla, lead, coal: n("coal", /^(Grande|Nasce)/), piani: n("plan"), fredde: n("eq") };
+  }
+  async function showBollettino(bo) {
+    $("#boK").textContent = L(`SETTIMANA ${bo.k} · ANNI ${anno(bo.r0 + 1)}–${anno(bo.r1)}`, `WEEK ${bo.k} · YEARS ${anno(bo.r0 + 1)}–${anno(bo.r1)}`);
+    $("#boH").textContent = L("Bollettino di guerra", "War bulletin");
+    $("#boA").textContent = L("Chi sale", "Rising"); $("#boB").textContent = L("Chi crolla", "Falling"); $("#boC").textContent = L("I leader più pericolosi", "The most dangerous leaders");
+    const row = (x, plus) => { const li = el("li"); li.append(B(G.name(x[0])), ` ${plus ? "+" : "−"}${Math.abs(x[1])}`, el("small", null, x[2] ? `${x[2]} → ${terr(x[3])}` : L(`nasce e arriva a ${terr(x[3])}`, `born, now ${terr(x[3])}`))); return li; };
+    $("#boSale").replaceChildren(...(bo.sale.length ? bo.sale.map((x) => row(x, true)) : [el("li", null, "—")]));
+    $("#boCrolla").replaceChildren(...(bo.crolla.length ? bo.crolla.map((x) => row(x, false)) : [el("li", null, "—")]));
+    $("#boLead").replaceChildren(...(bo.lead.length ? bo.lead.map((x) => { const li = el("li"); li.append(B(x.n), ` (${carTxt(x.c, x.g)})`, el("small", null, G.name(x.o) + " · " + terr(G.ownedBy(x.o).length) + (x.pl ? " · " + L(`vuole dominare ${PIANO[x.pl][0]}`, `wants to dominate ${PIANO[x.pl][1]}`) : ""))); return li; }) : [el("li", null, "—")]));
+    $("#boNum").textContent = L(`Coalizioni nate: ${bo.coal} · piani di conquista annunciati: ${bo.piani} · guerre fredde: ${bo.fredde}`, `Coalitions formed: ${bo.coal} · conquest plans announced: ${bo.piani} · cold wars: ${bo.fredde}`);
+    $("#boN").textContent = TOUCH ? L("tocca per continuare", "tap to continue") : L("clic o Invio per continuare", "click or Enter to continue");
+    const box = $("#bollettino");
+    box.classList.remove("hidden");
+    let stop;
+    await new Promise((res) => { box.onclick = res; stop = (e) => { if ([" ", "Enter", "Escape"].includes(e.key)) { e.preventDefault(); res(); } }; window.addEventListener("keydown", stop); if (!stepMode) setTimeout(res, 20000); });
+    window.removeEventListener("keydown", stop); box.onclick = null;
+    box.classList.add("hidden");
+  }
+  async function finish() {
     playing = false; skipping = false; waiting = false; stepGo = null; stepHide();
     document.body.classList.remove("playing");
     $("#fight").classList.add("hidden"); $("#news").classList.add("hidden");
     M.setFight(null); G.buildAdj(); M.rebuild();
     updateBoard(); setMeta(); setProgress(ep.passi.length); setPauseBtn();
     M.home(800);
+    const bo = bollettino();
+    if (bo) await showBollettino(bo);
     showSummary();
   }
   // titolo della fine stagione: impero universale, pace universale o equilibrio delle potenze (js/potenze.js)
@@ -610,7 +676,7 @@
     $("#bLive").onclick = () => location.reload();
     // barra laterale: clic sulla linguetta apre il pannello, di nuovo clic lo chiude; N apre/chiude (come in Blender)
     for (const t of document.querySelectorAll(".tab")) t.onclick = () => openPane(t.dataset.pane === openPaneId ? null : t.dataset.pane);
-    try { const last = localStorage.getItem("alea.pane"); if (["board", "feedBox", "trade", "hist", "spect"].includes(last)) openPane(last, true); } catch (e) { /* senza memoria: parte chiusa */ }
+    try { const last = localStorage.getItem("alea.pane"); if (["board", "feedBox", "trade", "hist", "lead", "spect"].includes(last)) openPane(last, true); } catch (e) { /* senza memoria: parte chiusa */ }
     // tratte commerciali sulla mappa: accese di base, il pulsante (o il tasto T) le spegne; la scelta resta
     const setRoutes = (v, quiet) => {
       if (window.GD_ROTTE) window.GD_ROTTE.set(v);
@@ -628,7 +694,7 @@
       if (!ep) return;
       if (!$("#intro").classList.contains("hidden")) { if (e.key === " " || e.key === "Enter") { e.preventDefault(); $("#bWatch").click(); } return; }
       if (!$("#mioBox").classList.contains("hidden")) { if (e.key === "Escape") $("#mioBox").classList.add("hidden"); return; }
-      if (!$("#roundCard").classList.contains("hidden") || !$("#freeBox").classList.contains("hidden")) return;
+      if (!$("#roundCard").classList.contains("hidden") || !$("#freeBox").classList.contains("hidden") || !$("#bollettino").classList.contains("hidden")) return;
       if (newsNext && (e.key === "Enter" || e.key === "ArrowRight")) { e.preventDefault(); newsNext(); return; }
       if (waiting && stepGo && (e.key === "Enter" || e.key === "ArrowRight")) { e.preventDefault(); stepGo(); return; }
       if (e.key === " ") { e.preventDefault(); $("#bPlay").click(); }
@@ -644,6 +710,7 @@
     for (const p of document.querySelectorAll(".pane")) p.classList.toggle("hidden", p.id !== id);
     for (const t of document.querySelectorAll(".tab")) t.setAttribute("aria-selected", String(t.dataset.pane === id));
     if (id === "hist" && G.state) updateHistory();
+    if (id === "lead" && G.state) updateLeaders();
     if (id === "spect" && G.state) spRender(true);
     if (!quiet) try { if (id) localStorage.setItem("alea.pane", id); else localStorage.removeItem("alea.pane"); } catch (e) { /* niente */ }
   }
@@ -1142,7 +1209,8 @@
     const ms = $("#mioSel"); if (ms) ms.setAttribute("aria-label", "Country to follow"); set("#bReplay", "Replay"); set("#bFree", "🎲 Play yourself"); set("#bPot", "⚔ Your power"); set("#bLive", "Back to the live show");
     set("#freeK", "FREE PLAY"); set("#freeH", "Play yourself: go as far as you like");
     set("#freeP", "You roll the dice: one round at a time, played right here on your device. The official game does not change.");
-    attr("#bMode", "aria-label", "Step by step or automatic"); attr("#stepBar", "aria-label", "Next step");
+    attr("#bMode", "aria-label", "Step by step or automatic");
+    set("#tabLead", "Leaders"); set("#ldH", "Leaders"); set("#ldA", "In power"); set("#ldB", "The most feared of the season"); attr("#stepBar", "aria-label", "Next step");
     set("#fCont", "Continue from this episode"); set("#fNew", "New world"); set("#fBack", "Cancel");
   }
   async function start() {

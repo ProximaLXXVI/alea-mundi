@@ -282,6 +282,7 @@
   // coalizioni, guerra totale, pace ed equilibrio
   rule(`(?:Grande coalizione|Nasce la coalizione) contro ${ART}(.+?): (.+)`, (m) => `Grand coalition against ${P(m[1])}: ${list(m[2])}`);
   rule(`(.+) si schiera(no)? con ${ART}(.+)`, (m) => `${list(m[1])} ${m[2] ? "side" : "sides"} with ${P(m[3])}`);
+  rule(`La coalizione contro ${ART}(.+?) si sfalda: troppi passano dalla sua parte`, (m) => `The coalition against ${P(m[1])} crumbles: too many switch sides`);
   rule(`Si scioglie la coalizione contro ${ART}(.+)`, (m) => `The coalition against ${P(m[1])} disbands`);
   rule(`Vittoria della coalizione: cade ${ART}(.+)`, (m) => `Victory for the coalition: ${P(m[1])} falls`);
   rule(`Guerra totale: (.+) punta al mondo, decaduti tutti i trattati`, (m) => `Total war: ${P(m[1])} aims for the world, all treaties void`);

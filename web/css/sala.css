@@ -269,6 +269,20 @@ button { font: inherit; color: inherit; }
 .btns button:disabled { opacity: 0.4; cursor: default; }
 .btns button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.cols.cols3 { grid-template-columns: 1fr 1fr 1fr; }
+.bonum { margin-top: 14px; font-size: 12px; letter-spacing: 0.06em; color: var(--muted); }
+.cols li small { display: block; color: var(--muted); font-size: 0.82em; }
+.lead .ldbody { overflow-y: auto; padding: 4px 12px 10px; }
+.lead h3 { margin: 10px 0 4px; font: 600 10px var(--mono); letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted); }
+.lead ol { list-style: none; margin: 0; padding: 0; }
+.lead li { display: grid; grid-template-columns: 30px 1fr; gap: 8px; align-items: center; padding: 5px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.04); }
+.lead li .flag { width: 30px; height: 20px; object-fit: fill; border-radius: 2px; }
+.lead li .nm { font-size: 13px; }
+.lead li .nm b { font-weight: 600; }
+.lead li .sub { font: 10.5px/1.35 var(--mono); color: var(--muted); }
+.lead li .sub .conq, .lead li .sub .para { color: var(--danger); }
+.lead li .sub .paci { color: var(--accent); }
+.lead li.noflag { grid-template-columns: 1fr; }
 .cols ol, .cols ul { margin: 0; padding-left: 18px; font-size: 13px; }
 .cols li { margin: 3px 0; }
 .cols li .d { color: var(--win); font: 11px var(--mono); }
@@ -315,7 +329,7 @@ button { font: inherit; color: inherit; }
   .card .flag { width: 48px; height: 32px; }
   .card .nm { font-size: 14px; }
   .cb { font-size: 12px; }
-  .cols { grid-template-columns: 1fr; }
+  .cols, .cols.cols3 { grid-template-columns: 1fr; }
   .news { top: 104px; padding: 10px 14px; }
   .news .nt { font-size: 16px; }
   .cb .fr { font-size: 11px; }
@@ -325,3 +339,4 @@ button { font: inherit; color: inherit; }
 .overlay .btns.col { flex-direction: column; align-items: stretch; }
 .overlay .btns.col .lnk { margin-top: 4px; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+#bollettino { background: rgba(4, 7, 13, 0.9); }

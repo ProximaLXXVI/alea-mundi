@@ -31,6 +31,7 @@
     <button type="button" role="tab" class="tab" data-pane="feedBox" id="tabFeed" aria-controls="feedBox" aria-selected="false">Registro</button>
     <button type="button" role="tab" class="tab" data-pane="trade" id="tabTrade" aria-controls="trade" aria-selected="false">Tratte</button>
     <button type="button" role="tab" class="tab" data-pane="hist" id="tabHist" aria-controls="hist" aria-selected="false">Storia</button>
+    <button type="button" role="tab" class="tab" data-pane="lead" id="tabLead" aria-controls="lead" aria-selected="false">Leader</button>
     <button type="button" role="tab" class="tab spt" data-pane="spect" id="tabSpect" aria-controls="spect" aria-selected="false">Spettatori</button>
   </div>
   <div class="panes">
@@ -50,6 +51,14 @@
     <section class="panel pane spect hidden" id="spect" role="tabpanel" aria-labelledby="tabSpect">
       <div class="ph"><span id="spH">Spettatori</span><span class="mono" id="spPunti">—</span></div>
       <div class="spbody" id="spBody"></div>
+    </section>
+    <!-- leader al potere e i più temuti della stagione (js/potenze.js) -->
+    <section class="panel pane lead hidden" id="lead" role="tabpanel" aria-labelledby="tabLead">
+      <div class="ph"><span id="ldH">Leader</span><span class="mono" id="ldAnno">—</span></div>
+      <div class="ldbody">
+        <h3 id="ldA">Al potere</h3><ol id="ldNow"></ol>
+        <h3 id="ldB">I più temuti della stagione</h3><ol id="ldTop"></ol>
+      </div>
     </section>
     <section class="panel pane hist hidden" id="hist" role="tabpanel" aria-labelledby="tabHist">
       <div class="ph"><span>Storia della stagione</span></div>
@@ -135,6 +144,21 @@
       <div><h3 id="rcB">Eventi</h3><ul id="rcE"></ul></div>
     </div>
     <div class="rcnext mono" id="rcN"></div>
+  </div>
+</div>
+
+<!-- bollettino di guerra: ogni 105 round (una settimana di episodi) -->
+<div class="overlay hidden rcard" id="bollettino" role="dialog" aria-labelledby="boH">
+  <div class="box">
+    <div class="k mono" id="boK"></div>
+    <h2 id="boH">Bollettino di guerra</h2>
+    <div class="cols cols3">
+      <div><h3 id="boA">Chi sale</h3><ol id="boSale"></ol></div>
+      <div><h3 id="boB">Chi crolla</h3><ol id="boCrolla"></ol></div>
+      <div><h3 id="boC">I leader più pericolosi</h3><ol id="boLead"></ol></div>
+    </div>
+    <p class="bonum mono" id="boNum"></p>
+    <div class="rcnext mono" id="boN"></div>
   </div>
 </div>
 

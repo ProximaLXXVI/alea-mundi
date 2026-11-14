@@ -50,6 +50,8 @@ const shot = (p, n) => p.screenshot({ path: path.join(__dirname, "shots", `passo
   await wait(20000);
   console.log("in AUTO nessuna barra dopo 20 s:", !(await vis("#stepBar")));
   await p.click("#bMode"); await p.click("#bSkip");
+  // con un episodio che arriva al round 105 prima del riepilogo c'è il bollettino di guerra
+  for (let t = 0; t < 50 && !(await vis("#summary")); t++) { if (await vis("#bollettino")) await p.click("#bollettino"); await wait(200); }
   console.log("salto alla fine → riepilogo:", await until("#summary"));
   // Gioca tu: un round per volta
   await p.reload({ waitUntil: "networkidle0" }); await wait(1500);

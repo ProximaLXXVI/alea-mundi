@@ -60,7 +60,8 @@
   const contK = (id) => CK[META[id] && META[id].cont] || "oc";
 
   // finali: numeri in round veri (non scalati), come li ha scelti Andrea
-  const PACE_N = 10, EQ_N = 25, EQ_MIN = 0.08, EQ_SUM = 0.4, EQ_MAX = 0.45, FINE_MAX = 230;
+  // numeri tarati con le simulazioni (build/test-finali.js); G.POT si può cambiare per le prove
+  const K = (G.POT = { PACE_N: 10, EQ_N: 20, EQ_MIN: 0.07, EQ_SUM: 0.4, EQ_MAX: 0.45, FINE_MAX: 400, COAL_W: 2.5, COAL_B: 1.1, CAP_W: 2, FR_N: 4, FR_P: 0.03, THR: 0.2, DET: 0.2, COAL_P: 0.35, SFALDA: 0.5 });
 
   Object.assign(G, {
     // ---------- leader ----------
@@ -77,6 +78,23 @@
       const first = any(g ? pool.f : pool.m), last = any(pool.c);
       return { n: pool.inv ? `${last} ${first}` : `${first} ${last}`, g, c: pickW(CARP[i] || CARP.con), i, gov: gv, since: st.round, end: dem ? null : st.round + 25 + rnd(40) };
     },
+    // albo dei leader della stagione: chi ha guidato un impero di almeno 6 territori, quando lascia il potere
+    leadRecord(l, o, x) {
+      if (!l || (l.peak || 0) < 6) return;
+      const st = this.state;
+      st.leadAlbo = st.leadAlbo || [];
+      st.leadAlbo.push({ n: l.n, g: l.g, c: l.c, e: this.name(o), da: l.since, a: st.round, pk: l.peak, pl: l.plan ? l.plan.k : undefined, x });
+      if (st.leadAlbo.length > 40) { st.leadAlbo.sort((a, b) => b.pk - a.pk); st.leadAlbo.length = 40; }
+    },
+    // i leader più temuti: in carica e passati, per grandezza dell'impero guidato (i conquistatori pesano di più)
+    leadTop(n) {
+      const st = this.state, out = [];
+      for (const o in st.lead || {}) { const l = st.lead[o]; if ((l.peak || 0) >= 6) out.push({ n: l.n, g: l.g, c: l.c, e: this.name(o), da: l.since, pk: l.peak, pl: l.plan ? l.plan.k : undefined, o }); }
+      for (const x of st.leadAlbo || []) out.push(x);
+      const sc = (x) => x.pk * (x.c === "conq" ? 1.6 : x.c === "para" ? 1.2 : 1) * (x.pl ? 1.3 : 1);
+      return out.sort((a, b) => sc(b) - sc(a)).slice(0, n);
+    },
+    carName(c, g) { return CARN[c] ? CARN[c][g ? 1 : 0] : c; },
     leadCar(o) { const l = this.lead(o); return CARN[l.c][l.g]; },
     // per il sito: nome, carattere e piano del leader
     leadInfo(o) {
@@ -95,9 +113,10 @@
     rollLeaders(ev, used, agg) {
       const st = this.state, r = st.round, N = (x) => this.name(x);
       st.lead = st.lead || {};
-      for (const o of Object.keys(st.lead)) if (!agg[o]) delete st.lead[o];
+      for (const o of Object.keys(st.lead)) if (!agg[o]) { this.leadRecord(st.lead[o], o, "sconfitto"); delete st.lead[o]; }
       for (const o of Object.keys(agg)) {
         const l = this.lead(o), gv = this.gov(o), i = this.ideo(o), dem = "RFM".includes(gv), p = this.pol(o);
+        l.peak = Math.max(l.peak || 0, agg[o].length);
         const sig = agg[o].length >= 4 || this.isSig(o);
         let why = null;
         if (l.gov !== gv || l.i !== i) why = "change"; // elezioni vinte da un altro partito, golpe, rivoluzione
@@ -106,7 +125,9 @@
         if (!why) continue;
         const nl = (st.lead[o] = this.newLeader(o));
         const lost = l.plan ? `: svanisce il piano di dominare ${REG[l.plan.k]}` : "";
-        if (why === "end" && sig) ev.push({ type: "leader", o, ids: agg[o], minor: !l.plan && !this.isSig(o), text: (Math.random() < 0.5 ? `${N(o)}: muore ${l.n}, al potere dal round ${l.since}` : `${N(o)}: ${l.n} lascia il potere dopo ${r - l.since} round`) + lost });
+        const dies = why === "end" && Math.random() < 0.5;
+        this.leadRecord(l, o, why === "end" ? (dies ? "morto" : "ritirato") : why === "vote" ? "sostituito" : "deposto");
+        if (why === "end" && sig) ev.push({ type: "leader", o, ids: agg[o], minor: !l.plan && !this.isSig(o), text: (dies ? `${N(o)}: muore ${l.n}, al potere dal round ${l.since}` : `${N(o)}: ${l.n} lascia il potere dopo ${r - l.since} round`) + lost });
         else if (lost && sig) ev.push({ type: "leader", o, ids: agg[o], text: `${N(o)}: cade ${l.n}${lost}` });
         if (sig && ["conq", "para", "paci"].includes(nl.c)) ev.push({ type: "leader", o, ids: agg[o], minor: !this.isSig(o), text: `Nuovo leader ${this.prep("in", N(o))}: ${nl.n} (${CARN[nl.c][nl.g]})` });
       }
@@ -164,7 +185,7 @@
       const st = this.state, lo = this.lead(o);
       let w = 1;
       const cq = st.coal && st.coal[q];
-      if (cq && cq.m.includes(o)) w *= 4; // la coalizione colpisce la minaccia
+      if (cq && cq.m.includes(o)) w *= K.COAL_W; // la coalizione colpisce la minaccia
       const co = st.coal && st.coal[o];
       if (co && co.m.includes(q)) w *= 1.5; // e la minaccia risponde
       if (lo.plan && (lo.plan.k === "mondo" || edges.some(([, d]) => contK(d) === lo.plan.k))) w *= 2.5;
@@ -174,7 +195,7 @@
       }
       // deterrenza: due grandi potenze (almeno il 10% del mondo a testa) evitano lo scontro diretto, salvo chi punta al mondo
       const gr = this.growth(), T = gr._T, no0 = gr[o], nq0 = gr[q];
-      if (no0 && nq0 && no0.now >= 0.1 * T && nq0.now >= 0.1 * T && !(lo.plan && lo.plan.k === "mondo") && !this.atWar(o, q)) w *= 0.2;
+      if (no0 && nq0 && no0.now >= 0.1 * T && nq0.now >= 0.1 * T && !(lo.plan && lo.plan.k === "mondo") && !this.atWar(o, q)) w *= K.DET;
       if (lo.c === "opp") { const no = this.growth()[o], nq = this.growth()[q]; if (no && nq && no.now >= 2 * nq.now) w *= 1.4; }
       return w;
     },
@@ -186,7 +207,7 @@
       const near = capQ ? new Set([capQ, ...(this.adj[capQ] || [])]) : null;
       const pk = lo.plan && lo.plan.k !== "mondo" ? lo.plan.k : null;
       if (!near && !pk) return null;
-      return (d) => (d === capQ ? 2 : near && near.has(d) ? 1.4 : 1) * (pk && contK(d) === pk ? 2 : 1);
+      return (d) => (d === capQ ? K.CAP_W : near && near.has(d) ? 1 + (K.CAP_W - 1) * 0.4 : 1) * (pk && contK(d) === pk ? 2 : 1);
     },
     // casus belli dei leader: coalizione, piano, paura, crisi interna
     potWhy(o, q, ed) {
@@ -205,16 +226,16 @@
       if (!this.settings.endings || !window.GD_LORE) return null;
       const f = this.fronts(ao), g = this.fronts(d0), st = this.state;
       const ca = st.coal && st.coal[d0] && st.coal[d0].m.includes(ao), cd = st.coal && st.coal[ao] && st.coal[ao].m.includes(d0);
-      const a = (1 - f) * (ca ? 1.2 : 1), d = (1 - g) * (cd ? 1.2 : 1);
+      const a = (1 - f) * (ca ? K.COAL_B : 1), d = (1 - g) * (cd ? K.COAL_B : 1);
       return a === 1 && d === 1 ? null : { a, d };
     },
-    fronts(o) { const n = this.wars(o).length; return n > 3 ? 0.05 * Math.min(4, n - 3) : 0; },
+    fronts(o) { const n = this.wars(o).length; return n > K.FR_N ? K.FR_P * Math.min(4, n - K.FR_N) : 0; },
     // etichette per la scheda della battaglia nel sito
     pairModInfo(o, other) {
       if (!this.settings.endings) return [];
       const out = [], f = this.fronts(o), st = this.state;
       if (f) out.push(["Guerra su più fronti", 1 - f]);
-      if (st.coal && st.coal[other] && st.coal[other].m.includes(o)) out.push(["Fronte comune", 1.2]);
+      if (st.coal && st.coal[other] && st.coal[other].m.includes(o)) out.push(["Fronte comune", K.COAL_B]);
       return out;
     },
 
@@ -223,7 +244,7 @@
       const n = agg[x].length;
       if (n < 6) return false;
       if (this.lead(x).plan && n >= 8) return true;
-      if (n >= 0.2 * T) return true;
+      if (n >= K.THR * T) return true;
       const g = this.growth()[x];
       return !!(g && g.then != null && n >= 12 && n >= 1.6 * Math.max(3, g.then));
     },
@@ -240,13 +261,19 @@
         }
         c.m = left; c.w = (c.w || []).filter((m) => agg[m]); c.nome = N(X);
         if (this.threat(X, agg, T)) c.ok = r;
+        // carro del vincitore: chi tiene più di metà del mondo non si ferma più, la coalizione si sfalda
+        if (agg[X].length >= K.SFALDA * T) {
+          delete st.coal[X];
+          ev.push({ type: "coal", o: X, ids: agg[X], minor: false, text: `La coalizione contro ${this.sog(N(X))} si sfalda: troppi passano dalla sua parte` });
+          continue;
+        }
         if (c.m.length < 2 || r - c.ok > 12) {
           delete st.coal[X];
           ev.push({ type: "coal", o: X, ids: agg[X], minor: !this.isSig(X), text: `Si scioglie la coalizione contro ${this.sog(N(X))}` });
         }
       }
-      if (st.finale || Object.keys(st.coal).length >= 2 || Math.random() > 0.35) return;
-      const cands = Object.keys(agg).filter((x) => !st.coal[x] && this.threat(x, agg, T)).sort((a, b) => agg[b].length - agg[a].length);
+      if (st.finale || Object.keys(st.coal).length >= 2 || Math.random() > K.COAL_P) return;
+      const cands = Object.keys(agg).filter((x) => !st.coal[x] && agg[x].length < K.SFALDA * T && this.threat(x, agg, T)).sort((a, b) => agg[b].length - agg[a].length);
       if (!cands.length) return;
       const X = cands[0], iX = this.ideo(X), join = [], side = [];
       for (const y of this.neighbors(X, agg)) {
@@ -338,7 +365,7 @@
     coldPact(top, r) {
       for (let i = 0; i < top.length; i++) for (let j = i + 1; j < top.length; j++) {
         const x = this.rel(top[i], top[j]);
-        if (!x || x.t === "war") this.setRel(top[i], top[j], { t: "peace", until: r + EQ_N + 10 });
+        if (!x || x.t === "war") this.setRel(top[i], top[j], { t: "peace", until: r + K.EQ_N + 10 });
       }
     },
     // ---------- finali ----------
@@ -356,25 +383,31 @@
       // pace universale: round di fila senza battaglie
       if (st.calm) { st.calmN = (st.calmN || 0) + 1; delete st.calm; } else st.calmN = 0;
       const dom = cnt[rank[0]] >= 0.6 * T; // un impero tiene già più di metà del mondo: le ultime terre si sottomettono
-      if (st.calmN >= PACE_N) return dom ? end("impero", [rank[0]], `${N(rank[0])} domina il mondo: le ultime terre libere si sottomettono`) : end("pace", rank.slice(0, 3), `Pace universale: dopo ${st.calmN} round senza battaglie le potenze depongono le armi`);
+      if (st.calmN >= K.PACE_N) return dom ? end("impero", [rank[0]], `${N(rank[0])} domina il mondo: le ultime terre libere si sottomettono`) : end("pace", rank.slice(0, 3), `Pace universale: dopo ${st.calmN} round senza battaglie le potenze depongono le armi`);
       if (st.calmN >= 2) ev.push({ type: "peace", o: rank[0], ids: [], minor: st.calmN % 3 !== 2, text: `Il mondo in pace: ${st.calmN} round senza battaglie` });
       // equilibrio delle potenze: 3-5 superpotenze (almeno l'8% a testa, insieme il 40%, nessuna oltre il 45%) che reggono 25 round
-      const top = rank.filter((o) => cnt[o] >= EQ_MIN * T).slice(0, 6);
+      const top = rank.filter((o) => cnt[o] >= K.EQ_MIN * T).slice(0, 6);
       const sum = top.reduce((s, o) => s + cnt[o], 0);
-      const ok = top.length >= 3 && top.length <= 5 && sum >= EQ_SUM * T && cnt[top[0]] < EQ_MAX * T;
+      const ok = top.length >= 3 && top.length <= 5 && sum >= K.EQ_SUM * T && cnt[top[0]] < K.EQ_MAX * T;
       const eq = st.eq;
-      if (ok && eq && eq.m.every((o) => cnt[o] >= EQ_MIN * T)) {
-        if (r - eq.since >= EQ_N) return end("equilibrio", top, `Equilibrio delle potenze: ${listIt(top.map(N))} si spartiscono il mondo`);
+      if (eq) eq.m = eq.m.filter((o) => cnt[o] >= K.EQ_MIN * T); // chi crolla esce dal patto, gli altri restano
+      if (ok && eq && eq.m.length >= 3) {
+        if (r - eq.since >= K.EQ_N) return end("equilibrio", top, `Equilibrio delle potenze: ${listIt(top.map(N))} si spartiscono il mondo`);
         for (const o of top) if (!eq.m.includes(o)) { this.coldPact(top, r); eq.m.push(o); } // una nuova potenza entra nel patto
       } else if (ok) {
         // guerra fredda: le superpotenze firmano la non aggressione e si contendono solo i paesi minori
         st.eq = { m: top.slice(), since: r };
+        if (this._dbg) this._dbg.nasce = (this._dbg.nasce || 0) + 1;
         this.coldPact(top, r);
         ev.push({ type: "eq", o: top[0], ids: top.flatMap((o) => this.ownedBy(o)), minor: false, text: `Guerra fredda: ${listIt(top.map(N))} si spartiscono le sfere d'influenza` });
-      } else delete st.eq;
+        this.chron(top[0], ev[ev.length - 1].text, "eq");
+      } else {
+        if (eq && this._dbg) { const why = !ok ? (top.length < 3 ? "poche" : top.length > 5 ? "troppe" : sum < K.EQ_SUM * T ? "somma" : "dominante") : "membro"; this._dbg[why] = (this._dbg[why] || 0) + 1; }
+        delete st.eq;
+      }
       // stagione troppo lunga: si chiude con il podio delle potenze
-      if (r >= FINE_MAX && dom) end("impero", [rank[0]], `${N(rank[0])} domina il mondo: le ultime terre libere si sottomettono`);
-      else if (r >= FINE_MAX) end("equilibrio", rank.slice(0, Math.min(3, rank.length)), `Equilibrio delle potenze: ${listIt(rank.slice(0, 3).map(N))} si spartiscono il mondo`);
+      if (r >= K.FINE_MAX && dom) end("impero", [rank[0]], `${N(rank[0])} domina il mondo: le ultime terre libere si sottomettono`);
+      else if (r >= K.FINE_MAX) end("equilibrio", rank.slice(0, Math.min(3, rank.length)), `Equilibrio delle potenze: ${listIt(rank.slice(0, 3).map(N))} si spartiscono il mondo`);
     },
   });
 })();
