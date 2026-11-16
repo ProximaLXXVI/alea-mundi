@@ -61,6 +61,8 @@
 
   // ---------- dati ----------
   let ultimo = null, ep = null, startCounts = {};
+  // mondo live (Andrea 16/11): "turno" al posto di "episodio" nei testi
+  const EPI = (c) => ((ep && ep.live) || (ultimo && ultimo.live) ? (c ? L("TURNO", "TURN") : L("turno", "turn")) : c ? L("EPISODIO", "EPISODE") : L("episodio", "episode"));
   // modalità libera (Andrea 13/11): partita personale che va avanti quando vuoi, giocata nel browser con lo stesso
   // codice del server (js/genera.js). Si salva solo su questo dispositivo. Accesso libero per ora: lo sblocco con
   // token o donazione si aggiunge quando Andrea sceglie il servizio di pagamento.
@@ -250,7 +252,7 @@
   function setMeta(r = G.state.round) {
     const rr = Math.min(r, ep.round[1]);
     if (libera) { $("#epMeta").textContent = L(`LA TUA PARTITA · STAGIONE ${ep.stagione} · ANNO ${anno(rr)} · ROUND ${rr}`, `YOUR GAME · SEASON ${ep.stagione} · YEAR ${anno(rr)} · ROUND ${rr}`); return; }
-    $("#epMeta").textContent = L(`STAGIONE ${ep.stagione} · EPISODIO ${ep.episodio} · ANNO ${anno(rr)} · ROUND ${rr}`, `SEASON ${ep.stagione} · EPISODE ${ep.episodio} · YEAR ${anno(rr)} · ROUND ${rr}`);
+    $("#epMeta").textContent = L(`STAGIONE ${ep.stagione} · ${EPI(1)} ${ep.episodio} · ANNO ${anno(rr)} · ROUND ${rr}`, `SEASON ${ep.stagione} · ${EPI(1)} ${ep.episodio} · YEAR ${anno(rr)} · ROUND ${rr}`);
   }
   function setProgress(i) { $("#progBar").style.width = Math.round((i / ep.passi.length) * 100) + "%"; }
 
@@ -638,7 +640,7 @@
     const k = (G.state.chron || []).filter((c) => c.r >= ep.round[0] && c.r <= ep.round[1]).slice(-6);
     for (const c of k) key.append(el("li", null, T(c.t)));
     if (!k.length) key.append(el("li", null, L("Un episodio di assestamento: nessun grande ribaltone.", "A quiet episode: no major upheavals.")));
-    $("#sumK").textContent = ep.fine ? L("FINE DELLA STAGIONE ", "END OF SEASON ") + ep.stagione : L(`FINE EPISODIO ${ep.episodio} · ROUND ${ep.round[0]}–${ep.round[1]}`, `END OF EPISODE ${ep.episodio} · ROUNDS ${ep.round[0]}–${ep.round[1]}`);
+    $("#sumK").textContent = ep.fine ? L("FINE DELLA STAGIONE ", "END OF SEASON ") + ep.stagione : L(`FINE ${EPI(1)} ${ep.episodio} · ROUND ${ep.round[0]}–${ep.round[1]}`, `END OF ${EPI(1)} ${ep.episodio} · ROUNDS ${ep.round[0]}–${ep.round[1]}`);
     $("#sumH").textContent = ep.fine ? fineTitolo(ep.fine) : L("Com'è cambiato il mondo", "How the world has changed");
     let sn = $("#sumNext");
     if (!sn) { sn = el("p", "sumnext mono"); sn.id = "sumNext"; $("#summary .btns").before(sn); }
@@ -854,7 +856,7 @@
       return;
     }
     const s = Math.floor(ms / 1000);
-    n.replaceChildren(document.createTextNode(L("prossimo episodio ", "next episode ")), B(`${pad2(Math.floor(s / 3600))}:${pad2(Math.floor((s % 3600) / 60))}:${pad2(s % 60)}`));
+    n.replaceChildren(document.createTextNode(L(`prossimo ${EPI()} `, `next ${EPI()} `)), B(`${pad2(Math.floor(s / 3600))}:${pad2(Math.floor((s % 3600) / 60))}:${pad2(s % 60)}`));
   }
   async function checkNew() {
     if (libera) return;
@@ -890,7 +892,7 @@
     let y = 58;
     x.fillStyle = "#5fd4ff"; x.font = F(800, 26); x.fillText(NOME.toUpperCase().split("").join(" "), X0, y);
     y += 30; x.fillStyle = "#9fb3c2"; x.font = F(600, 15);
-    x.fillText(libera ? L(`LA MIA PARTITA · ROUND ${ep.round[0]}–${ep.round[1]}`, `MY GAME · ROUNDS ${ep.round[0]}–${ep.round[1]}`) : L(`STAGIONE ${ep.stagione} · EPISODIO ${ep.episodio}`, `SEASON ${ep.stagione} · EPISODE ${ep.episodio}`), X0, y);
+    x.fillText(libera ? L(`LA MIA PARTITA · ROUND ${ep.round[0]}–${ep.round[1]}`, `MY GAME · ROUNDS ${ep.round[0]}–${ep.round[1]}`) : L(`STAGIONE ${ep.stagione} · ${EPI(1)} ${ep.episodio}`, `SEASON ${ep.stagione} · ${EPI(1)} ${ep.episodio}`), X0, y);
     y += 44; x.fillStyle = "#f4f7f9"; x.font = F(800, 30);
     for (const ln of wrap(x, $("#sumH").textContent, PW - 70).slice(0, 2)) { x.fillText(ln, X0, y); y += 36; }
     y += 8; x.font = F(700, 13); x.fillStyle = "#ffd36b"; x.fillText(L("PIÙ TERRITORI", "MOST TERRITORIES"), X0, y); y += 14;
@@ -1050,7 +1052,7 @@
     const kids = [];
     if (libera) kids.push(el("p", null, L("Modalità libera: gli interventi sono gratis e vanno in onda all'inizio dei prossimi round.", "Free play: interventions are free and air at the start of your next rounds.")));
     else if (!io) { kids.push(el("p", null, L("Presto potrai spendere i punti dei pronostici per cambiare la partita: sostenere un impero, fomentare disordini, sabotare una tratta, imporre una tregua.", "Soon you will spend your prediction points to change the game: back an empire, stir unrest, sabotage a route, impose a truce."))); body.replaceChildren(...kids); return; }
-    else kids.push(el("p", null, L(`Sei ${io.nome}. Spendi i punti per cambiare la partita: l'intervento va in onda all'inizio del prossimo episodio (al massimo ${io.max} a episodio).`, `You are ${io.nome}. Spend points to change the game: your intervention airs at the start of the next episode (max ${io.max} per episode).`)));
+    else kids.push(el("p", null, L(`Sei ${io.nome}. Spendi i punti per cambiare la partita: l'intervento va in onda all'inizio del prossimo ${EPI()} (al massimo ${io.max} a ${EPI()}).`, `You are ${io.nome}. Spend points to change the game: your intervention airs at the start of the next ${EPI()} (max ${io.max} per ${EPI()}).`)));
     const tipi = el("div", "sptipi");
     for (const k in INTV.TIPI) {
       const T = INTV.TIPI[k], b = el("button");
@@ -1075,7 +1077,7 @@
           ok.disabled = true;
           if (libera) { freeCoda.push({ n: Date.now() + freeCoda.length, tipo: spTipo, a, b: b2 }); msg.textContent = L("Fatto: va in onda all'inizio dei prossimi round.", "Done: it airs at the start of the next rounds."); ok.disabled = false; return; }
           const r = await api("intervento", { id: myId, tipo: spTipo, a, b: b2 });
-          msg.textContent = r && r.ok ? L("Fatto! Lo vedrai in onda all'inizio del prossimo episodio.", "Done! You will see it on air at the start of the next episode.") : L("Non riuscito: ", "Failed: ") + ((r && r.errore) || "");
+          msg.textContent = r && r.ok ? L(`Fatto! Lo vedrai in onda all'inizio del prossimo ${EPI()}.`, `Done! You will see it on air at the start of the next ${EPI()}.`) : L("Non riuscito: ", "Failed: ") + ((r && r.errore) || "");
           if (r && r.ok) { spTipo = null; await spRender(true); } else ok.disabled = false;
         };
         kids.push(sel, ok, msg);
@@ -1345,7 +1347,7 @@
     await preloadFlags(6000);
     M.rebuild(); // disegna gli imperi a bandiere già pronte (senza, la mappa restava vuota fino al primo scontro)
     const quando = oggi ? L("OGGI", "TODAY") : at.toLocaleDateString(LOC, { day: "numeric", month: "short", ...ROMA }).toUpperCase();
-    $("#introK").textContent = L(`STAGIONE ${ep.stagione} · EPISODIO ${ep.episodio} · ${quando} ALLE ${ora}`, `SEASON ${ep.stagione} · EPISODE ${ep.episodio} · ${quando} AT ${ora}`);
+    $("#introK").textContent = L(`STAGIONE ${ep.stagione} · ${EPI(1)} ${ep.episodio} · ${quando} ALLE ${ora}`, `SEASON ${ep.stagione} · ${EPI(1)} ${ep.episodio} · ${quando} AT ${ora}`);
     $("#bWatch").disabled = false; $("#bMap").disabled = false; $("#bFree").disabled = !window.GD_GENERA;
     $("#bWatch").focus();
     tickNext(); setInterval(tickNext, 1000); setInterval(checkNew, 5 * 60 * 1000);

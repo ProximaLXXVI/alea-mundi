@@ -8,7 +8,7 @@
 //      permesso "Actions: Read and write", scadenza 1 anno. Copialo (non incollarlo in chat).
 //   2. Cloudflare → Workers & Pages → Create → Worker "alea-mundi-timer" → Edit code → incolla questo file → Deploy.
 //   3. Worker → Settings → Variables and Secrets → Add → tipo Secret, nome GH_TOKEN, valore = il token del punto 1.
-//   4. Worker → Settings → Triggers → Cron Triggers → aggiungi:  5 7,8,12,13,18,19 * * *
+//   4. Worker → Settings → Triggers → Cron Triggers → aggiungi:  5 7,8,12,13,18,19 * * *   (mondo live: 5,35 * * * *)
 //      (ore UTC: copre ora solare e legale; le fasce sbagliate le scarta il workflow)
 //   5. Rinnovo: alla scadenza del token GitHub, ripeti 1 e 3.
 const REPO = "ProximaLXXVI/alea-mundi";

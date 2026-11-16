@@ -80,7 +80,20 @@ function classifica(G) {
   };
 }
 
+// mondo live: prossimo turno = prossima mezz'ora + qualche minuto (il timer Cloudflare parte alle :05 e alle :35)
+function prossimoTurno(da) {
+  const t = new Date(da.getTime());
+  t.setUTCSeconds(0, 0);
+  t.setUTCMinutes(t.getUTCMinutes() < 30 ? 30 : 60);
+  return new Date(t.getTime() + 7 * 60e3).toISOString();
+}
+
 async function main() {
+  if (process.argv.includes("--solo-se-turno")) {
+    // mondo live: un turno ogni 30 minuti; se l'ultimo è di meno di 20 minuti fa non si gioca (niente doppioni se il timer parte due volte)
+    const ult = leggi("ultimo.json", null);
+    if (ult && ult.at && Date.now() - new Date(ult.at) < 20 * 60e3) { console.log(`turno ${ult.id} di meno di 20 minuti fa: niente da fare`); return false; }
+  }
   if (process.argv.includes("--solo-se-orario")) {
     // il timer di GitHub è "al meglio": a volte ritarda o salta. Si prova più volte per fascia e si gioca solo se
     // l'episodio dell'ultimo orario (9, 14 o 20 italiane, al massimo 3 ore fa) non è ancora stato fatto.
@@ -128,7 +141,7 @@ async function main() {
   const id = `S${String(partita.stagione).padStart(2, "0")}E${String(partita.episodio).padStart(3, "0")}`;
   const fine = fineG;
   const episodio = {
-    v: VERSIONE, id, stagione: partita.stagione, episodio: partita.episodio, at: ora.toISOString(),
+    v: VERSIONE, id, stagione: partita.stagione, episodio: partita.episodio, at: ora.toISOString(), live: LIVE || undefined,
     round, inizio, passi, classifica: classifica(G), fine, interventi: fatti.eseguiti, scartati: fatti.scartati,
   };
   // bandiere composte degli stati nati in partita, disegnate qui (il sito non scarica le figure araldiche)
@@ -148,7 +161,7 @@ async function main() {
     scrivi("albo.json", albo);
   }
   scrivi("stato.json", partita);
-  scrivi("ultimo.json", { id, file: `episodi/${id}.json`, at: ora.toISOString(), prossimo: prossimoOrario(ora), stagione: partita.stagione, episodio: partita.episodio, live: LIVE || undefined, stagioneFinita: !!fine, vincitore, quote, crescita, interventi: fatti.eseguiti, scartati: fatti.scartati });
+  scrivi("ultimo.json", { id, file: `episodi/${id}.json`, at: ora.toISOString(), prossimo: LIVE ? prossimoTurno(ora) : prossimoOrario(ora), stagione: partita.stagione, episodio: partita.episodio, live: LIVE || undefined, stagioneFinita: !!fine, vincitore, quote, crescita, interventi: fatti.eseguiti, scartati: fatti.scartati });
 
   const scontri = passi.filter((p) => p.k === "scontro").length;
   if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, "fatto=1\n");

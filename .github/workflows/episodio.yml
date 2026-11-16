@@ -27,6 +27,9 @@ concurrency:
 
 jobs:
   episodio:
+    # mondo live (variabile del repo ALEA_LIVE = 1): i turni li avvia il timer Cloudflare ogni 30 minuti, il timer di GitHub
+    # si salta (un lavoro saltato non consuma minuti)
+    if: github.event_name != 'schedule' || vars.ALEA_LIVE != '1'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -58,7 +61,11 @@ jobs:
         run: |
           if [ "${{ inputs.solo_sito }}" = "true" ]; then echo "pubblica=1" >> "$GITHUB_OUTPUT"; echo "solo il sito: nessun episodio"; exit 0; fi
           ARGS="--dati dati --solo-ultimo --interventi"
-          if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ inputs.forza }}" != "true" ]; then ARGS="$ARGS --solo-se-orario"; fi
+          if [ "${{ vars.ALEA_LIVE }}" = "1" ]; then
+            # mondo live: un turno da 5 scontri ogni 30 minuti (genera.regoleLive)
+            ARGS="$ARGS --live --round 1"
+            if [ "${{ inputs.forza }}" != "true" ]; then ARGS="$ARGS --solo-se-turno"; fi
+          elif [ "${{ github.event_name }}" = "schedule" ] || [ "${{ inputs.forza }}" != "true" ]; then ARGS="$ARGS --solo-se-orario"; fi
           node server/episodio.js $ARGS
 
       - name: Prepara il sito
