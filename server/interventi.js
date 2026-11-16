@@ -24,12 +24,60 @@
   const MAX_EPISODIO = 5; // interventi eseguiti al massimo in un episodio
   const MAX_BERSAGLIO = 2; // sullo stesso impero al massimo 2 interventi a episodio
 
+  // Reazione del mondo (Andrea 16/11): nei casi estremi, quando tanti spettatori spingono o colpiscono lo stesso impero
+  // in poco tempo, il mondo reagisce da solo. Dichiarata nelle regole e annunciata in onda: mai finti spettatori.
+  // Forte a inizio stagione (90%), più debole verso la fine (40% dal settimo giorno): il finale lo decidono di più gli spettatori.
+  const REAZIONE = { FINESTRA: 6, SOGLIA: 5, PAUSA: 12, P0: 0.9, P1: 0.4, GIORNI: 7, TURNI_GIORNO: 48, DURATA: 6 };
+  const FAVORE = new Set(["sostegno", "mercenari", "aiuti"]), CONTRO = new Set(["crisi", "opposizione", "sabotaggio", "fuga"]);
+  // probabilità che il mondo reagisca, dal giorno della stagione (turno 1 = primo giorno)
+  function probReazione(round) {
+    const R = REAZIONE, giorno = Math.floor(Math.max(0, round - 1) / R.TURNI_GIORNO); // 0 = primo giorno
+    return R.P0 - (R.P0 - R.P1) * Math.min(1, giorno / (R.GIORNI - 1));
+  }
+  // spinte degli spettatori sullo stesso impero negli ultimi turni: se sono tante e tutte dalla stessa parte, il mondo reagisce
+  function reazioni(G, eventi) {
+    const st = G.state, r = st.round, R = REAZIONE, pre = "Il mondo reagisce: ";
+    if (!st.press) return;
+    st.reaz = st.reaz || {};
+    for (const o of Object.keys(st.press)) {
+      const lst = (st.press[o] = st.press[o].filter((x) => x.r > r - R.FINESTRA));
+      if (!lst.length || !G.ownedBy(o).length) { delete st.press[o]; continue; }
+      const pro = lst.filter((x) => x.s > 0).length, contro = lst.length - pro;
+      const verso = pro >= R.SOGLIA && !contro ? 1 : contro >= R.SOGLIA && !pro ? -1 : 0;
+      if (!verso || st.reaz[o] > r - R.PAUSA) continue;
+      st.reaz[o] = r; delete st.press[o]; // una sola prova per ondata
+      if (Math.random() >= probReazione(r)) continue;
+      const n = G.name(o);
+      st.mods = st.mods || {};
+      if (verso < 0) {
+        (st.mods[o] = st.mods[o] || []).push({ m: 1.2, until: r + R.DURATA - 1, label: "Solidarietà internazionale" });
+        if (G.pol) G.pol(o).stab = Math.min(100, G.pol(o).stab + 15);
+        eventi.push({ type: "reazione", o, ids: G.ownedBy(o), text: `${pre}ondata di solidarietà per ${G.sog(n)}: forza +20% per ${R.DURATA} round` });
+      } else {
+        const extra = [];
+        if (G.ownedBy(o).length >= 3 && G.forceCoalition && G.forceCoalition(o, extra)) {
+          eventi.push({ type: "reazione", o, ids: G.ownedBy(o), text: `${pre}troppo potere ${G.prep("a", n)}, i vicini si coalizzano` });
+          for (const e of extra) eventi.push(e);
+        } else {
+          (st.mods[o] = st.mods[o] || []).push({ m: 0.85, until: r + R.DURATA - 1, label: "Diffidenza internazionale" });
+          eventi.push({ type: "reazione", o, ids: G.ownedBy(o), text: `${pre}diffidenza internazionale verso ${G.sog(n)}: forza −15% per ${R.DURATA} round` });
+        }
+      }
+    }
+  }
+
   // applica la coda (in ordine di arrivo) allo stato del motore. Restituisce gli eventi da mandare in onda, gli interventi
   // eseguiti e quelli scartati (bersaglio non più valido: i punti tornano). Quelli oltre i limiti restano in coda.
   function applica(G, coda) {
     const st = G.state, own = st.owner, r = st.round, eventi = [], eseguiti = [], scartati = [], colpiti = {};
     const pre = "Intervento degli spettatori: ";
     const pieno = (o) => (colpiti[o] || 0) >= MAX_BERSAGLIO;
+    const segna = (o, tipo) => {
+      const v = FAVORE.has(tipo) ? 1 : CONTRO.has(tipo) ? -1 : 0;
+      if (!v || o == null) return;
+      st.press = st.press || {};
+      (st.press[o] = st.press[o] || []).push({ r, s: v });
+    };
     for (const iv of coda || []) {
       if (eseguiti.length >= MAX_EPISODIO) break;
       const T = TIPI[iv.tipo];
@@ -94,7 +142,7 @@
             ev = { type: "viewer", o, ids: G.ownedBy(o), text: `${pre}fuga di notizie: svelati i piani di guerra di ${l.n} (${G.name(o)})` };
             const extra = [];
             G.forceCoalition(o, extra);
-            eventi.push(ev); eseguiti.push(iv.n); colpiti[o] = (colpiti[o] || 0) + 1;
+            eventi.push(ev); eseguiti.push(iv.n); colpiti[o] = (colpiti[o] || 0) + 1; segna(o, iv.tipo);
             for (const e of extra) eventi.push(e);
             continue;
           }
@@ -150,10 +198,12 @@
       colpiti[o] = (colpiti[o] || 0) + 1;
       eventi.push(ev);
       eseguiti.push(iv.n);
+      segna(o, iv.tipo);
     }
+    reazioni(G, eventi);
     return { eventi, eseguiti, scartati };
   }
-  const api = { TIPI, MAX_EPISODIO, MAX_BERSAGLIO, applica };
+  const api = { TIPI, MAX_EPISODIO, MAX_BERSAGLIO, REAZIONE, probReazione, applica };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.GD_INTERVENTI = api;
 })(typeof window !== "undefined" ? window : this);

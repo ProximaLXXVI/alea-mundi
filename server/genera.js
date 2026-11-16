@@ -32,7 +32,7 @@
           k: "scontro",
           f: { a: f.a, d: f.d, ao: f.ao, do: f.do, breach: f.breach || undefined, why: f.why || undefined },
           lanci, // tutti i lanci (i pareggi si rilanciano): l'ultimo è quello che conta
-          out: { win: out.win, lose: out.lose, taken: out.taken, prev: out.prev, elim: out.elim, asc: out.asc, dip: out.dip, fall: out.fall || undefined },
+          out: { win: out.win, lose: out.lose, taken: out.taken, prev: out.prev, elim: out.elim, asc: out.asc, dip: out.dip, fall: out.fall || undefined, hold: out.hold },
           patch: P.diff(prima, G.state),
         });
       }
@@ -59,6 +59,16 @@
     s.blackMarket = true; // mercato nero sulle rotte chiuse da guerre ed embarghi (js/economia.js, Andrea 14/11)
     s.endings = true; // leader con carattere, paura, coalizioni per affinità, pace universale ed equilibrio (js/potenze.js, Andrea 14/11)
     s.capitalFall = "real"; // perdere la capitale: territori recenti liberi, governo in esilio nel più popoloso dei fedeli // un dado in più per alleato vicino al fronte (max 2), contano i 3 migliori
+  };
+  // regole del mondo live (Andrea 16/11): un turno ogni 30 minuti con 5 scontri, stagione di circa una settimana.
+  // Senza episodi a orario; le regole della partita a episodi (genera.regole) restano come sono finché il live non parte.
+  genera.LIVE = { TURNI_GIORNO: 48, SCONTRI: 5, STALLO: 0.55, FINE_MAX: 400 }; // 400 turni ≈ 8,3 giorni: fine di sicurezza
+  genera.regoleLive = function (G) {
+    genera.regole(G);
+    const s = G.settings, L = genera.LIVE;
+    s.fightsPerRound = L.SCONTRI;
+    s.stallo = L.STALLO; // 55% delle vittorie dell'attaccante senza sfondamento (build/tara-live.js: mediana ~6,7 giorni)
+    if (G.POT) G.POT.FINE_MAX = L.FINE_MAX;
   };
   if (typeof module !== "undefined" && module.exports) module.exports = genera;
   else root.GD_GENERA = genera;

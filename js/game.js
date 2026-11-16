@@ -485,7 +485,9 @@
       const lose = r.winner === "a" ? f.do : f.ao;
       let taken = [];
       const capL = s.capitalFall === "real" && win !== lose ? this.capital(lose) : null; // capitale di chi perde, prima dello scontro
-      if (r.winner === "a") taken = s.takes === "empire" ? this.takeBlock(f.d, f.do) : [f.d];
+      // stallo al fronte (live, Andrea 16/11): l'attaccante vince la battaglia ma non sfonda, nessun territorio cambia padrone
+      const hold = r.winner === "a" && s.stallo > 0 && Math.random() < s.stallo;
+      if (r.winner === "a" && !hold) taken = s.takes === "empire" ? this.takeBlock(f.d, f.do) : [f.d];
       else if (s.defenderTakes) taken = this.repelTake(f);
       const prev = {};
       st.since = st.since || {};
@@ -551,7 +553,7 @@
       if (elim && ((st.peak && st.peak[elim]) || 0) >= 5) this.chron(win, `Cade ${this.sog(nElim0)} (fino a ${st.peak[elim]} territori), eliminato ${this.prep("da", nWin0)}`, "elim");
       if (taken.length && !elim) this.updateTitle(lose);
       if (taken.length) this.save();
-      return { win, lose, taken, prev, elim, asc, dip, fall };
+      return { win, lose, taken, prev, elim, asc, dip, fall, hold: hold || undefined };
     },
 
     // rivalità storiche: st.riv["a|b"] = { n: scontri recenti, first, last, on: round in cui è nata, w: vittorie }

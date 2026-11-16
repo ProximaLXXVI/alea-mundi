@@ -318,6 +318,9 @@
   rule(`Liberazione ${DI}(.+?): il governo ${DI}(.+) torna a casa`, (m) => `${cap(P(m[1]))} liberated: the government of ${P(m[2])} returns home`);
   // interventi degli spettatori (server/interventi.js)
   rule(`Intervento degli spettatori: sostegno (?:a |al |allo |alla |all'|ai |agli |alle )(.+): forza \\+15% per 5 round`, (m) => `Viewers' intervention: support for ${P(m[1])}: strength +15% for 5 rounds`);
+  rule(`Il mondo reagisce: ondata di solidarietà per (?:il |lo |la |l'|i |gli |le )?(.+): forza \\+20% per ([0-9]+) round`, (m) => `The world reacts: wave of solidarity for ${P(m[1])}: strength +20% for ${m[2]} rounds`);
+  rule(`Il mondo reagisce: troppo potere ${A}(.+), i vicini si coalizzano`, (m) => `The world reacts: too much power for ${P(m[1])}, the neighbours band together`);
+  rule(`Il mondo reagisce: diffidenza internazionale verso (?:il |lo |la |l'|i |gli |le )?(.+): forza −15% per ([0-9]+) round`, (m) => `The world reacts: international distrust of ${P(m[1])}: strength −15% for ${m[2]} rounds`);
   rule(`Intervento degli spettatori: disordini ${IN}(.+): forza −15% per 5 round`, (m) => `Viewers' intervention: unrest in ${P(m[1])}: strength −15% for 5 rounds`);
   rule(`Intervento degli spettatori: sabotata la tratta (.+)`, (m) => `Viewers' intervention: route ${route(m[1])} sabotaged`);
   rule(`Intervento degli spettatori: tregua imposta tra (.+)`, (m) => `Viewers' intervention: truce imposed between ${list(m[1])}`);

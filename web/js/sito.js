@@ -336,8 +336,8 @@
     if (!last) { await W(900); $("#why").replaceChildren(B(L("Parità", "Stalemate")), L("Le forze si equivalgono: lo scontro riprende", "The forces are evenly matched: fighting resumes")); await W(900); }
   }
 
-  const KIT = { secession: "Indipendenza", revolt: "Insurrezione", civil: "Guerra civile", merge: "Unione", coup: "Cambio di regime", boom: "Congiuntura favorevole", crisis: "Calamità", rise: "Proclamazione", fall: "Collasso", election: "Elezioni", govcrisis: "Crisi di governo", war: "Guerra", ally: "Diplomazia", peace: "Pace", truce: "Armistizio", breach: "Violazione dei trattati", fed: "Unificazione", exit: "Secessione", unrest: "Disordini", reborn: "Restaurazione", trade: "Commercio", blockade: "Blocco navale", hijack: "Dirottamento", sabotage: "Sabotaggio", embargo: "Embargo", storm: "Rotte interrotte", tradeclose: "Commercio interrotto", mio: "★ Il tuo paese", viewer: "Intervento degli spettatori", rival: "Rivalità storica", nero: "Mercato nero", plan: "Piano di conquista", coal: "Coalizione", leader: "Al potere", eq: "Guerra fredda", end: "Fine della stagione" };
-  const KEN = { secession: "Independence", revolt: "Uprising", civil: "Civil war", merge: "Union", coup: "Regime change", boom: "Windfall", crisis: "Calamity", rise: "Proclamation", fall: "Collapse", election: "Elections", govcrisis: "Government crisis", war: "War", ally: "Diplomacy", peace: "Peace", truce: "Armistice", breach: "Treaty violation", fed: "Unification", exit: "Secession", unrest: "Unrest", reborn: "Restoration", trade: "Trade", blockade: "Naval blockade", hijack: "Hijacking", sabotage: "Sabotage", embargo: "Embargo", storm: "Routes disrupted", tradeclose: "Trade halted", mio: "★ Your country", viewer: "Viewers' intervention", rival: "Historic rivalry", nero: "Black market", plan: "Conquest plan", coal: "Coalition", leader: "In power", eq: "Cold war", end: "End of the season" };
+  const KIT = { secession: "Indipendenza", revolt: "Insurrezione", civil: "Guerra civile", merge: "Unione", coup: "Cambio di regime", boom: "Congiuntura favorevole", crisis: "Calamità", rise: "Proclamazione", fall: "Collasso", election: "Elezioni", govcrisis: "Crisi di governo", war: "Guerra", ally: "Diplomazia", peace: "Pace", truce: "Armistizio", breach: "Violazione dei trattati", fed: "Unificazione", exit: "Secessione", unrest: "Disordini", reborn: "Restaurazione", trade: "Commercio", blockade: "Blocco navale", hijack: "Dirottamento", sabotage: "Sabotaggio", embargo: "Embargo", storm: "Rotte interrotte", tradeclose: "Commercio interrotto", mio: "★ Il tuo paese", viewer: "Intervento degli spettatori", reazione: "Il mondo reagisce", rival: "Rivalità storica", nero: "Mercato nero", plan: "Piano di conquista", coal: "Coalizione", leader: "Al potere", eq: "Guerra fredda", end: "Fine della stagione" };
+  const KEN = { secession: "Independence", revolt: "Uprising", civil: "Civil war", merge: "Union", coup: "Regime change", boom: "Windfall", crisis: "Calamity", rise: "Proclamation", fall: "Collapse", election: "Elections", govcrisis: "Government crisis", war: "War", ally: "Diplomacy", peace: "Peace", truce: "Armistice", breach: "Treaty violation", fed: "Unification", exit: "Secession", unrest: "Unrest", reborn: "Restoration", trade: "Trade", blockade: "Naval blockade", hijack: "Hijacking", sabotage: "Sabotage", embargo: "Embargo", storm: "Routes disrupted", tradeclose: "Trade halted", mio: "★ Your country", viewer: "Viewers' intervention", reazione: "The world reacts", rival: "Historic rivalry", nero: "Black market", plan: "Conquest plan", coal: "Coalition", leader: "In power", eq: "Cold war", end: "End of the season" };
   // tempo di lettura: più lungo per i testi lunghi; Invio, → o un clic passano subito alla notizia dopo
   const readMs = (s) => Math.max(4500, Math.min(9000, 3000 + 45 * String(s || "").length));
   let newsNext = null;
@@ -350,7 +350,7 @@
     const z = ids.length ? M.focus(ids, REDUCE ? 0 : 800 / speed, { top: ph ? 230 : 190, bottom: ph ? 90 : 110, maxZoom: 10 }) : Promise.resolve();
     const n = $("#news"); n.classList.remove("hidden"); n.style.animation = "none"; void n.offsetWidth; n.style.animation = "";
     await z;
-    const col = e.type === "mio" || e.type === "viewer" || e.type === "end" ? "#ffd36b" : ["plan", "coal", "crisis", "war", "breach", "civil", "unrest", "blockade", "hijack", "sabotage", "embargo", "tradeclose"].includes(e.type) ? "#ff6b6b" : ["ally", "peace", "truce", "trade"].includes(e.type) ? "#7fc8ff" : "#ffd36b";
+    const col = e.type === "mio" || e.type === "viewer" || e.type === "reazione" || e.type === "end" ? "#ffd36b" : ["plan", "coal", "crisis", "war", "breach", "civil", "unrest", "blockade", "hijack", "sabotage", "embargo", "tradeclose"].includes(e.type) ? "#ff6b6b" : ["ally", "peace", "truce", "trade"].includes(e.type) ? "#7fc8ff" : "#ffd36b";
     M.flash(ids, col, 2200 / speed);
     for (const r of e.routes || (e.route ? [e.route] : [])) if (window.GD_ROTTE) window.GD_ROTTE.hot(r, col);
     const ms = readMs($("#newsT").textContent);
@@ -375,12 +375,14 @@
     const nWin = wA ? nA : nD, nLose = wA ? nD : nA, n = o.taken.length;
     if (EN) {
       const what = n > 1 ? `${n} territories of ${nLose}` : n ? G.origName(o.taken[0]) : "";
+      if (!n && o.hold) return ["Stalemate on the front", `${cap(nA)} wins the battle but the front holds`];
       if (!n) return ["Offensive repelled", `${cap(nD)} holds its positions`];
       if (o.elim) return [`${cap(nLose)} capitulates`, wA ? `${cap(nWin)} annexes its entire territory` : `The counteroffensive of ${nWin} overwhelms the aggressor`];
       return wA ? [`Victory for ${nWin}`, `${cap(nWin)} annexes ${what}`] : [`Counteroffensive by ${nWin}`, `${cap(nWin)} occupies ${what}`];
     }
     const Sg = (x) => cap(G.sog(x)), Di = (x) => G.pa("di", x), v = (x, s, p) => (G.plur(x) ? p : s);
     const what = n > 1 ? `${n} territori ${Di(nLose)}` : n ? G.sog(G.origName(o.taken[0])) : "";
+    if (!n && o.hold) return [`Stallo al fronte`, `${Sg(nA)} ${v(nA, "vince", "vincono")} la battaglia ma il fronte regge`];
     if (!n) return [`Offensiva respinta`, `${Sg(nD)} ${v(nD, "mantiene", "mantengono")} le proprie posizioni`];
     if (o.elim) return [`${Sg(nLose)} ${v(nLose, "capitola", "capitolano")}`, wA ? `${Sg(nWin)} ne ${v(nWin, "annette", "annettono")} l'intero territorio` : `La controffensiva ${Di(nWin)} travolge l'aggressore`];
     return wA ? [`Vittoria ${Di(nWin)}`, `${Sg(nWin)} ${v(nWin, "annette", "annettono")} ${what}`] : [`Controffensiva ${Di(nWin)}`, `${Sg(nWin)} ${v(nWin, "occupa", "occupano")} ${what}`];
@@ -431,7 +433,7 @@
     say(vh + ". " + vs);
     stage(3);
     roundLog.f.push([cap(nA), cap(nD), vs]);
-    feed(G.state.round, [B(cap(nA)), " ⚔ ", B(cap(nD)), o.taken.length ? (wA ? L(" · annessione", " · annexation") : L(" · controffensiva", " · counteroffensive")) : L(" · offensiva respinta", " · offensive repelled")]);
+    feed(G.state.round, [B(cap(nA)), " ⚔ ", B(cap(nD)), o.taken.length ? (wA ? L(" · annessione", " · annexation") : L(" · controffensiva", " · counteroffensive")) : o.hold ? L(" · stallo al fronte", " · stalemate") : L(" · offensiva respinta", " · offensive repelled")]);
     if (o.elim) feed(G.state.round, [B(cap(EN ? nLose : G.sog(nLose))), EN ? " capitulates" : G.plur(nLose) ? " capitolano" : " capitola"], "ev");
     updateBoard(); setMeta();
     await W(3500); // tempo per leggere il verdetto
