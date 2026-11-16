@@ -1247,7 +1247,7 @@
     if (playing) return;
     stepHide(); $("#summary").classList.add("hidden");
     if (G.state.over) { G.newGame("storia"); libera.stagione++; libera.episodio = 0; } // stagione finita: mondo nuovo
-    G.settings.showNames = "never"; window.GD_GENERA.regole(G);
+    G.settings.showNames = "never"; window.GD_GENERA[ultimo && ultimo.live && window.GD_GENERA.regoleLive ? "regoleLive" : "regole"](G);
     G.buildAdj();
     $("#epMeta").textContent = L("I dadi rotolano…", "Rolling the dice…");
     await Promise.race([loadGeneratore(), new Promise((r) => setTimeout(r, 15000))]); // bandiere composte come nell'app
@@ -1314,6 +1314,7 @@
     try {
       ultimo = await getJSON("dati/ultimo.json");
       if (!/^episodi\/S\d{2}E\d{3}\.json$/.test(String(ultimo.file))) throw new Error("percorso episodio non valido");
+      if (ultimo.live && window.GD_GENERA && window.GD_GENERA.regoleLive) window.GD_GENERA.regoleLive(G); // mondo live: 5 scontri a turno
       ep = await getJSON("dati/" + ultimo.file);
       if (!valid(ep)) throw new Error("episodio non valido");
       setBandiere(ep);

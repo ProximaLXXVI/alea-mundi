@@ -107,7 +107,9 @@ async function main() {
   }
   if (!G.storia()) throw new Error("La partita pubblica deve essere in modalità Storia");
   const s = G.settings;
-  genera.regole(G); // economia, somma dei dadi, difensore che respinge (server/genera.js)
+  const LIVE = process.argv.includes("--live"); // mondo live (Andrea 16/11): turni da 5 scontri, stallo al fronte (genera.regoleLive)
+  if (LIVE) genera.regoleLive(G);
+  else genera.regole(G); // economia, somma dei dadi, difensore che respinge (server/genera.js)
 
   // i round si giocano con lo stesso codice della modalità libera del sito (server/genera.js)
   const coda = await leggiCoda();
@@ -146,7 +148,7 @@ async function main() {
     scrivi("albo.json", albo);
   }
   scrivi("stato.json", partita);
-  scrivi("ultimo.json", { id, file: `episodi/${id}.json`, at: ora.toISOString(), prossimo: prossimoOrario(ora), stagione: partita.stagione, episodio: partita.episodio, stagioneFinita: !!fine, vincitore, quote, crescita, interventi: fatti.eseguiti, scartati: fatti.scartati });
+  scrivi("ultimo.json", { id, file: `episodi/${id}.json`, at: ora.toISOString(), prossimo: prossimoOrario(ora), stagione: partita.stagione, episodio: partita.episodio, live: LIVE || undefined, stagioneFinita: !!fine, vincitore, quote, crescita, interventi: fatti.eseguiti, scartati: fatti.scartati });
 
   const scontri = passi.filter((p) => p.k === "scontro").length;
   if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, "fatto=1\n");

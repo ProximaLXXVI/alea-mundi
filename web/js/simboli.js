@@ -1,0 +1,249 @@
+// Simboli sulla mappa (Andrea 17/11): avvicinandosi compaiono monumenti stilizzati (Colosseo, Maracanã…), e dal vivo
+// i segni di quello che succede: trincee sui fronti delle guerre in corso, stretti chiusi (Hormuz, Suez…) quando chi li
+// controlla è in guerra o c'è un blocco navale, fuochi d'artificio sullo stadio che ospita i Mondiali.
+// Stile semplice e stilizzato come il resto del sito. Disegnati da js/map.js (M.overlay) in coordinate mondo, dopo le tratte.
+(function () {
+  "use strict";
+  const GD = window.GD, G = GD.game, M = GD.map, META = GD.META;
+  let LANG = "it";
+  try { LANG = localStorage.getItem("alea.lang") || ""; } catch (e) { /* niente */ }
+  if (LANG !== "it" && LANG !== "en") LANG = /^it/i.test(navigator.language || "") ? "it" : "en";
+  const EN = LANG === "en"; // stessa scelta della lingua di sito.js
+  const L = (it, en) => (EN ? en : it);
+
+  // ---- monumenti: [lon, lat], forma, nome (it, en) ----
+  const MON = [
+    [[12.492, 41.89], "arena", "Colosseo", "Colosseum"],
+    [[2.294, 48.858], "torre", "Torre Eiffel", "Eiffel Tower"],
+    [[-0.124, 51.5], "orologio", "Big Ben", "Big Ben"],
+    [[31.134, 29.979], "piramide", "Piramidi di Giza", "Pyramids of Giza"],
+    [[-74.044, 40.689], "statua", "Statua della Libertà", "Statue of Liberty"],
+    [[37.617, 55.752], "cupola", "Cremlino", "Kremlin"],
+    [[116.57, 40.432], "muraglia", "Grande Muraglia", "Great Wall"],
+    [[78.042, 27.175], "cupola", "Taj Mahal", "Taj Mahal"],
+    [[151.215, -33.857], "vele", "Opera di Sydney", "Sydney Opera House"],
+    [[138.727, 35.36], "monte", "Monte Fuji", "Mount Fuji"],
+    [[55.274, 25.197], "grattacielo", "Burj Khalifa", "Burj Khalifa"],
+    [[-72.545, -13.163], "monte", "Machu Picchu", "Machu Picchu"],
+    [[-88.568, 20.684], "piramide", "Chichén Itzá", "Chichén Itzá"],
+    [[13.377, 52.516], "porta", "Porta di Brandeburgo", "Brandenburg Gate"],
+    [[23.726, 37.971], "tempio", "Partenone", "Parthenon"],
+    [[28.98, 41.008], "cupola", "Santa Sofia", "Hagia Sophia"],
+    [[35.444, 30.329], "porta", "Petra", "Petra"],
+    [[103.867, 13.412], "tempio", "Angkor Wat", "Angkor Wat"],
+    [[-79.387, 43.643], "torre", "CN Tower", "CN Tower"],
+    [[18.403, -33.962], "monte", "Table Mountain", "Table Mountain"],
+    [[-58.382, -34.604], "obelisco", "Obelisco di Buenos Aires", "Obelisk of Buenos Aires"],
+  ];
+  // ---- stadi: [lon, lat], territorio, nome. Ospitano i Mondiali (uno ogni 4 turni, a rotazione) ----
+  const STADI = [
+    [[-43.23, -22.912], "BRA", "Maracanã", "Brasile", "Brazil"],
+    [[-0.279, 51.556], "GBR", "Wembley", "Regno Unito", "United Kingdom"],
+    [[9.124, 45.478], "ITA", "San Siro", "Italia", "Italy"],
+    [[2.123, 41.381], "ESP", "Camp Nou", "Spagna", "Spain"],
+    [[-99.15, 19.303], "MEX", "Estadio Azteca", "Messico", "Mexico"],
+    [[-58.365, -34.636], "ARG", "La Bombonera", "Argentina", "Argentina"],
+    [[11.625, 48.219], "DEU", "Allianz Arena", "Germania", "Germany"],
+    [[2.36, 48.924], "FRA", "Stade de France", "Francia", "France"],
+    [[37.554, 55.716], "RUS", "Lužniki", "Russia", "Russia"],
+    [[51.49, 25.42], "QAT", "Lusail", "Qatar", "Qatar"],
+    [[27.98, -26.235], "ZAF", "Soccer City", "Sudafrica", "South Africa"],
+    [[139.718, 35.903], "JPN", "Saitama", "Giappone", "Japan"],
+    [[126.897, 37.568], "KOR", "Stadio di Seul", "Corea del Sud", "South Korea"],
+    [[-74.074, 40.813], "USA", "MetLife Stadium", "Stati Uniti", "United States"],
+  ];
+  // ---- stretti: [lon, lat], territori che li controllano ----
+  const STRETTI = [
+    [[56.4, 26.6], ["IRN", "OMN", "MUS", "ARE"], "Stretto di Hormuz", "Strait of Hormuz"],
+    [[32.35, 30.5], ["EGY"], "Canale di Suez", "Suez Canal"],
+    [[43.4, 12.6], ["YEM", "DJI", "ERI"], "Bab el-Mandeb", "Bab-el-Mandeb"],
+    [[101.0, 2.5], ["MYS", "IDN", "SGP"], "Stretto di Malacca", "Strait of Malacca"],
+    [[-5.6, 35.95], ["ESP", "MAR", "GIB", "CEU"], "Stretto di Gibilterra", "Strait of Gibraltar"],
+    [[29.05, 41.12], ["TUR"], "Bosforo", "Bosphorus"],
+    [[-79.7, 9.1], ["PAN"], "Canale di Panama", "Panama Canal"],
+  ].map(([ll, ctrl, it, en]) => ({ ll, ctrl, it, en }));
+
+  const has = (id) => G.state && G.state.owner && G.state.owner[id] != null;
+  const P = (ll) => (M.project ? M.project(ll) : null);
+  let cache = { key: "", fronti: [], chiusi: [], mondiali: null };
+
+  // fronti delle guerre in corso: coppie di territori confinanti via terra con padroni in guerra tra loro
+  function fronti() {
+    const st = G.state, own = st.owner, out = [], visti = new Set();
+    if (!G.atWar) return out;
+    for (const id in own) {
+      const md = META[id];
+      if (!md || !md.land) continue;
+      for (const y of md.land) {
+        if (own[y] == null || own[y] === own[id] || y < id) continue;
+        if (!G.atWar(own[id], own[y])) continue;
+        const a = M.labelOf(id), b = M.labelOf(y);
+        if (!a || !b) continue;
+        const k = id + "|" + y;
+        if (visti.has(k)) continue;
+        visti.add(k);
+        out.push({ x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, ang: Math.atan2(b[1] - a[1], b[0] - a[0]) + Math.PI / 2 });
+        if (out.length >= 80) return out;
+      }
+    }
+    return out;
+  }
+  // stretto chiuso: chi lo controlla è in guerra con l'altra sponda, oppure c'è un blocco navale su una tratta dei suoi porti
+  function chiusi() {
+    const st = G.state, own = st.owner, out = [];
+    for (const s of STRETTI) {
+      const ids = s.ctrl.filter(has), os = [...new Set(ids.map((x) => own[x]))];
+      let chiuso = false;
+      for (let i = 0; i < os.length && !chiuso; i++) for (let j = i + 1; j < os.length; j++) if (G.atWar && G.atWar(os[i], os[j])) { chiuso = true; break; }
+      if (!chiuso && st.eco && G.routeState) for (const t of st.eco.r) if ((ids.includes(t.a) || ids.includes(t.b)) && G.routeState(t) === "blocco") { chiuso = true; break; }
+      if (chiuso) out.push(s);
+    }
+    return out;
+  }
+  // Mondiali: un turno ogni 4, lo stadio di turno tra quelli il cui paese esiste ancora (stesso risultato per tutti)
+  function mondiali() {
+    const r = G.state.round;
+    if (!r || r % 4 !== 0) return null;
+    const ok = STADI.filter((s) => has(s[1]));
+    if (!ok.length) return null;
+    return ok[(r / 4 + (G.state.season || 0)) % ok.length];
+  }
+  function aggiorna() {
+    const st = G.state, key = st.round + "|" + st.total + "|" + (st.fight || 0);
+    if (cache.key === key) return;
+    cache = { key, fronti: fronti(), chiusi: chiusi(), mondiali: mondiali() };
+  }
+
+  // ---- disegni stilizzati (unità = dimensione del simbolo, centrato in 0,0, base in y = 0.5) ----
+  const COL = { pietra: "#e8dcc0", linea: "#3a3226", erba: "#4caf6a", rosso: "#ff5a4f", oro: "#ffd36b" };
+  function forma(X, k) {
+    X.beginPath();
+    switch (k) {
+      case "arena": // anello con archi
+        X.ellipse(0, 0.1, 0.5, 0.32, 0, 0, Math.PI * 2); X.fill(); X.stroke();
+        X.beginPath(); X.ellipse(0, 0.1, 0.28, 0.16, 0, 0, Math.PI * 2); X.fillStyle = "#c9b48a"; X.fill(); X.stroke();
+        X.beginPath(); for (let i = -2; i <= 2; i++) { X.moveTo(i * 0.16, -0.05); X.lineTo(i * 0.16, 0.25); } X.stroke(); return;
+      case "torre": X.moveTo(0, -0.55); X.lineTo(0.3, 0.5); X.lineTo(0.12, 0.5); X.lineTo(0, 0.2); X.lineTo(-0.12, 0.5); X.lineTo(-0.3, 0.5); X.closePath(); X.fill(); X.stroke();
+        X.beginPath(); X.moveTo(-0.17, 0); X.lineTo(0.17, 0); X.stroke(); return;
+      case "orologio": X.rect(-0.14, -0.4, 0.28, 0.9); X.fill(); X.stroke(); X.beginPath(); X.moveTo(-0.14, -0.4); X.lineTo(0, -0.6); X.lineTo(0.14, -0.4); X.fill(); X.stroke();
+        X.beginPath(); X.arc(0, -0.2, 0.09, 0, Math.PI * 2); X.fillStyle = "#fff"; X.fill(); X.stroke(); return;
+      case "piramide": X.moveTo(-0.55, 0.45); X.lineTo(0, -0.4); X.lineTo(0.55, 0.45); X.closePath(); X.fill(); X.stroke(); X.beginPath(); X.moveTo(0, -0.4); X.lineTo(0.12, 0.45); X.stroke(); return;
+      case "statua": X.rect(-0.16, 0.15, 0.32, 0.35); X.fill(); X.stroke(); X.beginPath(); X.moveTo(-0.1, 0.15); X.lineTo(-0.08, -0.25); X.lineTo(0.08, -0.25); X.lineTo(0.1, 0.15); X.fill(); X.stroke();
+        X.beginPath(); X.moveTo(0.06, -0.22); X.lineTo(0.2, -0.55); X.stroke(); X.beginPath(); X.arc(0.2, -0.58, 0.05, 0, Math.PI * 2); X.fillStyle = COL.oro; X.fill(); return;
+      case "cupola": X.rect(-0.4, 0.05, 0.8, 0.45); X.fill(); X.stroke(); X.beginPath(); X.arc(0, 0.05, 0.25, Math.PI, 0); X.fill(); X.stroke();
+        X.beginPath(); X.moveTo(0, -0.2); X.lineTo(0, -0.42); X.stroke(); return;
+      case "muraglia": X.moveTo(-0.55, 0.3); for (let i = 0; i < 5; i++) { const x = -0.55 + i * 0.22; X.lineTo(x, 0.05 - (i % 2) * 0.12); X.lineTo(x + 0.22, 0.05 - (i % 2) * 0.12); }
+        X.lineTo(0.55, 0.3); X.closePath(); X.fill(); X.stroke(); return;
+      case "vele": for (const [x, h] of [[-0.3, 0.5], [0, 0.7], [0.28, 0.45]]) { X.moveTo(x - 0.2, 0.4); X.quadraticCurveTo(x - 0.05, 0.4 - h, x + 0.15, 0.4 - h); X.lineTo(x + 0.08, 0.4); } X.closePath(); X.fill(); X.stroke(); return;
+      case "monte": X.moveTo(-0.55, 0.45); X.lineTo(0, -0.4); X.lineTo(0.55, 0.45); X.closePath(); X.fill(); X.stroke();
+        X.beginPath(); X.moveTo(-0.17, -0.12); X.lineTo(0, -0.4); X.lineTo(0.17, -0.12); X.lineTo(0.06, -0.05); X.lineTo(0, -0.14); X.lineTo(-0.07, -0.05); X.closePath(); X.fillStyle = "#fff"; X.fill(); return;
+      case "grattacielo": X.moveTo(-0.12, 0.5); X.lineTo(-0.08, -0.2); X.lineTo(0, -0.65); X.lineTo(0.08, -0.2); X.lineTo(0.12, 0.5); X.closePath(); X.fill(); X.stroke(); return;
+      case "porta": X.rect(-0.45, -0.2, 0.9, 0.12); X.fill(); X.stroke(); for (let i = 0; i < 4; i++) { X.beginPath(); X.rect(-0.4 + i * 0.25, -0.08, 0.08, 0.55); X.fill(); X.stroke(); } return;
+      case "tempio": X.moveTo(-0.5, -0.15); X.lineTo(0, -0.42); X.lineTo(0.5, -0.15); X.closePath(); X.fill(); X.stroke();
+        X.beginPath(); X.rect(-0.5, 0.38, 1, 0.1); X.fill(); X.stroke(); for (let i = 0; i < 5; i++) { X.beginPath(); X.moveTo(-0.4 + i * 0.2, -0.12); X.lineTo(-0.4 + i * 0.2, 0.38); X.stroke(); } return;
+      case "obelisco": X.moveTo(-0.1, 0.5); X.lineTo(-0.07, -0.4); X.lineTo(0, -0.55); X.lineTo(0.07, -0.4); X.lineTo(0.1, 0.5); X.closePath(); X.fill(); X.stroke(); return;
+      case "stadio": X.ellipse(0, 0, 0.55, 0.36, 0, 0, Math.PI * 2); X.fillStyle = "#dcdcdc"; X.fill(); X.stroke();
+        X.beginPath(); X.ellipse(0, 0, 0.36, 0.2, 0, 0, Math.PI * 2); X.fillStyle = COL.erba; X.fill(); X.stroke();
+        X.beginPath(); X.moveTo(0, -0.2); X.lineTo(0, 0.2); X.strokeStyle = "rgba(255,255,255,0.8)"; X.stroke(); return;
+    }
+  }
+  function simbolo(X, p, k, size, tipo, alpha) {
+    X.save();
+    X.globalAlpha = alpha;
+    X.translate(p[0], p[1]);
+    const s = size / k;
+    X.scale(s, s);
+    // ombra a terra
+    X.beginPath(); X.ellipse(0, 0.52, 0.5, 0.1, 0, 0, Math.PI * 2); X.fillStyle = "rgba(0,0,0,0.35)"; X.fill();
+    X.fillStyle = COL.pietra; X.strokeStyle = COL.linea; X.lineWidth = 1.4 / size; X.lineJoin = "round";
+    forma(X, tipo);
+    X.restore();
+  }
+  function etichetta(X, p, k, testo, dy, col, alpha) {
+    if (!p) return;
+    // testo in coordinate mondo con dimensione fissa sullo schermo
+    X.save();
+    X.globalAlpha = alpha;
+    X.translate(p[0], p[1] + dy / k);
+    X.scale(1 / k, 1 / k);
+    X.font = "600 11px system-ui, sans-serif"; X.textAlign = "center"; X.textBaseline = "top";
+    X.lineWidth = 3; X.strokeStyle = "rgba(4,10,18,0.85)"; X.strokeText(testo, 0, 0);
+    X.fillStyle = col; X.fillText(testo, 0, 0);
+    X.restore();
+  }
+  // trincea: linea a zig-zag con sacchetti, ruotata lungo il fronte
+  function trincea(X, f, k, alpha) {
+    const s = 13 / k;
+    X.save(); X.globalAlpha = alpha; X.translate(f.x, f.y); X.rotate(f.ang); X.scale(s, s);
+    X.beginPath(); X.moveTo(-1.2, 0); for (let i = 0; i < 6; i++) X.lineTo(-1.2 + (i + 0.5) * 0.4, i % 2 ? -0.25 : 0.25); X.lineTo(1.2, 0);
+    X.strokeStyle = "#5b4630"; X.lineWidth = 0.35; X.lineCap = "round"; X.lineJoin = "round"; X.stroke();
+    X.strokeStyle = "#c9a66b"; X.lineWidth = 0.14; X.stroke();
+    for (let i = -1; i <= 1; i++) { X.beginPath(); X.ellipse(i * 0.7, -0.45, 0.2, 0.12, 0, 0, Math.PI * 2); X.fillStyle = "#b89b6a"; X.fill(); }
+    X.restore();
+  }
+  // stretto chiuso: catena rossa e cerchio con croce, a ogni zoom
+  function chiuso(X, s, k, now) {
+    const p = P(s.ll); if (!p) return;
+    const pulse = 0.75 + 0.25 * Math.sin(now / 300), r = 12 / k;
+    X.save();
+    X.beginPath(); X.arc(p[0], p[1], r * (1.25 + 0.35 * pulse), 0, Math.PI * 2); X.strokeStyle = `rgba(255,90,79,${0.45 * pulse})`; X.lineWidth = 2 / k; X.stroke();
+    X.beginPath(); X.arc(p[0], p[1], r, 0, Math.PI * 2); X.fillStyle = "rgba(20,8,10,0.85)"; X.fill(); X.strokeStyle = COL.rosso; X.lineWidth = 2 / k; X.stroke();
+    X.beginPath(); X.moveTo(p[0] - r * 0.5, p[1] - r * 0.5); X.lineTo(p[0] + r * 0.5, p[1] + r * 0.5); X.moveTo(p[0] + r * 0.5, p[1] - r * 0.5); X.lineTo(p[0] - r * 0.5, p[1] + r * 0.5); X.stroke();
+    X.restore();
+  }
+  // fuochi d'artificio: scoppi che si ripetono, colori diversi
+  function fuochi(X, p, k, now, g = 1) {
+    const C = ["#ffd36b", "#ff6b6b", "#7fc8ff", "#9cff8a", "#ff9ce6"];
+    for (let b = 0; b < 4; b++) {
+      const per = 1600 + b * 230, t = ((now + b * 517) % per) / per;
+      const ox = Math.sin(b * 2.1) * 26 * g, oy = (-28 - (b % 2) * 14) * g, R = (5 + t * 20) * g;
+      X.save(); X.globalAlpha = Math.max(0, 1 - t); X.strokeStyle = C[b % C.length]; X.lineWidth = 2 / k; X.lineCap = "round";
+      X.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2;
+        const x0 = p[0] + (ox + Math.cos(a) * R * 0.55) / k, y0 = p[1] + (oy + Math.sin(a) * R * 0.55) / k;
+        X.moveTo(x0, y0); X.lineTo(p[0] + (ox + Math.cos(a) * R) / k, p[1] + (oy + Math.sin(a) * R) / k);
+      }
+      X.stroke(); X.restore();
+    }
+  }
+
+  let on = true;
+  function draw(X, k, now, inFight) {
+    if (!on || !G.state || !M.project) return;
+    aggiorna();
+    const base = (M.state && M.state().baseK) || 1, z = k / base; // z = quanto siamo vicini (1 = mondo intero)
+    // stretti chiusi: sempre visibili (sono notizie)
+    for (const s of cache.chiusi) {
+      chiuso(X, s, k, now);
+      if (z >= 2.5) etichetta(X, P(s.ll), k, L(s.it + " chiuso", s.en + " closed"), 13, "#ff8a80", 1);
+    }
+    // trincee sui fronti: dal medio zoom
+    if (z >= 1.8) { const a = Math.min(1, (z - 1.8) / 0.8); for (const f of cache.fronti) trincea(X, f, k, a); }
+    // Mondiali: stadio e fuochi da medio zoom, stadio da solo anche da lontano come punto dorato
+    const mo = cache.mondiali;
+    if (mo) {
+      const p = P(mo[0]);
+      if (p && z >= 2) { const sz = Math.min(64, 26 + (z - 2) * 4); simbolo(X, p, k, sz, "stadio", 1); fuochi(X, p, k, now, sz / 26); if (z >= 3) etichetta(X, p, k, L(`Mondiali in ${mo[3]} · ${mo[2]}`, `World Cup in ${mo[4]} · ${mo[2]}`), 16, COL.oro, 1); }
+      else if (p) { X.beginPath(); X.arc(p[0], p[1], 4 / k, 0, Math.PI * 2); X.fillStyle = COL.oro; X.fill(); }
+    }
+    // monumenti: solo da vicino, con dissolvenza
+    if (z >= 3) {
+      const a = Math.min(1, (z - 3) / 1.5), size = Math.min(60, 22 + (z - 3) * 4);
+      for (const m of MON) { const p = P(m[0]); if (p) { simbolo(X, p, k, size, m[1], a * (inFight ? 0.5 : 1)); if (z >= 5) etichetta(X, p, k, L(m[2], m[3]), size * 0.6, "#f3ead6", a); } }
+    }
+  }
+
+  const prev = M.overlay;
+  M.overlay = function (X, k, now, inFight) {
+    if (prev) prev(X, k, now, inFight);
+    draw(X, k, now, inFight);
+  };
+  // animazione (stretti che pulsano, fuochi): ridisegno solo se c'è qualcosa che si muove
+  setInterval(() => {
+    if (!on || document.hidden || !G.state) return;
+    if (cache.chiusi.length || cache.mondiali) M.render();
+  }, 50);
+
+  window.GD_SIMBOLI = { set(v) { on = !!v; M.render(); }, get on() { return on; }, MON, STADI, STRETTI, stato: () => (aggiorna(), cache) };
+})();
