@@ -209,6 +209,19 @@
     }
   }
 
+  // mirino sul bersaglio di un'azione a tempo (web/js/adesso.js): rosso, pulsa sempre più forte verso l'impatto
+  let mirini = [];
+  function mirino(X, m, k, now, Pf) {
+    const p = Pf(CEN[m.a]); if (!p) return;
+    const resto = m.quando ? Math.max(0, new Date(m.quando) - Date.now()) : 3600e3, fretta = resto < 5 * 60e3 ? 3 : resto < 30 * 60e3 ? 2 : 1;
+    const t = (now / (900 / fretta)) % 1, r = 11 / k;
+    X.save(); X.strokeStyle = "#ff5a4f"; X.lineWidth = 2 / k;
+    X.beginPath(); X.arc(p[0], p[1], r, 0, Math.PI * 2); X.stroke();
+    X.beginPath(); for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { X.moveTo(p[0] + dx * r * 0.45, p[1] + dy * r * 0.45); X.lineTo(p[0] + dx * r * 1.5, p[1] + dy * r * 1.5); } X.stroke();
+    X.globalAlpha = 1 - t; X.beginPath(); X.arc(p[0], p[1], r * (1 + t * 1.6), 0, Math.PI * 2); X.stroke();
+    X.restore();
+  }
+
   let on = true;
   // Pf = proiezione [lon, lat] → coordinate del disegno (null se non visibile); zz = quanto siamo vicini (1 = mondo intero).
   // Mappa piatta: coordinate mondo con k = zoom. Globo (web/js/globo.js): coordinate schermo con k = 1.
@@ -217,6 +230,7 @@
     aggiorna();
     const P = Pf || ((ll) => M.project(ll));
     const base = (M.state && M.state().baseK) || 1, z = zz || k / base;
+    for (const m of mirini) mirino(X, m, k, now, P);
     // stretti chiusi: sempre visibili (sono notizie)
     for (const s of cache.chiusi) {
       chiuso(X, s, k, now, P);
@@ -246,8 +260,8 @@
   // animazione (stretti che pulsano, fuochi): ridisegno solo se c'è qualcosa che si muove
   setInterval(() => {
     if (!on || document.hidden || !G.state) return;
-    if (cache.chiusi.length || cache.mondiali) M.render();
+    if (cache.chiusi.length || cache.mondiali || mirini.length) M.render();
   }, 50);
 
-  window.GD_SIMBOLI = { draw, set(v) { on = !!v; M.render(); }, get on() { return on; }, MON, STADI, STRETTI, stato: () => (aggiorna(), cache) };
+  window.GD_SIMBOLI = { draw, setMirini(l) { mirini = Array.isArray(l) ? l : []; M.render(); }, set(v) { on = !!v; M.render(); }, get on() { return on; }, MON, STADI, STRETTI, stato: () => (aggiorna(), cache) };
 })();

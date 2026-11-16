@@ -203,7 +203,33 @@
     reazioni(G, eventi);
     return { eventi, eseguiti, scartati };
   }
-  const api = { TIPI, MAX_EPISODIO, MAX_BERSAGLIO, REAZIONE, probReazione, applica };
+  // ---- azioni a tempo (Andrea 16/11): partono subito, colpiscono dopo alcuni turni; nel frattempo chiunque spende punti
+  // per la difesa o per rinforzare l'attacco. All'impatto: probabilità = attacco / (attacco + difesa), poi la fortuna.
+  const ATTACCHI = {
+    missile: { costo: 40, turni: 4, base: 20, m: 0.8, durata: 3, stab: 10, it: "Missile su un territorio: colpisce tra circa 2 ore, si può intercettare", en: "Missile on a territory: hits in about 2 hours, can be intercepted" },
+  };
+  const MAX_ATTACCHI = 10, MAX_SU_BERSAGLIO = 3, RINFORZO = [5, 100]; // attivi al massimo; punti per ogni rinforzo o difesa
+  // lista = attacchi arrivati all'impatto [{ n, tipo, a, nome, att, dif }] (att = costo + rinforzi, dif = difese degli spettatori)
+  function risolviAttacchi(G, lista) {
+    const st = G.state, own = st.owner, r = st.round, eventi = [], risolti = [];
+    for (const x of lista || []) {
+      const T = ATTACCHI[x.tipo], o = T ? own[x.a] : null;
+      if (!T || o == null) { risolti.push({ n: x.n, esito: "scartato" }); continue; }
+      const att = Math.max(1, +x.att || T.costo), dif = T.base + Math.max(0, +x.dif || 0);
+      const p = att / (att + dif), colpito = Math.random() < p, chi = String(x.nome || "uno spettatore").slice(0, 40), dove = G.origName ? G.origName(x.a) : x.a;
+      if (colpito) {
+        st.mods = st.mods || {};
+        (st.mods[o] = st.mods[o] || []).push({ m: T.m, until: r + T.durata - 1, label: "Colpito da un missile" });
+        if (G.pol) G.pol(o).stab = Math.max(0, G.pol(o).stab - T.stab);
+        st.press = st.press || {}; (st.press[o] = st.press[o] || []).push({ r, s: -1 }); // conta per la reazione del mondo
+        eventi.push({ type: "attacco", o, ids: [x.a], text: `Impatto: il missile di ${chi} colpisce ${dove} (${G.name(o)}): forza −20% per ${T.durata} round` });
+      } else eventi.push({ type: "difesa", o, ids: [x.a], text: `Intercettato: la contraerea ${G.pa ? G.pa("di", G.name(o)) : "di " + G.name(o)} abbatte il missile di ${chi} su ${dove}` });
+      risolti.push({ n: x.n, esito: colpito ? "colpito" : "intercettato", p: Math.round(p * 100) });
+    }
+    reazioni(G, eventi);
+    return { eventi, risolti };
+  }
+  const api = { TIPI, MAX_EPISODIO, MAX_BERSAGLIO, REAZIONE, probReazione, applica, ATTACCHI, MAX_ATTACCHI, MAX_SU_BERSAGLIO, RINFORZO, risolviAttacchi };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.GD_INTERVENTI = api;
 })(typeof window !== "undefined" ? window : this);

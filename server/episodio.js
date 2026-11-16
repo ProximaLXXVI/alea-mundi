@@ -31,6 +31,20 @@ async function leggiCoda() {
   } catch (e) { console.log("coda degli interventi non raggiungibile:", e.message); return []; }
 }
 
+// azioni a tempo arrivate all'impatto (missili…): GET /api/attacchi?impatto=round. Con --attacchi-file le legge da un file (prove).
+async function leggiAttacchi(round) {
+  const f = arg("attacchi-file", null);
+  if (f) return (JSON.parse(fs.readFileSync(f, "utf8")).attacchi || []).filter((x) => x.impatto <= round);
+  if (!process.argv.includes("--interventi")) return [];
+  const sito = process.env.ALEA_SITO || "https://aleamundi.pages.dev";
+  try {
+    const r = await fetch(`${sito}/api/attacchi?impatto=${round}`, { signal: AbortSignal.timeout(10000), headers: { "user-agent": "alea-mundi-episodio" } });
+    if (!r.ok) return [];
+    const j = await r.json();
+    return Array.isArray(j.attacchi) ? j.attacchi.filter((x) => x && Number.isInteger(x.n) && typeof x.tipo === "string" && typeof x.a === "string" && x.impatto <= round) : [];
+  } catch (e) { console.log("attacchi non raggiungibili:", e.message); return []; }
+}
+
 const ORARI = [9, 14, 20]; // ora italiana degli episodi
 const VERSIONE = 1;
 
@@ -126,8 +140,14 @@ async function main() {
 
   // i round si giocano con lo stesso codice della modalità libera del sito (server/genera.js)
   const coda = await leggiCoda();
-  let fatti = { eseguiti: [], scartati: [] };
-  const { inizio, passi, round, fine: fineG } = genera(G, P, ROUND, { pre: () => { fatti = INT.applica(G, coda); return fatti.eventi; } });
+  const attacchi = await leggiAttacchi(G.state.round);
+  let fatti = { eseguiti: [], scartati: [] }, impatti = { eventi: [], risolti: [] };
+  const { inizio, passi, round, fine: fineG } = genera(G, P, ROUND, { pre: () => {
+    fatti = INT.applica(G, coda);
+    impatti = INT.risolviAttacchi(G, attacchi);
+    return [...impatti.eventi, ...fatti.eventi];
+  } });
+  if (attacchi.length) console.log(`azioni a tempo: ${impatti.risolti.map((x) => x.n + " " + x.esito).join(", ")}`);
   if (coda.length) console.log(`interventi degli spettatori: ${fatti.eseguiti.length} eseguiti, ${fatti.scartati.length} scartati, ${coda.length - fatti.eseguiti.length - fatti.scartati.length} rinviati`);
   // crescita di ogni impero nell'episodio (per i pronostici): solo chi è cambiato
   const conta = (own) => { const c = {}; for (const id in own) c[own[id]] = (c[own[id]] || 0) + 1; return c; };
@@ -142,7 +162,7 @@ async function main() {
   const fine = fineG;
   const episodio = {
     v: VERSIONE, id, stagione: partita.stagione, episodio: partita.episodio, at: ora.toISOString(), live: LIVE || undefined,
-    round, inizio, passi, classifica: classifica(G), fine, interventi: fatti.eseguiti, scartati: fatti.scartati,
+    round, inizio, passi, classifica: classifica(G), fine, interventi: fatti.eseguiti, scartati: fatti.scartati, attacchi: impatti.risolti,
   };
   // bandiere composte degli stati nati in partita, disegnate qui (il sito non scarica le figure araldiche)
   try { episodio.bandiere = bandiereEpisodio(G, P, episodio, DATI); } catch (e) { console.log("bandiere composte non disegnate:", e.message); }
@@ -161,7 +181,7 @@ async function main() {
     scrivi("albo.json", albo);
   }
   scrivi("stato.json", partita);
-  scrivi("ultimo.json", { id, file: `episodi/${id}.json`, at: ora.toISOString(), prossimo: LIVE ? prossimoTurno(ora) : prossimoOrario(ora), stagione: partita.stagione, episodio: partita.episodio, live: LIVE || undefined, stagioneFinita: !!fine, vincitore, quote, crescita, interventi: fatti.eseguiti, scartati: fatti.scartati });
+  scrivi("ultimo.json", { id, file: `episodi/${id}.json`, at: ora.toISOString(), prossimo: LIVE ? prossimoTurno(ora) : prossimoOrario(ora), stagione: partita.stagione, episodio: partita.episodio, live: LIVE || undefined, round: G.state.round, attacchi: impatti.risolti, stagioneFinita: !!fine, vincitore, quote, crescita, interventi: fatti.eseguiti, scartati: fatti.scartati });
 
   const scontri = passi.filter((p) => p.k === "scontro").length;
   if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, "fatto=1\n");

@@ -1,0 +1,126 @@
+// Striscia "Adesso" (Andrea 16/11): azioni a tempo in volo con il conto alla rovescia all'impatto, chi le ha lanciate e i
+// pulsanti per difendere o rinforzare; pulsante per lanciarne una. Sulla mappa e sul globo un mirino sul bersaglio.
+// Usa l'API degli spettatori (functions/api): senza archivio o fuori dal mondo live la striscia non compare.
+(function () {
+  "use strict";
+  const GD = window.GD, G = GD.game;
+  let LANG = "it";
+  try { LANG = localStorage.getItem("alea.lang") || ""; } catch (e) { /* niente */ }
+  if (LANG !== "it" && LANG !== "en") LANG = /^it\b/i.test(navigator.language || "") ? "it" : "en";
+  const EN = LANG === "en";
+  const L = (it, en) => (EN ? en : it);
+  const nomeT = (id) => { const n = G.origName ? G.origName(id) : id; return EN && window.GD_EN ? window.GD_EN.nome(n) || n : n; };
+  const nomeO = (o) => { const n = G.name(o); return EN && window.GD_EN ? window.GD_EN.t(n) || n : n; };
+  let myId = null;
+  try { myId = localStorage.getItem("alea.id"); } catch (e) { /* niente */ }
+
+  let dati = null, box = null, lista = null, msg = null, attivo = false;
+  const el = (t, c, txt) => { const e = document.createElement(t); if (c) e.className = c; if (txt != null) e.textContent = txt; return e; };
+
+  async function api(path, body) {
+    try {
+      const r = await fetch("api/" + path, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), credentials: "omit" } : { cache: "no-store", credentials: "omit" });
+      const j = await r.json().catch(() => null);
+      return r.ok ? j : { errore: (j && j.errore) || "errore " + r.status, stato: r.status };
+    } catch (e) { return null; }
+  }
+
+  // stile in web/css/sala.css (la CSP del sito non ammette stili scritti nella pagina)
+  function crea() {
+    box = el("section"); box.id = "adesso"; box.setAttribute("aria-label", L("Adesso: azioni in volo", "Now: actions in flight")); box.hidden = true;
+    const head = el("div", "head");
+    head.append(el("span", "tit", L("● ADESSO", "● NOW")));
+    const b = el("button", "lancia", L("🚀 Lancia un missile", "🚀 Launch a missile")); b.type = "button"; b.onclick = scegli;
+    head.append(b);
+    lista = el("ul"); msg = el("div", "msg");
+    msg.setAttribute("role", "status");
+    box.append(head, lista, msg);
+    document.body.append(box);
+  }
+
+  const due = (n) => String(n).padStart(2, "0");
+  function conta(q) {
+    const s = Math.max(0, Math.round((new Date(q) - Date.now()) / 1000));
+    return s >= 3600 ? `${Math.floor(s / 3600)}:${due(Math.floor((s % 3600) / 60))}:${due(s % 60)}` : `${due(Math.floor(s / 60))}:${due(s % 60)}`;
+  }
+  function disegna() {
+    if (!box) return;
+    const volo = (dati && dati.volo) || [];
+    box.hidden = !attivo;
+    lista.replaceChildren();
+    for (const x of volo) {
+      const li = el("li"), r = el("div", "riga"), o = G.state && G.state.owner[x.a];
+      r.append(el("b", null, `🚀 ${x.nome}`), document.createTextNode(` → ${nomeT(x.a)}` + (o != null ? ` (${nomeO(o)})` : "")));
+      const cd = el("span", "cd", x.quando ? conta(x.quando) : "—"); cd.dataset.q = x.quando || "";
+      r.append(cd);
+      const tot = x.att + x.dif, bar = el("div", "bar"), i = el("i");
+      i.style.width = `${Math.round((x.att / Math.max(1, tot)) * 100)}%`; bar.append(i);
+      bar.title = L(`Attacco ${x.att} · Difesa ${x.dif}: probabilità di colpire ${Math.round((x.att / Math.max(1, tot)) * 100)}%`, `Attack ${x.att} · Defence ${x.dif}: chance to hit ${Math.round((x.att / Math.max(1, tot)) * 100)}%`);
+      const bt = el("div", "bt");
+      const d = el("button", "dif", L(`🛡 Difendi +10 (${x.dif})`, `🛡 Defend +10 (${x.dif})`)); d.type = "button"; d.onclick = () => rinforza(x.n, "dif");
+      const a = el("button", "att", L(`⚔ Rinforza +10 (${x.att})`, `⚔ Reinforce +10 (${x.att})`)); a.type = "button"; a.onclick = () => rinforza(x.n, "att");
+      bt.append(d, a);
+      li.append(r, bar, bt);
+      lista.append(li);
+    }
+    const es = (dati && dati.esiti) || [];
+    if (!volo.length && es.length) {
+      const x = es[0], li = el("li", "esito");
+      li.textContent = x.esito === "colpito" ? L(`Ultimo impatto: il missile di ${x.nome} ha colpito ${nomeT(x.a)}`, `Last impact: ${x.nome}'s missile hit ${nomeT(x.a)}`) : L(`Ultimo missile: ${x.nome} su ${nomeT(x.a)}, intercettato`, `Last missile: ${x.nome} on ${nomeT(x.a)}, intercepted`);
+      lista.append(li);
+    }
+    if (window.GD_SIMBOLI && window.GD_SIMBOLI.setMirini) window.GD_SIMBOLI.setMirini(volo.map((x) => ({ a: x.a, quando: x.quando })));
+  }
+  function tic() {
+    if (!box || box.hidden) return;
+    for (const c of box.querySelectorAll(".cd")) {
+      if (!c.dataset.q) continue;
+      c.textContent = conta(c.dataset.q);
+      c.classList.toggle("ultimi", new Date(c.dataset.q) - Date.now() < 5 * 60e3);
+    }
+  }
+  async function aggiorna() {
+    const j = await api("attacchi");
+    let live = false;
+    try { const u = await (await fetch("dati/ultimo.json", { cache: "no-store" })).json(); live = !!(u && u.live && !u.stagioneFinita); } catch (e) { /* niente */ }
+    attivo = !!(j && !j.errore && live && myId);
+    dati = attivo ? j : null;
+    disegna();
+  }
+  function avviso(t) { if (msg) { msg.textContent = t; clearTimeout(avviso.t); avviso.t = setTimeout(() => (msg.textContent = ""), 5000); } }
+  async function rinforza(n, lato) {
+    const r = await api("rinforzo", { id: myId, n, lato, punti: 10 });
+    avviso(r && r.ok ? (lato === "dif" ? L(`Difesa rinforzata. Ti restano ${r.punti} punti.`, `Defence reinforced. ${r.punti} points left.`) : L(`Attacco rinforzato. Ti restano ${r.punti} punti.`, `Attack reinforced. ${r.punti} points left.`)) : L("Non riuscito: ", "Failed: ") + ((r && r.errore) || "rete"));
+    aggiorna();
+  }
+  function scegli() {
+    const old = box.querySelector(".scegli");
+    if (old) { old.remove(); return; }
+    if (!G.state) return;
+    const T = (dati && dati.tipi && dati.tipi.missile) || { costo: 40 };
+    const w = el("div", "scegli"), s = el("select");
+    s.setAttribute("aria-label", L("Bersaglio", "Target"));
+    const ids = Object.keys(G.state.owner).filter((id) => G.state.owner[id] != null).sort((a, b) => nomeT(a).localeCompare(nomeT(b), EN ? "en" : "it"));
+    for (const id of ids) { const o = el("option", null, `${nomeT(id)} · ${nomeO(G.state.owner[id])}`); o.value = id; s.append(o); }
+    const ok = el("button", "lancia", L(`Lancia (${T.costo} punti) · impatto tra circa 2 ore`, `Launch (${T.costo} points) · impact in about 2 hours`)); ok.type = "button";
+    ok.onclick = async () => {
+      const r = await api("attacco", { id: myId, tipo: "missile", a: s.value });
+      w.remove();
+      avviso(r && r.ok ? L(`Missile lanciato su ${nomeT(s.value)}! Ti restano ${r.punti} punti.`, `Missile launched at ${nomeT(s.value)}! ${r.punti} points left.`) : L("Non riuscito: ", "Failed: ") + ((r && r.errore) || "rete"));
+      aggiorna();
+    };
+    w.append(el("div", null, L("Scegli il bersaglio: tutti vedranno il tuo lancio e potranno difenderlo o rinforzarlo.", "Pick the target: everyone will see your launch and can defend or reinforce it.")), s, ok);
+    box.append(w);
+    s.focus();
+  }
+
+  function avvia() {
+    crea();
+    aggiorna();
+    setInterval(tic, 1000);
+    setInterval(() => { if (!document.hidden) aggiorna(); }, 30000);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) aggiorna(); });
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", avvia); else avvia();
+  window.GD_ADESSO = { aggiorna };
+})();

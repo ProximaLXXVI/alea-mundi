@@ -361,3 +361,27 @@ button { font: inherit; color: inherit; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 #bollettino { background: rgba(4, 7, 13, 0.9); }
 .tip .st { grid-column: 2; }
+
+/* ---------- striscia "Adesso": azioni a tempo in volo (web/js/adesso.js) ---------- */
+#adesso { position: fixed; top: 52px; left: 50%; transform: translateX(-50%); width: min(560px, calc(100vw - 32px)); z-index: 5;
+  font: 13px/1.35 system-ui, sans-serif; color: #f3ead6; pointer-events: auto; }
+#adesso .head { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+#adesso .tit { font: 700 11px/1 ui-monospace, monospace; letter-spacing: .14em; color: #ff8a80; }
+#adesso .lancia { background: #ff5a4f; color: #fff; border: 0; border-radius: 999px; padding: 7px 14px; font-weight: 700; cursor: pointer; }
+#adesso .lancia:hover { filter: brightness(1.1); }
+#adesso ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }
+#adesso li { background: rgba(8,14,30,.88); border: 1px solid rgba(255,90,79,.45); border-radius: 12px; padding: 8px 10px; display: grid; gap: 6px; }
+#adesso .riga { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+#adesso .cd { margin-left: auto; font: 700 15px/1 ui-monospace, monospace; color: #ffd36b; }
+#adesso .cd.ultimi { color: #ff5a4f; animation: battito .6s ease-in-out infinite alternate; }
+@keyframes battito { from { transform: scale(1); } to { transform: scale(1.12); } }
+#adesso .bar { height: 6px; border-radius: 3px; background: #2a8cff; overflow: hidden; display: flex; }
+#adesso .bar i { display: block; background: #ff5a4f; }
+#adesso .bt { display: flex; gap: 6px; }
+#adesso .bt button { flex: 1; border: 1px solid rgba(255,255,255,.25); background: rgba(255,255,255,.06); color: #f3ead6; border-radius: 8px; padding: 7px 6px; cursor: pointer; font-weight: 600; }
+#adesso .bt .dif { border-color: #2a8cff; } #adesso .bt .att { border-color: #ff5a4f; }
+#adesso .msg { margin-top: 6px; color: #ffd36b; min-height: 1em; }
+#adesso .esito { opacity: .8; font-size: 12px; }
+#adesso .scegli { margin-top: 6px; background: rgba(8,14,30,.95); border: 1px solid rgba(255,255,255,.2); border-radius: 12px; padding: 10px; display: grid; gap: 8px; }
+#adesso select { width: 100%; padding: 8px; border-radius: 8px; background: #0e1730; color: #f3ead6; border: 1px solid rgba(255,255,255,.25); font-size: 14px; }
+@media (max-width: 700px) { #adesso { top: 96px; } #adesso li { padding: 7px 8px; } }

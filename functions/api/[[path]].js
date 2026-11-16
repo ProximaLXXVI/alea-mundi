@@ -10,6 +10,10 @@
 //   GET  /api/coda               interventi in attesa (li legge il server che gioca l'episodio)
 //   GET  /api/classifica         primi 20 per punti
 //   POST /api/scommessa          { id, o, posta }    scommessa sul vincitore della stagione (una a stagione, punti bloccati fino alla fine)
+//   GET  /api/attacchi           azioni a tempo in volo (missili…) con l'orario d'impatto e gli ultimi esiti
+//   GET  /api/attacchi?impatto=R quelle che colpiscono entro il round R (le legge il server che gioca il turno)
+//   POST /api/attacco            { id, tipo, a }            lancia un'azione a tempo su un territorio (costa punti)
+//   POST /api/rinforzo           { id, n, lato, punti }     punti alla difesa ("dif") o all'attacco ("att") di un'azione in volo
 import INT from "../../server/interventi.js";
 
 const BENVENUTO = 20; // punti di partenza: basta per un primo sabotaggio
@@ -33,6 +37,8 @@ async function schema(DB) {
     DB.prepare("CREATE INDEX IF NOT EXISTS interventi_stato ON interventi (stato)"),
     DB.prepare("CREATE TABLE IF NOT EXISTS scommesse (id TEXT NOT NULL, stagione INTEGER NOT NULL, o TEXT NOT NULL, f TEXT, n TEXT NOT NULL, posta INTEGER NOT NULL, quota REAL NOT NULL, ep TEXT NOT NULL, esito INTEGER, PRIMARY KEY (id, stagione))"),
     DB.prepare("CREATE INDEX IF NOT EXISTS giocatori_punti ON giocatori (punti DESC)"),
+    DB.prepare("CREATE TABLE IF NOT EXISTS attacchi (n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL, tipo TEXT NOT NULL, a TEXT NOT NULL, stagione INTEGER NOT NULL, impatto INTEGER NOT NULL, att INTEGER NOT NULL, dif INTEGER NOT NULL DEFAULT 0, nd INTEGER NOT NULL DEFAULT 0, na INTEGER NOT NULL DEFAULT 0, stato TEXT NOT NULL, creato TEXT NOT NULL)"),
+    DB.prepare("CREATE INDEX IF NOT EXISTS attacchi_stato ON attacchi (stato)"),
   ]);
   pronto = true;
 }
@@ -49,6 +55,16 @@ const dopo = (ep, u) => { const m = /^S(\d+)E(\d+)$/.exec(ep || ""); return !!(m
 // interventi eseguiti dall'ultimo episodio (solo quelli messi in coda prima: ep diverso dall'ultimo episodio): segnati come fatti (quelli non eseguiti tornano in coda per il prossimo)
 async function segnaEseguiti(DB, u) {
   if (!u) return;
+  // azioni a tempo risolte nell'ultimo turno; quelle di una stagione finita si annullano (il lancio torna a chi l'aveva pagato)
+  for (const x of (Array.isArray(u.attacchi) ? u.attacchi : []).slice(0, 30)) {
+    if (!x || !Number.isInteger(x.n) || !["colpito", "intercettato", "scartato"].includes(x.esito)) continue;
+    await DB.prepare("UPDATE attacchi SET stato = ? WHERE n = ? AND stato = 'attivo'").bind(x.esito, x.n).run();
+  }
+  const vecchi = await DB.prepare("SELECT n, id, tipo FROM attacchi WHERE stato = 'attivo' AND stagione < ?").bind(u.stagione).all();
+  for (const v of vecchi.results || []) {
+    const ch = await DB.prepare("UPDATE attacchi SET stato = 'annullato' WHERE n = ? AND stato = 'attivo'").bind(v.n).run();
+    if (ch.meta && ch.meta.changes && INT.ATTACCHI[v.tipo]) await DB.prepare("UPDATE giocatori SET punti = punti + ? WHERE id = ?").bind(INT.ATTACCHI[v.tipo].costo, v.id).run();
+  }
   const ns = (Array.isArray(u.interventi) ? u.interventi : []).filter((x) => Number.isInteger(x)).slice(0, 20);
   if (ns.length) await DB.prepare(`UPDATE interventi SET stato = 'eseguito' WHERE stato = 'coda' AND ep <> ? AND n IN (${ns.map(() => "?").join(",")})`).bind(u.id, ...ns).run();
   // scartati (bersaglio non più valido): i punti tornano a chi li aveva spesi, una volta sola
@@ -184,6 +200,57 @@ export async function onRequest(ctx) {
       if (!pay.meta || !pay.meta.changes) return json({ errore: "punti insufficienti" }, 400);
       await DB.prepare("INSERT INTO interventi (id, ep, tipo, a, b, stato, creato) VALUES (?, ?, ?, ?, ?, 'coda', ?)").bind(b.id, u.id, b.tipo, String(b.a), b.b ? String(b.b) : null, new Date().toISOString()).run();
       return json({ ok: true, punti: g.punti - T.costo });
+    }
+    if (request.method === "GET" && via === "attacchi") {
+      const u = await ultimo(ctx);
+      if (!u) return json({ volo: [], esiti: [] });
+      await segnaEseguiti(DB, u);
+      const imp = url.searchParams.get("impatto");
+      if (imp != null) {
+        const R = parseInt(imp, 10);
+        if (!Number.isInteger(R)) return json({ errore: "round non valido" }, 400);
+        const { results } = await DB.prepare("SELECT n, id, tipo, a, impatto, att, dif FROM attacchi WHERE stato = 'attivo' AND stagione = ? AND impatto <= ? ORDER BY n LIMIT 30").bind(u.stagione, R).all();
+        return json({ attacchi: results.map((x) => ({ n: x.n, tipo: x.tipo, a: x.a, impatto: x.impatto, att: x.att, dif: x.dif, nome: nick(x.id) })) });
+      }
+      // orario d'impatto: il turno con quel round parte al "prossimo" orario + 30 minuti per ogni turno in più
+      const quando = (R) => (u.prossimo && Number.isInteger(u.round) ? new Date(new Date(u.prossimo).getTime() + Math.max(0, R - u.round) * 30 * 60e3).toISOString() : null);
+      const { results: volo } = await DB.prepare("SELECT n, id, tipo, a, impatto, att, dif, na, nd FROM attacchi WHERE stato = 'attivo' AND stagione = ? ORDER BY impatto, n LIMIT 30").bind(u.stagione).all();
+      const { results: fatti } = await DB.prepare("SELECT n, id, tipo, a, stato FROM attacchi WHERE stato IN ('colpito', 'intercettato') ORDER BY n DESC LIMIT 5").all();
+      return json({
+        volo: volo.map((x) => ({ n: x.n, tipo: x.tipo, a: x.a, nome: nick(x.id), quando: quando(x.impatto), att: x.att, dif: x.dif + (INT.ATTACCHI[x.tipo] ? INT.ATTACCHI[x.tipo].base : 0), na: x.na, nd: x.nd })),
+        esiti: fatti.map((x) => ({ n: x.n, tipo: x.tipo, a: x.a, nome: nick(x.id), esito: x.stato })),
+        tipi: INT.ATTACCHI, rinforzo: INT.RINFORZO,
+      });
+    }
+    if (request.method === "POST" && (via === "attacco" || via === "rinforzo")) {
+      const b = await corpo(request);
+      if (!b || !ID_RE.test(String(b.id || ""))) return json({ errore: "richiesta non valida" }, 400);
+      const g = await giocatore(ctx, b.id, false), u = await ultimo(ctx);
+      if (!g || !u) return json({ errore: "giocatore o turno sconosciuto" }, 400);
+      if (!u.live || !Number.isInteger(u.round) || u.stagioneFinita) return json({ errore: "le azioni a tempo funzionano solo nel mondo live, a stagione in corso" }, 400);
+      if (via === "attacco") {
+        const T = Object.prototype.hasOwnProperty.call(INT.ATTACCHI, b.tipo) ? INT.ATTACCHI[b.tipo] : null;
+        if (!T || !/^[A-Za-z0-9_-]{1,12}$/.test(String(b.a || ""))) return json({ errore: "azione non valida" }, 400);
+        const mio = await DB.prepare("SELECT COUNT(*) AS c FROM attacchi WHERE id = ? AND stato = 'attivo'").bind(b.id).first();
+        if (mio.c >= 1) return json({ errore: "hai già un'azione in volo: aspetta l'impatto" }, 400);
+        const tot = await DB.prepare("SELECT COUNT(*) AS c FROM attacchi WHERE stato = 'attivo'").first();
+        if (tot.c >= INT.MAX_ATTACCHI) return json({ errore: "troppe azioni in volo: riprova più tardi" }, 400);
+        const su = await DB.prepare("SELECT COUNT(*) AS c FROM attacchi WHERE stato = 'attivo' AND a = ?").bind(b.a).first();
+        if (su.c >= INT.MAX_SU_BERSAGLIO) return json({ errore: "su questo territorio ci sono già troppe azioni in volo" }, 400);
+        const pay = await DB.prepare("UPDATE giocatori SET punti = punti - ? WHERE id = ? AND punti >= ?").bind(T.costo, b.id, T.costo).run();
+        if (!pay.meta || !pay.meta.changes) return json({ errore: "punti insufficienti" }, 400);
+        const imp = u.round + T.turni - 1;
+        await DB.prepare("INSERT INTO attacchi (id, tipo, a, stagione, impatto, att, stato, creato) VALUES (?, ?, ?, ?, ?, ?, 'attivo', ?)").bind(b.id, b.tipo, String(b.a), u.stagione, imp, T.costo, new Date().toISOString()).run();
+        return json({ ok: true, punti: g.punti - T.costo });
+      }
+      const n = Number(b.n), pt = Number(b.punti), lato = b.lato === "att" ? "att" : b.lato === "dif" ? "dif" : null;
+      if (!Number.isInteger(n) || !lato || !Number.isInteger(pt) || pt < INT.RINFORZO[0] || pt > INT.RINFORZO[1]) return json({ errore: `da ${INT.RINFORZO[0]} a ${INT.RINFORZO[1]} punti, difesa o attacco` }, 400);
+      const x = await DB.prepare("SELECT n FROM attacchi WHERE n = ? AND stato = 'attivo' AND stagione = ?").bind(n, u.stagione).first();
+      if (!x) return json({ errore: "azione già arrivata o sconosciuta" }, 400);
+      const pay = await DB.prepare("UPDATE giocatori SET punti = punti - ? WHERE id = ? AND punti >= ?").bind(pt, b.id, pt).run();
+      if (!pay.meta || !pay.meta.changes) return json({ errore: "punti insufficienti" }, 400);
+      await DB.prepare(lato === "att" ? "UPDATE attacchi SET att = att + ?, na = na + 1 WHERE n = ?" : "UPDATE attacchi SET dif = dif + ?, nd = nd + 1 WHERE n = ?").bind(pt, n).run();
+      return json({ ok: true, punti: g.punti - pt });
     }
     return json({ errore: "non trovato" }, 404);
   } catch (e) {
