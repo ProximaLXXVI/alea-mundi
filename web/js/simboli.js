@@ -4,7 +4,7 @@
 // Stile semplice e stilizzato come il resto del sito. Disegnati da js/map.js (M.overlay) in coordinate mondo, dopo le tratte.
 (function () {
   "use strict";
-  const GD = window.GD, G = GD.game, M = GD.map, META = GD.META;
+  const GD = window.GD, G = GD.game, M = GD.map, META = GD.META, CEN = window.GD_CENTRI || {};
   let LANG = "it";
   try { LANG = localStorage.getItem("alea.lang") || ""; } catch (e) { /* niente */ }
   if (LANG !== "it" && LANG !== "en") LANG = /^it/i.test(navigator.language || "") ? "it" : "en";
@@ -64,7 +64,6 @@
   ].map(([ll, ctrl, it, en]) => ({ ll, ctrl, it, en }));
 
   const has = (id) => G.state && G.state.owner && G.state.owner[id] != null;
-  const P = (ll) => (M.project ? M.project(ll) : null);
   let cache = { key: "", fronti: [], chiusi: [], mondiali: null };
 
   // fronti delle guerre in corso: coppie di territori confinanti via terra con padroni in guerra tra loro
@@ -77,12 +76,12 @@
       for (const y of md.land) {
         if (own[y] == null || own[y] === own[id] || y < id) continue;
         if (!G.atWar(own[id], own[y])) continue;
-        const a = M.labelOf(id), b = M.labelOf(y);
+        const a = CEN[id], b = CEN[y];
         if (!a || !b) continue;
         const k = id + "|" + y;
         if (visti.has(k)) continue;
         visti.add(k);
-        out.push({ x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, ang: Math.atan2(b[1] - a[1], b[0] - a[0]) + Math.PI / 2 });
+        out.push({ a, b }); // centri dei due territori [lon, lat]: posizione e verso si calcolano al disegno (mappa o globo)
         if (out.length >= 80) return out;
       }
     }
@@ -172,9 +171,11 @@
     X.restore();
   }
   // trincea: linea a zig-zag con sacchetti, ruotata lungo il fronte
-  function trincea(X, f, k, alpha) {
-    const s = 13 / k;
-    X.save(); X.globalAlpha = alpha; X.translate(f.x, f.y); X.rotate(f.ang); X.scale(s, s);
+  function trincea(X, f, k, alpha, Pf) {
+    const pa = Pf(f.a), pb = Pf(f.b);
+    if (!pa || !pb) return;
+    const s = 13 / k, ang = Math.atan2(pb[1] - pa[1], pb[0] - pa[0]) + Math.PI / 2;
+    X.save(); X.globalAlpha = alpha; X.translate((pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2); X.rotate(ang); X.scale(s, s);
     X.beginPath(); X.moveTo(-1.2, 0); for (let i = 0; i < 6; i++) X.lineTo(-1.2 + (i + 0.5) * 0.4, i % 2 ? -0.25 : 0.25); X.lineTo(1.2, 0);
     X.strokeStyle = "#5b4630"; X.lineWidth = 0.35; X.lineCap = "round"; X.lineJoin = "round"; X.stroke();
     X.strokeStyle = "#c9a66b"; X.lineWidth = 0.14; X.stroke();
@@ -182,8 +183,8 @@
     X.restore();
   }
   // stretto chiuso: catena rossa e cerchio con croce, a ogni zoom
-  function chiuso(X, s, k, now) {
-    const p = P(s.ll); if (!p) return;
+  function chiuso(X, s, k, now, Pf) {
+    const p = Pf(s.ll); if (!p) return;
     const pulse = 0.75 + 0.25 * Math.sin(now / 300), r = 12 / k;
     X.save();
     X.beginPath(); X.arc(p[0], p[1], r * (1.25 + 0.35 * pulse), 0, Math.PI * 2); X.strokeStyle = `rgba(255,90,79,${0.45 * pulse})`; X.lineWidth = 2 / k; X.stroke();
@@ -209,17 +210,20 @@
   }
 
   let on = true;
-  function draw(X, k, now, inFight) {
+  // Pf = proiezione [lon, lat] → coordinate del disegno (null se non visibile); zz = quanto siamo vicini (1 = mondo intero).
+  // Mappa piatta: coordinate mondo con k = zoom. Globo (web/js/globo.js): coordinate schermo con k = 1.
+  function draw(X, k, now, inFight, Pf, zz) {
     if (!on || !G.state || !M.project) return;
     aggiorna();
-    const base = (M.state && M.state().baseK) || 1, z = k / base; // z = quanto siamo vicini (1 = mondo intero)
+    const P = Pf || ((ll) => M.project(ll));
+    const base = (M.state && M.state().baseK) || 1, z = zz || k / base;
     // stretti chiusi: sempre visibili (sono notizie)
     for (const s of cache.chiusi) {
-      chiuso(X, s, k, now);
+      chiuso(X, s, k, now, P);
       if (z >= 2.5) etichetta(X, P(s.ll), k, L(s.it + " chiuso", s.en + " closed"), 13, "#ff8a80", 1);
     }
     // trincee sui fronti: dal medio zoom
-    if (z >= 1.8) { const a = Math.min(1, (z - 1.8) / 0.8); for (const f of cache.fronti) trincea(X, f, k, a); }
+    if (z >= 1.8) { const a = Math.min(1, (z - 1.8) / 0.8); for (const f of cache.fronti) trincea(X, f, k, a, P); }
     // Mondiali: stadio e fuochi da medio zoom, stadio da solo anche da lontano come punto dorato
     const mo = cache.mondiali;
     if (mo) {
@@ -245,5 +249,5 @@
     if (cache.chiusi.length || cache.mondiali) M.render();
   }, 50);
 
-  window.GD_SIMBOLI = { set(v) { on = !!v; M.render(); }, get on() { return on; }, MON, STADI, STRETTI, stato: () => (aggiorna(), cache) };
+  window.GD_SIMBOLI = { draw, set(v) { on = !!v; M.render(); }, get on() { return on; }, MON, STADI, STRETTI, stato: () => (aggiorna(), cache) };
 })();

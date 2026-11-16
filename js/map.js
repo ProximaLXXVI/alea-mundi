@@ -707,6 +707,7 @@
 
   // ---------------- effetti ----------------
   M.setFight = function (f) { fight = f; sceneVer++; M.render(); };
+  M.fightOwners = () => (fight ? [GD.game.state.owner[fight.a], GD.game.state.owner[fight.d]] : null); // attaccante e difensore dello scontro in corso (sito: vista globo)
   // riflettore (sito, Andrea 14/11): un impero in luce, il resto del mondo in ombra; null lo spegne
   let spot = null;
   M.setSpot = function (o) { if (spot !== o) { spot = o == null ? null : o; sceneVer++; M.render(); } };

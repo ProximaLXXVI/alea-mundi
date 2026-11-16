@@ -21,6 +21,7 @@ cp("web/css/sala.css", "css/sala.css");
 cp("js/map.js", "js/map.js"); // mappa dell'app, stessa grafica del gioco sul PC
 cp("web/js/sito.js", "js/sito.js");
 cp("web/js/rotte.js", "js/rotte.js"); // tratte commerciali sulla mappa
+cp("web/js/globo.js", "js/globo.js"); // vista globo (Andrea 17/11)
 cp("web/js/simboli.js", "js/simboli.js"); // monumenti, trincee, stretti chiusi, Mondiali (Andrea 17/11)
 cp("web/js/en.js", "js/en.js"); // traduttore inglese dei testi del motore
 cp("icon.png", "icon.png");
