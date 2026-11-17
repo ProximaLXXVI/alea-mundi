@@ -703,7 +703,7 @@
     document.addEventListener("keydown", (e) => {
       if (e.target.closest && e.target.closest("button") && (e.key === " " || e.key === "Enter")) return;
       if (!ep) return;
-      if (!$("#intro").classList.contains("hidden")) { if (e.key === " " || e.key === "Enter") { e.preventDefault(); $("#bWatch").click(); } return; }
+      if (!$("#intro").classList.contains("hidden")) { if (e.key === " " || e.key === "Enter") { e.preventDefault(); $("#bMap").click(); } return; }
       if (!$("#mioBox").classList.contains("hidden")) { if (e.key === "Escape") $("#mioBox").classList.add("hidden"); return; }
       if (!$("#roundCard").classList.contains("hidden") || !$("#freeBox").classList.contains("hidden") || !$("#bollettino").classList.contains("hidden")) return;
       if (newsNext && (e.key === "Enter" || e.key === "ArrowRight")) { e.preventDefault(); newsNext(); return; }
@@ -1296,14 +1296,14 @@
     set("#board .ph span", "Empires"); set("#feedBox .ph span", "Log"); set("#feedBox .hint", "N to close"); set("#trade .ph span", "Routes");
     set("#trade .legend .k.mare", "Sea"); set("#trade .legend .k.terra", "Land"); set("#trade .legend .k.aria", "Air"); set("#trade .legend .k.nero", "Smuggling");
     set("#trade .legend span:last-child", "value in billions per year · T shows/hides");
-    set("#introK", "LOADING…"); set("#intro h1", "The world goes to war with dice");
-    set("#introP", "A new episode airs every day at 9:00, 14:00 and 20:00 (Italian time): rising empires, revolutions, alliances and betrayals.");
-    set("#bWatch", "▶ Watch the episode"); set("#bMap", "Go to the map");
+    set("#introK", "LOADING…"); set("#intro h1", "The world turns without you");
+    set("#introP", "A new turn every half hour. Sit back and watch, or stick your nose in.");
+    set("#bWatch", "▶ Replay the last turn"); set("#bMap", "Enter the world"); set("#introA", "Everyone's world"); set("#introB", "On your own");
     set("#sumK", "END OF EPISODE"); set("#sumH", "How the world has changed");
     const h3 = document.querySelectorAll("#summary h3"); if (h3[0]) h3[0].textContent = "Most territories"; if (h3[1]) h3[1].textContent = "Key moments";
     set("#bExplore", "Explore the map"); set("#tabSpect", "Viewers"); set("#spH", "Viewers"); set("#pronH", "Your prediction"); set("#pronQ", "Who will gain the most territories in the next episode?"); set("#bShare", "Share"); set("#mioK", "YOUR COUNTRY"); set("#mioH", "Follow a country"); set("#mioOk", "Follow this country"); set("#mioNo", "Close");
     set("#mioP", "Pick a country: every episode we tell you what happens to it, who conquers it and when it is free again.");
-    const ms = $("#mioSel"); if (ms) ms.setAttribute("aria-label", "Country to follow"); set("#bReplay", "Replay"); set("#bFree", "🎲 Play yourself"); set("#bPot", "⚔ Your power"); set("#bLive", "Back to the live show");
+    const ms = $("#mioSel"); if (ms) ms.setAttribute("aria-label", "Country to follow"); set("#bReplay", "Replay"); set("#bFree", "🎲 A game of your own"); set("#bPot", "⚔ Take on the bots"); set("#bLive", "Back to the live show");
     set("#freeK", "FREE PLAY"); set("#freeH", "Play yourself: go as far as you like");
     set("#freeP", "You roll the dice: one round at a time, played right here on your device. The official game does not change.");
     attr("#bMode", "aria-label", "Step by step or automatic");
@@ -1322,8 +1322,6 @@
       ultimo = await getJSON("dati/ultimo.json");
       if (!/^episodi\/S\d{2}E\d{3}\.json$/.test(String(ultimo.file))) throw new Error("percorso episodio non valido");
       if (ultimo.live && window.GD_GENERA && window.GD_GENERA.regoleLive) window.GD_GENERA.regoleLive(G); // mondo live: 5 scontri a turno
-      if (ultimo.live) $("#bWatch").textContent = L("▶ Guarda l'ultimo turno", "▶ Watch the latest turn");
-      if (ultimo.live) $("#introP").textContent = L("Un mondo che vive da solo: ogni 30 minuti un nuovo turno di battaglie, rivoluzioni, alleanze e tradimenti. E tu puoi cambiarne il corso.", "A world that lives on its own: every 30 minutes a new turn of battles, revolutions, alliances and betrayals. And you can change its course.");
       ep = await getJSON("dati/" + ultimo.file);
       if (!valid(ep)) throw new Error("episodio non valido");
       setBandiere(ep);
@@ -1356,7 +1354,7 @@
     const quando = oggi ? L("OGGI", "TODAY") : at.toLocaleDateString(LOC, { day: "numeric", month: "short", ...ROMA }).toUpperCase();
     $("#introK").textContent = L(`STAGIONE ${ep.stagione} · ${EPI(1)} ${ep.episodio} · ${quando} ALLE ${ora}`, `SEASON ${ep.stagione} · ${EPI(1)} ${ep.episodio} · ${quando} AT ${ora}`);
     $("#bWatch").disabled = false; $("#bMap").disabled = false; $("#bFree").disabled = !window.GD_GENERA;
-    $("#bWatch").focus();
+    $("#bMap").focus();
     tickNext(); setInterval(tickNext, 1000); setInterval(checkNew, 5 * 60 * 1000);
     const saveData = navigator.connection && navigator.connection.saveData;
     if (!saveData) setTimeout(loadGeneratore, 4000);
