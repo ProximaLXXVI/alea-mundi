@@ -267,10 +267,15 @@
       // ombra a terra, spostata in basso a destra: l'aereo sembra in volo
       X.save(); X.translate(5, 7); X.rotate(ang); X.globalAlpha *= 0.8; X.drawImage(sprite("aria", true), -L / 2, -H / 2, L * 0.92, H * 0.92); X.restore();
     } else if (kind === "mare" || kind === "nero") {
-      // scia bianca dietro la poppa
+      // scia vera (Andrea 17/11: il cono bianco sembrava due fari a poppa): striscia di schiuma stretta
+      // al centro e due onde sottili a V che si aprono e svaniscono; niente punto luminoso attaccato allo scafo
       X.save(); X.rotate(ang);
-      const g = X.createLinearGradient(-L * 1.3, 0, -L / 2, 0); g.addColorStop(0, "rgba(255,255,255,0)"); g.addColorStop(1, "rgba(255,255,255,0.55)");
-      X.fillStyle = g; X.beginPath(); X.moveTo(-L / 2, -H * 0.32); X.lineTo(-L * 1.3, -H * 0.75); X.lineTo(-L * 1.3, H * 0.75); X.lineTo(-L / 2, H * 0.32); X.closePath(); X.fill();
+      const x0 = -L * 0.48, x1 = -L * 1.7, xv = -L * 1.25;
+      const g = X.createLinearGradient(x1, 0, x0, 0); g.addColorStop(0, "rgba(235,245,255,0)"); g.addColorStop(0.75, "rgba(235,245,255,0.22)"); g.addColorStop(1, "rgba(235,245,255,0.12)");
+      X.fillStyle = g; X.beginPath(); X.moveTo(x0, -H * 0.22); X.quadraticCurveTo(x1 * 0.6, -H * 0.3, x1, -H * 0.12); X.lineTo(x1, H * 0.12); X.quadraticCurveTo(x1 * 0.6, H * 0.3, x0, H * 0.22); X.closePath(); X.fill();
+      const v = X.createLinearGradient(xv, 0, x0, 0); v.addColorStop(0, "rgba(235,245,255,0)"); v.addColorStop(1, "rgba(235,245,255,0.3)");
+      X.strokeStyle = v; X.lineWidth = 0.9; X.lineCap = "round";
+      X.beginPath(); X.moveTo(x0 + 1, -H * 0.36); X.quadraticCurveTo(xv * 0.75, -H * 0.55, xv, -H * 0.8); X.moveTo(x0 + 1, H * 0.36); X.quadraticCurveTo(xv * 0.75, H * 0.55, xv, H * 0.8); X.stroke();
       X.restore();
     }
     X.rotate(ang);
