@@ -16,7 +16,7 @@
   // ---- qualità automatica: 2 alta, 1 media, 0 bassa ----
   let Q = (navigator.hardwareConcurrency || 4) <= 2 ? 0 : 1, lento = 0, svelto = 0;
   const MAXP = [70, 150, 260];
-  const RITMO = [420, 240, 150]; // millisecondi tra un colpo e l'altro
+  const RITMO = [380, 260, 200]; // millisecondi tra un colpo e l'altro
 
   // ---- immagini sfumate (una volta sola) ----
   function bolla(r, stops) {
@@ -69,7 +69,8 @@
       if (!la || !ld) { fronte = null; return; }
       const dist = Math.hypot(la[0] - ld[0], la[1] - ld[1]);
       fronte = { a: la, d: ld, r: Math.max(0.35, Math.min(2.2, dist * 0.35)), t0: performance.now() };
-      fuochi = []; dirTruppe = 1; esitoT = 0; ultimoColpo = 0;
+      fuochi = []; dirTruppe = 1; esitoT = 0; ultimoColpo = 0; fine = 0; // fine = 0: lo spegnimento dello scontro prima non vale più
+      FX.colpi = 0;
     },
     esito(o) {
       if (!fronte) return;
@@ -105,7 +106,8 @@
         }
         if (!reduce && pa && pd && !esitoT) {
           // il ritmo dei colpi segue la qualità; ogni tanto risponde la difesa
-          if (now - ultimoColpo > RITMO[Q] * rnd(0.6, 1.4)) { ultimoColpo = now; colpo(now, Math.random() < 0.3); if (Math.random() < 0.35) truppe(now); }
+          // salve di 1–3 colpi (più fitte con più qualità); ogni tanto risponde la difesa
+          if (now - ultimoColpo > RITMO[Q] * rnd(0.6, 1.4)) { ultimoColpo = now; const n = 1 + Math.floor(Math.random() * (Q + 1)); for (let i = 0; i < n; i++) { colpo(now + i * 90, Math.random() < 0.3); FX.colpi++; } if (Math.random() < 0.4) truppe(now); }
           if (Math.random() < 0.06 * (Q + 1)) aggiungi({ k: "fumo", ll: vicino(fronte.d, fronte.r), ox: 0, oy: 0, t0: now, vita: rnd(3000, 4500), s: rnd(16, 28), chiaro: Math.random() < 0.4 });
         }
         if (!reduce && esitoT && dirTruppe < 0 && Math.random() < 0.05) truppe(now);
@@ -174,6 +176,7 @@
       if (svelto > 240 && Q < 2) { Q++; svelto = 0; }
     },
     get qualita() { return Q; },
+    colpi: 0, // colpi sparati nello scontro in corso (prove)
   };
   window.GD_FX = FX;
 })();
