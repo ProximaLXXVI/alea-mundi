@@ -409,3 +409,34 @@ body:has(.fight:not(.hidden)) .ctrl, body:has(.stepbar:not(.hidden)) .ctrl { bot
   body:has(.fight:not(.hidden)) .agisci, body:has(.stepbar:not(.hidden)) .agisci,
   body:has(.fight:not(.hidden)) .ctrl, body:has(.stepbar:not(.hidden)) .ctrl { display: none; }
 }
+
+/* ---------- scheda del paese più asciutta e niente sovrapposizioni (Andrea 17/11) ---------- */
+.scheda { max-height: calc(100vh - 92px - 92px); max-height: calc(100dvh - 92px - 92px); width: min(360px, calc(100% - 32px)); }
+.scheda .scnum { grid-template-columns: repeat(3, 1fr); }
+.scsez { margin-top: 10px; border: 1px solid var(--line); border-radius: 12px; background: rgba(255, 255, 255, 0.02); }
+.scsez summary { list-style: none; cursor: pointer; padding: 10px 12px; font: 600 11px/1 var(--sans); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); text-align: center; }
+.scsez summary::-webkit-details-marker { display: none; }
+.scsez summary::after { content: " ▾"; color: var(--brass); }
+.scsez[open] summary::after { content: " ▴"; }
+.scsez summary:hover { color: var(--text); }
+.scsez > :not(summary) { padding: 0 12px 12px; }
+/* barre di scorrimento sottili, nello stile del sito */
+.scheda, .culist, .aglist, .side .panel ol, .side .panel ul, .spbody, .ldbody, .overlay .box { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.22) transparent; }
+.scheda::-webkit-scrollbar, .culist::-webkit-scrollbar, .aglist::-webkit-scrollbar, .overlay .box::-webkit-scrollbar { width: 6px; }
+.scheda::-webkit-scrollbar-thumb, .culist::-webkit-scrollbar-thumb, .aglist::-webkit-scrollbar-thumb, .overlay .box::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.22); border-radius: 6px; }
+.scheda::-webkit-scrollbar-track, .culist::-webkit-scrollbar-track, .aglist::-webkit-scrollbar-track, .overlay .box::-webkit-scrollbar-track { background: transparent; }
+/* zoom in alto a destra, sotto la barra: lontano da "Adesso" e da "Agisci" */
+.zoomb { top: 92px; transform: none; }
+/* schermi medi: la barra in alto non deve accavallarsi */
+@media (max-width: 1180px) and (min-width: 761px) {
+  .mio { display: none; }
+  .menm { display: none; }
+  .seg { min-width: 0; padding: 0 12px; }
+  .hud .next:not(:has(.seg)) { display: none; }
+}
+@media (max-width: 760px) {
+  .zoomb { top: 136px; }
+  .scheda { max-height: 52vh; width: calc(100% - 16px); }
+  body:has(.scheda:not(.hidden)) #adesso, body:has(.scheda:not(.hidden)) .cub { display: none; }
+}
+@media (max-width: 760px) { .hud .next:not(:has(.seg)) { display: none; } }

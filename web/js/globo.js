@@ -16,11 +16,19 @@
   const ZMIN = 0.8, ZMAX = 8;
   // centro verticale del globo: a metà schermo, oppure (Andrea 17/11: "non vedo più niente") a metà dello spazio libero
   // sopra la barra della battaglia quando c'è; ci arriva in modo morbido
-  let CY = 300;
+  // anche in orizzontale: con la scheda del paese a sinistra (PC) il globo si sposta nello spazio libero a destra;
+  // con la scheda in basso (telefono) o la barra della battaglia, nello spazio libero sopra
+  let CY = 300, CX = 400;
+  function libero(id) { const f = document.getElementById(id); if (!f || f.classList.contains("hidden")) return null; const r = f.getBoundingClientRect(); return r.height > 0 ? r : null; }
   function cyObiettivo() {
-    const f = document.getElementById("fight");
-    if (f && !f.classList.contains("hidden")) { const r = f.getBoundingClientRect(); if (r.height > 0 && r.top > 160) return Math.max(150, (84 + r.top) / 2); }
-    return h / 2 + 10;
+    let basso = h;
+    for (const id of ["fight", "scheda"]) { const r = libero(id); if (r && r.top > 160 && r.bottom > h - 140) basso = Math.min(basso, r.top); }
+    return basso < h ? Math.max(150, (84 + basso) / 2) : h / 2 + 10;
+  }
+  function cxObiettivo() {
+    const r = libero("scheda");
+    if (r && r.left < 40 && r.right < w * 0.5 && r.bottom < h - 60) return Math.min(w / 2 + 160, (r.right + w) / 2);
+    return w / 2;
   }
   let zoomT = 1;
   let rot = [-12, -28, 0], zoom = 1, R0 = 300, raf = 0, lastTouch = 0, anim = null, dragging = false;
@@ -54,12 +62,12 @@
   const ELEV = 0.014;
   const alza = () => (gl ? 1 + ELEV : 1);
   function proiezione() {
-    return d3.geoOrthographic().translate([w / 2, CY]).scale(R0 * zoom * alza()).rotate(rot).clipAngle(90).precision(0.6);
+    return d3.geoOrthographic().translate([CX, CY]).scale(R0 * zoom * alza()).rotate(rot).clipAngle(90).precision(0.6);
   }
   // [lon, lat] → schermo, null se dall'altra parte del globo
   function punto(proj, ll) {
     if (!ll) return null;
-    const c = proj.invert([w / 2, CY]);
+    const c = proj.invert([CX, CY]);
     if (c && d3.geoDistance(ll, c) > Math.PI / 2 - 0.02) return null;
     return proj(ll);
   }
@@ -223,12 +231,12 @@ void main(){
   }
   // dettaglio: la zona inquadrata a piena risoluzione, quando il globo è fermo e vicino
   function finestraVista() {
-    const proj = proiezione(), c = proj.invert([w / 2, CY]), R = R0 * zoom;
-    const x0 = Math.max(0, w / 2 - R), x1 = Math.min(w, w / 2 + R), y0 = Math.max(0, CY - R), y1 = Math.min(h, CY + R);
+    const proj = proiezione(), c = proj.invert([CX, CY]), R = R0 * zoom;
+    const x0 = Math.max(0, CX - R), x1 = Math.min(w, CX + R), y0 = Math.max(0, CY - R), y1 = Math.min(h, CY + R);
     let a = 0, la = 90, lb = -90, n = 0;
     for (let i = 0; i <= 14; i++) for (let j = 0; j <= 14; j++) {
       const p = [x0 + ((x1 - x0) * i) / 14, y0 + ((y1 - y0) * j) / 14];
-      if (Math.hypot(p[0] - w / 2, p[1] - h / 2 - 10) > R * 0.999) continue;
+      if (Math.hypot(p[0] - CX, p[1] - CY) > R * 0.999) continue;
       const ll = proj.invert(p); if (!ll) continue;
       n++; a = Math.max(a, Math.abs(wrap180(ll[0] - c[0]))); la = Math.min(la, ll[1]); lb = Math.max(lb, ll[1]);
     }
@@ -267,7 +275,7 @@ void main(){
     gl.viewport(0, 0, glc.width, glc.height);
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     gl.uniform2f(U.res, glc.width, glc.height);
-    gl.uniform2f(U.cen, (w / 2) * dpr, (CY) * dpr);
+    gl.uniform2f(U.cen, (CX) * dpr, (CY) * dpr);
     gl.uniform1f(U.R, R);
     gl.uniform1f(U.H, ELEV);
     gl.uniform2f(U.rot, (rot[0] * Math.PI) / 180, (rot[1] * Math.PI) / 180);
@@ -281,7 +289,7 @@ void main(){
   let bg = null, BX = null, bgR = -1;
   function resize() {
     dpr = Math.min(2, window.devicePixelRatio || 1);
-    w = innerWidth; h = innerHeight; CY = cyObiettivo();
+    w = innerWidth; h = innerHeight; CY = cyObiettivo(); CX = cxObiettivo();
     for (const c of [cv, glc, bg]) if (c) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
     R0 = Math.min(w, h) * 0.38;
     stars = null; bgR = -1; det = null;
@@ -305,7 +313,7 @@ void main(){
     C.setTransform(1, 0, 0, 1, 0, 0);
     C.drawImage(stars, 0, 0);
     C.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const cx = w / 2, cy = CY;
+    const cx = CX, cy = CY;
     const halo = C.createRadialGradient(cx, cy, R * 0.9, cx, cy, R * 1.22);
     halo.addColorStop(0, "rgba(80,170,255,0.55)"); halo.addColorStop(1, "rgba(80,170,255,0)");
     C.fillStyle = halo; C.beginPath(); C.arc(cx, cy, R * 1.22, 0, Math.PI * 2); C.fill();
@@ -325,12 +333,13 @@ void main(){
       if (t >= 1) anim = null;
     } else if (Math.abs(zoomT - zoom) > zoom * 0.002) { zoom += (zoomT - zoom) * (reduce ? 1 : 0.22); zoomVa = true; } // zoom morbido verso l'obiettivo
     else zoom = zoomT;
-    const cyT = cyObiettivo(), cyVa = Math.abs(cyT - CY) > 0.5;
+    const cyT = cyObiettivo(), cxT = cxObiettivo(), cyVa = Math.abs(cyT - CY) > 0.5 || Math.abs(cxT - CX) > 0.5;
     CY = cyVa && !reduce ? CY + (cyT - CY) * 0.14 : cyT;
+    CX = cyVa && !reduce ? CX + (cxT - CX) * 0.14 : cxT;
     const R = R0 * zoom, proj = proiezione(), path = d3.geoPath(proj, X);
     const fw = M.fightOwners ? M.fightOwners() : null;
     if (gl) {
-      if (bgR !== R + "|" + Math.round(CY)) { sfondo(BX, R * alza()); bgR = R + "|" + Math.round(CY); }
+      if (bgR !== R + "|" + Math.round(CY) + "|" + Math.round(CX)) { sfondo(BX, R * alza()); bgR = R + "|" + Math.round(CY) + "|" + Math.round(CX); }
       disegnaGL();
       X.setTransform(1, 0, 0, 1, 0, 0); X.clearRect(0, 0, cv.width, cv.height);
       X.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -340,7 +349,7 @@ void main(){
       if (fw) { bordo(fw[0], "#ff9466", 2.4); bordo(fw[1], "#62d9e0", 2.4); }
     } else disegna2d(now, R, proj, path, fw);
     // tratte commerciali sul globo (web/js/rotte.js): navi, aerei, convogli; quelli dietro la Terra non si vedono
-    if (window.GD_ROTTE && window.GD_ROTTE.drawGlobe) { const c = proj.invert([w / 2, CY]); if (c) window.GD_ROTTE.drawGlobe(X, { proj, c, R, now, fight: !!fw }); }
+    if (window.GD_ROTTE && window.GD_ROTTE.drawGlobe) { const c = proj.invert([CX, CY]); if (c) window.GD_ROTTE.drawGlobe(X, { proj, c, R, now, fight: !!fw }); }
     // simboli (monumenti da vicino, trincee, stretti chiusi, Mondiali): stesse regole della mappa piatta
     if (window.GD_SIMBOLI) window.GD_SIMBOLI.draw(X, 1, now, !!fw, (ll) => punto(proj, ll), Math.max(1, zoom * 1.4));
     const fermo = now - lastTouch > 160;
@@ -352,7 +361,7 @@ void main(){
   function disegna2d(now, R, proj, path, fw) {
     const fermo = now - lastTouch > 160;
     sfondo(X, R);
-    const cx = w / 2, cy = CY;
+    const cx = CX, cy = CY;
     const sea = X.createRadialGradient(cx - R * 0.35, cy - R * 0.35, R * 0.1, cx, cy, R);
     sea.addColorStop(0, "#2f8fe0"); sea.addColorStop(1, "#0b3f8a");
     X.fillStyle = sea; X.beginPath(); X.arc(cx, cy, R, 0, Math.PI * 2); X.fill();
@@ -432,7 +441,7 @@ void main(){
   // territorio sotto il puntatore
   function trova(x, y) {
     const ll = proiezione().invert([x, y]);
-    if (!ll || d3.geoDistance(ll, proiezione().invert([w / 2, CY])) > Math.PI / 2) return null;
+    if (!ll || d3.geoDistance(ll, proiezione().invert([CX, CY])) > Math.PI / 2) return null;
     for (const id in feats) if (G.state.owner[id] != null && d3.geoContains(feats[id], ll)) return id;
     return null;
   }

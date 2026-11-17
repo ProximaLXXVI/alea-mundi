@@ -766,6 +766,8 @@
     if (schedaO == null && $("#scheda").classList.contains("hidden")) return;
     schedaO = null; $("#scheda").classList.add("hidden"); M.setSpot && M.setSpot(null);
   }
+  // sezione chiusa della scheda: si apre con un tocco
+  function sezione(titolo, contenuto) { const d = el("details", "scsez"); d.append(el("summary", null, titolo), contenuto); return d; }
   function openScheda(o, id) {
     if (o == null || !G.ownedBy(o).length) return closeScheda();
     schedaO = o;
@@ -781,11 +783,12 @@
     const num = el("div", "scnum");
     const cell = (v, k) => { const d = el("div"); d.append(B(v), el("span", null, k)); return d; };
     const p = st.pol && st.pol[o];
-    num.append(cell(String(t.count), L("territori", "territories")), cell(fmtPop(t.pop), L("abitanti", "people")), cell("×" + fmtN(G.multiplier(o)), L("forza", "strength")),
-      cell(String(G.tradeOf ? G.tradeOf(o) : 0), L("mld commercio", "bn trade")), cell(p ? Math.round(p.stab) + "%" : "—", L("stabilità", "stability")), cell(String((st.peak && st.peak[o]) || t.count), L("massimo", "peak")));
+    // scheda più asciutta (Andrea 17/11: "troppe informazioni"): tre numeri in vista, il resto in sezioni da aprire
+    num.append(cell(String(t.count), L("territori", "territories")), cell(fmtPop(t.pop), L("abitanti", "people")), cell("×" + fmtN(G.multiplier(o)), L("forza", "strength")));
+    void p;
     kids.push(num);
     // territorio cliccato
-    if (id && st.owner[id] === o) {
+    if (id && st.owner[id] === o && false) {
       kids.push(el("h4", null, L("Territorio", "Territory")));
       const since = st.since && st.since[id];
       const cap = G.capital(o);
@@ -804,7 +807,8 @@
     // diplomazia
     const rels = (tt) => (G.relsOf ? G.relsOf(o, tt) : []).filter((x) => G.ownedBy(x).length).map((x) => G.name(x));
     const dip = el("ul");
-    const riga = (cls, lab, a) => { if (!a.length) return; const li = el("li"); li.append(el("span", cls, lab + ": "), lst(a)); dip.append(li); };
+    const corta = (a) => (a.length > 3 ? a.slice(0, 3).join(", ") + L(` e altri ${a.length - 3}`, ` and ${a.length - 3} more`) : lst(a));
+    const riga = (cls, lab, a) => { if (!a.length) return; const li = el("li"); li.append(el("span", cls, lab + ": "), corta(a)); dip.append(li); };
     riga("war", L("In guerra con", "At war with"), rels("war"));
     riga("ally", L("Alleati", "Allies"), rels("ally"));
     riga("peace", L("Pace con", "At peace with"), rels("peace"));
@@ -820,14 +824,14 @@
     if (rr.length) {
       const ul = el("ul");
       for (const x of rr.slice(0, 8)) { const [s0] = routeStatus(x); ul.append(el("li", null, `${KIND[x.k]} · ${G.routeName(x)}${x.k === "nero" ? " via " + G.name(x.hn) : ""} · ${x.v} ${MLD} · ${s0}`)); }
-      kids.push(el("h4", null, L("Tratte commerciali", "Trade routes")), ul);
+      kids.push(sezione(L(`Tratte commerciali (${rr.length})`, `Trade routes (${rr.length})`), ul));
     }
     // storia
     const ch = (st.chron || []).filter((c) => c.o === o).slice(-6).reverse();
-    if (ch.length) { const ul = el("ul"); for (const c of ch) ul.append(el("li", null, `${anno(c.r)} · ${T(c.t)}`)); kids.push(el("h4", null, L("La sua storia", "Its history")), ul); }
+    if (ch.length) { const ul = el("ul"); for (const c of ch) ul.append(el("li", null, `${anno(c.r)} · ${T(c.t)}`)); kids.push(sezione(L("La sua storia", "Its history"), ul)); }
     // territori
     const ids = G.ownedBy(o).slice().sort((a, b) => ((META[b] && META[b].pop) || 0) - ((META[a] && META[a].pop) || 0));
-    kids.push(el("h4", null, L(`Territori (${ids.length})`, `Territories (${ids.length})`)), el("p", "terr", ids.slice(0, 40).map((x) => G.origName(x)).join(", ") + (ids.length > 40 ? L(` e altri ${ids.length - 40}`, ` and ${ids.length - 40} more`) : "")));
+    kids.push(sezione(L(`Territori (${ids.length})`, `Territories (${ids.length})`), el("p", "terr", ids.slice(0, 40).map((x) => G.origName(x)).join(", ") + (ids.length > 40 ? L(` e altri ${ids.length - 40}`, ` and ${ids.length - 40} more`) : ""))));
     box.replaceChildren(...kids);
     $("#scheda").classList.remove("hidden");
     $("#scheda").scrollTop = 0;
