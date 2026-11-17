@@ -1344,7 +1344,7 @@
     updateBoard(); setMeta(); mioBtn();
     loadIo().then(() => { spPunti(); if (openPaneId === "spect") spRender(false); });
     const at = new Date(ep.at), fresh = Date.now() - at.getTime() < 20 * 60 * 1000;
-    $("#live").classList.toggle("on", fresh); $("#liveTxt").textContent = fresh ? L("IN ONDA", "ON AIR") : L("REPLICA", "REPLAY");
+    $("#live").classList.add("on"); $("#liveTxt").textContent = "LIVE"; void fresh; // il mondo è sempre acceso (Andrea 17/11): sempre LIVE
     const ROMA = { timeZone: "Europe/Rome" };
     const ora = at.toLocaleTimeString(LOC, { hour: "2-digit", minute: "2-digit", ...ROMA });
     const oggi = at.toLocaleDateString("it", ROMA) === new Date().toLocaleDateString("it", ROMA);
