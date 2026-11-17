@@ -211,7 +211,7 @@
   function nuove() {
     const st = G.state, sg = SITO() && SITO().stagione();
     if (!st || !st.chron) return [];
-    const v = visto(), da = v && v.s === sg ? v.r : -1;
+    const v = visto(), da = v && v.s === sg && v.r <= st.round ? v.r : -1; // mondo azzerato: il segno vecchio non vale
     return st.chron.filter((c) => c.r > da).slice(-80);
   }
   const cu = el("button", "cub hidden"); cu.type = "button"; cu.id = "bCu"; cu.setAttribute("aria-haspopup", "dialog");

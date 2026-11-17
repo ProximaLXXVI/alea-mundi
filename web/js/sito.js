@@ -1460,7 +1460,7 @@
     const st = G.state, ch = st.chron || [];
     let v = null;
     try { v = JSON.parse(localStorage.getItem("alea.visto")); } catch (e) { /* niente */ }
-    const nuove = v && v.s === ep.stagione ? ch.filter((c) => c.r > v.r) : [];
+    const nuove = v && v.s === ep.stagione && v.r <= st.round ? ch.filter((c) => c.r > v.r) : [];
     const vivo = (o) => o != null && G.ownedBy(o).length > 0;
     const pesa = { elim: 6, fall: 5, civil: 5, rival: 4, coup: 4, rise: 3, epidemia: 3, coal: 3, plan: 3, war: 3, exit: 2, merge: 2, reborn: 2 };
     const top = nuove.filter((c) => vivo(c.o)).sort((a, b) => (pesa[b.k] || 1) - (pesa[a.k] || 1))[0];
