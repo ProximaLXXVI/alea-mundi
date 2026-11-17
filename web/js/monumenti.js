@@ -310,6 +310,105 @@
       X.beginPath(); X.ellipse(50, 62, 4.5, 2.2, 0, 0, Math.PI * 2); X.stroke();
       X.strokeStyle = "#ffffff"; X.lineWidth = 2.6; X.beginPath(); X.ellipse(50, 56, 42, 18, 0, Math.PI * 1.05, Math.PI * 1.95); X.stroke();
     },
+    // ---- feste ed eventi nei paesi (Andrea 17/11: "il carnevale a Rio ogni tot, lo stadio del mondiale in Marocco") ----
+    carnevale() {
+      ombra(50, 88, 44, 6);
+      // carro allegorico: pianale giallo e verde, ruote, ventaglio di piume colorate e coriandoli
+      box(12, 84, 66, 12, 14, "#ffcf33");
+      X.fillStyle = "#2fa84f"; X.fillRect(12, 76, 66, 3);
+      for (const x of [20, 66]) ell(x, 85, 5, 5, "#3b3b46");
+      const C = ["#ff3d7f", "#ffd23f", "#3ec7ff", "#7cff6b", "#ff8a3d", "#b46bff", "#ff3d7f", "#ffd23f", "#3ec7ff"];
+      for (let i = 0; i < C.length; i++) {
+        const a = Math.PI * (1.08 + (0.84 * i) / (C.length - 1)), x1 = 48 + Math.cos(a) * 40, y1 = 64 + Math.sin(a) * 40;
+        X.beginPath(); X.moveTo(48, 64); X.quadraticCurveTo(48 + Math.cos(a) * 22 - 4, 64 + Math.sin(a) * 22, x1, y1);
+        X.quadraticCurveTo(48 + Math.cos(a) * 22 + 4, 64 + Math.sin(a) * 22 + 3, 48, 64); X.fillStyle = C[i]; X.fill(); X.strokeStyle = LINE; X.lineWidth = 0.7; X.stroke();
+      }
+      ell(48, 62, 9, 9, "#ffe08a"); ell(48, 62, 5, 5, "#ff3d7f");
+      for (let i = 0; i < 18; i++) { X.fillStyle = C[i % C.length]; X.fillRect(10 + ((i * 37) % 80), 10 + ((i * 23) % 40), 2.2, 2.2); }
+    },
+    olimpiadi() {
+      ombra(50, 89, 30, 5);
+      // braciere olimpico su un piedistallo a gradoni, con la fiamma
+      box(26, 88, 44, 8, 12, "#e9e4d6"); box(32, 80, 32, 8, 10, "#f2eee2"); box(40, 72, 16, 22, 8, "#dcd5c2");
+      X.beginPath(); X.moveTo(32, 46); X.lineTo(68, 46); X.lineTo(60, 54); X.lineTo(40, 54); X.closePath(); X.fillStyle = lucido(32, 68, "#d9a441", 0.4, -0.3); X.fill(); X.strokeStyle = LINE; X.lineWidth = 0.9; X.stroke();
+      const g = X.createLinearGradient(0, 12, 0, 46); g.addColorStop(0, "#fff3a0"); g.addColorStop(0.5, "#ffb030"); g.addColorStop(1, "#ff5a1f");
+      X.beginPath(); X.moveTo(36, 46); X.bezierCurveTo(30, 30, 44, 28, 42, 14); X.bezierCurveTo(50, 22, 54, 18, 55, 8); X.bezierCurveTo(62, 22, 70, 30, 64, 46); X.closePath(); X.fillStyle = g; X.fill();
+      X.beginPath(); X.moveTo(44, 46); X.bezierCurveTo(42, 36, 50, 34, 50, 24); X.bezierCurveTo(56, 34, 60, 38, 56, 46); X.closePath(); X.fillStyle = "#fff6c8"; X.fill();
+    },
+    oktoberfest() {
+      ombra(50, 89, 44, 6);
+      // tendone bianco e azzurro con il boccale di birra davanti
+      box(10, 86, 62, 22, 18, "#f4f6fb");
+      X.fillStyle = "#3a7bd5"; for (let i = 0; i < 8; i++) X.fillRect(10 + i * 8, 64, 4, 22);
+      poly([[8, 64], [74, 64], [84, 57], [52, 34], [20, 40]], "#ffffff");
+      poly([[8, 64], [40, 40], [52, 34], [20, 40]], "#cfe0f7");
+      X.fillStyle = "#3a7bd5"; for (let i = 0; i < 5; i++) { X.beginPath(); X.moveTo(14 + i * 13, 64); X.lineTo(22 + i * 12, 46); X.lineTo(26 + i * 12, 46); X.lineTo(20 + i * 13, 64); X.fill(); }
+      poly([[34, 80], [34, 70], [44, 70], [44, 80]], "#5a3d1e");
+      // boccale
+      box(64, 90, 20, 30, 8, "#ffc43a");
+      X.beginPath(); X.ellipse(78, 58, 13, 7, 0, 0, Math.PI * 2); X.fillStyle = "#ffffff"; X.fill(); X.strokeStyle = LINE; X.lineWidth = 0.8; X.stroke();
+      ell(72, 55, 6, 4, "#ffffff"); ell(83, 56, 5, 3.5, "#ffffff");
+      X.beginPath(); X.arc(86, 76, 7, -Math.PI / 2, Math.PI / 2); X.strokeStyle = "#e5a521"; X.lineWidth = 3; X.stroke();
+    },
+    holi() {
+      ombra(50, 88, 40, 6);
+      // nuvole di polvere colorata
+      const C = [["#ff3d9a", 30, 60, 22], ["#ffd23f", 62, 54, 20], ["#3ec7ff", 46, 40, 18], ["#7cff6b", 70, 74, 16], ["#ff8a3d", 26, 78, 15], ["#b46bff", 50, 70, 18]];
+      for (const [c, x, y, r] of C) {
+        const g = X.createRadialGradient(x, y, 1, x, y, r); g.addColorStop(0, tone(c, 0.15)); g.addColorStop(0.7, c); g.addColorStop(1, "rgba(255,255,255,0)");
+        X.fillStyle = g; X.beginPath(); X.arc(x, y, r, 0, Math.PI * 2); X.fill();
+      }
+      for (let i = 0; i < 30; i++) { X.fillStyle = C[i % C.length][0]; X.beginPath(); X.arc(12 + ((i * 41) % 76), 18 + ((i * 29) % 66), 1.2, 0, Math.PI * 2); X.fill(); }
+    },
+    capodanno() {
+      ombra(50, 89, 44, 6);
+      // drago della danza: corpo a onde rosso e oro con la testa, lanterne sopra
+      X.lineCap = "round";
+      for (const [w, c] of [[16, LINE], [13, "#e8322c"], [4, "#ffd36b"]]) {
+        X.beginPath(); X.moveTo(14, 70); X.bezierCurveTo(26, 50, 36, 86, 50, 68); X.bezierCurveTo(62, 52, 70, 84, 80, 64);
+        X.strokeStyle = c; X.lineWidth = w; X.stroke();
+      }
+      ell(84, 58, 10, 8, "#e8322c"); ell(88, 56, 4, 3, "#ffd36b"); ell(82, 54, 2, 2, "#ffffff"); ell(82, 54, 1, 1, "#000000");
+      X.strokeStyle = "#ffd36b"; X.lineWidth = 1.5; X.beginPath(); X.moveTo(80, 51); X.lineTo(74, 42); X.moveTo(85, 51); X.lineTo(86, 41); X.stroke();
+      for (const x of [20, 50]) { X.strokeStyle = "#5a3d1e"; X.lineWidth = 1; X.beginPath(); X.moveTo(x, 70); X.lineTo(x, 88); X.stroke(); }
+      X.strokeStyle = "rgba(60,40,20,0.7)"; X.lineWidth = 0.7; X.beginPath(); X.moveTo(8, 14); X.quadraticCurveTo(50, 30, 92, 14); X.stroke();
+      for (const [x, y] of [[22, 20], [40, 24], [60, 24], [78, 20]]) { ell(x, y + 6, 6, 7, "#e8322c"); X.fillStyle = "#ffd36b"; X.fillRect(x - 3, y - 1.5, 6, 2); X.fillRect(x - 3, y + 12, 6, 2); }
+    },
+    hanami() {
+      ombra(50, 89, 36, 6);
+      // ciliegio in fiore
+      poly([[46, 89], [54, 89], [53, 60], [62, 46], [58, 44], [50, 56], [42, 44], [38, 46], [47, 60]], lucido(42, 62, "#7a4b2e", 0.2, -0.3));
+      const P = [["#ffc4dc", 30, 42, 17], ["#ffb0cf", 52, 30, 20], ["#ffd6e6", 72, 42, 16], ["#ff9fc4", 44, 50, 13], ["#ffc4dc", 62, 54, 13]];
+      for (const [c, x, y, r] of P) ell(x, y, r, r * 0.85, c);
+      X.fillStyle = "#ffffff"; for (let i = 0; i < 22; i++) { X.beginPath(); X.arc(18 + ((i * 37) % 66), 18 + ((i * 23) % 44), 1.3, 0, Math.PI * 2); X.fill(); }
+      X.fillStyle = "#ff9fc4"; for (let i = 0; i < 8; i++) { X.beginPath(); X.ellipse(16 + i * 10, 80 + (i % 3) * 3, 1.6, 1, i, 0, Math.PI * 2); X.fill(); }
+    },
+    cannes() {
+      ombra(50, 89, 44, 6);
+      // scalinata con il tappeto rosso e la palma d'oro sopra
+      for (let i = 0; i < 4; i++) box(12 + i * 5, 88 - i * 7, 64 - i * 10, 7, 14 - i * 2, "#f3efe6");
+      poly([[40, 88], [52, 88], [50, 60], [42, 60]], "#d42c2c");
+      poly([[52, 88], [56, 86], [53.5, 58.6], [50, 60]], "#9e1f1f");
+      // palma d'oro
+      X.strokeStyle = "#c99a2e"; X.lineWidth = 1.8; X.beginPath(); X.moveTo(47, 52); X.quadraticCurveTo(44, 34, 50, 14); X.stroke();
+      for (let i = 0; i < 9; i++) {
+        const t = i / 8, x = 47 + (50 - 47) * t - 3 * t * (1 - t) * 4, y = 50 - 36 * t, s = 1 - t * 0.6;
+        for (const d of [-1, 1]) { X.beginPath(); X.ellipse(x + d * 6 * s, y - 2, 6 * s, 2 * s, d * 0.6, 0, Math.PI * 2); X.fillStyle = lucido(x - 6, x + 6, "#e9bb3f", 0.4, -0.2); X.fill(); X.strokeStyle = "rgba(120,80,10,0.6)"; X.lineWidth = 0.5; X.stroke(); }
+      }
+    },
+    diwali() {
+      ombra(50, 88, 44, 6);
+      // rangoli colorato a terra e lampade a olio accese
+      const C = ["#ff3d7f", "#ffd23f", "#3ec7ff", "#7cff6b", "#ff8a3d"];
+      for (let i = C.length - 1; i >= 0; i--) ell(50, 76, 8 + i * 8, (8 + i * 8) * 0.38, C[i], false);
+      for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; ell(50 + Math.cos(a) * 20, 76 + Math.sin(a) * 7.6, 3, 1.4, "#ffffff", false); }
+      for (const [x, y] of [[20, 62], [36, 54], [64, 54], [80, 62], [50, 50]]) {
+        X.beginPath(); X.moveTo(x - 7, y); X.quadraticCurveTo(x, y + 8, x + 7, y); X.closePath(); X.fillStyle = "#c8642a"; X.fill(); X.strokeStyle = LINE; X.lineWidth = 0.8; X.stroke();
+        const g = X.createRadialGradient(x, y - 6, 0.5, x, y - 6, 9); g.addColorStop(0, "rgba(255,230,140,0.9)"); g.addColorStop(1, "rgba(255,180,60,0)");
+        X.fillStyle = g; X.beginPath(); X.arc(x, y - 6, 9, 0, Math.PI * 2); X.fill();
+        X.beginPath(); X.moveTo(x - 2, y - 1); X.quadraticCurveTo(x, y - 12, x + 2, y - 1); X.fillStyle = "#ffd23f"; X.fill();
+      }
+    },
   };
 
   const cache = new Map();

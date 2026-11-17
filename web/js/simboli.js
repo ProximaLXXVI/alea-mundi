@@ -56,6 +56,12 @@
     [[139.718, 35.903], "JPN", "Saitama", "Giappone", "Japan"],
     [[126.897, 37.568], "KOR", "Stadio di Seul", "Corea del Sud", "South Korea"],
     [[-74.074, 40.813], "USA", "MetLife Stadium", "Stati Uniti", "United States"],
+    [[-7.647, 33.583], "MAR", "Stadio Mohammed V", "Marocco", "Morocco"],
+    [[-79.39, 43.63], "CAN", "BMO Field", "Canada", "Canada"],
+    [[46.84, 24.79], "SAU", "Stadio Re Fahd", "Arabia Saudita", "Saudi Arabia"],
+    [[151.06, -33.85], "AUS", "Stadium Australia", "Australia", "Australia"],
+    [[3.36, 6.47], "NGA", "Stadio di Lagos", "Nigeria", "Nigeria"],
+    [[77.23, 28.58], "IND", "Stadio Nehru", "India", "India"],
   ];
   // ---- stretti: [lon, lat], territori che li controllano ----
   const STRETTI = [
@@ -69,7 +75,7 @@
   ].map(([ll, ctrl, it, en]) => ({ ll, ctrl, it, en }));
 
   const has = (id) => G.state && G.state.owner && G.state.owner[id] != null;
-  let cache = { key: "", fronti: [], chiusi: [], mondiali: null };
+  let cache = { key: "", fronti: [], chiusi: [], mondiali: null, feste: [] };
 
   // fronti delle guerre in corso: coppie di territori confinanti via terra con padroni in guerra tra loro
   function fronti() {
@@ -104,18 +110,55 @@
     }
     return out;
   }
-  // Mondiali: un turno ogni 4, lo stadio di turno tra quelli il cui paese esiste ancora (stesso risultato per tutti)
+  // ---- feste ed eventi nei paesi (Andrea 17/11: "il carnevale a Rio ogni tot, se c'è il mondiale in Marocco si vede lo
+  // stadio"). Seguono il calendario del mondo (mese che scorre in diretta, web/js/sito.js; un anno = mezz'ora): ognuna
+  // dura uno o due mesi, cioè qualche minuto ogni mezz'ora. Si tengono solo se il paese esiste e non è in guerra.
+  // [lon, lat], territorio, disegno, nome (it, en), mesi (0 = gennaio), fuochi d'artificio
+  const FESTE = [
+    [[-43.18, -22.91], "BRA", "carnevale", "Carnevale di Rio", "Rio Carnival", [1, 2], true],
+    [[116.39, 39.91], "CHN", "capodanno", "Capodanno cinese", "Chinese New Year", [0, 1], true],
+    [[77.67, 27.49], "IND", "holi", "Holi, la festa dei colori", "Holi, festival of colours", [2]],
+    [[139.77, 35.71], "JPN", "hanami", "Hanami, i ciliegi in fiore", "Hanami, cherry blossoms", [2, 3]],
+    [[7.017, 43.551], "FRA", "cannes", "Festival di Cannes", "Cannes Film Festival", [4]],
+    [[11.55, 48.13], "DEU", "oktoberfest", "Oktoberfest", "Oktoberfest", [8, 9]],
+    [[82.99, 25.31], "IND", "diwali", "Diwali, la festa delle luci", "Diwali, festival of lights", [9, 10], true],
+  ];
+  // Olimpiadi: negli anni divisibili per 4, luglio e agosto, città a rotazione (stesso risultato per tutti)
+  const OLIMPIADI = [
+    [[2.36, 48.92], "FRA", "Parigi", "Paris"], [[-118.29, 34.01], "USA", "Los Angeles", "Los Angeles"], [[153.03, -27.47], "AUS", "Brisbane", "Brisbane"],
+    [[139.71, 35.68], "JPN", "Tokyo", "Tokyo"], [[12.45, 41.93], "ITA", "Roma", "Rome"], [[116.39, 39.99], "CHN", "Pechino", "Beijing"],
+    [[-43.23, -22.91], "BRA", "Rio de Janeiro", "Rio de Janeiro"], [[-0.016, 51.538], "GBR", "Londra", "London"], [[23.75, 38.04], "GRC", "Atene", "Athens"],
+    [[-7.65, 33.58], "MAR", "Casablanca", "Casablanca"], [[126.98, 37.52], "KOR", "Seul", "Seoul"], [[28.03, -26.2], "ZAF", "Johannesburg", "Johannesburg"],
+  ];
+  const inGuerra = (id) => {
+    const st = G.state, o = st.owner[id], d = st.dip;
+    if (o == null || !d) return false;
+    for (const k in d) if (d[k].t === "war" && (k.startsWith(o + "|") || k.endsWith("|" + o))) return true;
+    return false;
+  };
+  const meseMondo = () => { const s = window.GD_SITO; const m = s && s.mese ? s.mese() : null; return m == null ? null : m; };
+  function feste() {
+    const m = meseMondo(), anno = 2025 + (G.state.round || 0), out = [];
+    if (m == null) return out;
+    for (const f of FESTE) if (f[5].includes(m) && has(f[1]) && !inGuerra(f[1])) out.push({ ll: f[0], spr: f[2], it: f[3], en: f[4], fuochi: !!f[6] });
+    if (anno % 4 === 0 && (m === 6 || m === 7)) {
+      const ok = OLIMPIADI.filter((c) => has(c[1]) && !inGuerra(c[1]));
+      if (ok.length) { const c = ok[(anno / 4 + (G.state.season || 0)) % ok.length]; out.push({ ll: c[0], spr: "olimpiadi", it: `Olimpiadi di ${c[2]}`, en: `${c[3]} Olympics`, fuochi: true }); }
+    }
+    return out;
+  }
+  // Mondiali: negli anni come il 2026 (anno diviso 4 con resto 2), giugno e luglio; senza il mese (partita tua) un anno ogni 4
   function mondiali() {
-    const r = G.state.round;
-    if (!r || r % 4 !== 0) return null;
-    const ok = STADI.filter((s) => has(s[1]));
+    const r = G.state.round, anno = 2025 + (r || 0), m = meseMondo();
+    if (!r || anno % 4 !== 2 || (m != null && m !== 5 && m !== 6)) return null;
+    const ok = STADI.filter((s) => has(s[1]) && !inGuerra(s[1]));
     if (!ok.length) return null;
-    return ok[(r / 4 + (G.state.season || 0)) % ok.length];
+    return ok[(Math.floor(anno / 4) + (G.state.season || 0)) % ok.length];
   }
   function aggiorna() {
-    const st = G.state, key = st.round + "|" + st.total + "|" + (st.fight || 0);
+    const st = G.state, key = st.round + "|" + st.total + "|" + (st.fight || 0) + "|" + meseMondo();
     if (cache.key === key) return;
-    cache = { key, fronti: fronti(), chiusi: chiusi(), mondiali: mondiali() };
+    cache = { key, fronti: fronti(), chiusi: chiusi(), mondiali: mondiali(), feste: feste() };
   }
 
   // ---- disegni stilizzati (unità = dimensione del simbolo, centrato in 0,0, base in y = 0.5) ----
@@ -259,6 +302,12 @@
       if (p && z >= 2) { const sz = Math.min(64, 26 + (z - 2) * 4); simbolo(X, p, k, sz, "stadio", 1, "stadio"); fuochi(X, p, k, now, sz / 26); if (z >= 3) etichetta(X, p, k, L(`Mondiali in ${mo[3]} · ${mo[2]}`, `World Cup in ${mo[4]} · ${mo[2]}`), 16, COL.oro, 1); }
       else if (p) { X.beginPath(); X.arc(p[0], p[1], 4 / k, 0, Math.PI * 2); X.fillStyle = COL.oro; X.fill(); }
     }
+    // feste ed eventi nei paesi: come i Mondiali, disegno da medio zoom e punto dorato da lontano
+    for (const f of cache.feste) {
+      const p = P(f.ll);
+      if (p && z >= 2) { const sz = Math.min(64, 26 + (z - 2) * 4); simbolo(X, p, k, sz, "stadio", 1, f.spr); if (f.fuochi) fuochi(X, p, k, now, sz / 26); if (z >= 3) etichetta(X, p, k, L(f.it, f.en), 16, COL.oro, 1); }
+      else if (p) { X.beginPath(); X.arc(p[0], p[1], 4 / k, 0, Math.PI * 2); X.fillStyle = COL.oro; X.fill(); }
+    }
     // monumenti: solo da vicino, con dissolvenza
     if (z >= 3) {
       const a = Math.min(1, (z - 3) / 1.5), size = Math.min(80, 30 + (z - 3) * 6);
@@ -272,10 +321,12 @@
     draw(X, k, now, inFight);
   };
   // animazione (stretti che pulsano, fuochi): ridisegno solo se c'è qualcosa che si muove
+  let meseVisto = null;
   setInterval(() => {
     if (!on || document.hidden || !G.state) return;
-    if (cache.chiusi.length || cache.mondiali || mirini.length) M.render();
+    const m = meseMondo(); if (m !== meseVisto) { meseVisto = m; M.render(); return; } // cambia il mese: feste nuove
+    if (cache.chiusi.length || cache.mondiali || mirini.length || cache.feste.some((f) => f.fuochi)) M.render();
   }, 50);
 
-  window.GD_SIMBOLI = { draw, setMirini(l) { mirini = Array.isArray(l) ? l : []; M.render(); }, set(v) { on = !!v; M.render(); }, get on() { return on; }, MON, STADI, STRETTI, stato: () => (aggiorna(), cache) };
+  window.GD_SIMBOLI = { draw, setMirini(l) { mirini = Array.isArray(l) ? l : []; M.render(); }, set(v) { on = !!v; M.render(); }, get on() { return on; }, MON, STADI, STRETTI, FESTE, OLIMPIADI, stato: () => (aggiorna(), cache) };
 })();

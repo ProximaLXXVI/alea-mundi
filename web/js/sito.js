@@ -736,7 +736,7 @@
   }
   // per la nuova interfaccia (web/js/ui.js): bersagli degli interventi, modalità libera, pannelli del menu
   window.GD_SITO = { bersagli: (t) => bersagli(t), libera: () => libera, openPane: (id) => openPane(id), pane: () => openPaneId, L,
-    openScheda: (o) => openScheda(o), playing: () => playing, stagione: () => ep && ep.stagione, T: (s) => T(s), guarda: () => { $("#intro").classList.add("hidden"); $("#summary").classList.add("hidden"); play(); }, diretta: () => !!dir };
+    openScheda: (o) => openScheda(o), playing: () => playing, stagione: () => ep && ep.stagione, T: (s) => T(s), guarda: () => { $("#intro").classList.add("hidden"); $("#summary").classList.add("hidden"); play(); }, diretta: () => !!dir, mese: () => meseMondo() };
   // ---------- mondo sempre acceso (Andrea 17/11: "non esisteranno più i round… ogni evento dev'essere randomico") ----------
   // Il server calcola mezz'ora di mondo alla volta, ma ogni momento (scontro, notizia) ha il suo orario a caso
   // (server/episodio.js: passo.t e fineRound.tn, secondi dopo ep.at). All'apertura il mondo è già com'è adesso; poi ogni
@@ -821,12 +821,15 @@
   }
   // data del mondo (Andrea 17/11): l'anno è quello del motore, il mese scorre con la mezz'ora
   const MESI = L(["Gennaio", "Febbraio", "Marzo", "Aprile", "Maggio", "Giugno", "Luglio", "Agosto", "Settembre", "Ottobre", "Novembre", "Dicembre"], ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]);
-  function dataMondo() {
-    const r = G.state.round;
-    if (!dir || !ep || !ep.round) return String(anno(r));
+  // mese del mondo (0 = gennaio), null fuori dalla diretta: lo usano anche le feste sulla mappa (web/js/simboli.js)
+  function meseMondo() {
+    if (!dir || libera || !ep || !ep.round || !G.state) return null;
     const f = (Date.now() - new Date(ep.at).getTime() - 240e3) / 1650e3;
-    const m = r > ep.round[1] ? 0 : Math.max(0, Math.min(11, Math.floor(f * 12)));
-    return `${MESI[m]} ${anno(r)}`;
+    return G.state.round > ep.round[1] ? 0 : Math.max(0, Math.min(11, Math.floor(f * 12)));
+  }
+  function dataMondo() {
+    const r = G.state.round, m = meseMondo();
+    return m == null ? String(anno(r)) : `${MESI[m]} ${anno(r)}`;
   }
   function explore() {
     if (dir) return; // in diretta il mondo è già com'è adesso
