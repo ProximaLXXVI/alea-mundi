@@ -321,7 +321,7 @@
       // 2. nuove tratte: obiettivo tra 10 e 36 secondo quanti imperi restano (il commercio è tra imperi diversi);
       //    finché sono poche ne nascono fino a 5 a round, poi 2
       const owners = Object.keys(agg).length;
-      const target = Math.min(36, Math.max(10, Math.ceil(owners / 4)));
+      const target = Math.min(72, Math.max(22, Math.ceil(owners / 2))); // rete fitta (Andrea 17/11; prima 10–36)
       let made = 0;
       const linked = (a, b) => e.r.some((t) => (own[t.a] === a && own[t.b] === b) || (own[t.a] === b && own[t.b] === a));
       const pacts = [];
@@ -339,7 +339,7 @@
           : any([`Riapertura dei commerci dopo la pace: ${NOME[t.k]} ${this.routeName(t)}`, `Normalizzazione dei rapporti: ${NOME[t.k]} ${this.routeName(t)}`]), big(own[t.a]) ? own[t.a] : own[t.b], t.v < 30);
       }
       const legali = () => e.r.filter((t) => t.k !== "nero").length;
-      for (let i = 0; i < 10 && legali() < target && made < (legali() < target * 0.6 ? 5 : 2); i++) {
+      for (let i = 0; i < 10 && legali() < target && made < (legali() < target * 0.6 ? 7 : 3); i++) {
         const t = this.newRoute(e, agg);
         if (!t) continue;
         made++;
