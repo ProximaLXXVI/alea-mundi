@@ -47,6 +47,8 @@
     return list[list.length - 1];
   };
   const FATT = { mare: 0.6, terra: 0.5, aria: 0.35 };
+  // nomi delle epidemie: inventati, mai legati a un luogo o a un popolo
+  const MALI = ["la febbre grigia", "la tosse nera", "l'influenza rossa", "il morbo del sonno", "la febbre delle paludi", "la peste bianca", "il virus Kappa", "la febbre emorragica", "il morbo azzurro", "l'influenza del Nord"];
   const NOME = { mare: "rotta navale", terra: "corridoio", aria: "tratta aerea" };
 
   Object.assign(G, {
@@ -191,6 +193,82 @@
       return t;
     },
     // fine round: tratte che nascono, si chiudono, eventi. Le notizie finiscono in ev come gli altri eventi.
+    // ---------- epidemie (Andrea 17/11: "pestilenze") ----------
+    // Nascono in un paese a caso (più probabile dove vive tanta gente) e viaggiano lungo le tratte commerciali aperte,
+    // più di rado oltre un confine di terra. Chi è colpito ha forza −15% e perde stabilità finché guarisce (3–5 round),
+    // poi resta immune per un po'. Al massimo due epidemie insieme. Si accende con settings.epidemie (sito e server).
+    // Stato in state.epi: { seq, l: [{ id, m (indice del nome), c (paesi colpiti) }], inf: { o: { e, until } }, imm: { o: round } }
+    rollEpidemie(ev) {
+      const st = this.state, r = st.round, own = st.owner;
+      const E = st.epi || (st.epi = { seq: 1, l: [], inf: {}, imm: {} });
+      const vivi = new Set(this.owners()), LAB = "Epidemia";
+      const big = (o) => this.ownedBy(o).length && this.isSig(o);
+      const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+      const colpisci = (o, x) => {
+        const dur = 3 + rnd(3);
+        E.inf[o] = { e: x.id, until: r + dur };
+        st.mods[o] = (st.mods[o] || []).filter((m) => m.label !== LAB);
+        st.mods[o].push({ m: 0.85, until: r + dur, label: LAB });
+        if (st.pol && st.pol[o]) st.pol[o].stab = Math.max(0, st.pol[o].stab - 6);
+        x.c++;
+      };
+      // guarigioni: immuni per 20 round
+      for (const o of Object.keys(E.inf)) if (!vivi.has(o) || E.inf[o].until <= r) { delete E.inf[o]; if (vivi.has(o)) E.imm[o] = r + 20; }
+      for (const o of Object.keys(E.imm)) if (E.imm[o] <= r || !vivi.has(o)) delete E.imm[o];
+      const libero = (o) => o != null && vivi.has(o) && !E.inf[o] && !E.imm[o];
+      // contagio: lungo le tratte aperte (30% a round per tratta), oltre il confine (5% per vicino)
+      const nuovi = [];
+      for (const o of Object.keys(E.inf)) {
+        const x = E.l.find((y) => y.id === E.inf[o].e);
+        if (!x || x.c >= 14) continue;
+        for (const t of this.state.eco ? this.state.eco.r : []) {
+          if (!this.routeLive(t) || this.routeState(t) !== "ok") continue;
+          const q = own[t.a] === o ? own[t.b] : own[t.b] === o ? own[t.a] : null;
+          if (!libero(q) || nuovi.some((n) => n.q === q) || Math.random() >= 0.3) continue;
+          nuovi.push({ q, x, t });
+        }
+        if (Math.random() < 0.5) {
+          const vic = new Set();
+          for (const id of this.ownedBy(o)) for (const d of this.adj[id] || []) if (own[d] !== o) vic.add(own[d]);
+          for (const q of vic) if (libero(q) && !nuovi.some((n) => n.q === q) && Math.random() < 0.1) nuovi.push({ q, x, t: null });
+        }
+      }
+      const KIND = { mare: "la rotta navale", terra: "il corridoio", aria: "la tratta aerea", nero: "la rotta del contrabbando" };
+      for (const n of nuovi.slice(0, 4)) {
+        colpisci(n.q, n.x);
+        const M = cap(MALI[n.x.m]), nq = this.name(n.q);
+        const text = n.t ? `${M} arriva ${this.prep("in", nq)} lungo ${KIND[n.t.k] || "la tratta"} ${this.routeName(n.t)}` : `${M} si allarga ${this.prep("in", nq)}`;
+        ev.push(Object.assign({ type: "epidemia", o: n.q, ids: this.ownedBy(n.q), text, minor: !big(n.q) }, n.t ? { route: n.t.id } : {}));
+      }
+      // fine: nessun paese ancora malato
+      E.l = E.l.filter((x) => {
+        if (Object.values(E.inf).some((v) => v.e === x.id)) return true;
+        if (x.c >= 2) {
+          const text = `Fine dell'epidemia: ${MALI[x.m]} ha colpito ${x.c} paesi`;
+          ev.push({ type: "epidemia", o: x.o, ids: [], text, minor: x.c < 4 });
+          if (x.c >= 4) this.chron(x.o, text, "epidemia");
+        }
+        return false;
+      });
+      // nuova epidemia: 6% a round (circa tre al giorno nel mondo live), al massimo due insieme
+      if (E.l.length < 2 && Math.random() < 0.06) {
+        const ids = Object.keys(own);
+        let tot = 0; for (const id of ids) tot += Math.sqrt(META[id].pop || 1);
+        let z = Math.random() * tot, id0 = ids[0];
+        for (const id of ids) { z -= Math.sqrt(META[id].pop || 1); if (z <= 0) { id0 = id; break; } }
+        const o = own[id0];
+        if (libero(o)) {
+          const usate = new Set(E.l.map((x) => x.m));
+          const scelte = MALI.map((_, i) => i).filter((i) => !usate.has(i));
+          const x = { id: E.seq++, m: any(scelte), c: 0, o };
+          E.l.push(x);
+          colpisci(o, x);
+          const text = `Nuova epidemia ${this.prep("in", this.name(o))}: ${MALI[x.m]}`;
+          ev.push({ type: "epidemia", o, ids: this.ownedBy(o), text, minor: false });
+          if (big(o)) this.chron(o, text, "epidemia");
+        }
+      }
+    },
     rollTrade(ev) {
       const st = this.state, own = st.owner, r = st.round, e = this.eco();
       e.of = e.of || {};

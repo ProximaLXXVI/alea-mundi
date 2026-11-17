@@ -174,7 +174,7 @@
       void io;
       chiudi();
       toast(k === "missile" ? L(`🚀 Missile in volo verso ${scelto.t}! Impatto tra circa 2 ore: chiunque può difenderlo o rinforzarlo.`, `🚀 Missile flying to ${scelto.t}! Impact in about 2 hours: anyone can defend or reinforce it.`)
-        : L(`${ICONA[k] || ""} Fatto! Lo vedrai in onda all'inizio del prossimo turno.`, `${ICONA[k] || ""} Done! You will see it on air at the start of the next turn.`));
+        : L(`${ICONA[k] || ""} Fatto! Lo vedrai in onda entro mezz'ora.`, `${ICONA[k] || ""} Done! You will see it on air within half an hour.`));
       U().load();
       if (window.GD_ADESSO) window.GD_ADESSO.aggiorna();
     };
@@ -188,14 +188,26 @@
   // (alea.visto = { s: stagione, r: round }). Filtri per tipo; un tocco porta il globo sul paese e ne apre la scheda.
   // Le battaglie dell'ultimo turno si rivedono da qui. I controlli di riproduzione compaiono solo mentre si rivede.
   const SITO = () => window.GD_SITO;
-  const KI = { elim: "⚔️", fall: "🏚️", rival: "🔥", civil: "💥", coup: "🎖️", rise: "🌱", exit: "✂️", reborn: "🕊️", merge: "🤝", plan: "🗺️", coal: "🛡️", leader: "👤", eq: "🧊", war: "⚔️", attacco: "🚀", viewer: "🎲" };
+  const KI = { elim: "⚔️", fall: "🏚️", rival: "🔥", civil: "💥", coup: "🎖️", rise: "🌱", exit: "✂️", reborn: "🕊️", merge: "🤝", plan: "🗺️", coal: "🛡️", leader: "👤", eq: "🧊", war: "⚔️", attacco: "🚀", viewer: "🎲", epidemia: "🦠" };
   const FILTRI = [
     ["tutte", L("Tutte", "All"), null],
     ["guerre", L("Guerre", "Wars"), ["elim", "fall", "rival", "civil", "war", "attacco"]],
     ["stati", L("Nuovi stati", "New states"), ["rise", "exit", "reborn", "merge", "fed"]],
     ["politica", L("Politica", "Politics"), ["coup", "leader", "plan", "coal", "eq", "election", "govcrisis", "viewer"]],
+    ["epidemie", L("Epidemie", "Epidemics"), ["epidemia", "crisis"]],
   ];
-  const visto = () => { try { return JSON.parse(localStorage.getItem("alea.visto")) || null; } catch (e) { return null; } };
+  // mondo sempre acceso: la base del conteggio si legge una volta all'apertura (quello che è successo mentre eri via);
+  // mentre sei dentro al mondo e guardi, il segno si sposta da solo, così alla prossima visita contano solo le novità
+  const vistoLS = () => { try { return JSON.parse(localStorage.getItem("alea.visto")) || null; } catch (e) { return null; } };
+  let base = vistoLS();
+  const visto = () => base;
+  const segna = (st, sito) => { try { localStorage.setItem("alea.visto", JSON.stringify({ s: sito && sito.stagione(), r: st.round })); } catch (e) { /* niente */ } };
+  setInterval(() => {
+    const sito = SITO();
+    if (!sito || !sito.diretta || !sito.diretta() || sito.libera() || document.hidden || !G.state) return;
+    if (!document.getElementById("intro").classList.contains("hidden")) return;
+    segna(G.state, sito);
+  }, 5000);
   function nuove() {
     const st = G.state, sg = SITO() && SITO().stagione();
     if (!st || !st.chron) return [];
@@ -260,13 +272,16 @@
     }
     if (!vis.length) ul.append(el("p", "agvuoto", L("Nessuna notizia di questo tipo.", "No stories of this kind.")));
     kids.push(ul);
-    const g = el("button", "agok", L("▶ Rivedi le battaglie dell'ultimo turno", "▶ Replay the last turn's battles")); g.type = "button";
-    g.onclick = () => { cuBox.classList.add("hidden"); if (sito) sito.guarda(); };
-    kids.push(g);
+    if (!(sito && sito.diretta && sito.diretta())) { // mondo sempre acceso: non ci sono turni da rivedere
+      const g = el("button", "agok", L("▶ Rivedi le battaglie dell'ultimo turno", "▶ Replay the last turn's battles")); g.type = "button";
+      g.onclick = () => { cuBox.classList.add("hidden"); if (sito) sito.guarda(); };
+      kids.push(g);
+    }
     corpo.replaceChildren(...kids);
     cuBox.classList.remove("hidden");
     // letto: da adesso contano solo le notizie nuove
-    try { localStorage.setItem("alea.visto", JSON.stringify({ s: sito && sito.stagione(), r: st.round })); } catch (e) { /* niente */ }
+    base = { s: sito && sito.stagione(), r: st.round };
+    segna(st, sito);
     aggiornaCu();
   }
   cu.onclick = () => { filtro = "tutte"; apriCu(); };

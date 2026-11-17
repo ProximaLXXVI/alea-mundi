@@ -58,6 +58,7 @@
     s.rivals = true; // rivalità storiche (nemici giurati)
     s.blackMarket = true; // mercato nero sulle rotte chiuse da guerre ed embarghi (js/economia.js, Andrea 14/11)
     s.endings = true; // leader con carattere, paura, coalizioni per affinità, pace universale ed equilibrio (js/potenze.js, Andrea 14/11)
+    s.epidemie = true; // epidemie che viaggiano lungo le tratte (js/economia.js, Andrea 17/11)
     s.capitalFall = "real"; // perdere la capitale: territori recenti liberi, governo in esilio nel più popoloso dei fedeli // un dado in più per alleato vicino al fronte (max 2), contano i 3 migliori
   };
   // regole del mondo live (Andrea 16/11): un turno ogni 30 minuti con 5 scontri, stagione di circa una settimana.

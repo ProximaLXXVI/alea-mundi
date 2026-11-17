@@ -440,3 +440,6 @@ body:has(.fight:not(.hidden)) .ctrl, body:has(.stepbar:not(.hidden)) .ctrl { bot
   body:has(.scheda:not(.hidden)) #adesso, body:has(.scheda:not(.hidden)) .cub { display: none; }
 }
 @media (max-width: 760px) { .hud .next:not(:has(.seg)) { display: none; } }
+
+/* mondo sempre acceso: durante lo scontro il pulsante delle notizie si toglie di mezzo */
+body:has(.fight:not(.hidden)) .cub { display: none; }

@@ -1555,6 +1555,7 @@
         this.rollNs(ev, used, mkAgg()); this.rollLeaders(ev, used, mkAgg()); this.rollCoalitions(ev, used, mkAgg()); this.rollPace(ev, used, mkAgg());
       }
       if (E.economy && this.rollTrade) this.rollTrade(ev); // tratte commerciali (js/economia.js)
+      if (this.settings.epidemie && this.rollEpidemie) this.rollEpidemie(ev); // epidemie lungo le tratte (js/economia.js)
       for (const e of ev) if (e.from && e.from !== e.o && !this.ownedBy(e.from).length) st.eliminated[e.from] = { round: st.round, by: e.o };
       for (const e of ev) { if (e.from) this.updateTitle(e.from, true); if (e.o && e.type !== "coup") this.updateTitle(e.o, true); }
       for (const o of this.owners()) {

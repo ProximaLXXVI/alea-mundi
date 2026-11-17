@@ -201,7 +201,7 @@
     // come si fanno punti
     kids.push(el("h3", null, L("Come guadagni punti", "How to earn points")));
     const come = el("ul", "mecome");
-    for (const t of [L(`+${io.giornaliero || 5} ogni giorno in cui torni`, `+${io.giornaliero || 5} every day you come back`), L("+10 se indovini chi cresce di più nel prossimo turno, +3 se cresce", "+10 if you pick who grows the most next turn, +3 if it grows")]) come.append(el("li", null, t));
+    for (const t of [L(`+${io.giornaliero || 5} ogni giorno in cui torni`, `+${io.giornaliero || 5} every day you come back`), L("+10 se indovini chi cresce di più nella prossima mezz'ora, +3 se cresce", "+10 if you pick who grows the most in the next half hour, +3 if it grows")]) come.append(el("li", null, t));
     kids.push(come);
     // codice per un altro dispositivo
     kids.push(el("h3", null, L("Su un altro dispositivo", "On another device")));

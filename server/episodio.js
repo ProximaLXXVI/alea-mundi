@@ -135,8 +135,11 @@ async function main() {
   if (!G.storia()) throw new Error("La partita pubblica deve essere in modalità Storia");
   const s = G.settings;
   const LIVE = process.argv.includes("--live"); // mondo live (Andrea 16/11): turni da 5 scontri, stallo al fronte (genera.regoleLive)
-  if (LIVE) genera.regoleLive(G);
-  else genera.regole(G); // economia, somma dei dadi, difensore che respinge (server/genera.js)
+  if (LIVE) {
+    genera.regoleLive(G);
+    // mondo sempre acceso (Andrea 17/11): le guerre arrivano "ogni tot, a caso": da 3 a 7 scontri per mezz'ora (media 5)
+    s.fightsPerRound = 3 + Math.floor(Math.random() * 5);
+  } else genera.regole(G); // economia, somma dei dadi, difensore che respinge (server/genera.js)
 
   // i round si giocano con lo stesso codice della modalità libera del sito (server/genera.js)
   const coda = await leggiCoda();
@@ -164,6 +167,7 @@ async function main() {
     v: VERSIONE, id, stagione: partita.stagione, episodio: partita.episodio, at: ora.toISOString(), live: LIVE || undefined,
     round, inizio, passi, classifica: classifica(G), fine, interventi: fatti.eseguiti, scartati: fatti.scartati, attacchi: impatti.risolti,
   };
+  if (LIVE) orari(passi);
   // bandiere composte degli stati nati in partita, disegnate qui (il sito non scarica le figure araldiche)
   try { episodio.bandiere = bandiereEpisodio(G, P, episodio, DATI); } catch (e) { console.log("bandiere composte non disegnate:", e.message); }
 
@@ -186,6 +190,32 @@ async function main() {
   const scontri = passi.filter((p) => p.k === "scontro").length;
   if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, "fatto=1\n");
   console.log(`${id}: round ${r0}–${G.state.round - 1}, ${scontri} scontri, ${classifica(G).imperi} imperi` + (fine ? ` · STAGIONE FINITA, vince ${fine.nome}` : ""));
+}
+
+// mondo sempre acceso (Andrea 17/11: "non esisteranno più i round… ogni evento dev'essere randomico"): il server calcola
+// la mezz'ora tutta insieme, ma ogni momento (scontro, notizia) riceve un orario a caso dentro la mezz'ora dopo la
+// pubblicazione, e il sito lo mostra solo quando arriva. t = secondi dopo episodio.at.
+//   passo.t            quando il passo cambia il mondo (scontri, interventi, fine round)
+//   fineRound.tn       [[t, [indici delle notizie]], …]: ogni notizia importante ha il suo momento; i commerci in un solo dispaccio
+const FINESTRA = [240, 1890]; // la pubblicazione arriva 2–3 minuti dopo il calcolo, il turno dopo circa 33 minuti dopo
+function orari(passi) {
+  const momenti = [];
+  for (const p of passi) {
+    if (p.k !== "fineRound") { momenti.push({ p }); continue; }
+    const ev = p.eventi || [], tr = [], gruppi = [];
+    ev.forEach((e, i) => { if (e.minor) return; if (e.type === "trade") tr.push(i); else if (gruppi.length < 6) gruppi.push([i]); });
+    if (tr.length) gruppi.splice(Math.floor(Math.random() * (gruppi.length + 1)), 0, tr);
+    if (!gruppi.length) momenti.push({ p, g: [] });
+    for (const g of gruppi) momenti.push({ p, g });
+  }
+  // orari a caso, ordinati, con almeno 45 secondi tra un momento e l'altro (uno scontro sullo schermo dura circa 20 secondi)
+  const [a, b] = FINESTRA, n = momenti.length, gap = Math.min(45, (b - a) / Math.max(1, n));
+  const libero = b - a - gap * (n - 1);
+  const x = Array.from({ length: n }, () => Math.random() * libero).sort((p, q) => p - q).map((v, i) => Math.round(a + v + gap * i));
+  momenti.forEach((m, i) => {
+    if (m.g) { if (m.p.t == null) { m.p.t = x[i]; m.p.tn = []; } if (m.g.length) m.p.tn.push([x[i], m.g]); }
+    else m.p.t = x[i];
+  });
 }
 
 function quoteStagione(G) {

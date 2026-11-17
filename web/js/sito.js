@@ -255,6 +255,7 @@
     const rr = Math.min(r, ep.round[1]), m = $("#epMeta");
     m.setAttribute("aria-label", L(`Stagione ${ep.stagione}, ${EPI()} ${ep.episodio}, anno ${anno(rr)}, round ${rr}`, `Season ${ep.stagione}, ${EPI()} ${ep.episodio}, year ${anno(rr)}, round ${rr}`));
     if (libera) { m.replaceChildren(seg(L("La tua partita", "Your game"), "S" + ep.stagione), seg(L("Anno", "Year"), String(anno(rr))), seg("Round", String(rr))); return; }
+    if (dir) { const d = dataMondo(); if (m.dataset.d !== d + ep.stagione) { m.dataset.d = d + ep.stagione; m.replaceChildren(seg(L("Stagione", "Season"), String(ep.stagione)), seg(L("Nel mondo", "In the world"), d)); m.setAttribute("aria-label", L(`Stagione ${ep.stagione}, ${d}`, `Season ${ep.stagione}, ${d}`)); } return; }
     m.replaceChildren(seg(L("Stagione", "Season"), String(ep.stagione)), seg(cap(EPI()), String(ep.episodio)), seg(L("Anno", "Year"), String(anno(rr))));
   }
   function setProgress(i) { $("#progBar").style.width = Math.round((i / ep.passi.length) * 100) + "%"; }
@@ -341,8 +342,8 @@
     if (!last) { await W(900); $("#why").replaceChildren(B(L("Parità", "Stalemate")), L("Le forze si equivalgono: lo scontro riprende", "The forces are evenly matched: fighting resumes")); await W(900); }
   }
 
-  const KIT = { secession: "Indipendenza", revolt: "Insurrezione", civil: "Guerra civile", merge: "Unione", coup: "Cambio di regime", boom: "Congiuntura favorevole", crisis: "Calamità", rise: "Proclamazione", fall: "Collasso", election: "Elezioni", govcrisis: "Crisi di governo", war: "Guerra", ally: "Diplomazia", peace: "Pace", truce: "Armistizio", breach: "Violazione dei trattati", fed: "Unificazione", exit: "Secessione", unrest: "Disordini", reborn: "Restaurazione", trade: "Commercio", blockade: "Blocco navale", hijack: "Dirottamento", sabotage: "Sabotaggio", embargo: "Embargo", storm: "Rotte interrotte", tradeclose: "Commercio interrotto", mio: "★ Il tuo paese", viewer: "Intervento degli spettatori", reazione: "Il mondo reagisce", attacco: "Impatto", difesa: "Intercettato", rival: "Rivalità storica", nero: "Mercato nero", plan: "Piano di conquista", coal: "Coalizione", leader: "Al potere", eq: "Guerra fredda", end: "Fine della stagione" };
-  const KEN = { secession: "Independence", revolt: "Uprising", civil: "Civil war", merge: "Union", coup: "Regime change", boom: "Windfall", crisis: "Calamity", rise: "Proclamation", fall: "Collapse", election: "Elections", govcrisis: "Government crisis", war: "War", ally: "Diplomacy", peace: "Peace", truce: "Armistice", breach: "Treaty violation", fed: "Unification", exit: "Secession", unrest: "Unrest", reborn: "Restoration", trade: "Trade", blockade: "Naval blockade", hijack: "Hijacking", sabotage: "Sabotage", embargo: "Embargo", storm: "Routes disrupted", tradeclose: "Trade halted", mio: "★ Your country", viewer: "Viewers' intervention", reazione: "The world reacts", attacco: "Impact", difesa: "Intercepted", rival: "Historic rivalry", nero: "Black market", plan: "Conquest plan", coal: "Coalition", leader: "In power", eq: "Cold war", end: "End of the season" };
+  const KIT = { secession: "Indipendenza", revolt: "Insurrezione", civil: "Guerra civile", merge: "Unione", coup: "Cambio di regime", boom: "Congiuntura favorevole", crisis: "Calamità", rise: "Proclamazione", fall: "Collasso", election: "Elezioni", govcrisis: "Crisi di governo", war: "Guerra", ally: "Diplomazia", peace: "Pace", truce: "Armistizio", breach: "Violazione dei trattati", fed: "Unificazione", exit: "Secessione", unrest: "Disordini", reborn: "Restaurazione", trade: "Commercio", blockade: "Blocco navale", hijack: "Dirottamento", sabotage: "Sabotaggio", embargo: "Embargo", storm: "Rotte interrotte", tradeclose: "Commercio interrotto", mio: "★ Il tuo paese", viewer: "Intervento degli spettatori", reazione: "Il mondo reagisce", attacco: "Impatto", difesa: "Intercettato", rival: "Rivalità storica", nero: "Mercato nero", plan: "Piano di conquista", coal: "Coalizione", leader: "Al potere", eq: "Guerra fredda", end: "Fine della stagione", epidemia: "Epidemia" };
+  const KEN = { secession: "Independence", revolt: "Uprising", civil: "Civil war", merge: "Union", coup: "Regime change", boom: "Windfall", crisis: "Calamity", rise: "Proclamation", fall: "Collapse", election: "Elections", govcrisis: "Government crisis", war: "War", ally: "Diplomacy", peace: "Peace", truce: "Armistice", breach: "Treaty violation", fed: "Unification", exit: "Secession", unrest: "Unrest", reborn: "Restoration", trade: "Trade", blockade: "Naval blockade", hijack: "Hijacking", sabotage: "Sabotage", embargo: "Embargo", storm: "Routes disrupted", tradeclose: "Trade halted", mio: "★ Your country", viewer: "Viewers' intervention", reazione: "The world reacts", attacco: "Impact", difesa: "Intercepted", rival: "Historic rivalry", nero: "Black market", plan: "Conquest plan", coal: "Coalition", leader: "In power", eq: "Cold war", end: "End of the season", epidemia: "Epidemic" };
   // tempo di lettura: più lungo per i testi lunghi; Invio, → o un clic passano subito alla notizia dopo
   const readMs = (s) => Math.max(4500, Math.min(9000, 3000 + 45 * String(s || "").length));
   let newsNext = null;
@@ -352,10 +353,10 @@
     $("#newsT").textContent = e.tx || T(e.text);
     const ids = e.ids || (e.o != null ? G.ownedBy(e.o) : []);
     const ph = window.innerWidth < 760;
-    const z = ids.length ? M.focus(ids, REDUCE ? 0 : 800 / speed, { top: ph ? 230 : 190, bottom: ph ? 90 : 110, maxZoom: 10 }) : Promise.resolve();
+    const z = ids.length ? fuoco(ids, REDUCE ? 0 : 800 / speed, { top: ph ? 230 : 190, bottom: ph ? 90 : 110, maxZoom: 10 }) : Promise.resolve();
     const n = $("#news"); n.classList.remove("hidden"); n.style.animation = "none"; void n.offsetWidth; n.style.animation = "";
     await z;
-    const col = e.type === "mio" || e.type === "viewer" || e.type === "reazione" || e.type === "difesa" || e.type === "end" ? "#ffd36b" : ["attacco", "plan", "coal", "crisis", "war", "breach", "civil", "unrest", "blockade", "hijack", "sabotage", "embargo", "tradeclose"].includes(e.type) ? "#ff6b6b" : ["ally", "peace", "truce", "trade"].includes(e.type) ? "#7fc8ff" : "#ffd36b";
+    const col = e.type === "mio" || e.type === "viewer" || e.type === "reazione" || e.type === "difesa" || e.type === "end" ? "#ffd36b" : ["attacco", "plan", "coal", "crisis", "epidemia", "war", "breach", "civil", "unrest", "blockade", "hijack", "sabotage", "embargo", "tradeclose"].includes(e.type) ? "#ff6b6b" : ["ally", "peace", "truce", "trade"].includes(e.type) ? "#7fc8ff" : "#ffd36b";
     M.flash(ids, col, 2200 / speed);
     for (const r of e.routes || (e.route ? [e.route] : [])) if (window.GD_ROTTE) window.GD_ROTTE.hot(r, col);
     const ms = readMs($("#newsT").textContent);
@@ -367,6 +368,13 @@
     n.classList.add("hidden");
   }
 
+  // in diretta la telecamera va sull'evento solo se non stai esplorando tu (scheda aperta o mappa toccata da poco)
+  let toccata = 0;
+  for (const t of ["pointerdown", "wheel", "touchstart"]) addEventListener(t, (e) => { if (e.target && e.target.closest && e.target.closest("#map")) toccata = Date.now(); }, { passive: true, capture: true });
+  function fuoco(ids, ms, opt) {
+    if (inDiretta() && (schedaO != null || Date.now() - toccata < 12000)) return Promise.resolve();
+    return M.focus(ids, ms, opt);
+  }
   // applica le differenze di un passo; se cambia l'elenco dei territori in gioco ricalcola i confinanti
   function applyPatch(patch) {
     const n0 = Object.keys(G.state.owner).length;
@@ -418,7 +426,7 @@
     $("#why").append(front(f));
     say(L(`${G.name(f.ao)} attacca ${G.name(f.do)}`, `${NP(f.ao)} attacks ${NP(f.do)}`));
     M.setFight({ a: f.a, d: f.d });
-    await M.focus([...G.takeBlock(f.a, f.ao), ...G.takeBlock(f.d, f.do)], REDUCE ? 0 : 1100 / speed, { top: 80, bottom: window.innerWidth < 760 ? 300 : 280, maxZoom: 14 });
+    await fuoco([...G.takeBlock(f.a, f.ao), ...G.takeBlock(f.d, f.do)], REDUCE ? 0 : 1100 / speed, { top: 80, bottom: window.innerWidth < 760 ? 300 : 280, maxZoom: 14 });
     await W(2800); // tempo per leggere bandiere e casus belli
     // II · battaglia
     stage(2);
@@ -505,7 +513,7 @@
 
   let playing = false;
   async function play() {
-    if (playing || !ep) return;
+    if (playing || !ep || (dir && !libera)) return; // mondo sempre acceso: niente replica dei turni
     playing = true; skipping = false; paused = false; setPauseBtn(); closeScheda();
     document.body.classList.add("playing");
     resetToStart();
@@ -728,8 +736,100 @@
   }
   // per la nuova interfaccia (web/js/ui.js): bersagli degli interventi, modalità libera, pannelli del menu
   window.GD_SITO = { bersagli: (t) => bersagli(t), libera: () => libera, openPane: (id) => openPane(id), pane: () => openPaneId, L,
-    openScheda: (o) => openScheda(o), playing: () => playing, stagione: () => ep && ep.stagione, T: (s) => T(s), guarda: () => { $("#intro").classList.add("hidden"); $("#summary").classList.add("hidden"); play(); } };
+    openScheda: (o) => openScheda(o), playing: () => playing, stagione: () => ep && ep.stagione, T: (s) => T(s), guarda: () => { $("#intro").classList.add("hidden"); $("#summary").classList.add("hidden"); play(); }, diretta: () => !!dir };
+  // ---------- mondo sempre acceso (Andrea 17/11: "non esisteranno più i round… ogni evento dev'essere randomico") ----------
+  // Il server calcola mezz'ora di mondo alla volta, ma ogni momento (scontro, notizia) ha il suo orario a caso
+  // (server/episodio.js: passo.t e fineRound.tn, secondi dopo ep.at). All'apertura il mondo è già com'è adesso; poi ogni
+  // momento va in onda quando arriva il suo orario. Se non lo stai guardando (schermata iniziale, scheda del browser in
+  // secondo piano, molto in ritardo) si applica senza animazione e lo ritrovi in "Mentre eri via".
+  let dir = null; // { mom: [{ at (ms), i (passo), patch | g (notizie) }], k: prossimo momento, occ: in onda, nuovo: calcolo successivo }
+  const inDiretta = () => !!(dir && !libera && !playing);
+  function momenti(e) {
+    const out = [], at0 = new Date(e.at).getTime();
+    e.passi.forEach((p, i) => {
+      out.push({ at: p.t == null ? 0 : at0 + p.t * 1000, i, patch: true }); // senza orario (calcoli vecchi): già successo
+      for (const [t, g] of p.tn || []) out.push({ at: at0 + t * 1000, i, g });
+    });
+    return out.sort((a, b) => a.at - b.at || (b.patch ? 1 : 0) - (a.patch ? 1 : 0));
+  }
+  function avviaDiretta() {
+    dir = { mom: momenti(ep), k: 0, occ: false, nuovo: null };
+    battito();
+    setInterval(battito, 1000);
+  }
+  // un momento senza animazione: cambia il mondo e lascia la riga nel registro
+  function inSilenzio(m) {
+    const p = ep.passi[m.i];
+    if (!m.patch) return;
+    if (p.k === "scontro") {
+      const nA = cap(NP(p.f.ao)), nD = cap(NP(p.f.do)), o = p.out;
+      applyPatch(p.patch);
+      feed(G.state.round, [B(nA), " ⚔ ", B(nD), o.taken.length ? (o.win === p.f.ao ? L(" · annessione", " · annexation") : L(" · controffensiva", " · counteroffensive")) : o.hold ? L(" · stallo al fronte", " · stalemate") : L(" · offensiva respinta", " · offensive repelled")]);
+      return;
+    }
+    applyPatch(p.patch);
+    for (const e of p.eventi || []) if (!e.minor) feed(p.round || G.state.round, [T(e.text)], "ev");
+  }
+  function mondoAggiornato() { G.buildAdj(); M.rebuild(); updateBoard(); setMeta(); }
+  // un momento in onda: lo scontro con i dadi, oppure le notizie (una alla volta, ognuna al suo orario)
+  async function inOnda(m) {
+    const p = ep.passi[m.i];
+    if (m.patch) {
+      if (p.k === "scontro") return playFight(p);
+      if (p.k === "spettatori") return playSpettatori(p);
+      applyPatch(p.patch); mondoAggiornato();
+      for (const e of p.eventi || []) if (!e.minor) feed(p.round, [T(e.text)], "ev");
+      return;
+    }
+    const evs = m.g.map((j) => p.eventi[j]).filter(Boolean);
+    if (evs.length > 1 && evs.every((e) => e.type === "trade")) {
+      await news({ type: "trade", tx: L(`${evs.length} accordi commerciali: `, `${evs.length} trade deals: `) + evs.slice(0, 3).map((e) => T(e.text)).join(" · ") + (evs.length > 3 ? " …" : ""), ids: [...new Set(evs.flatMap((e) => (e.o != null ? G.ownedBy(e.o) : [])))], routes: evs.map((e) => e.route).filter(Boolean) });
+    } else for (const e of evs) await news(e);
+    await mioDopo(null);
+  }
+  // si sta guardando? (pagina in primo piano, dentro il mondo, nessuna finestra aperta sopra)
+  const dentro = () => !document.hidden && $("#intro").classList.contains("hidden");
+  const guardando = () => dentro() && !document.querySelector(".overlay:not(.hidden):not(#intro)");
+  async function battito() {
+    if (!dir || libera || playing || dir.occ) return;
+    const now = Date.now();
+    let cambiato = false;
+    // calcolo nuovo arrivato: quello che resta del vecchio va in silenzio, poi si riparte dal nuovo (stato del server)
+    if (dir.nuovo) {
+      const { u, e } = dir.nuovo;
+      dir.nuovo = null;
+      while (dir.k < dir.mom.length) inSilenzio(dir.mom[dir.k++]);
+      ultimo = u; ep = e; setBandiere(e);
+      G.state = P.clone(e.inizio);
+      dir.mom = momenti(e); dir.k = 0;
+      cambiato = true;
+    }
+    while (dir.k < dir.mom.length && dir.mom[dir.k].at <= now) {
+      const m = dir.mom[dir.k], tardi = now - m.at > 120000;
+      if (!tardi && dentro() && !guardando()) break; // una finestra aperta sopra il mondo: il momento aspetta (al massimo 2 minuti)
+      dir.k++;
+      if (tardi || !guardando()) { inSilenzio(m); cambiato = true; continue; }
+      if (cambiato) { mondoAggiornato(); cambiato = false; }
+      dir.occ = true;
+      try { await inOnda(m); } catch (err) { console.error(err); } finally {
+        dir.occ = false;
+        $("#fight").classList.add("hidden"); M.setFight(null);
+      }
+      return;
+    }
+    if (cambiato) mondoAggiornato();
+  }
+  // data del mondo (Andrea 17/11): l'anno è quello del motore, il mese scorre con la mezz'ora
+  const MESI = L(["Gennaio", "Febbraio", "Marzo", "Aprile", "Maggio", "Giugno", "Luglio", "Agosto", "Settembre", "Ottobre", "Novembre", "Dicembre"], ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]);
+  function dataMondo() {
+    const r = G.state.round;
+    if (!dir || !ep || !ep.round) return String(anno(r));
+    const f = (Date.now() - new Date(ep.at).getTime() - 240e3) / 1650e3;
+    const m = r > ep.round[1] ? 0 : Math.max(0, Math.min(11, Math.floor(f * 12)));
+    return `${MESI[m]} ${anno(r)}`;
+  }
   function explore() {
+    if (dir) return; // in diretta il mondo è già com'è adesso
     // salta subito alla fine dell'episodio: mappa aggiornata
     G.state = P.clone(ep.inizio); startCounts = counts();
     for (const p of ep.passi) P.apply(G.state, p.patch);
@@ -857,6 +957,12 @@
   function tickNext() {
     const n = $("#next");
     if (nuovo || libera) return; // l'avviso del nuovo episodio resta finché non si ricarica
+    if (dir) {
+      // mondo sempre acceso: niente conto alla rovescia, la data del mondo scorre; ogni minuto si cerca il calcolo nuovo
+      n.classList.add("hidden"); setMeta();
+      if (Date.now() - lastCheck > 60000) { lastCheck = Date.now(); checkNew(); }
+      return;
+    }
     if (!ultimo || !ultimo.prossimo) { n.textContent = ""; return; }
     const ms = new Date(ultimo.prossimo).getTime() - Date.now();
     if (ms <= 0) {
@@ -872,6 +978,13 @@
     if (libera) return;
     try {
       const u = await getJSON("dati/ultimo.json");
+      if (dir) {
+        if (u && ultimo && u.id !== ultimo.id && !dir.nuovo && /^episodi\/S\d{2}E\d{3}\.json$/.test(String(u.file))) {
+          const e = await getJSON("dati/" + u.file);
+          if (valid(e)) dir.nuovo = { u, e };
+        }
+        return;
+      }
       if (u && ultimo && u.id !== ultimo.id) {
         ultimo = u; nuovo = true;
         const b = el("button", "newep", L("▶ Nuovo episodio: guardalo ora", "▶ New episode: watch it now"));
@@ -1062,7 +1175,7 @@
     const kids = [];
     if (libera) kids.push(el("p", null, L("Modalità libera: gli interventi sono gratis e vanno in onda all'inizio dei prossimi round.", "Free play: interventions are free and air at the start of your next rounds.")));
     else if (!io) { kids.push(el("p", null, L("Presto potrai spendere i punti dei pronostici per cambiare la partita: sostenere un impero, fomentare disordini, sabotare una tratta, imporre una tregua.", "Soon you will spend your prediction points to change the game: back an empire, stir unrest, sabotage a route, impose a truce."))); body.replaceChildren(...kids); return; }
-    else kids.push(el("p", null, L(`Sei ${io.nome}. Spendi i punti per cambiare la partita: l'intervento va in onda all'inizio del prossimo ${EPI()} (al massimo ${io.max} a ${EPI()}).`, `You are ${io.nome}. Spend points to change the game: your intervention airs at the start of the next ${EPI()} (max ${io.max} per ${EPI()}).`)));
+    else kids.push(el("p", null, L(`Sei ${io.nome}. Spendi i punti per cambiare la partita: l'intervento va in onda entro mezz'ora (al massimo ${io.max} ogni mezz'ora).`, `You are ${io.nome}. Spend points to change the game: your intervention airs within half an hour (max ${io.max} every half hour).`)));
     const tipi = el("div", "sptipi");
     for (const k in INTV.TIPI) {
       const T = INTV.TIPI[k], b = el("button");
@@ -1087,7 +1200,7 @@
           ok.disabled = true;
           if (libera) { freeCoda.push({ n: Date.now() + freeCoda.length, tipo: spTipo, a, b: b2 }); msg.textContent = L("Fatto: va in onda all'inizio dei prossimi round.", "Done: it airs at the start of the next rounds."); ok.disabled = false; return; }
           const r = await api("intervento", { id: myId, tipo: spTipo, a, b: b2 });
-          msg.textContent = r && r.ok ? L(`Fatto! Lo vedrai in onda all'inizio del prossimo ${EPI()}.`, `Done! You will see it on air at the start of the next ${EPI()}.`) : L("Non riuscito: ", "Failed: ") + ((r && r.errore) || "");
+          msg.textContent = r && r.ok ? L("Fatto! Lo vedrai in onda entro mezz'ora.", "Done! You will see it on air within half an hour.") : L("Non riuscito: ", "Failed: ") + ((r && r.errore) || "");
           if (r && r.ok) { spTipo = null; await spRender(true); } else ok.disabled = false;
         };
         kids.push(sel, ok, msg);
@@ -1244,7 +1357,8 @@
       libera = { stagione: s.stagione, episodio: s.episodio }; G.state = s.state;
     } else if (kind === "cont") {
       // stato alla fine dell'episodio ufficiale di oggi
-      G.state = P.clone(ep.inizio); for (const p of ep.passi) P.apply(G.state, p.patch);
+      if (dir) G.state = P.clone(G.state); // il mondo com'è adesso
+      else { G.state = P.clone(ep.inizio); for (const p of ep.passi) P.apply(G.state, p.patch); }
       libera = { stagione: ep.stagione, episodio: 0 };
     } else {
       G.newGame("storia"); libera = { stagione: 1, episodio: 0 };
@@ -1252,7 +1366,7 @@
     $("#freeBox").classList.add("hidden");
     $("#live").classList.remove("on"); $("#liveTxt").textContent = L("GIOCHI TU", "YOU PLAY");
     const b = el("button", "newep", L("Torna alla diretta", "Back to the live show")); b.type = "button"; b.onclick = () => location.reload();
-    $("#next").replaceChildren(b);
+    $("#next").replaceChildren(b); $("#next").classList.remove("hidden");
     await freeNext();
   }
   async function freeNext() {
@@ -1302,18 +1416,18 @@
     set("#trade .legend .k.mare", "Sea"); set("#trade .legend .k.terra", "Land"); set("#trade .legend .k.aria", "Air"); set("#trade .legend .k.nero", "Smuggling");
     set("#trade .legend span:last-child", "value in billions per year · T shows/hides");
     set("#introK", "LOADING…"); set("#intro h1", "The world turns without you");
-    set("#introP", "A new turn every half hour. Sit back and watch, or stick your nose in.");
+    set("#introP", "Wars, epidemics, alliances: something is always happening. Sit back and watch, or stick your nose in.");
     set("#bWatch", "▶ Replay the last turn"); set("#bMap", "Enter the world"); set("#introA", "Everyone's world"); set("#introB", "On your own");
     set("#sumK", "END OF EPISODE"); set("#sumH", "How the world has changed");
     const h3 = document.querySelectorAll("#summary h3"); if (h3[0]) h3[0].textContent = "Most territories"; if (h3[1]) h3[1].textContent = "Key moments";
-    set("#bExplore", "Explore the map"); set("#tabSpect", "Viewers"); set("#spH", "Viewers"); set("#pronH", "Your prediction"); set("#pronQ", "Who will gain the most territories in the next episode?"); set("#bShare", "Share"); set("#mioK", "YOUR COUNTRY"); set("#mioH", "Follow a country"); set("#mioOk", "Follow this country"); set("#mioNo", "Close");
-    set("#mioP", "Pick a country: every episode we tell you what happens to it, who conquers it and when it is free again.");
+    set("#bExplore", "Explore the map"); set("#tabSpect", "Viewers"); set("#spH", "Viewers"); set("#pronH", "Your prediction"); set("#pronQ", "Who will gain the most territories in the next half hour?"); set("#bShare", "Share"); set("#mioK", "YOUR COUNTRY"); set("#mioH", "Follow a country"); set("#mioOk", "Follow this country"); set("#mioNo", "Close");
+    set("#mioP", "Pick a country: we tell you what happens to it, who conquers it and when it is free again.");
     const ms = $("#mioSel"); if (ms) ms.setAttribute("aria-label", "Country to follow"); set("#bReplay", "Replay"); set("#bFree", "🎲 A game of your own"); set("#bPot", "⚔ Take on the bots"); set("#bLive", "Back to the live show");
     set("#freeK", "FREE PLAY"); set("#freeH", "Play yourself: go as far as you like");
     set("#freeP", "You roll the dice: one round at a time, played right here on your device. The official game does not change.");
     attr("#bMode", "aria-label", "Step by step or automatic");
     set("#tabLead", "Leaders"); set("#ldH", "Leaders"); set("#ldA", "In power"); set("#ldB", "The most feared of the season"); attr("#stepBar", "aria-label", "Next step");
-    set("#fCont", "Continue from this episode"); set("#fNew", "New world"); set("#fBack", "Cancel");
+    set("#fCont", "Start from today's world"); set("#fNew", "New world"); set("#fBack", "Cancel");
   }
   async function start() {
     document.title = NOME;
@@ -1357,10 +1471,11 @@
     await preloadFlags(6000);
     M.rebuild(); // disegna gli imperi a bandiere già pronte (senza, la mappa restava vuota fino al primo scontro)
     const quando = oggi ? L("OGGI", "TODAY") : at.toLocaleDateString(LOC, { day: "numeric", month: "short", ...ROMA }).toUpperCase();
-    $("#introK").textContent = L(`STAGIONE ${ep.stagione} · ${EPI(1)} ${ep.episodio} · ${quando} ALLE ${ora}`, `SEASON ${ep.stagione} · ${EPI(1)} ${ep.episodio} · ${quando} AT ${ora}`);
+    $("#introK").textContent = ep.live ? L(`STAGIONE ${ep.stagione} · IN DIRETTA`, `SEASON ${ep.stagione} · LIVE`) : L(`STAGIONE ${ep.stagione} · ${EPI(1)} ${ep.episodio} · ${quando} ALLE ${ora}`, `SEASON ${ep.stagione} · ${EPI(1)} ${ep.episodio} · ${quando} AT ${ora}`);
     $("#bWatch").disabled = false; $("#bMap").disabled = false; $("#bFree").disabled = !window.GD_GENERA;
     $("#bMap").focus();
-    tickNext(); setInterval(tickNext, 1000); setInterval(checkNew, 5 * 60 * 1000);
+    if (ep.live) { lastCheck = Date.now(); avviaDiretta(); } else setInterval(checkNew, 5 * 60 * 1000);
+    tickNext(); setInterval(tickNext, 1000);
     const saveData = navigator.connection && navigator.connection.saveData;
     if (!saveData) setTimeout(loadGeneratore, 4000);
   }

@@ -337,6 +337,15 @@
   rule(`(.+) non riesce a governare le terre conquistate: disordini e rivolte`, (m) => `${P(m[1])} cannot govern its conquests: unrest and revolts`);
   // cronaca
   rule(`Cade ${ART}(.+) \\(fino a (\\d+) territori\\), eliminato ${DA}(.+)`, (m) => `Fall of ${P(m[1])} (peak of ${m[2]} territories), eliminated by ${P(m[3])}`);
+  // epidemie (js/economia.js)
+  const MAL = { "la febbre grigia": "grey fever", "la tosse nera": "black cough", "l'influenza rossa": "red flu", "il morbo del sonno": "sleeping sickness", "la febbre delle paludi": "marsh fever", "la peste bianca": "white plague", "il virus Kappa": "the Kappa virus", "la febbre emorragica": "haemorrhagic fever", "il morbo azzurro": "blue sickness", "l'influenza del Nord": "northern flu" };
+  const MK = "(" + Object.keys(MAL).map((k) => esc(k)).join("|") + ")", mk = (x) => MAL[x.charAt(0).toLowerCase() + x.slice(1)] || x;
+  const MKC = "(" + Object.keys(MAL).map((k) => esc(k.charAt(0).toUpperCase() + k.slice(1))).join("|") + ")"; // a inizio frase
+  const EK = { "la rotta navale": "the sea route", "il corridoio": "the corridor", "la tratta aerea": "the air route", "la rotta del contrabbando": "the smuggling route", "la tratta": "the route" };
+  rule(`Nuova epidemia ${IN}(.+?): ${MK}`, (m) => `New epidemic in ${P(m[1])}: ${mk(m[2])}`);
+  rule(`${MKC} arriva ${IN}(.+?) lungo (la rotta navale|il corridoio|la tratta aerea|la rotta del contrabbando|la tratta) (.+)`, (m) => `${mk(m[1])} reaches ${P(m[2])} along ${EK[m[3]]} ${route(m[4])}`);
+  rule(`${MKC} si allarga ${IN}(.+)`, (m) => `${mk(m[1])} spreads to ${P(m[2])}`);
+  rule(`Fine dell'epidemia: ${MK} ha colpito (\\d+) paesi`, (m) => `The epidemic is over: ${mk(m[1])} struck ${m[2]} countries`);
   // commercio
   const RK = "(rotta navale|corridoio|tratta aerea)", rk = (x) => ({ "rotta navale": "sea route", corridoio: "corridor", "tratta aerea": "air route" }[x]);
   rule(`Accordo commerciale tra alleati: ${RK} (.+)`, (m) => `Trade agreement between allies: ${rk(m[1])} ${route(m[2])}`);
