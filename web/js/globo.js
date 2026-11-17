@@ -50,9 +50,25 @@
     const st = G.state, topo = window.GEO_DATA.topology, per = {};
     for (const g of topo.objects.countries.geometries) { const o = st.owner[g.id]; if (o != null) (per[o] = per[o] || []).push(g); }
     const list = [];
+    // un impero con pezzi lontani (Regno Unito con le isole dall'altra parte del mondo, conquiste sparse) non ha una
+    // bandiera sola stirata su tutto il riquadro (Andrea 17/11: "Regno Unito e Francia rosse"): i territori si raggruppano
+    // in blocchi vicini (confinanti o a meno di ~900 km) e ogni blocco ha la sua bandiera intera
+    const CEN = window.GD_CENTRI || {}, rad = Math.PI / 180;
     for (const o in per) {
-      const g = per[o].length === 1 ? topojson.feature(topo, per[o][0]) : topojson.merge(topo, per[o]);
-      list.push({ o, geo: g, n: per[o].length, bb: d3.geoBounds(g) }); // bb: riquadro in gradi (gestisce l'antimeridiano)
+      const gs = per[o], n = gs.length, pad = gs.map((_, i) => i);
+      const trova = (i) => (pad[i] === i ? i : (pad[i] = trova(pad[i])));
+      const idx = new Map(gs.map((g, i) => [g.id, i]));
+      for (let i = 0; i < n; i++) {
+        for (const d of G.adj[gs[i].id] || []) { const j = idx.get(d); if (j != null) pad[trova(i)] = trova(j); }
+        const ci = CEN[gs[i].id];
+        if (ci) for (let j = i + 1; j < n; j++) { const cj = CEN[gs[j].id]; if (cj && d3.geoDistance(ci, cj) < 8 * rad) pad[trova(i)] = trova(j); }
+      }
+      const blocchi = {};
+      for (let i = 0; i < n; i++) (blocchi[trova(i)] = blocchi[trova(i)] || []).push(gs[i]);
+      for (const k in blocchi) {
+        const b = blocchi[k], g = b.length === 1 ? topojson.feature(topo, b[0]) : topojson.merge(topo, b);
+        list.push({ o, geo: g, n: b.length, bb: d3.geoBounds(g) }); // bb: riquadro in gradi (gestisce l'antimeridiano)
+      }
     }
     emp = { key, list };
     return list;
@@ -344,7 +360,7 @@ void main(){
       X.setTransform(1, 0, 0, 1, 0, 0); X.clearRect(0, 0, cv.width, cv.height);
       X.setTransform(dpr, 0, 0, dpr, 0, 0);
       // sopra la sfera: bordo dell'impero scelto e del fronte
-      const bordo = (o, col, lw) => { const e = imperi().find((x) => x.o === o); if (!e) return; X.beginPath(); path(e.geo); X.strokeStyle = col; X.lineWidth = lw; X.lineJoin = "round"; X.stroke(); };
+      const bordo = (o, col, lw) => { for (const e of imperi()) if (e.o === o) { X.beginPath(); path(e.geo); X.strokeStyle = col; X.lineWidth = lw; X.lineJoin = "round"; X.stroke(); } };
       if (spot != null) bordo(spot, "#ffd36b", 2.4);
       if (fw) { bordo(fw[0], "#ff9466", 2.4); bordo(fw[1], "#62d9e0", 2.4); }
     } else disegna2d(now, R, proj, path, fw);
