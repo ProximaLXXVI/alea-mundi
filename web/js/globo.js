@@ -296,6 +296,8 @@ void main(){
       if (spot != null) bordo(spot, "#ffd36b", 2.4);
       if (fw) { bordo(fw[0], "#ff9466", 2.4); bordo(fw[1], "#62d9e0", 2.4); }
     } else disegna2d(now, R, proj, path, fw);
+    // tratte commerciali sul globo (web/js/rotte.js): navi, aerei, convogli; quelli dietro la Terra non si vedono
+    if (window.GD_ROTTE && window.GD_ROTTE.drawGlobe) { const c = proj.invert([w / 2, h / 2 + 10]); if (c) window.GD_ROTTE.drawGlobe(X, { proj, c, R, now, fight: !!fw }); }
     // simboli (monumenti da vicino, trincee, stretti chiusi, Mondiali): stesse regole della mappa piatta
     if (window.GD_SIMBOLI) window.GD_SIMBOLI.draw(X, 1, now, !!fw, (ll) => punto(proj, ll), Math.max(1, zoom * 1.4));
     const fermo = now - lastTouch > 160;
@@ -425,7 +427,8 @@ void main(){
   const focus0 = M.focus, render0 = M.render, home0 = M.home, spot0 = M.setSpot;
   M.focus = function (ids, dur, opts) { if (on) verso(ids, dur || 900); return focus0.call(M, ids, dur, opts); };
   M.home = function (dur) { if (on) { anim = { t0: performance.now(), dur: dur || 900, r0: rot.slice(), r1: [rot[0], -20, 0], z0: zoom, z1: 1 }; render(); } return home0.call(M, dur); };
-  M.render = function () { render0.call(M); if (on) render(); };
+  // con il globo acceso la mappa piatta (nascosta sotto) non si ridisegna: niente lavoro inutile 25 volte al secondo
+  M.render = function () { if (on && gl) { render(); return; } render0.call(M); if (on) render(); };
   if (spot0) M.setSpot = function (o) { spot = o == null ? null : o; if (on) render(); return spot0.call(M, o); };
 
   // pulsante 🌍 accanto alle tratte e tasto G

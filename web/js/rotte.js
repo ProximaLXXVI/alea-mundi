@@ -297,6 +297,131 @@
     X.restore();
   }
 
+  // ---------- sul globo (Andrea 17/11: "con il globo non si vedono le tratte") ----------
+  // Stesse tratte, mezzi e tempi della mappa piatta, ma in lon/lat: ogni fotogramma si proietta solo quello che si vede
+  // (scie, mezzi, scali, tratte ferme); quello che sta dietro la Terra non si disegna. Lunghezze in "unità mappa"
+  // (1° ≈ W0/360) così velocità e soste restano quelle di prima.
+  const UG = 2000 / 360;
+  const cacheLL = new Map();
+  let budgetLL = 3;
+  function densa(ll, lin) {
+    const pts = [];
+    for (let i = 0; i < ll.length; i++) {
+      if (i === 0) { pts.push(ll[0]); continue; }
+      const a = ll[i - 1], b = ll[i];
+      if (lin) {
+        let dl = b[0] - a[0]; if (dl > 180) dl -= 360; else if (dl < -180) dl += 360;
+        const n = Math.max(1, Math.ceil(Math.max(Math.abs(dl), Math.abs(b[1] - a[1])) / 0.5));
+        for (let j = 1; j <= n; j++) { const lo = a[0] + (dl * j) / n; pts.push([((((lo + 180) % 360) + 360) % 360) - 180, a[1] + ((b[1] - a[1]) * j) / n]); }
+      } else {
+        const n = Math.max(1, Math.ceil((gd(a, b) * 6371) / 150)), f = d3.geoInterpolate(a, b);
+        for (let j = 1; j <= n; j++) pts.push(f(j / n));
+      }
+    }
+    const c = [0];
+    for (let i = 1; i < pts.length; i++) c.push(c[i - 1] + (gd(pts[i - 1], pts[i]) * 180 / Math.PI) * UG);
+    return { ll: pts, c, L: c[c.length - 1] };
+  }
+  function geomLL(t) {
+    const key = t.id + "|" + t.a + "|" + t.b + "|" + t.k + "|" + (t.h || "");
+    if (cacheLL.has(key)) return cacheLL.get(key);
+    let g = null;
+    if (t.k === "mare") {
+      if (budgetLL <= 0) return null;
+      budgetLL--;
+      const r = ROTTA && PORTI[t.a] && PORTI[t.b] ? ROTTA.route(t.a, t.b, t.pa, t.pb) : null;
+      g = r ? densa(r.pts, true) : null;
+    } else if (t.k === "aria" && CEN[t.a] && CEN[t.b]) g = densa([hubLL(t.a, t.ha), hubLL(t.b, t.hb)]);
+    else if (t.k === "nero" && CEN[t.a] && CEN[t.h] && CEN[t.b]) g = densa([CEN[t.a], CEN[t.h], CEN[t.b]]);
+    else if (t.k === "terra" && CEN[t.a] && CEN[t.b]) { const m = border(t.a, t.b, t.id); g = densa(m ? [CEN[t.a], m, CEN[t.b]] : [CEN[t.a], CEN[t.b]]); }
+    if (g && (g.ll.length < 2 || !(g.L > 0))) g = null;
+    cacheLL.set(key, g);
+    if (cacheLL.size > 400) cacheLL.delete(cacheLL.keys().next().value);
+    return g;
+  }
+  // punto lon/lat alla distanza s (ricerca binaria sulle distanze cumulate)
+  function atLL(g, s) {
+    s = Math.max(0, Math.min(g.L, s));
+    let lo = 1, hi = g.c.length - 1;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (g.c[m] < s) lo = m + 1; else hi = m; }
+    const a = g.ll[lo - 1], b = g.ll[lo], seg = g.c[lo] - g.c[lo - 1], f = seg > 0 ? (s - g.c[lo - 1]) / seg : 0;
+    let dl = b[0] - a[0]; if (dl > 180) dl -= 360; else if (dl < -180) dl += 360;
+    return [a[0] + dl * f, a[1] + (b[1] - a[1]) * f];
+  }
+  // ctx: { proj, c: centro della vista [lon, lat], R: raggio in pixel, now, fight }
+  function drawGlobe(X, ctx) {
+    const st = G.state, e = st && st.eco;
+    if (!on || !e || !e.r.length) return;
+    budgetLL = 3;
+    const { proj, now, fight } = ctx, rad = Math.PI / 180;
+    const cl = ctx.c[0] * rad, cp = ctx.c[1] * rad, cx = Math.cos(cp) * Math.cos(cl), cy = Math.cos(cp) * Math.sin(cl), cz = Math.sin(cp);
+    const vis = (ll) => { const l = ll[0] * rad, p = ll[1] * rad, cP = Math.cos(p); return cP * Math.cos(l) * cx + cP * Math.sin(l) * cy + Math.sin(p) * cz > 0.04; };
+    const P = (ll) => (vis(ll) ? proj(ll) : null);
+    const pxU = (ctx.R * rad) / UG; // pixel per unità mappa al centro
+    const kz = Math.max(0.75, Math.min(1.6, 0.6 + ctx.R / 700)); // mezzi un po' più grandi da vicino
+    X.save();
+    X.lineCap = "round"; X.lineJoin = "round";
+    const A0 = fight ? 0.25 : 1;
+    X.globalAlpha = A0;
+    hot = hot.filter((h) => now - h.t0 < h.dur);
+    const scali = new Map();
+    for (const t of e.r) {
+      const g = geomLL(t);
+      if (!g) continue;
+      const s = G.routeState(t), ok = s === "ok", lw = 1 + Math.min(2.6, t.v / 35);
+      const linea = () => { X.beginPath(); let su = false; for (const ll of g.ll) { const q = P(ll); if (!q) { su = false; continue; } if (su) X.lineTo(q[0], q[1]); else { X.moveTo(q[0], q[1]); su = true; } } X.stroke(); };
+      if (!ok) {
+        X.setLineDash(s === "guerra" ? [1, 4] : [4, 4]);
+        X.strokeStyle = s === "calamita" ? "rgba(170,180,190,0.6)" : "rgba(255,95,80,0.75)"; X.lineWidth = Math.max(lw * 0.8, 1.2);
+        linea();
+        X.setLineDash([]);
+        const m = P(atLL(g, g.L / 2));
+        if (s !== "guerra" && m) {
+          X.strokeStyle = s === "calamita" ? "rgba(200,210,220,0.9)" : "rgba(255,95,80,1)"; X.lineWidth = 2;
+          X.beginPath(); X.moveTo(m[0] - 4, m[1] - 4); X.lineTo(m[0] + 4, m[1] + 4); X.moveTo(m[0] + 4, m[1] - 4); X.lineTo(m[0] - 4, m[1] + 4); X.stroke();
+        }
+      } else {
+        if (debug) { X.strokeStyle = `rgba(${COL[t.k]},0.6)`; X.lineWidth = 1.2; linea(); }
+        const trail = (t.k === "aria" ? 110 : 85) / Math.max(0.05, pxU), N = 14;
+        for (const v of fleet(t, g, now)) {
+          const back = (x) => v.s - v.dir * x;
+          let prev = P(atLL(g, back(trail)));
+          for (let i = 1; i <= N; i++) {
+            const sx = back(trail * (1 - i / N)), cur = P(atLL(g, sx));
+            if (cur && prev && sx > 0 && sx < g.L && Math.hypot(cur[0] - prev[0], cur[1] - prev[1]) < 60) {
+              const f = i / N;
+              X.strokeStyle = `rgba(${COL[t.k]},${(0.75 * f * f).toFixed(3)})`;
+              X.lineWidth = lw * (0.35 + 0.9 * f);
+              X.beginPath(); X.moveTo(prev[0], prev[1]); X.lineTo(cur[0], cur[1]); X.stroke();
+            }
+            prev = cur;
+          }
+          const p0 = P(atLL(g, v.s)), p1 = P(atLL(g, v.s + v.dir * Math.max(0.5, 4 / Math.max(0.05, pxU))));
+          if (p0) vehicle(X, t.k, p0[0], p0[1], p1 ? Math.atan2(p1[1] - p0[1], p1[0] - p0[0]) : 0, 1 / kz);
+        }
+      }
+      for (const h of hot) if (h.id === t.id) {
+        const f = (now - h.t0) / h.dur, m = P(atLL(g, g.L / 2));
+        X.globalAlpha = A0 * (1 - f);
+        X.strokeStyle = h.col; X.lineWidth = 2.2;
+        if (m) { X.beginPath(); X.arc(m[0], m[1], 6 + 26 * f, 0, Math.PI * 2); X.stroke(); }
+        X.lineWidth = lw * 1.6; linea();
+        X.globalAlpha = A0;
+      }
+      for (const [ll, end] of [[g.ll[0], 0], [g.ll[g.ll.length - 1], 1]]) {
+        const q = P(ll);
+        if (!q) continue;
+        const key = t.k + "|" + ll[0].toFixed(1) + "|" + ll[1].toFixed(1);
+        const h = scali.get(key) || { x: q[0], y: q[1], k: t.k, ok: false, glow: 0 };
+        h.ok = h.ok || ok;
+        if (ok) h.glow = Math.max(h.glow, arrive(t, g, 1, now, end));
+        scali.set(key, h);
+      }
+    }
+    for (const h of scali.values()) hub(X, h, 1 / kz);
+    X.restore();
+  }
+
   M.overlay = draw;
   // animazione: un disegno ogni 40 ms (25 al secondo) solo se serve
   setInterval(() => {
@@ -307,6 +432,7 @@
   window.GD_ROTTE = {
     hot(id, col) { hot.push({ id, t0: performance.now(), dur: 2600, col: col || "rgba(255,95,80,1)" }); M.render(); },
     set(v) { on = !!v; M.render(); },
+    drawGlobe,
     get on() { return on; },
   };
 })();
