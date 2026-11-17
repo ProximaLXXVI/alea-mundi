@@ -352,8 +352,11 @@ void main(){
     if (window.GD_ROTTE && window.GD_ROTTE.drawGlobe) { const c = proj.invert([CX, CY]); if (c) window.GD_ROTTE.drawGlobe(X, { proj, c, R, now, fight: !!fw }); }
     // simboli (monumenti da vicino, trincee, stretti chiusi, Mondiali): stesse regole della mappa piatta
     if (window.GD_SIMBOLI) window.GD_SIMBOLI.draw(X, 1, now, !!fw, (ll) => punto(proj, ll), Math.max(1, zoom * 1.4));
+    // effetti della battaglia (web/js/battaglia.js): artiglieria, fumo, fuoco, truppe
+    const fx = window.GD_FX;
+    if (fx && fx.attivo()) fx.draw(X, (ll) => punto(proj, ll), now, R);
     const fermo = now - lastTouch > 160;
-    const vivo = anim || zoomVa || cyVa || (!gl && !fermo) || dragging;
+    const vivo = anim || zoomVa || cyVa || (!gl && !fermo) || dragging || (fx && fx.attivo());
     if (vivo) render();
     else { if (!gl && !fermo) setTimeout(render, 170); forseDettaglio(); }
   }

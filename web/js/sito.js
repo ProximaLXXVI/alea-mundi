@@ -297,7 +297,7 @@
   // righe di dadi: prima i 3 di ogni parte, poi quelli degli alleati (bordo tratteggiato, bandiera dell'alleato);
   // con la somma contano i 3 migliori: gli altri restano spenti
   const diceRows = (l) => Math.max(l.A.length + ((l.ax && l.ax.length) || 0), l.D.length + ((l.dx && l.dx.length) || 0));
-  function duelRows(l, upto, rolling) {
+  function duelRows(l, upto, rolling, appena) {
     const box = $("#duels"); box.replaceChildren();
     const AA = [...l.A, ...(l.ax || [])], DD = [...l.D, ...(l.dx || [])];
     for (let i = 0; i < diceRows(l); i++) {
@@ -309,6 +309,8 @@
         const ally = i >= base, e = el("div", "die " + side + (ally ? " ally" : "") + (rolling && !shown ? " roll" : ""), shown ? String(arr[i]) : rolling ? rnd() : "·");
         if (ally) { const o = helpers[i - base]; e.title = L("Alleato: ", "Ally: ") + G.name(o); const fi = flagImg(o, "aflag"); e.append(fi); }
         if (shown && keep && !keep[i]) e.classList.add("dim");
+        if (rolling && !shown && !REDUCE) e.style.setProperty("--r", Math.round(Math.random() * 60 - 30) + "deg");
+        if (shown && appena === i + 1 && !REDUCE) e.classList.add("cade"); // appena fermato: rimbalza
         return e;
       };
       const a = die("a", AA, l.ka, l.ahelp || [], l.A.length), d = die("d", DD, l.kd, l.help || [], l.D.length);
@@ -336,8 +338,10 @@
     t.append(ta, el("div", null, L("punteggio", "score")), td, bar);
   }
   async function battle(l, last) {
-    for (let k = 0; k < 6 && !skipping && !REDUCE; k++) { duelRows(l, 0, true); await W(80); }
-    for (let i = 1; i <= diceRows(l); i++) { duelRows(l, i, true); await W(750); }
+    // i dadi rotolano e rallentano prima di fermarsi; l'ultimo lancio (quello che decide) va più piano
+    const pause = last ? [50, 55, 65, 75, 90, 110, 135, 165, 200] : [55, 65, 80, 100, 130, 165];
+    for (const ms of pause) { if (skipping || REDUCE) break; duelRows(l, 0, true); await W(ms); }
+    for (let i = 1; i <= diceRows(l); i++) { duelRows(l, i, true, i); await W(last && i === diceRows(l) ? 1100 : 750); }
     tally(l, true);
     if (!last) { await W(900); $("#why").replaceChildren(B(L("Parità", "Stalemate")), L("Le forze si equivalgono: lo scontro riprende", "The forces are evenly matched: fighting resumes")); await W(900); }
   }
@@ -426,6 +430,7 @@
     $("#why").append(front(f));
     say(L(`${G.name(f.ao)} attacca ${G.name(f.do)}`, `${NP(f.ao)} attacks ${NP(f.do)}`));
     M.setFight({ a: f.a, d: f.d });
+    if (window.GD_FX) window.GD_FX.inizio(f.a, f.d); // artiglieria, fumo e truppe sul fronte (web/js/battaglia.js)
     await fuoco([...G.takeBlock(f.a, f.ao), ...G.takeBlock(f.d, f.do)], REDUCE ? 0 : 1100 / speed, { top: 80, bottom: window.innerWidth < 760 ? 300 : 280, maxZoom: 14 });
     await W(2800); // tempo per leggere bandiere e casus belli
     // II · battaglia
@@ -439,6 +444,8 @@
     applyPatch(p.patch);
     M.rebuild();
     M.conquestFrom(o.taken, o.prev, rects, 1000 / speed);
+    if (window.GD_FX) window.GD_FX.esito({ taken: o.taken, vinto: wA, elim: o.elim });
+    const fb = $("#fight"); fb.classList.remove("colpo"); void fb.offsetWidth; fb.classList.add("colpo"); // il verdetto arriva con un colpo secco
     $("#cardA").classList.add(wA ? "win" : "lose"); $("#cardD").classList.add(wA ? "lose" : "win");
     const [vh, vs] = verdict(o, wA, nA, nD);
     $("#vHead").textContent = vh; $("#vSub").textContent = vs;
@@ -456,6 +463,7 @@
     if (o.asc) { M.rebuild(); roundLog.e.push(T(o.asc.text)); feed(G.state.round, [T(o.asc.text)], "ev"); await news(o.asc, 3000); }
     $("#fight").classList.add("hidden");
     M.setFight(null);
+    if (window.GD_FX) window.GD_FX.stop();
     await W(500);
   }
   // interventi degli spettatori: in onda prima dei round

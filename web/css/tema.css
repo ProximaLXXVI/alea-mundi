@@ -443,3 +443,11 @@ body:has(.fight:not(.hidden)) .ctrl, body:has(.stepbar:not(.hidden)) .ctrl { bot
 
 /* mondo sempre acceso: durante lo scontro il pulsante delle notizie si toglie di mezzo */
 body:has(.fight:not(.hidden)) .cub { display: none; }
+
+/* ---------- dadi che rotolano e verdetto con un colpo secco (Andrea 17/11) ---------- */
+.die.roll { opacity: 0.85; transform: rotate(var(--r, 12deg)) translateY(-3px) scale(0.94); transition: none; }
+.die.cade { animation: dadocade 0.42s cubic-bezier(0.3, 1.6, 0.5, 1); }
+@keyframes dadocade { 0% { transform: translateY(-10px) rotate(-18deg) scale(1.15); } 60% { transform: translateY(2px) rotate(4deg) scale(0.96); } 100% { transform: none; } }
+.fight.colpo { animation: colpo 0.45s ease-out; }
+@keyframes colpo { 0% { transform: translateX(-50%) scale(1.035); box-shadow: 0 0 0 2px rgba(255, 200, 120, 0.9), 0 0 40px rgba(255, 140, 60, 0.55); } 100% { transform: translateX(-50%) scale(1); } }
+@media (prefers-reduced-motion: reduce) { .die.cade, .fight.colpo { animation: none; } }

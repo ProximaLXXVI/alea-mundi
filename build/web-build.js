@@ -28,7 +28,8 @@ cp("web/js/ui.js", "js/ui.js"); // menu ☰ e pulsante "Agisci" della nuova inte
 cp("web/js/adesso.js", "js/adesso.js"); // striscia "Adesso": azioni a tempo in volo (Andrea 16/11)
 cp("web/js/globo.js", "js/globo.js"); // vista globo (Andrea 17/11)
 cp("web/js/simboli.js", "js/simboli.js");
-cp("web/js/monumenti.js", "js/monumenti.js"); // monumenti in 3D semplificato e colorato (Andrea 17/11) // monumenti, trincee, stretti chiusi, Mondiali (Andrea 17/11)
+cp("web/js/monumenti.js", "js/monumenti.js");
+cp("web/js/battaglia.js", "js/battaglia.js"); // effetti delle battaglie sul globo (Andrea 17/11) // monumenti in 3D semplificato e colorato (Andrea 17/11) // monumenti, trincee, stretti chiusi, Mondiali (Andrea 17/11)
 cp("web/js/en.js", "js/en.js"); // traduttore inglese dei testi del motore
 cp("icon.png", "icon.png");
 // "La tua potenza": partita a turni contro i bot (pagina a parte, stessa mappa)
