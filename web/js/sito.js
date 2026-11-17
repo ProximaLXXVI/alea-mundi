@@ -1449,8 +1449,9 @@
     $("#bMap").addEventListener("click", () => { try { localStorage.setItem("alea.gia", "1"); } catch (e) { /* niente */ } }, { once: true });
     if (!gia) {
       h1.textContent = L("Benvenuto in Alea Mundi", "Welcome to Alea Mundi");
-      p.textContent = L("Un mondo che va avanti da solo, giorno e notte: imperi che nascono e crollano, guerre decise dai dadi, epidemie, alleanze e tradimenti. Puoi stare a guardare, oppure metterci lo zampino.",
-        "A world that runs on its own, day and night: empires rise and fall, wars are decided by dice, epidemics, alliances and betrayals. Sit back and watch, or stick your nose in.");
+      // voce del narratore, tono da bollettino di guerra (Andrea 17/11: "molto più accattivante, stile militare")
+      p.textContent = L("Duecento nazioni. Un solo mondo. Nessuna tregua. Qui le guerre si decidono ai dadi, gli imperi cadono in una notte e le epidemie corrono più veloci degli eserciti. Il fronte non dorme mai. Puoi restare a guardare… o cambiare il corso della storia.",
+        "Two hundred nations. One world. No truce. Here wars are decided by dice, empires fall overnight and epidemics outrun armies. The front never sleeps. You can stand and watch… or change the course of history.");
       return;
     }
     h1.textContent = L("Bentornato", "Welcome back");
