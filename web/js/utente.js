@@ -60,7 +60,7 @@
     bPunti = el("b", "mept mono");
     badge.append(bAv, bNome, bPunti);
     badge.onclick = apri;
-    top.insertBefore(badge, document.getElementById("bLang"));
+    top.insertBefore(badge, document.getElementById("bMenu") || document.getElementById("bLang"));
   }
   function volo(testo, buono) {
     if (!badge || badge.classList.contains("hidden")) return;

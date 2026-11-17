@@ -419,9 +419,8 @@ void main(){
     comandi();
     let rs;
     window.addEventListener("resize", () => { clearTimeout(rs); rs = setTimeout(() => on && resize(), 120); });
-    let v = false;
-    try { v = localStorage.getItem(KEY) === "1"; } catch (e) { /* niente */ }
-    set(v);
+    // nuova interfaccia (Andrea 17/11): solo il globo, la mappa piatta resta sotto come riserva
+    set(true);
   };
   const focus0 = M.focus, render0 = M.render, home0 = M.home, spot0 = M.setSpot;
   M.focus = function (ids, dur, opts) { if (on) verso(ids, dur || 900); return focus0.call(M, ids, dur, opts); };
@@ -441,10 +440,8 @@ void main(){
     b.onclick = () => set(!on);
     r.after(b);
   }
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", pulsante); else pulsante();
-  window.addEventListener("keydown", (e) => {
-    if ((e.key === "g" || e.key === "G") && !e.ctrlKey && !e.metaKey && !e.altKey && !/INPUT|TEXTAREA|SELECT/.test((e.target && e.target.tagName) || "")) set(!on);
-  });
+  // pulsante 🌍 e tasto G tolti con la nuova interfaccia (solo globo); pulsante() resta per un eventuale ritorno della mappa piatta
+  void pulsante;
 
   window.GD_GLOBO = { set, get on() { return on; }, verso, get gl() { return !!gl; } };
 })();

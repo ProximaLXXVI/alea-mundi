@@ -9,23 +9,32 @@
 <meta name="color-scheme" content="dark light">
 <link rel="icon" href="icon.png">
 <link rel="stylesheet" href="css/sala.css">
+<link rel="stylesheet" href="css/tema.css">
 </head>
 <body>
 <canvas id="map" aria-label="Mappa del mondo con gli imperi"></canvas>
 
+<!-- nuova interfaccia (Andrea 17/11, spunto GeoGuessr): logo, riquadro di stato, profilo e menu in alto; globo a tutto schermo -->
 <header class="top">
   <div class="brand">
     <span class="logo">Alea Mundi</span>
     <span class="live" id="live"><i></i><b id="liveTxt">REPLICA</b></span>
   </div>
-  <div class="meta mono" id="epMeta">—</div>
-  <div class="next mono" id="next" title="Prossimo episodio">—</div>
+  <div class="hud" id="hud">
+    <div class="meta" id="epMeta">—</div>
+    <div class="next" id="next" title="Prossimo turno">—</div>
+  </div>
   <button type="button" class="mio" id="bMio" aria-haspopup="dialog">★ Il tuo paese</button>
-  <button type="button" class="lang mono" id="bLang" aria-label="Switch to English">EN</button>
+  <button type="button" class="menub" id="bMenu" aria-haspopup="true" aria-controls="side" aria-expanded="false" aria-label="Menu"><i></i><i></i><i></i></button>
 </header>
 
 <!-- barra laterale a comparsa (come il pannello N di Blender): linguette verticali sul bordo destro -->
-<aside class="side" id="side" aria-label="Pannelli">
+<aside class="side" id="side" aria-label="Menu">
+  <div class="sidehead">
+    <button type="button" class="sideb" id="sideBack" aria-label="Indietro">‹</button>
+    <span class="sidetit" id="sideTit">Menu</span>
+    <button type="button" class="sideb" id="sideX" aria-label="Chiudi il menu">×</button>
+  </div>
   <div class="tabs" role="tablist" aria-orientation="vertical">
     <button type="button" role="tab" class="tab" data-pane="board" id="tabBoard" aria-controls="board" aria-selected="false">Imperi</button>
     <button type="button" role="tab" class="tab" data-pane="feedBox" id="tabFeed" aria-controls="feedBox" aria-selected="false">Registro</button>
@@ -33,6 +42,11 @@
     <button type="button" role="tab" class="tab" data-pane="hist" id="tabHist" aria-controls="hist" aria-selected="false">Storia</button>
     <button type="button" role="tab" class="tab" data-pane="lead" id="tabLead" aria-controls="lead" aria-selected="false">Leader</button>
     <button type="button" role="tab" class="tab spt" data-pane="spect" id="tabSpect" aria-controls="spect" aria-selected="false">Spettatori</button>
+  </div>
+  <div class="menux" id="menuX">
+    <button type="button" id="mFree">🎲 Gioca tu</button>
+    <a href="potenza.html" id="mPot">⚔ La tua potenza</a>
+    <button type="button" class="lang" id="bLang" aria-label="Switch to English">EN</button>
   </div>
   <div class="panes">
     <section class="panel pane board hidden" id="board" role="tabpanel" aria-labelledby="tabBoard">
@@ -104,6 +118,9 @@
 </div>
 
 <div class="tip hidden" id="tip" role="tooltip"></div>
+
+<!-- azione principale: due tocchi (scegli l'azione, poi il bersaglio) — web/js/ui.js -->
+<button type="button" class="agisci hidden" id="bAgisci" aria-haspopup="dialog">⚡ Agisci</button>
 
 <!-- scheda dell'impero: clic su un territorio (Andrea 14/11), il resto della mappa va in ombra -->
 <aside class="scheda hidden" id="scheda" role="dialog" aria-labelledby="scNm">
@@ -237,5 +254,6 @@
 <script src="js/adesso.js"></script>
 <script src="js/en.js"></script>
 <script src="js/sito.js"></script>
+<script src="js/ui.js"></script>
 </body>
 </html>

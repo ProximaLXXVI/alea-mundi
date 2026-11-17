@@ -18,10 +18,13 @@ const cpDir = (from, to, filter) => {
 cp("web/index.html", "index.html");
 cp("web/404.html", "404.html"); // senza questa Cloudflare risponde con la pagina principale anche agli indirizzi inesistenti
 cp("web/css/sala.css", "css/sala.css");
+cp("web/css/tema.css", "css/tema.css"); // nuova interfaccia (Andrea 17/11, spunto GeoGuessr)
+for (const f of fs.readdirSync(path.join(__dirname, "..", "web", "fonts"))) cp("web/fonts/" + f, "fonts/" + f); // Barlow (licenza OFL)
 cp("js/map.js", "js/map.js"); // mappa dell'app, stessa grafica del gioco sul PC
 cp("web/js/sito.js", "js/sito.js");
 cp("web/js/rotte.js", "js/rotte.js"); // tratte commerciali sulla mappa
-cp("web/js/utente.js", "js/utente.js"); // profilo dello spettatore: badge con nome e punti, scheda personale (Andrea 17/11)
+cp("web/js/utente.js", "js/utente.js");
+cp("web/js/ui.js", "js/ui.js"); // menu ☰ e pulsante "Agisci" della nuova interfaccia // profilo dello spettatore: badge con nome e punti, scheda personale (Andrea 17/11)
 cp("web/js/adesso.js", "js/adesso.js"); // striscia "Adesso": azioni a tempo in volo (Andrea 16/11)
 cp("web/js/globo.js", "js/globo.js"); // vista globo (Andrea 17/11)
 cp("web/js/simboli.js", "js/simboli.js"); // monumenti, trincee, stretti chiusi, Mondiali (Andrea 17/11)
@@ -81,7 +84,7 @@ if (fs.existsSync(path.join(DATI, "ultimo.json"))) {
 
 // regole di sicurezza per Cloudflare Pages (le stesse di build/web-serve.js)
 fs.writeFileSync(path.join(DIST, "_headers"), `/*
-  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()

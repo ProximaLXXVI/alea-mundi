@@ -249,10 +249,13 @@
   const B = (t) => el("b", null, t);
   // data della partita (Andrea 14/11): un round = un anno, il round 1 è il 2026; ogni stagione riparte da oggi
   const ANNO0 = 2025, anno = (r) => ANNO0 + r;
+  // riquadro di stato in alto (nuova interfaccia 17/11): etichetta piccola sopra, valore grande sotto
+  const seg = (k, v) => { const d = el("div", "seg"); d.append(el("small", null, k), el("b", null, v)); return d; };
   function setMeta(r = G.state.round) {
-    const rr = Math.min(r, ep.round[1]);
-    if (libera) { $("#epMeta").textContent = L(`LA TUA PARTITA · STAGIONE ${ep.stagione} · ANNO ${anno(rr)} · ROUND ${rr}`, `YOUR GAME · SEASON ${ep.stagione} · YEAR ${anno(rr)} · ROUND ${rr}`); return; }
-    $("#epMeta").textContent = L(`STAGIONE ${ep.stagione} · ${EPI(1)} ${ep.episodio} · ANNO ${anno(rr)} · ROUND ${rr}`, `SEASON ${ep.stagione} · ${EPI(1)} ${ep.episodio} · YEAR ${anno(rr)} · ROUND ${rr}`);
+    const rr = Math.min(r, ep.round[1]), m = $("#epMeta");
+    m.setAttribute("aria-label", L(`Stagione ${ep.stagione}, ${EPI()} ${ep.episodio}, anno ${anno(rr)}, round ${rr}`, `Season ${ep.stagione}, ${EPI()} ${ep.episodio}, year ${anno(rr)}, round ${rr}`));
+    if (libera) { m.replaceChildren(seg(L("La tua partita", "Your game"), "S" + ep.stagione), seg(L("Anno", "Year"), String(anno(rr))), seg("Round", String(rr))); return; }
+    m.replaceChildren(seg(L("Stagione", "Season"), String(ep.stagione)), seg(cap(EPI()), String(ep.episodio)), seg(L("Anno", "Year"), String(anno(rr))));
   }
   function setProgress(i) { $("#progBar").style.width = Math.round((i / ep.passi.length) * 100) + "%"; }
 
@@ -684,7 +687,7 @@
     $("#bLive").onclick = () => location.reload();
     // barra laterale: clic sulla linguetta apre il pannello, di nuovo clic lo chiude; N apre/chiude (come in Blender)
     for (const t of document.querySelectorAll(".tab")) t.onclick = () => openPane(t.dataset.pane === openPaneId ? null : t.dataset.pane);
-    try { const last = localStorage.getItem("alea.pane"); if (["board", "feedBox", "trade", "hist", "lead", "spect"].includes(last)) openPane(last, true); } catch (e) { /* senza memoria: parte chiusa */ }
+    // nuova interfaccia: i pannelli stanno nel menu ☰ (web/js/ui.js), all'avvio il menu è chiuso
     // tratte commerciali sulla mappa: accese di base, il pulsante (o il tasto T) le spegne; la scelta resta
     const setRoutes = (v, quiet) => {
       if (window.GD_ROTTE) window.GD_ROTTE.set(v);
@@ -723,6 +726,8 @@
     if (id === "spect" && G.state) spRender(true);
     if (!quiet) try { if (id) localStorage.setItem("alea.pane", id); else localStorage.removeItem("alea.pane"); } catch (e) { /* niente */ }
   }
+  // per la nuova interfaccia (web/js/ui.js): bersagli degli interventi, modalità libera, pannelli del menu
+  window.GD_SITO = { bersagli: (t) => bersagli(t), libera: () => libera, openPane: (id) => openPane(id), pane: () => openPaneId, L };
   function explore() {
     // salta subito alla fine dell'episodio: mappa aggiornata
     G.state = P.clone(ep.inizio); startCounts = counts();
@@ -855,8 +860,8 @@
       n.textContent = -ms > 90 * 60000 ? L("episodio in ritardo · riprova più tardi", "episode delayed · check back later") : L("nuovo episodio in preparazione…", "new episode being prepared…");
       return;
     }
-    const s = Math.floor(ms / 1000);
-    n.replaceChildren(document.createTextNode(L(`prossimo ${EPI()} `, `next ${EPI()} `)), B(`${pad2(Math.floor(s / 3600))}:${pad2(Math.floor((s % 3600) / 60))}:${pad2(s % 60)}`));
+    const s = Math.floor(ms / 1000), h = Math.floor(s / 3600);
+    n.replaceChildren(seg(L(`Prossimo ${EPI()}`, `Next ${EPI()}`), (h ? h + ":" : "") + `${pad2(Math.floor((s % 3600) / 60))}:${pad2(s % 60)}`));
   }
   async function checkNew() {
     if (libera) return;
@@ -1317,6 +1322,7 @@
       ultimo = await getJSON("dati/ultimo.json");
       if (!/^episodi\/S\d{2}E\d{3}\.json$/.test(String(ultimo.file))) throw new Error("percorso episodio non valido");
       if (ultimo.live && window.GD_GENERA && window.GD_GENERA.regoleLive) window.GD_GENERA.regoleLive(G); // mondo live: 5 scontri a turno
+      if (ultimo.live) $("#introP").textContent = L("Un mondo che vive da solo: ogni 30 minuti un nuovo turno di battaglie, rivoluzioni, alleanze e tradimenti. E tu puoi cambiarne il corso.", "A world that lives on its own: every 30 minutes a new turn of battles, revolutions, alliances and betrayals. And you can change its course.");
       ep = await getJSON("dati/" + ultimo.file);
       if (!valid(ep)) throw new Error("episodio non valido");
       setBandiere(ep);
