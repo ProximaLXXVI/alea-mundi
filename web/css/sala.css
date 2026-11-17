@@ -385,3 +385,54 @@ button { font: inherit; color: inherit; }
 #adesso .scegli { margin-top: 6px; background: rgba(8,14,30,.95); border: 1px solid rgba(255,255,255,.2); border-radius: 12px; padding: 10px; display: grid; gap: 8px; }
 #adesso select { width: 100%; padding: 8px; border-radius: 8px; background: #0e1730; color: #f3ead6; border: 1px solid rgba(255,255,255,.25); font-size: 14px; }
 @media (max-width: 700px) { #adesso { top: 96px; } #adesso li { padding: 7px 8px; } }
+
+/* ---------- profilo dello spettatore (web/js/utente.js, Andrea 17/11): badge in alto e scheda personale ---------- */
+.me { position: relative; pointer-events: auto; display: inline-flex; align-items: center; gap: 8px; padding: 3px 12px 3px 3px; border-radius: 99px; border: 1px solid rgba(255, 211, 107, 0.55); background: rgba(255, 211, 107, 0.08); color: var(--text); cursor: pointer; max-width: 260px; }
+.me:hover, .me:focus-visible { background: rgba(255, 211, 107, 0.18); outline: none; }
+.meav { flex: none; display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; border: 1px solid #ffd36b; background: #3a2f12; color: #fff; font: 700 11px/1 var(--sans); letter-spacing: 0.02em; }
+.meav.big { width: 54px; height: 54px; font-size: 20px; border-width: 2px; }
+.menm { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.mept { color: #ffd36b; font-size: 14px; font-weight: 700; }
+.mept::after { content: " ●"; font-size: 8px; vertical-align: 2px; opacity: 0.7; }
+.mefly { position: absolute; right: 10px; top: 4px; color: #7ee2a8; font-weight: 700; font-size: 15px; pointer-events: none; animation: mefly 1.8s ease-out forwards; text-shadow: 0 0 10px rgba(126, 226, 168, 0.6); }
+.mefly.meno { color: #ff9a52; text-shadow: 0 0 10px rgba(255, 154, 82, 0.6); }
+@keyframes mefly { 0% { opacity: 0; transform: translateY(0) scale(0.8); } 15% { opacity: 1; transform: translateY(6px) scale(1.15); } 100% { opacity: 0; transform: translateY(34px) scale(1); } }
+.metoast { position: fixed; left: 50%; top: 70px; transform: translateX(-50%); z-index: 20; padding: 10px 16px; border-radius: 99px; background: rgba(9, 16, 28, 0.96); border: 1px solid rgba(255, 211, 107, 0.55); color: #ffd36b; font-size: 14px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); transition: opacity 0.6s; }
+.metoast.via { opacity: 0; }
+.mebox .box { position: relative; width: min(460px, 100%); }
+.mex { position: absolute; right: 10px; top: 8px; background: none; border: 0; color: var(--muted); font-size: 26px; line-height: 1; cursor: pointer; padding: 4px 8px; }
+.mex:hover, .mex:focus-visible { color: var(--text); outline: none; }
+.mehead { display: flex; align-items: center; gap: 14px; margin-bottom: 4px; }
+.mehead h2 { margin: 4px 0 0; overflow-wrap: anywhere; }
+.mebox .lnk { padding: 0; margin: 2px 0 4px; font-size: 13px; color: var(--accent); }
+.menome { display: flex; gap: 6px; margin-top: 10px; }
+.menome input { flex: 1; min-width: 0; padding: 9px 10px; font-size: 15px; background: #0d1a26; color: var(--text); border: 1px solid var(--panel-line); border-radius: 8px; }
+.menome input:focus { outline: none; border-color: #ffd36b; }
+.menome .spok { width: auto; padding: 8px 16px; }
+.medado { flex: none; width: 42px; border-radius: 8px; border: 1px solid var(--panel-line); background: rgba(255, 255, 255, 0.04); font-size: 18px; cursor: pointer; }
+.medado:hover { background: rgba(255, 211, 107, 0.12); }
+.menum { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 14px 0 6px; }
+.menum div { padding: 10px 8px; border-radius: 10px; background: rgba(255, 255, 255, 0.04); border: 1px solid var(--panel-line); text-align: center; }
+.menum b { display: block; font-size: 22px; color: #ffd36b; }
+.menum span { font-size: 11px; color: var(--muted); }
+.mebox h3 { margin-top: 16px; }
+.mebox p.memuted { margin: 0 0 6px; font-size: 13px; }
+.melist, .mecome { list-style: none; margin: 0; padding: 0; font-size: 13px; }
+.melist li { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--panel-line); }
+.melist li b { color: var(--muted); font-weight: 500; white-space: nowrap; }
+.melist li.ok b { color: #7ee2a8; }
+.melist li b[data-quando] { color: #ff9a52; }
+.mecome li { padding: 3px 0; color: var(--text); }
+.mecome li::before { content: "● "; color: #ffd36b; font-size: 9px; vertical-align: 2px; }
+.mecod { display: flex; gap: 6px; align-items: center; }
+.mecod code { flex: 1; min-width: 0; padding: 8px 10px; border-radius: 8px; background: #0d1a26; border: 1px solid var(--panel-line); font-size: 12px; overflow-wrap: anywhere; user-select: all; }
+.mecod button { flex: none; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--panel-line); background: rgba(255, 255, 255, 0.04); cursor: pointer; }
+.mealtro { margin-top: 10px; font-size: 13px; }
+.mealtro summary { cursor: pointer; color: var(--accent); }
+.mealtro .spmsg { margin-bottom: 0; }
+/* telefono: badge compatto (iniziali e punti) nella prima riga accanto al logo; il nome completo è nella scheda */
+@media (max-width: 760px) {
+  .brand { order: -2; }
+  .me { order: -1; margin-left: auto; padding-right: 9px; gap: 6px; }
+  .menm { display: none; }
+}

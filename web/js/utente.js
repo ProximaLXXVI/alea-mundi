@@ -1,0 +1,241 @@
+// Profilo dello spettatore (Andrea 17/11): sempre in vista in alto a destra con nome e punti; un tocco apre la scheda
+// personale (nome da scegliere o da generare, punti, posto in classifica, azioni in corso e passate, codice per usare il
+// profilo su un altro dispositivo). Profilo ospite: un codice casuale nel browser, nessun dato personale.
+// Espone window.AM_UTENTE = { id, io, api(path, body), load(), on(fn) }: sito.js e adesso.js leggono e aggiornano da qui.
+// Tutto il testo va in pagina con textContent. Stile in web/css/sala.css (la CSP non ammette stili scritti nella pagina).
+(function () {
+  "use strict";
+  let LANG = "it";
+  try { LANG = localStorage.getItem("alea.lang") || ""; } catch (e) { /* niente */ }
+  if (LANG !== "it" && LANG !== "en") LANG = /^it\b/i.test(navigator.language || "") ? "it" : "en";
+  const EN = LANG === "en";
+  const L = (it, en) => (EN ? en : it);
+  const LOC = EN ? "en-GB" : "it-IT";
+  const ID_RE = /^[0-9a-f]{32}$/;
+  const el = (t, c, txt) => { const e = document.createElement(t); if (c) e.className = c; if (txt != null) e.textContent = txt; return e; };
+
+  // codice anonimo dello spettatore: creato al primo accesso, salvato solo nel browser
+  let id = null;
+  try {
+    id = localStorage.getItem("alea.id");
+    if (!ID_RE.test(id || "")) { id = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join(""); localStorage.setItem("alea.id", id); }
+  } catch (e) { id = null; }
+
+  async function api(path, body) {
+    try {
+      const r = await fetch("api/" + path, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), credentials: "omit" } : { cache: "no-store", credentials: "omit" });
+      const j = await r.json().catch(() => null);
+      return r.ok ? j : { errore: (j && j.errore) || "errore " + r.status, stato: r.status };
+    } catch (e) { return { errore: L("rete non raggiungibile", "network unreachable"), stato: 0 }; }
+  }
+
+  const ascolta = [];
+  const U = (window.AM_UTENTE = { id, io: null, api, load, on: (fn) => ascolta.push(fn) });
+
+  // ---------- nomi generati (tasto 🎲): ruolo + carattere, niente divinità ----------
+  const RUOLI_IT = ["Stratega", "Cartografo", "Ammiraglio", "Console", "Ambasciatore", "Granduca", "Tribuno", "Viceré", "Navigatore", "Barone", "Corsaro", "Alchimista", "Burattinaio", "Cospiratore", "Mercante", "Archivista", "Ministro", "Generale", "Esploratore", "Diplomatico"];
+  const AGG_IT = ["Distratto", "Insonne", "Inquieto", "Annoiato", "Spietato", "Gentile", "Misterioso", "Furbo", "Ostinato", "Malinconico", "Generoso", "Ambizioso", "Pigro", "Scaltro", "Tenebroso", "Svogliato", "Silenzioso", "Nervoso", "Paziente", "Elegante"];
+  const RUOLI_EN = ["Strategist", "Cartographer", "Admiral", "Consul", "Ambassador", "Grand Duke", "Tribune", "Viceroy", "Navigator", "Baron", "Corsair", "Alchemist", "Puppeteer", "Conspirator", "Merchant", "Archivist", "Minister", "General", "Explorer", "Diplomat"];
+  const AGG_EN = ["Absent-minded", "Sleepless", "Restless", "Bored", "Ruthless", "Gentle", "Mysterious", "Cunning", "Stubborn", "Gloomy", "Generous", "Ambitious", "Lazy", "Shrewd", "Brooding", "Reluctant", "Silent", "Nervous", "Patient", "Elegant"];
+  const pick = (a) => a[Math.floor(Math.random() * a.length)];
+  function genera() {
+    for (let i = 0; i < 20; i++) {
+      const n = EN ? `${pick(AGG_EN)} ${pick(RUOLI_EN)}` : `${pick(RUOLI_IT)} ${pick(AGG_IT)}`;
+      if (n.length <= 24) return n;
+    }
+    return EN ? "Silent Consul" : "Console Silenzioso";
+  }
+
+  // ---------- badge in alto ----------
+  let badge = null, bNome = null, bPunti = null, bAv = null;
+  const tinta = (s) => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
+  const iniziali = (n) => String(n || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
+  function avatar(e, nome) { e.textContent = iniziali(nome); e.style.background = `hsl(${tinta(id)} 55% 32%)`; e.style.borderColor = `hsl(${tinta(id)} 70% 60%)`; }
+  function creaBadge() {
+    const top = document.querySelector("header.top");
+    if (!top || badge) return;
+    badge = el("button", "me hidden"); badge.type = "button"; badge.id = "bMe"; badge.setAttribute("aria-haspopup", "dialog");
+    bAv = el("span", "meav"); bAv.setAttribute("aria-hidden", "true");
+    bNome = el("span", "menm");
+    bPunti = el("b", "mept mono");
+    badge.append(bAv, bNome, bPunti);
+    badge.onclick = apri;
+    top.insertBefore(badge, document.getElementById("bLang"));
+  }
+  function volo(testo, buono) {
+    if (!badge || badge.classList.contains("hidden")) return;
+    const f = el("span", "mefly mono" + (buono ? "" : " meno"), testo);
+    badge.append(f);
+    setTimeout(() => f.remove(), 1800);
+  }
+  function disegnaBadge(prima) {
+    const io = U.io;
+    if (!badge) return;
+    badge.classList.toggle("hidden", !io);
+    if (!io) return;
+    bNome.textContent = io.nome;
+    bPunti.textContent = String(io.punti);
+    avatar(bAv, io.nome);
+    badge.setAttribute("aria-label", L(`${io.nome}: ${io.punti} punti. Apri il tuo profilo`, `${io.nome}: ${io.punti} points. Open your profile`));
+    if (prima && prima.punti !== io.punti) volo((io.punti > prima.punti ? "+" : "−") + Math.abs(io.punti - prima.punti), io.punti > prima.punti);
+    else if (!prima && io.bonus) volo("+" + io.bonus, true);
+  }
+
+  // una sola lettura alla volta: chi chiede mentre è in corso riceve la stessa risposta (niente bonus del giorno perso)
+  let inVolo = null;
+  function load() {
+    if (!inVolo) inVolo = carica().finally(() => { inVolo = null; });
+    return inVolo;
+  }
+  async function carica() {
+    if (!id) return null;
+    const prima = U.io, j = await api("io?id=" + id);
+    U.io = j && !j.errore ? j : null;
+    disegnaBadge(prima);
+    if (U.io && !prima && U.io.bonus) setTimeout(() => toast(L(`Bentornato! +${U.io.bonus} punti per oggi.`, `Welcome back! +${U.io.bonus} points for today.`)), 900);
+    if (box && !box.classList.contains("hidden") && !modifica) scheda(); // mentre si scrive il nome la scheda non si ridisegna
+    for (const fn of ascolta) { try { fn(U.io); } catch (e) { /* niente */ } }
+    return U.io;
+  }
+
+  function toast(t) {
+    const x = el("div", "metoast", t); x.setAttribute("role", "status");
+    document.body.append(x);
+    setTimeout(() => x.classList.add("via"), 3200);
+    setTimeout(() => x.remove(), 4000);
+  }
+
+  // ---------- scheda personale ----------
+  let box = null, corpo = null, timer = null;
+  function creaBox() {
+    box = el("div", "overlay hidden mebox"); box.id = "meBox"; box.setAttribute("role", "dialog"); box.setAttribute("aria-label", L("Il tuo profilo", "Your profile"));
+    const b = el("div", "box");
+    const x = el("button", "mex", "×"); x.type = "button"; x.setAttribute("aria-label", L("Chiudi", "Close")); x.onclick = chiudi;
+    corpo = el("div");
+    b.append(x, corpo); box.append(b);
+    box.addEventListener("click", (e) => { if (e.target === box) chiudi(); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && box && !box.classList.contains("hidden")) { e.stopPropagation(); chiudi(); } }, true);
+    document.body.append(box);
+  }
+  function apri() { if (!box) creaBox(); modifica = !!(U.io && !U.io.scelto); scheda(); box.classList.remove("hidden"); load(); clearInterval(timer); timer = setInterval(contaRovescia, 1000); }
+  function chiudi() { if (box) box.classList.add("hidden"); clearInterval(timer); if (badge) badge.focus(); }
+
+  const NOMI_AZ = { missile: L("Missile", "Missile") };
+  const STATI_AZ = { attivo: L("in volo", "in flight"), colpito: L("ha colpito", "hit"), intercettato: L("intercettato", "intercepted"), annullato: L("annullato, punti resi", "cancelled, refunded"), scartato: L("annullato", "cancelled") };
+  const STATI_IV = { coda: L("in attesa", "queued"), eseguito: L("fatto", "done"), scartato: L("rimborsato", "refunded") };
+  const nomeT = (a) => { const G = window.GD && window.GD.game; const n = G && G.origName ? G.origName(a) : a; return EN && window.GD_EN ? window.GD_EN.nome(n) || n : n; };
+  const nomeIv = (x) => { const T = window.GD_INTERVENTI && window.GD_INTERVENTI.TIPI[x.tipo]; return T ? (EN ? T.en : T.it).split(":")[0] : x.tipo; };
+  function mancano(iso) {
+    const s = Math.max(0, Math.round((new Date(iso).getTime() - Date.now()) / 1000));
+    if (!s) return L("a momenti", "any moment");
+    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), ss = s % 60;
+    return (h ? h + "h " : "") + String(m).padStart(h ? 2 : 1, "0") + "m " + String(ss).padStart(2, "0") + "s";
+  }
+  function contaRovescia() { if (!corpo) return; for (const e of corpo.querySelectorAll("[data-quando]")) e.textContent = mancano(e.dataset.quando); }
+
+  let modifica = false;
+  function scheda() {
+    const io = U.io, kids = [];
+    if (!io) {
+      kids.push(el("div", "k mono", L("IL TUO PROFILO", "YOUR PROFILE")), el("p", null, L("Il profilo non è raggiungibile in questo momento. Riprova tra poco.", "Your profile can't be reached right now. Try again shortly.")));
+      corpo.replaceChildren(...kids); return;
+    }
+    // testa: avatar, nome, punti
+    const testa = el("div", "mehead"), av = el("span", "meav big"); avatar(av, io.nome);
+    const tn = el("div", "metn"), h = el("h2", null, io.nome);
+    tn.append(el("div", "k mono", L("IL TUO PROFILO · OSPITE", "YOUR PROFILE · GUEST")), h);
+    testa.append(av, tn);
+    kids.push(testa);
+    // nome: da scegliere (il primo è un soprannome) o da cambiare
+    if (modifica) {
+      const riga = el("div", "menome"), inp = el("input"); inp.type = "text"; inp.maxLength = 24; inp.value = io.scelto ? io.nome : ""; inp.placeholder = L("Il tuo nome", "Your name"); inp.setAttribute("aria-label", L("Il tuo nome", "Your name")); inp.autocomplete = "off"; inp.spellcheck = false;
+      const dado = el("button", "medado", "🎲"); dado.type = "button"; dado.title = L("Genera un nome", "Generate a name"); dado.setAttribute("aria-label", dado.title);
+      const ok = el("button", "spok", L("Salva", "Save")); ok.type = "button";
+      const msg = el("p", "spmsg");
+      dado.onclick = () => { inp.value = genera(); inp.focus(); };
+      const salva = async () => {
+        ok.disabled = true;
+        const r = await api("nome", { id, nome: inp.value });
+        if (r && r.ok) { modifica = false; await load(); return; }
+        msg.textContent = (r && r.errore) || L("Non riuscito", "Failed"); ok.disabled = false;
+      };
+      ok.onclick = salva; inp.onkeydown = (e) => { if (e.key === "Enter") salva(); };
+      riga.append(inp, dado, ok);
+      kids.push(riga, msg);
+      if (io.scelto) { const an = el("button", "lnk", L("Annulla", "Cancel")); an.type = "button"; an.onclick = () => { modifica = false; scheda(); }; kids.push(an); }
+      setTimeout(() => inp.focus(), 50);
+    } else {
+      const cb = el("button", "lnk", io.scelto ? L("✎ Cambia nome", "✎ Change name") : L("✎ Scegli il tuo nome", "✎ Choose your name")); cb.type = "button";
+      cb.onclick = () => { modifica = true; scheda(); };
+      kids.push(cb);
+    }
+    // numeri
+    const num = el("div", "menum");
+    const cella = (v, k) => { const d = el("div"); d.append(el("b", "mono", v), el("span", null, k)); return d; };
+    num.append(cella(String(io.punti), L("punti", "points")), cella(`${io.posto}°`, L(`su ${io.giocatori} spettatori`, `of ${io.giocatori} viewers`)), cella(String(io.giuste || 0), L("pronostici giusti", "correct picks")));
+    kids.push(num);
+    // in corso
+    const azioni = io.azioni || [], interventi = io.interventi || [];
+    const inCorso = azioni.filter((x) => x.stato === "attivo"), attesa = interventi.filter((x) => x.stato === "coda");
+    kids.push(el("h3", null, L("In corso", "In progress")));
+    if (!inCorso.length && !attesa.length) kids.push(el("p", "memuted", L("Nessuna azione in corso.", "Nothing in progress.")));
+    else {
+      const ul = el("ul", "melist");
+      for (const x of inCorso) {
+        const li = el("li"), t = el("span", null, `${NOMI_AZ[x.tipo] || x.tipo} → ${nomeT(x.a)}`), q = el("b", "mono");
+        if (x.quando) { q.dataset.quando = x.quando; q.textContent = mancano(x.quando); } else q.textContent = STATI_AZ.attivo;
+        li.append(t, q); ul.append(li);
+      }
+      for (const x of attesa) { const li = el("li"); li.append(el("span", null, nomeIv(x)), el("b", "mono", STATI_IV.coda)); ul.append(li); }
+      kids.push(ul);
+    }
+    // storico
+    const passate = azioni.filter((x) => x.stato !== "attivo"), fatti = interventi.filter((x) => x.stato !== "coda");
+    if (passate.length || fatti.length) {
+      kids.push(el("h3", null, L("Ultime azioni", "Recent actions")));
+      const ul = el("ul", "melist");
+      for (const x of passate) { const li = el("li", x.stato === "colpito" ? "ok" : ""); li.append(el("span", null, `${NOMI_AZ[x.tipo] || x.tipo} → ${nomeT(x.a)}`), el("b", "mono", STATI_AZ[x.stato] || x.stato)); ul.append(li); }
+      for (const x of fatti) { const li = el("li"); li.append(el("span", null, nomeIv(x)), el("b", "mono", STATI_IV[x.stato] || x.stato)); ul.append(li); }
+      kids.push(ul);
+    }
+    // come si fanno punti
+    kids.push(el("h3", null, L("Come guadagni punti", "How to earn points")));
+    const come = el("ul", "mecome");
+    for (const t of [L(`+${io.giornaliero || 5} ogni giorno in cui torni`, `+${io.giornaliero || 5} every day you come back`), L("+10 se indovini chi cresce di più nel prossimo turno, +3 se cresce", "+10 if you pick who grows the most next turn, +3 if it grows")]) come.append(el("li", null, t));
+    kids.push(come);
+    // codice per un altro dispositivo
+    kids.push(el("h3", null, L("Su un altro dispositivo", "On another device")));
+    kids.push(el("p", "memuted", L("Il profilo vive in questo browser. Per usarlo anche altrove copia il codice e inseriscilo lì. Non darlo a nessuno: chi lo ha usa i tuoi punti.", "Your profile lives in this browser. To use it elsewhere, copy the code and enter it there. Keep it private: whoever has it can spend your points.")));
+    const cod = el("div", "mecod"), cv = el("code", "mono", id.match(/.{4}/g).join("-"));
+    const cp = el("button", null, L("Copia", "Copy")); cp.type = "button";
+    cp.onclick = async () => { try { await navigator.clipboard.writeText(cv.textContent); cp.textContent = L("Copiato ✓", "Copied ✓"); } catch (e) { const r = document.createRange(); r.selectNodeContents(cv); const s = getSelection(); s.removeAllRanges(); s.addRange(r); } };
+    cod.append(cv, cp);
+    kids.push(cod);
+    const altro = el("details", "mealtro"), sm = el("summary", null, L("Hai già un codice? Usalo qui", "Already have a code? Use it here"));
+    const ri = el("div", "menome"), ci = el("input"); ci.type = "text"; ci.placeholder = "xxxx-xxxx-…"; ci.autocomplete = "off"; ci.spellcheck = false; ci.setAttribute("aria-label", L("Codice del profilo", "Profile code"));
+    const usa = el("button", "spok", L("Usa", "Use")); usa.type = "button";
+    const um = el("p", "spmsg", L("Il profilo di questo browser verrà sostituito: copia prima il suo codice se vuoi tenerlo.", "This browser's profile will be replaced: copy its code first if you want to keep it."));
+    usa.onclick = async () => {
+      const c = ci.value.toLowerCase().replace(/[^0-9a-f]/g, "");
+      if (!ID_RE.test(c)) { um.textContent = L("Il codice ha 32 caratteri tra 0-9 e a-f.", "The code has 32 characters, 0-9 and a-f."); return; }
+      if (c === id) { um.textContent = L("È già il profilo di questo browser.", "That is already this browser's profile."); return; }
+      usa.disabled = true;
+      const r = await api("io?crea=0&id=" + c);
+      if (!r || r.errore) { um.textContent = r && r.stato === 404 ? L("Codice sconosciuto.", "Unknown code.") : (r && r.errore) || ""; usa.disabled = false; return; }
+      try { localStorage.setItem("alea.id", c); } catch (e) { /* niente */ }
+      location.reload();
+    };
+    ri.append(ci, usa); altro.append(sm, ri, um);
+    kids.push(altro);
+    corpo.replaceChildren(...kids);
+  }
+
+  // avvio: badge subito (nascosto finché il profilo non risponde), profilo letto all'apertura e poi ogni 5 minuti
+  function avvia() {
+    creaBadge();
+    load();
+    setInterval(() => { if (!document.hidden) load(); }, 5 * 60 * 1000);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden && U.io) load(); });
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", avvia); else avvia();
+})();

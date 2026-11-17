@@ -90,6 +90,7 @@
   function avviso(t) { if (msg) { msg.textContent = t; clearTimeout(avviso.t); avviso.t = setTimeout(() => (msg.textContent = ""), 5000); } }
   async function rinforza(n, lato) {
     const r = await api("rinforzo", { id: myId, n, lato, punti: 10 });
+    if (r && r.ok && window.AM_UTENTE) window.AM_UTENTE.load(); // punti nel badge
     avviso(r && r.ok ? (lato === "dif" ? L(`Difesa rinforzata. Ti restano ${r.punti} punti.`, `Defence reinforced. ${r.punti} points left.`) : L(`Attacco rinforzato. Ti restano ${r.punti} punti.`, `Attack reinforced. ${r.punti} points left.`)) : L("Non riuscito: ", "Failed: ") + ((r && r.errore) || "rete"));
     aggiorna();
   }
@@ -106,6 +107,7 @@
     ok.onclick = async () => {
       const r = await api("attacco", { id: myId, tipo: "missile", a: s.value });
       w.remove();
+      if (r && r.ok && window.AM_UTENTE) window.AM_UTENTE.load(); // punti nel badge
       avviso(r && r.ok ? L(`Missile lanciato su ${nomeT(s.value)}! Ti restano ${r.punti} punti.`, `Missile launched at ${nomeT(s.value)}! ${r.punti} points left.`) : L("Non riuscito: ", "Failed: ") + ((r && r.errore) || "rete"));
       aggiorna();
     };

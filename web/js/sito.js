@@ -1003,8 +1003,9 @@
 
   // ---------- spettatori: punti, interventi, classifica (functions/api sul sito) ----------
   // codice anonimo dello spettatore (nessun dato personale): salvato solo nel browser
-  let myId = null;
-  try { myId = localStorage.getItem("alea.id"); if (!/^[0-9a-f]{32}$/.test(myId || "")) { myId = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join(""); localStorage.setItem("alea.id", myId); } } catch (e) { myId = null; }
+  // il codice e il profilo li gestisce web/js/utente.js (badge in alto e scheda personale)
+  const UT = window.AM_UTENTE || null;
+  const myId = UT ? UT.id : null;
   let io = null; // risposta di /api/io: null = archivio non disponibile (si usa la modalità sul dispositivo)
   async function api(path, body) {
     try {
@@ -1014,9 +1015,8 @@
     } catch (e) { return { errore: "rete", stato: 0 }; }
   }
   async function loadIo() {
-    if (!myId) return null;
-    const j = await api("io?id=" + myId);
-    io = j && !j.errore ? j : null;
+    if (!UT) return null;
+    io = await UT.load();
     return io;
   }
   const INTV = window.GD_INTERVENTI;

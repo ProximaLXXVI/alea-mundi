@@ -2,9 +2,12 @@
 // Punti, pronostici, interventi sulla partita e classifica. Database: Cloudflare D1 collegato al progetto Pages con il nome DB
 // (Andrea lo crea dal pannello: Workers & Pages → D1 → Create "alea-mundi"; poi Pages → aleamundi → Settings → Bindings →
 // D1 database, nome variabile DB). Le tabelle si creano da sole alla prima richiesta.
-// Niente account né dati personali: ogni spettatore ha un codice casuale salvato nel suo browser. Solo punti, niente soldi.
+// Niente account né dati personali: ogni spettatore ha un codice casuale salvato nel suo browser (profilo ospite). Solo punti,
+// niente soldi. Il codice si può copiare su un altro dispositivo per ritrovare il profilo (Andrea 17/11).
 //
-//   GET  /api/io?id=…            punti, pronostico in attesa, esito dell'ultimo pronostico (calcolato qui, una volta)
+//   GET  /api/io?id=…[&crea=0]   profilo: nome, punti (con il bonus del giorno), posto in classifica, pronostico in attesa,
+//                                esito dell'ultimo pronostico, le mie azioni; crea=0: non crea un profilo nuovo (404 se manca)
+//   POST /api/nome               { id, nome }        nome scelto dallo spettatore (filtrato, unico)
 //   POST /api/pronostico         { id, o, n }        pronostico per il prossimo episodio (si può cambiare fino all'episodio)
 //   POST /api/intervento         { id, tipo, a, b }  intervento per il prossimo episodio (costa punti)
 //   GET  /api/coda               interventi in attesa (li legge il server che gioca l'episodio)
@@ -20,12 +23,39 @@ const BENVENUTO = 20; // punti di partenza: basta per un primo sabotaggio
 const NUOVI_PER_IP = 5; // codici nuovi al giorno dallo stesso indirizzo (contro chi ne crea a migliaia)
 const ID_RE = /^[0-9a-f]{32}$/;
 const POSTA_MIN = 10, POSTA_MAX = 500; // punti per scommessa
+const GIORNALIERO = 5; // punti per ogni giorno in cui si torna sul sito (giorno italiano)
+const oggi = () => new Date().toLocaleDateString("sv", { timeZone: "Europe/Rome" }); // "2026-11-17"
 
 const json = (v, status = 200) => new Response(JSON.stringify(v), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 const sha = async (s) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, "0")).join("");
 // soprannome anonimo dal codice (niente nomi scritti dagli utenti: niente da moderare)
 const NOMI = ["Stratega", "Cartografo", "Ammiraglio", "Console", "Ambasciatore", "Granduca", "Tribuno", "Viceré", "Pretore", "Navigatore"];
 const nick = (id) => `${NOMI[parseInt(id.slice(0, 4), 16) % NOMI.length]} ${parseInt(id.slice(4, 8), 16) % 9000 + 1000}`;
+// nome mostrato: quello scelto dallo spettatore, altrimenti il soprannome dal codice
+const nomeDi = (id, nome) => nome || nick(id);
+
+// ---------- nomi scelti dagli spettatori: lunghezza, caratteri, parole vietate, nomi che si spacciano per il sito ----------
+const NOME_MIN = 3, NOME_MAX = 24;
+// radici vietate ovunque nel nome (scelte lunghe abbastanza da non colpire parole innocue)
+const VIETATE = ["cazz", "minchi", "puttan", "vaffanc", "fanculo", "stronz", "coglion", "merd", "froci", "ricchion", "negr", "nigg", "fagg",
+  "hitler", "mussolin", "fuhrer", "fuehrer", "pedofil", "porcodio", "diocan", "dioporc", "porcamadonn", "zoccol", "bastard",
+  "fuck", "shit", "cunt", "bitch", "whore", "rapist", "stupr", "terron", "zingar", "mongoloid", "ritardat", "handicappat", "kkk", "isis",
+  "aleamundi", "admin", "moderator", "ufficial", "official", "staff"];
+// parole vietate solo se intere (dentro altre parole sono innocue: "nazionale", "magnifica", "classe")
+const VIETATE_INTERE = ["nazi", "nazista", "nazisti", "duce", "heil", "sieg", "ss", "fica", "figa", "culo", "ass", "dick", "cock", "pene", "porno",
+  "sex", "sesso", "pedo", "troia", "finocchio", "anal", "tette", "suca"];
+const LEET = { 0: "o", 1: "i", 3: "e", 4: "a", 5: "s", 7: "t", 8: "b", "@": "a", $: "s", "€": "e" };
+function controllaNome(raw) {
+  const nome = String(raw || "").normalize("NFC").replace(/\s+/g, " ").trim();
+  if (nome.length < NOME_MIN || nome.length > NOME_MAX) return { errore: `il nome va da ${NOME_MIN} a ${NOME_MAX} caratteri` };
+  if (!/^[\p{L}\p{N} .'’-]+$/u.test(nome) || (nome.match(/\p{L}/gu) || []).length < 2) return { errore: "solo lettere, numeri, spazi e . ' -" };
+  const piano = (t) => t.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[0-9@$€]/g, (c) => LEET[c] || c);
+  const tutto = piano(nome).replace(/[^a-z]/g, ""), parole = piano(nome).split(/[^a-z]+/).filter(Boolean);
+  // anche con le lettere ripetute ("cazzzo") e senza spazi
+  const stretto = tutto.replace(/(.)\1+/g, "$1");
+  if (VIETATE.some((v) => tutto.includes(v) || stretto.includes(v.replace(/(.)\1+/g, "$1"))) || parole.some((w) => VIETATE_INTERE.includes(w))) return { errore: "questo nome non è ammesso" };
+  return { nome };
+}
 
 let pronto = false;
 async function schema(DB) {
@@ -40,6 +70,12 @@ async function schema(DB) {
     DB.prepare("CREATE TABLE IF NOT EXISTS attacchi (n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL, tipo TEXT NOT NULL, a TEXT NOT NULL, stagione INTEGER NOT NULL, impatto INTEGER NOT NULL, att INTEGER NOT NULL, dif INTEGER NOT NULL DEFAULT 0, nd INTEGER NOT NULL DEFAULT 0, na INTEGER NOT NULL DEFAULT 0, stato TEXT NOT NULL, creato TEXT NOT NULL)"),
     DB.prepare("CREATE INDEX IF NOT EXISTS attacchi_stato ON attacchi (stato)"),
   ]);
+  // colonne aggiunte il 17/11 (profilo): nome scelto e ultimo giorno del bonus; su un archivio già creato si aggiungono qui
+  const { results: col } = await DB.prepare("PRAGMA table_info(giocatori)").all();
+  const ha = (c) => (col || []).some((x) => x.name === c);
+  if (!ha("nome")) await DB.prepare("ALTER TABLE giocatori ADD COLUMN nome TEXT").run();
+  if (!ha("giorno")) await DB.prepare("ALTER TABLE giocatori ADD COLUMN giorno TEXT").run();
+  await DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS giocatori_nome ON giocatori (lower(nome))").run();
   pronto = true;
 }
 
@@ -83,7 +119,7 @@ async function giocatore(ctx, id, crea) {
   const ip = await sha((ctx.request.headers.get("CF-Connecting-IP") || "?") + new Date().toISOString().slice(0, 10));
   const n = await DB.prepare("SELECT COUNT(*) AS c FROM giocatori WHERE ip = ?").bind(ip).first();
   if (n && n.c >= NUOVI_PER_IP) return null;
-  await DB.prepare("INSERT OR IGNORE INTO giocatori (id, punti, creato, ip) VALUES (?, ?, ?, ?)").bind(id, BENVENUTO, new Date().toISOString(), ip).run();
+  await DB.prepare("INSERT OR IGNORE INTO giocatori (id, punti, creato, ip, giorno) VALUES (?, ?, ?, ?, ?)").bind(id, BENVENUTO, new Date().toISOString(), ip, oggi()).run();
   return DB.prepare("SELECT * FROM giocatori WHERE id = ?").bind(id).first();
 }
 
@@ -122,6 +158,9 @@ async function chiudiScommessa(ctx, g, u) {
   return { stagione: s.stagione, n: s.n, posta: s.posta, quota: s.quota, vinta, punti: pt, vincitore: w.nome };
 }
 
+// orario d'impatto: il turno con quel round parte al "prossimo" orario + 30 minuti per ogni turno in più
+const quandoDi = (u) => (R) => (u && u.prossimo && Number.isInteger(u.round) ? new Date(new Date(u.prossimo).getTime() + Math.max(0, R - u.round) * 30 * 60e3).toISOString() : null);
+
 async function corpo(req) { try { const t = await req.text(); return t.length < 2000 ? JSON.parse(t) : null; } catch (e) { return null; } }
 
 export async function onRequest(ctx) {
@@ -136,14 +175,18 @@ export async function onRequest(ctx) {
       return json({ coda: results });
     }
     if (request.method === "GET" && via === "classifica") {
-      const { results } = await DB.prepare("SELECT id, punti, giuste FROM giocatori ORDER BY punti DESC, giuste DESC LIMIT 20").all();
-      return json({ classifica: results.map((r) => ({ nome: nick(r.id), punti: r.punti, giuste: r.giuste })) });
+      const { results } = await DB.prepare("SELECT id, nome, punti, giuste FROM giocatori ORDER BY punti DESC, giuste DESC LIMIT 20").all();
+      return json({ classifica: results.map((r) => ({ nome: nomeDi(r.id, r.nome), punti: r.punti, giuste: r.giuste })) });
     }
     if (request.method === "GET" && via === "io") {
       const id = url.searchParams.get("id") || "";
       if (!ID_RE.test(id)) return json({ errore: "codice non valido" }, 400);
-      const g = await giocatore(ctx, id, true);
-      if (!g) return json({ errore: "troppi codici nuovi da questa rete oggi" }, 429);
+      const crea = url.searchParams.get("crea") !== "0";
+      const g = await giocatore(ctx, id, crea);
+      if (!g) return crea ? json({ errore: "troppi codici nuovi da questa rete oggi" }, 429) : json({ errore: "codice sconosciuto" }, 404);
+      // bonus del giorno: una volta per giorno italiano (il primo giorno vale il benvenuto)
+      const bonus = await DB.prepare("UPDATE giocatori SET punti = punti + ?, giorno = ? WHERE id = ? AND (giorno IS NULL OR giorno <> ?)").bind(GIORNALIERO, oggi(), id, oggi()).run();
+      const presi = bonus.meta && bonus.meta.changes ? GIORNALIERO : 0;
       const u = await ultimo(ctx);
       await segnaEseguiti(DB, u);
       const esito = await valuta(ctx, g, u);
@@ -158,7 +201,27 @@ export async function onRequest(ctx) {
       const { results: miei } = await DB.prepare("SELECT tipo, a, b, stato FROM interventi WHERE id = ? ORDER BY n DESC LIMIT 5").bind(id).all();
       const coda = await DB.prepare("SELECT COUNT(*) AS c FROM interventi WHERE stato = 'coda'").first();
       const sc = u ? await DB.prepare("SELECT o, n, posta, quota, stagione FROM scommesse WHERE id = ? AND stagione = ? AND esito IS NULL").bind(id, u.stagione).first() : null;
-      return json({ nome: nick(id), punti: me.punti, giuste: me.giuste, serie: me.serie, ep: u && u.id, attesa: att, esito, interventi: miei, coda: coda.c, max: INT.MAX_EPISODIO, tipi: INT.TIPI, scommessa: sc, scommessaEsito: scEsito, posta: [POSTA_MIN, POSTA_MAX] });
+      const sopra = await DB.prepare("SELECT COUNT(*) AS c FROM giocatori WHERE punti > ?").bind(me.punti).first();
+      const tutti = await DB.prepare("SELECT COUNT(*) AS c FROM giocatori").first();
+      const quando = quandoDi(u);
+      const { results: azioni } = await DB.prepare("SELECT n, tipo, a, impatto, att, dif, stato FROM attacchi WHERE id = ? ORDER BY n DESC LIMIT 5").bind(id).all();
+      return json({ nome: nomeDi(id, me.nome), scelto: !!me.nome, punti: me.punti, bonus: presi, giornaliero: GIORNALIERO, posto: sopra.c + 1, giocatori: tutti.c,
+        giuste: me.giuste, serie: me.serie, ep: u && u.id, attesa: att, esito, interventi: miei, coda: coda.c, max: INT.MAX_EPISODIO, tipi: INT.TIPI,
+        azioni: azioni.map((x) => ({ n: x.n, tipo: x.tipo, a: x.a, stato: x.stato, quando: x.stato === "attivo" ? quando(x.impatto) : null, att: x.att, dif: x.dif + (INT.ATTACCHI[x.tipo] ? INT.ATTACCHI[x.tipo].base : 0) })),
+        scommessa: sc, scommessaEsito: scEsito, posta: [POSTA_MIN, POSTA_MAX] });
+    }
+    if (request.method === "POST" && via === "nome") {
+      const b = await corpo(request);
+      if (!b || !ID_RE.test(String(b.id || ""))) return json({ errore: "richiesta non valida" }, 400);
+      const g = await giocatore(ctx, b.id, false);
+      if (!g) return json({ errore: "codice sconosciuto" }, 400);
+      const c = controllaNome(b.nome);
+      if (c.errore) return json({ errore: c.errore }, 400);
+      const preso = await DB.prepare("SELECT id FROM giocatori WHERE lower(nome) = lower(?) AND id <> ?").bind(c.nome, b.id).first();
+      if (preso) return json({ errore: "nome già preso da un altro spettatore" }, 409);
+      try { await DB.prepare("UPDATE giocatori SET nome = ? WHERE id = ?").bind(c.nome, b.id).run(); }
+      catch (e) { return json({ errore: "nome già preso da un altro spettatore" }, 409); }
+      return json({ ok: true, nome: c.nome });
     }
     if (request.method === "POST" && via === "scommessa") {
       const b = await corpo(request);
@@ -209,16 +272,15 @@ export async function onRequest(ctx) {
       if (imp != null) {
         const R = parseInt(imp, 10);
         if (!Number.isInteger(R)) return json({ errore: "round non valido" }, 400);
-        const { results } = await DB.prepare("SELECT n, id, tipo, a, impatto, att, dif FROM attacchi WHERE stato = 'attivo' AND stagione = ? AND impatto <= ? ORDER BY n LIMIT 30").bind(u.stagione, R).all();
-        return json({ attacchi: results.map((x) => ({ n: x.n, tipo: x.tipo, a: x.a, impatto: x.impatto, att: x.att, dif: x.dif, nome: nick(x.id) })) });
+        const { results } = await DB.prepare("SELECT x.n, x.id, x.tipo, x.a, x.impatto, x.att, x.dif, g.nome FROM attacchi x LEFT JOIN giocatori g ON g.id = x.id WHERE x.stato = 'attivo' AND x.stagione = ? AND x.impatto <= ? ORDER BY x.n LIMIT 30").bind(u.stagione, R).all();
+        return json({ attacchi: results.map((x) => ({ n: x.n, tipo: x.tipo, a: x.a, impatto: x.impatto, att: x.att, dif: x.dif, nome: nomeDi(x.id, x.nome) })) });
       }
-      // orario d'impatto: il turno con quel round parte al "prossimo" orario + 30 minuti per ogni turno in più
-      const quando = (R) => (u.prossimo && Number.isInteger(u.round) ? new Date(new Date(u.prossimo).getTime() + Math.max(0, R - u.round) * 30 * 60e3).toISOString() : null);
-      const { results: volo } = await DB.prepare("SELECT n, id, tipo, a, impatto, att, dif, na, nd FROM attacchi WHERE stato = 'attivo' AND stagione = ? ORDER BY impatto, n LIMIT 30").bind(u.stagione).all();
-      const { results: fatti } = await DB.prepare("SELECT n, id, tipo, a, stato FROM attacchi WHERE stato IN ('colpito', 'intercettato') ORDER BY n DESC LIMIT 5").all();
+      const quando = quandoDi(u);
+      const { results: volo } = await DB.prepare("SELECT x.n, x.id, x.tipo, x.a, x.impatto, x.att, x.dif, x.na, x.nd, g.nome FROM attacchi x LEFT JOIN giocatori g ON g.id = x.id WHERE x.stato = 'attivo' AND x.stagione = ? ORDER BY x.impatto, x.n LIMIT 30").bind(u.stagione).all();
+      const { results: fatti } = await DB.prepare("SELECT x.n, x.id, x.tipo, x.a, x.stato, g.nome FROM attacchi x LEFT JOIN giocatori g ON g.id = x.id WHERE x.stato IN ('colpito', 'intercettato') ORDER BY x.n DESC LIMIT 5").all();
       return json({
-        volo: volo.map((x) => ({ n: x.n, tipo: x.tipo, a: x.a, nome: nick(x.id), quando: quando(x.impatto), att: x.att, dif: x.dif + (INT.ATTACCHI[x.tipo] ? INT.ATTACCHI[x.tipo].base : 0), na: x.na, nd: x.nd })),
-        esiti: fatti.map((x) => ({ n: x.n, tipo: x.tipo, a: x.a, nome: nick(x.id), esito: x.stato })),
+        volo: volo.map((x) => ({ n: x.n, tipo: x.tipo, a: x.a, nome: nomeDi(x.id, x.nome), quando: quando(x.impatto), att: x.att, dif: x.dif + (INT.ATTACCHI[x.tipo] ? INT.ATTACCHI[x.tipo].base : 0), na: x.na, nd: x.nd })),
+        esiti: fatti.map((x) => ({ n: x.n, tipo: x.tipo, a: x.a, nome: nomeDi(x.id, x.nome), esito: x.stato })),
         tipi: INT.ATTACCHI, rinforzo: INT.RINFORZO,
       });
     }
