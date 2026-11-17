@@ -29,7 +29,8 @@
   const hub = (id) => airs(id)[0];
   const nPorti = (id) => (window.GD_PORTI && window.GD_PORTI[id] ? window.GD_PORTI[id].length : 0);
   // scali di un territorio per tipo: più porti, aeroporti o confini lunghi = più tratte possibili (max 5)
-  const scali = (id) => Math.max(nPorti(id), airs(id).length, 1);
+  const nStaz = (id) => { const x = window.GD_STAZIONI && window.GD_STAZIONI[id]; return x ? (Array.isArray(x[0]) ? x.length : 1) : 0; };
+  const scali = (id) => Math.max(nPorti(id), airs(id).length, nStaz(id), 1); // porti, aeroporti, stazioni (js/porti.js)
   const kmAir = (a, b) => (hub(a) && hub(b) ? Math.round(kmLL(hub(a), hub(b))) : 0);
   // peso economico per area (circa il reddito per abitante rispetto alla media mondiale): il commercio segue
   // l'economia, non solo la popolazione (prima India–Pakistan valeva più di Germania–Francia)
@@ -117,7 +118,7 @@
     newRoute(e, agg, only, kind) {
       const own = this.state.owner, st = this.state;
       const used = {}; for (const t of e.r) { used[t.a] = (used[t.a] || 0) + 1; used[t.b] = (used[t.b] || 0) + 1; }
-      const busy = (id) => (used[id] || 0) >= Math.min(5, 1 + scali(id));
+      const busy = (id) => (used[id] || 0) >= Math.min(8, 1 + scali(id)); // rete fitta: fino a 8 tratte per territorio
       // due paesi grandi (≥ 30 M) possono avere due corridoi terrestri tra loro, con valichi diversi
       const dup = (a, b, kk) => { const n = e.r.filter((t) => (t.a === a && t.b === b) || (t.a === b && t.b === a)).length; return n >= (kk === "terra" && pop(a) >= 30e6 && pop(b) >= 30e6 ? 2 : 1); };
       const pairOk = (a, b) => !only || (own[a] === only[0] && own[b] === only[1]) || (own[a] === only[1] && own[b] === only[0]);
@@ -137,14 +138,15 @@
       } else if (k === "mare") {
         // porti veri (js/porti.js): solo i territori che ne hanno uno; senza l elenco, i territori costieri più popolosi
         const PORTI = window.GD_PORTI;
-        const ports = Object.keys(own).filter((id) => (PORTI ? PORTI[id] : META[id].sea.length && pop(id) > 2e6)).sort((x, y) => pop(y) - pop(x)).slice(0, 90);
+        const ports = Object.keys(own).filter((id) => (PORTI ? PORTI[id] : META[id].sea.length && pop(id) > 2e6)).sort((x, y) => pop(y) - pop(x)).slice(0, 170);
         const c = [];
         for (let i = 0; i < ports.length; i++) for (let j = i + 1; j < ports.length; j++) { const a = ports[i], b = ports[j]; if (ok(a, b) && km(a, b) > 800) c.push([a, b]); }
         pair = pick(c, W("mare"));
       } else {
-        const caps = Object.keys(agg).filter((o) => agg[o].pop >= 40e6).map((o) => this.capital(o)).filter((id) => id && META[id].pop >= 5e6);
+        // aeroporti di tutti i territori abitati (prima solo le capitali degli imperi oltre 40 M: tanti paesi senza voli)
+        const caps = Object.keys(own).filter((id) => META[id].pop >= 3e5 && agg[own[id]] && agg[own[id]].pop >= 2e6).sort((x, y) => pop(y) - pop(x)).slice(0, 150);
         const c = [];
-        for (let i = 0; i < caps.length; i++) for (let j = i + 1; j < caps.length; j++) { const a = caps[i], b = caps[j]; if (ok(a, b) && kmAir(a, b) > 2500) c.push([a, b]); }
+        for (let i = 0; i < caps.length; i++) for (let j = i + 1; j < caps.length; j++) { const a = caps[i], b = caps[j]; if (ok(a, b) && kmAir(a, b) > 1200) c.push([a, b]); }
         pair = pick(c, W("aria"));
       }
       if (!pair) return null;
@@ -321,7 +323,7 @@
       // 2. nuove tratte: obiettivo tra 10 e 36 secondo quanti imperi restano (il commercio è tra imperi diversi);
       //    finché sono poche ne nascono fino a 5 a round, poi 2
       const owners = Object.keys(agg).length;
-      const target = Math.min(72, Math.max(22, Math.ceil(owners / 2))); // rete fitta (Andrea 17/11; prima 10–36)
+      const target = Math.min(110, Math.max(30, Math.ceil(owners / 1.3))); // rete fitta (Andrea 17/11; prima 10–36)
       let made = 0;
       const linked = (a, b) => e.r.some((t) => (own[t.a] === a && own[t.b] === b) || (own[t.a] === b && own[t.b] === a));
       const pacts = [];

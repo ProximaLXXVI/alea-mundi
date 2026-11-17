@@ -92,6 +92,16 @@
     const f = [0.5, 0.25, 0.75][(id || 0) % 3];
     return line[Math.min(line.length - 1, Math.floor(line.length * f))];
   }
+  // stazione ferroviaria di un territorio più vicina al punto di confine (js/porti.js GD_STAZIONI); senza, il centro
+  function stazione(id, m) {
+    const x = window.GD_STAZIONI && window.GD_STAZIONI[id];
+    if (!x) return CEN[id] || null;
+    const l = Array.isArray(x[0]) ? x : [x];
+    if (!m) return l[0];
+    let best = l[0], bd = Infinity;
+    for (const p of l) { const d = (p[0] - m[0]) ** 2 + (p[1] - m[1]) ** 2; if (d < bd) { bd = d; best = p; } }
+    return best;
+  }
   const cache = new Map();
   let budget = 3;
   function geom(t) {
@@ -119,7 +129,8 @@
         }
       }
       if (t.k === "terra") {
-        const a = GD.centroid(t.a), b = GD.centroid(t.b), m = border(t.a, t.b, t.id);
+        const m = border(t.a, t.b, t.id), sa = stazione(t.a, m), sb = stazione(t.b, m);
+        const a = sa ? M.project(sa) : GD.centroid(t.a), b = sb ? M.project(sb) : GD.centroid(t.b);
         const pts = a && b ? (m ? [a, M.project(m), b] : [a, b]).filter(Boolean) : null;
         if (pts && pts.length >= 2) {
           const c = [0];
@@ -427,7 +438,7 @@
       g = r ? densa(r.pts, true) : null;
     } else if (t.k === "aria" && CEN[t.a] && CEN[t.b]) g = densa([hubLL(t.a, t.ha), hubLL(t.b, t.hb)]);
     else if (t.k === "nero" && CEN[t.a] && CEN[t.h] && CEN[t.b]) g = densa([CEN[t.a], CEN[t.h], CEN[t.b]]);
-    else if (t.k === "terra" && CEN[t.a] && CEN[t.b]) { const m = border(t.a, t.b, t.id); g = densa(m ? [CEN[t.a], m, CEN[t.b]] : [CEN[t.a], CEN[t.b]]); }
+    else if (t.k === "terra" && CEN[t.a] && CEN[t.b]) { const m = border(t.a, t.b, t.id), a = stazione(t.a, m), b = stazione(t.b, m); g = densa(m ? [a, m, b] : [a, b]); }
     if (g && (g.ll.length < 2 || !(g.L > 0))) g = null;
     cacheLL.set(key, g);
     if (cacheLL.size > 400) cacheLL.delete(cacheLL.keys().next().value);
