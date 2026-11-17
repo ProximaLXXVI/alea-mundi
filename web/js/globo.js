@@ -1,13 +1,20 @@
 // Vista globo (Andrea 17/11): la Terra come una sfera nello spazio, stile semplice. Bandiere sugli imperi, gira da sola quando
 // nessuno la tocca, si trascina e si avvicina con rotella o due dita; durante le battaglie si gira verso il fronte.
 // Avvicinandosi compaiono i simboli (web/js/simboli.js). Si accende con il pulsante 🌍 o il tasto G; la mappa piatta resta sotto.
+//
+// Disegno (Andrea 17/11: "quando giro il mondo o clicco si tolgono le bandiere"): le bandiere si dipingono UNA volta su un
+// planisfero (texture equirettangolare) quando la partita cambia; la scheda grafica (WebGL) avvolge il planisfero sulla sfera a
+// ogni fotogramma. Così le bandiere restano sempre visibili, anche mentre il globo gira, e il movimento resta fluido.
+// Da vicino e a globo fermo si ridipinge solo la zona inquadrata a piena risoluzione ("dettaglio"): nitida, nella stessa
+// posizione (stessa proiezione), quindi senza salti. Sotto: stelle e alone (tela 2D); sopra: fronte, impero scelto e simboli
+// (tela 2D). Senza WebGL resta il disegno di prima (bandiere solo a globo fermo).
 (function () {
   "use strict";
   const GD = window.GD, G = GD.game, M = GD.map, CEN = window.GD_CENTRI || {};
   const KEY = "alea.globo";
   let on = false, cv = null, X = null, w = 0, h = 0, dpr = 1;
-  let rot = [-12, -28, 0], zoom = 1, R0 = 300, raf = 0, lastTouch = 0, anim = null;
-  let feats = null, emp = { key: "", list: [] }, stars = null;
+  let rot = [-12, -28, 0], zoom = 1, R0 = 300, raf = 0, lastTouch = 0, anim = null, dragging = false;
+  let feats = null, emp = { key: "", list: [] }, stars = null, spot = null;
   let onClick = null, onHover = null;
   const reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -18,14 +25,17 @@
     feats = {};
     for (const f of topojson.feature(topo, topo.objects.countries).features) feats[f.id] = f;
   }
+  const statoKey = () => { const st = G.state; return st.round + "|" + st.total + "|" + (st.fight || 0) + "|" + Object.keys(st.owner).length + "|" + Object.values(st.owner).join(","); };
   function imperi() {
-    const st = G.state, key = st.round + "|" + st.total + "|" + (st.fight || 0) + "|" + Object.keys(st.owner).length;
+    const key = statoKey();
     if (emp.key === key) return emp.list;
-    const topo = window.GEO_DATA.topology, per = {};
-    const gs = topo.objects.countries.geometries;
-    for (const g of gs) { const o = st.owner[g.id]; if (o != null) (per[o] = per[o] || []).push(g); }
+    const st = G.state, topo = window.GEO_DATA.topology, per = {};
+    for (const g of topo.objects.countries.geometries) { const o = st.owner[g.id]; if (o != null) (per[o] = per[o] || []).push(g); }
     const list = [];
-    for (const o in per) list.push({ o, geo: per[o].length === 1 ? topojson.feature(topo, per[o][0]) : topojson.merge(topo, per[o]), n: per[o].length });
+    for (const o in per) {
+      const g = per[o].length === 1 ? topojson.feature(topo, per[o][0]) : topojson.merge(topo, per[o]);
+      list.push({ o, geo: g, n: per[o].length, bb: d3.geoBounds(g) }); // bb: riquadro in gradi (gestisce l'antimeridiano)
+    }
     emp = { key, list };
     return list;
   }
@@ -39,13 +49,203 @@
     if (c && d3.geoDistance(ll, c) > Math.PI / 2 - 0.02) return null;
     return proj(ll);
   }
+  const wrap180 = (x) => ((((x + 180) % 360) + 360) % 360) - 180;
 
+  // ---------- planisfero con le bandiere (texture) ----------
+  // Una "finestra" equirettangolare: centro in longitudine c, mezza larghezza hw, latitudine in alto t, k pixel per grado.
+  // Il planisfero intero è la finestra { c: 0, hw: 180, t: 90 }.
+  const lodBig = new Map(); // bandiere a 1024 px per i planisferi (quelle a 256 le tiene la mappa)
+  function flagImg(fe, px) {
+    if (px <= 300 && fe.lods[256]) return fe.lods[256];
+    if (px > 1100) return fe.img; // vettoriale: nitida a qualunque misura (solo nel dettaglio)
+    let c = lodBig.get(fe);
+    if (!c) {
+      c = document.createElement("canvas"); c.width = 1024; c.height = Math.max(1, Math.round(1024 / fe.ar));
+      const x = c.getContext("2d"); x.imageSmoothingQuality = "high"; x.drawImage(fe.img, 0, 0, c.width, c.height);
+      lodBig.set(fe, c);
+      if (lodBig.size > 60) lodBig.delete(lodBig.keys().next().value);
+    }
+    return c;
+  }
+  function dipingi(C, W, H, f, list, spessore) {
+    const proj = d3.geoEquirectangular().rotate([-f.c, 0]).scale((f.k * 180) / Math.PI).translate([f.hw * f.k, f.t * f.k]).precision(0.25);
+    const path = d3.geoPath(proj, C);
+    const latB = f.t - H / f.k;
+    let manca = false;
+    C.setTransform(1, 0, 0, 1, 0, 0);
+    C.clearRect(0, 0, W, H);
+    C.lineJoin = "round";
+    // imperi fuori dalla finestra: saltati (in longitudine si prova anche un giro prima e dopo)
+    const fuori = (e) => {
+      const b = e.bb;
+      if (b[1][1] < latB || b[0][1] > f.t) return true;
+      if (f.hw >= 180) return false;
+      const s = b[1][0] >= b[0][0] ? b[1][0] - b[0][0] : b[1][0] + 360 - b[0][0], a = wrap180(b[0][0] - f.c);
+      return ![0, -360, 360].some((o) => a + o <= f.hw && a + o + s >= -f.hw);
+    };
+    const vis = list.filter((e) => !fuori(e));
+    for (const e of vis) {
+      const fe = M.flagEntry(G.flagSrc(e.o));
+      C.beginPath(); path(e.geo);
+      if (!fe.ready) { manca = true; C.fillStyle = fe.dom || fe.avg || "#6a8a5a"; C.fill(); continue; }
+      // bandiera stesa sul riquadro dell'impero in gradi: identica nel planisfero e nel dettaglio
+      const b = e.bb, span = b[1][0] >= b[0][0] ? b[1][0] - b[0][0] : b[1][0] + 360 - b[0][0];
+      const bw = Math.max(1, span * f.k), bh = Math.max(1, (b[1][1] - b[0][1]) * f.k), y = (f.t - b[1][1]) * f.k;
+      const x0 = (wrap180(b[0][0] - f.c) + f.hw) * f.k, img = flagImg(fe, Math.max(bw, bh * fe.ar));
+      C.save(); C.clip();
+      for (const dx of [0, -360 * f.k, 360 * f.k]) { const x = x0 + dx; if (x < W && x + bw > 0) C.drawImage(img, x, y, bw, bh); }
+      C.restore();
+    }
+    // confini sopra tutte le bandiere (un impero dipinto dopo non copre il bordo del vicino)
+    C.strokeStyle = "rgba(10,20,30,0.75)"; C.lineWidth = spessore;
+    for (const e of vis) { C.beginPath(); path(e.geo); C.stroke(); }
+    return manca;
+  }
+
+  // ---------- WebGL: la sfera ----------
+  let gl = null, glc = null, prog = null, U = {}, texBase = null, texDet = null, derivate = false;
+  let TW = 4096, TH = 2048, texCv = null, texKey = "", texManca = false, texTimer = 0;
+  let det = null, detCv = null, detTimer = 0; // det: { f, key, kScreen } finestra dipinta a piena risoluzione
+  const VS = "attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}";
+  const FS = (der) => `${der ? "#extension GL_OES_standard_derivatives : enable\n" : ""}precision highp float;
+uniform vec2 res;uniform vec2 cen;uniform float R;uniform vec2 rot;uniform sampler2D tb;uniform sampler2D td;uniform vec4 db;uniform float don;
+const float PI=3.14159265359;
+float wpi(float a){return a-2.*PI*floor((a+PI)/(2.*PI));}
+void main(){
+  vec2 s=vec2(gl_FragCoord.x,res.y-gl_FragCoord.y);
+  float x=(s.x-cen.x)/R,y=-(s.y-cen.y)/R,r2=x*x+y*y;
+  if(r2>1.){discard;}
+  float z=sqrt(1.-r2),cP=cos(rot.y),sP=sin(rot.y);
+  float lam=wpi(atan(x,z*cP+y*sP)-rot.x),phi=asin(clamp(y*cP-z*sP,-1.,1.));
+  float u=(lam+PI)/(2.*PI),v=(PI/2.-phi)/PI;
+  ${der ? "float u2=fract(u+.5)-.5;if(fwidth(u)>fwidth(u2)+.0001)u=u2;" : ""}
+  vec4 t=texture2D(tb,vec2(u,v));
+  if(don>.5){float du=(wpi(lam-db.x)+db.y)/(2.*db.y),dv=(db.z-phi)/db.w;if(du>0.&&du<1.&&dv>0.&&dv<1.)t=texture2D(td,vec2(du,dv));}
+  float d=length(vec2(x,y)-vec2(-.35,.35)),k=clamp((d-.1)/.9,0.,1.);
+  vec3 sea=mix(vec3(.184,.561,.878),vec3(.043,.247,.541),k);
+  vec3 c=sea*(1.-t.a)+t.rgb;
+  ${der ? "vec2 g=vec2(u*36.,phi*18./PI);vec2 gg=abs(fract(g-.5)-.5)/fwidth(g);float gr=1.-min(min(gg.x,gg.y),1.);c=mix(c,vec3(1.),.06*gr*(1.-t.a*.6));" : ""}
+  float d2=length(vec2(x,y)-vec2(-.4,.4)),q=clamp((d2-.2)/.82,0.,1.);
+  if(q<.65)c=mix(c,vec3(1.),.10*(1.-q/.65));else c=mix(c,vec3(0.,0.,.118),.45*(q-.65)/.35);
+  float a=clamp((1.-sqrt(r2))*R,0.,1.);
+  gl_FragColor=vec4(c*a,a);
+}`;
+  function avviaGL() {
+    glc = document.createElement("canvas");
+    glc.style.cssText = "position:fixed;inset:0;width:100%;height:100%;display:none;pointer-events:none";
+    try { gl = glc.getContext("webgl", { premultipliedAlpha: true, alpha: true, antialias: false, preserveDrawingBuffer: false }); } catch (e) { gl = null; }
+    if (!gl) return false;
+    derivate = !!gl.getExtension("OES_standard_derivatives");
+    const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); return gl.getShaderParameter(o, gl.COMPILE_STATUS) ? o : null; };
+    const vs = sh(gl.VERTEX_SHADER, VS);
+    let fs = sh(gl.FRAGMENT_SHADER, FS(derivate));
+    if (!fs && derivate) { derivate = false; fs = sh(gl.FRAGMENT_SHADER, FS(false)); }
+    if (!vs || !fs) { gl = null; return false; }
+    prog = gl.createProgram(); gl.attachShader(prog, vs); gl.attachShader(prog, fs); gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) { gl = null; return false; }
+    gl.useProgram(prog);
+    const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    const loc = gl.getAttribLocation(prog, "p"); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+    for (const n of ["res", "cen", "R", "rot", "tb", "td", "db", "don"]) U[n] = gl.getUniformLocation(prog, n);
+    const max = gl.getParameter(gl.MAX_TEXTURE_SIZE) || 4096;
+    TW = Math.min(4096, max); TH = TW / 2;
+    const nuova = (unit, mip) => { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mip ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, mip ? gl.REPEAT : gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); return t; };
+    texBase = nuova(0, true); texDet = nuova(1, false);
+    gl.uniform1i(U.tb, 0); gl.uniform1i(U.td, 1);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    const ext = gl.getExtension("EXT_texture_filter_anisotropic");
+    if (ext) { gl.activeTexture(gl.TEXTURE0); gl.texParameterf(gl.TEXTURE_2D, ext.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(ext.MAX_TEXTURE_MAX_ANISOTROPY_EXT))); }
+    glc.addEventListener("webglcontextlost", (e) => { e.preventDefault(); gl = null; glc.style.display = "none"; texKey = ""; render(); });
+    texCv = document.createElement("canvas"); texCv.width = TW; texCv.height = TH;
+    return true;
+  }
+  // planisfero: rifatto quando cambia la partita o arriva una bandiera che mancava (al massimo ogni 400 ms)
+  function aggiornaTex() {
+    const key = statoKey();
+    if (key === texKey) {
+      // stessa partita: se mancava qualche bandiera si ridipinge più tardi, una volta sola (mai a ogni fotogramma)
+      if (texManca && !texTimer) texTimer = setTimeout(() => { texTimer = 0; if (gl && on) { dipingiTex(statoKey()); render(); } }, 800);
+      return;
+    }
+    dipingiTex(key);
+  }
+  function dipingiTex(key) {
+    const t0 = performance.now();
+    texManca = dipingi(texCv.getContext("2d"), TW, TH, { c: 0, hw: 180, t: 90, k: TW / 360 }, imperi(), Math.max(1.2, TW / 3000));
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, texBase);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, texCv);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    if (key !== texKey) det = null; // il dettaglio della partita di prima non vale più
+    texKey = key;
+    if (window.GD_GLOBO) window.GD_GLOBO.msTex = Math.round(performance.now() - t0);
+  }
+  // dettaglio: la zona inquadrata a piena risoluzione, quando il globo è fermo e vicino
+  function finestraVista() {
+    const proj = proiezione(), c = proj.invert([w / 2, h / 2 + 10]), R = R0 * zoom;
+    const x0 = Math.max(0, w / 2 - R), x1 = Math.min(w, w / 2 + R), y0 = Math.max(0, h / 2 + 10 - R), y1 = Math.min(h, h / 2 + 10 + R);
+    let a = 0, la = 90, lb = -90, n = 0;
+    for (let i = 0; i <= 14; i++) for (let j = 0; j <= 14; j++) {
+      const p = [x0 + ((x1 - x0) * i) / 14, y0 + ((y1 - y0) * j) / 14];
+      if (Math.hypot(p[0] - w / 2, p[1] - h / 2 - 10) > R * 0.999) continue;
+      const ll = proj.invert(p); if (!ll) continue;
+      n++; a = Math.max(a, Math.abs(wrap180(ll[0] - c[0]))); la = Math.min(la, ll[1]); lb = Math.max(lb, ll[1]);
+    }
+    if (!n) return null;
+    const m = 0.12;
+    const hw = Math.min(180, a * (1 + m) + 1), t = Math.min(90, lb + (lb - la) * m + 0.5), bot = Math.max(-90, la - (lb - la) * m - 0.5);
+    const kScreen = (R * dpr * Math.PI) / 180; // pixel di schermo per grado al centro
+    const k = Math.min(kScreen * 1.1, 2048 / (2 * hw), 2048 / (t - bot));
+    return { c: c[0], hw, t, bot, k, kScreen };
+  }
+  function coperta(f) {
+    if (!det || det.key !== texKey) return false;
+    const d = det.f;
+    return Math.abs(wrap180(f.c - d.c)) + f.hw <= d.hw + 0.01 && f.t <= d.t + 0.01 && f.bot >= d.t - d.H / d.k - 0.01 && d.k >= Math.min(f.kScreen * 0.75, 2048 / (2 * d.hw));
+  }
+  function forseDettaglio() {
+    clearTimeout(detTimer);
+    if (!gl || zoom < 1.8) return;
+    detTimer = setTimeout(() => {
+      if (!on || !gl || anim || dragging || performance.now() - lastTouch < 250) return forseDettaglio();
+      const f = finestraVista();
+      if (!f || f.k < (TW / 360) * 1.3 || coperta(f)) return;
+      const W = Math.max(2, Math.ceil(2 * f.hw * f.k)), H = Math.max(2, Math.ceil((f.t - f.bot) * f.k));
+      if (!detCv) detCv = document.createElement("canvas");
+      detCv.width = W; detCv.height = H;
+      dipingi(detCv.getContext("2d"), W, H, f, imperi(), Math.max(1, dpr * 0.9));
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, texDet);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, detCv);
+      det = { f: { ...f, H }, key: texKey };
+      render();
+    }, 260);
+  }
+  function disegnaGL() {
+    aggiornaTex();
+    const R = R0 * zoom * dpr;
+    gl.viewport(0, 0, glc.width, glc.height);
+    gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.uniform2f(U.res, glc.width, glc.height);
+    gl.uniform2f(U.cen, (w / 2) * dpr, (h / 2 + 10) * dpr);
+    gl.uniform1f(U.R, R);
+    gl.uniform2f(U.rot, (rot[0] * Math.PI) / 180, (rot[1] * Math.PI) / 180);
+    const dOn = det && det.key === texKey;
+    gl.uniform1f(U.don, dOn ? 1 : 0);
+    if (dOn) { const d = det.f, r = Math.PI / 180; gl.uniform4f(U.db, d.c * r, d.hw * r, d.t * r, (d.H / d.k) * r); }
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  // ---------- tele 2D: sfondo (stelle, alone) e sopra (fronte, impero scelto, simboli) ----------
+  let bg = null, BX = null, bgR = -1;
   function resize() {
     dpr = Math.min(2, window.devicePixelRatio || 1);
     w = innerWidth; h = innerHeight;
-    cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+    for (const c of [cv, glc, bg]) if (c) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
     R0 = Math.min(w, h) * 0.38;
-    stars = null;
+    stars = null; bgR = -1; det = null;
     render();
   }
   function cielo() {
@@ -61,13 +261,22 @@
     x.globalAlpha = 1;
     return c;
   }
+  function sfondo(C, R) {
+    if (!stars) stars = cielo();
+    C.setTransform(1, 0, 0, 1, 0, 0);
+    C.drawImage(stars, 0, 0);
+    C.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const cx = w / 2, cy = h / 2 + 10;
+    const halo = C.createRadialGradient(cx, cy, R * 0.9, cx, cy, R * 1.22);
+    halo.addColorStop(0, "rgba(80,170,255,0.55)"); halo.addColorStop(1, "rgba(80,170,255,0)");
+    C.fillStyle = halo; C.beginPath(); C.arc(cx, cy, R * 1.22, 0, Math.PI * 2); C.fill();
+  }
 
   function render() { if (on && !raf) raf = requestAnimationFrame(disegna); }
   function disegna(now) {
     raf = 0;
     if (!on || !G.state) return;
     geo();
-    const fermo = now - lastTouch > 160; // bandiere vere solo a globo fermo, a tinta unita mentre gira (fluido anche sul telefono)
     // rotazione automatica lenta quando nessuno tocca e non c'è una battaglia da seguire
     if (anim) {
       const t = Math.min(1, (now - anim.t0) / anim.dur), e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
@@ -75,47 +284,49 @@
       zoom = anim.z0 + (anim.z1 - anim.z0) * e;
       if (t >= 1) anim = null;
     } else if (!reduce && now - lastTouch > 4000 && zoom < 1.6) rot[0] += 0.04;
-    const proj = proiezione(), path = d3.geoPath(proj, X), R = R0 * zoom;
-    X.setTransform(1, 0, 0, 1, 0, 0);
-    if (!stars) stars = cielo();
-    X.drawImage(stars, 0, 0);
-    X.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const R = R0 * zoom, proj = proiezione(), path = d3.geoPath(proj, X);
+    const fw = M.fightOwners ? M.fightOwners() : null;
+    if (gl) {
+      if (bgR !== R) { sfondo(BX, R); bgR = R; }
+      disegnaGL();
+      X.setTransform(1, 0, 0, 1, 0, 0); X.clearRect(0, 0, cv.width, cv.height);
+      X.setTransform(dpr, 0, 0, dpr, 0, 0);
+      // sopra la sfera: bordo dell'impero scelto e del fronte
+      const bordo = (o, col, lw) => { const e = imperi().find((x) => x.o === o); if (!e) return; X.beginPath(); path(e.geo); X.strokeStyle = col; X.lineWidth = lw; X.lineJoin = "round"; X.stroke(); };
+      if (spot != null) bordo(spot, "#ffd36b", 2.4);
+      if (fw) { bordo(fw[0], "#ff9466", 2.4); bordo(fw[1], "#62d9e0", 2.4); }
+    } else disegna2d(now, R, proj, path, fw);
+    // simboli (monumenti da vicino, trincee, stretti chiusi, Mondiali): stesse regole della mappa piatta
+    if (window.GD_SIMBOLI) window.GD_SIMBOLI.draw(X, 1, now, !!fw, (ll) => punto(proj, ll), Math.max(1, zoom * 1.4));
+    const fermo = now - lastTouch > 160;
+    const vivo = anim || (!reduce && now - lastTouch > 4000 && zoom < 1.6) || (!gl && !fermo) || dragging;
+    if (vivo) render();
+    else { if (!gl && !fermo) setTimeout(render, 170); forseDettaglio(); }
+  }
+  // senza WebGL: come prima, bandiere a globo fermo e tinta unita mentre gira
+  function disegna2d(now, R, proj, path, fw) {
+    const fermo = now - lastTouch > 160;
+    sfondo(X, R);
     const cx = w / 2, cy = h / 2 + 10;
-    // alone azzurro e oceano con un po' di luce
-    const halo = X.createRadialGradient(cx, cy, R * 0.9, cx, cy, R * 1.22);
-    halo.addColorStop(0, "rgba(80,170,255,0.55)"); halo.addColorStop(1, "rgba(80,170,255,0)");
-    X.fillStyle = halo; X.beginPath(); X.arc(cx, cy, R * 1.22, 0, Math.PI * 2); X.fill();
     const sea = X.createRadialGradient(cx - R * 0.35, cy - R * 0.35, R * 0.1, cx, cy, R);
     sea.addColorStop(0, "#2f8fe0"); sea.addColorStop(1, "#0b3f8a");
     X.fillStyle = sea; X.beginPath(); X.arc(cx, cy, R, 0, Math.PI * 2); X.fill();
-    // reticolo leggero
     X.beginPath(); path(d3.geoGraticule10()); X.strokeStyle = "rgba(255,255,255,0.06)"; X.lineWidth = 0.6; X.stroke();
-    // imperi: bandiera stesa sul riquadro dell'impero (come sulla mappa piatta), tagliata sulla forma
-    const fw = M.fightOwners ? M.fightOwners() : null;
     for (const e of imperi()) {
       const src = G.flagSrc(e.o), fe = M.flagEntry(src);
       X.beginPath(); path(e.geo);
       const b = path.bounds(e.geo);
       if (!isFinite(b[0][0]) || b[1][0] - b[0][0] < 0.5) continue;
-      if (fermo && fe.ready && b[1][0] - b[0][0] > 6) {
-        X.save(); X.clip();
-        X.drawImage(fe.lods[256] || fe.img, b[0][0], b[0][1], b[1][0] - b[0][0], b[1][1] - b[0][1]);
-        X.restore();
-      } else { X.fillStyle = fe.dom || fe.avg || "#6a8a5a"; X.fill(); }
+      if (fermo && fe.ready && b[1][0] - b[0][0] > 6) { X.save(); X.clip(); X.drawImage(fe.lods[256] || fe.img, b[0][0], b[0][1], b[1][0] - b[0][0], b[1][1] - b[0][1]); X.restore(); }
+      else { X.fillStyle = fe.dom || fe.avg || "#6a8a5a"; X.fill(); }
       X.beginPath(); path(e.geo);
       const inF = fw && (e.o === fw[0] || e.o === fw[1]);
-      X.strokeStyle = inF ? (e.o === fw[0] ? "#ff9466" : "#62d9e0") : "rgba(10,20,30,0.75)";
-      X.lineWidth = inF ? 2.4 : 0.7; X.lineJoin = "round"; X.stroke();
+      X.strokeStyle = inF ? (e.o === fw[0] ? "#ff9466" : "#62d9e0") : e.o === spot ? "#ffd36b" : "rgba(10,20,30,0.75)";
+      X.lineWidth = inF || e.o === spot ? 2.4 : 0.7; X.lineJoin = "round"; X.stroke();
     }
-    // ombra sul lato in ombra: la sfera sembra tonda
     const sh = X.createRadialGradient(cx - R * 0.4, cy - R * 0.4, R * 0.2, cx, cy, R * 1.02);
     sh.addColorStop(0, "rgba(255,255,255,0.10)"); sh.addColorStop(0.65, "rgba(0,0,0,0)"); sh.addColorStop(1, "rgba(0,0,30,0.45)");
     X.fillStyle = sh; X.beginPath(); X.arc(cx, cy, R, 0, Math.PI * 2); X.fill();
-    // simboli (monumenti da vicino, trincee, stretti chiusi, Mondiali): stesse regole della mappa piatta
-    if (window.GD_SIMBOLI) window.GD_SIMBOLI.draw(X, 1, now, !!fw, (ll) => punto(proj, ll), Math.max(1, zoom * 1.4));
-    const vivo = anim || (!reduce && now - lastTouch > 4000 && zoom < 1.6) || !fermo;
-    if (vivo) render();
-    else if (!fermo) setTimeout(render, 170);
   }
 
   // ---------- comandi: trascina per girare, rotella o due dita per avvicinarsi ----------
@@ -136,12 +347,13 @@
         drag.moved = Math.max(drag.moved, Math.abs(dx) + Math.abs(dy));
         rot = [drag.r[0] + dx * k, Math.max(-85, Math.min(85, drag.r[1] - dy * k)), 0];
       }
+      dragging = drag.moved >= 5 || pts.size >= 2;
       render();
     });
     const fine = (e) => {
       pts.delete(e.pointerId);
       if (drag && drag.moved < 5 && pts.size === 0 && onClick) onClick(trova(e.clientX, e.clientY), e);
-      if (!pts.size) drag = null;
+      if (!pts.size) { drag = null; dragging = false; }
       lastTouch = performance.now(); render();
     };
     cv.addEventListener("pointerup", fine);
@@ -181,7 +393,8 @@
   function set(v) {
     on = !!v;
     try { localStorage.setItem(KEY, on ? "1" : "0"); } catch (e) { /* niente */ }
-    if (cv) cv.style.display = on ? "block" : "none";
+    for (const c of [cv, glc, bg]) if (c) c.style.display = on ? "block" : "none";
+    if (!gl && glc) glc.style.display = "none";
     const b = document.getElementById("bGlobe");
     if (b) { b.setAttribute("aria-pressed", String(on)); b.classList.toggle("on", on); }
     if (on) { resize(); render(); }
@@ -192,11 +405,16 @@
   M.init = function (canvas, click, hov) {
     onClick = click; onHover = hov;
     init0.call(M, canvas, click, hov);
+    // sfondo (stelle) → sfera (WebGL) → sopra (fronte, simboli; riceve i tocchi)
+    bg = document.createElement("canvas");
+    bg.style.cssText = "position:fixed;inset:0;width:100%;height:100%;display:none;pointer-events:none";
     cv = document.createElement("canvas");
     cv.id = "globo";
     cv.setAttribute("aria-label", "Globo con gli imperi");
     cv.style.cssText = "position:fixed;inset:0;width:100%;height:100%;display:none;touch-action:none;cursor:grab";
-    canvas.after(cv);
+    const conGL = avviaGL();
+    if (conGL) { BX = bg.getContext("2d"); canvas.after(bg); bg.after(glc); glc.after(cv); }
+    else { bg = null; canvas.after(cv); }
     X = cv.getContext("2d");
     comandi();
     let rs;
@@ -205,10 +423,11 @@
     try { v = localStorage.getItem(KEY) === "1"; } catch (e) { /* niente */ }
     set(v);
   };
-  const focus0 = M.focus, render0 = M.render, home0 = M.home;
+  const focus0 = M.focus, render0 = M.render, home0 = M.home, spot0 = M.setSpot;
   M.focus = function (ids, dur, opts) { if (on) verso(ids, dur || 900); return focus0.call(M, ids, dur, opts); };
   M.home = function (dur) { if (on) { anim = { t0: performance.now(), dur: dur || 900, r0: rot.slice(), r1: [rot[0], -20, 0], z0: zoom, z1: 1 }; render(); } return home0.call(M, dur); };
   M.render = function () { render0.call(M); if (on) render(); };
+  if (spot0) M.setSpot = function (o) { spot = o == null ? null : o; if (on) render(); return spot0.call(M, o); };
 
   // pulsante 🌍 accanto alle tratte e tasto G
   function pulsante() {
@@ -227,5 +446,5 @@
     if ((e.key === "g" || e.key === "G") && !e.ctrlKey && !e.metaKey && !e.altKey && !/INPUT|TEXTAREA|SELECT/.test((e.target && e.target.tagName) || "")) set(!on);
   });
 
-  window.GD_GLOBO = { set, get on() { return on; }, verso };
+  window.GD_GLOBO = { set, get on() { return on; }, verso, get gl() { return !!gl; } };
 })();
