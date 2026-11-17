@@ -179,7 +179,7 @@
     X.globalAlpha = alpha;
     X.translate(p[0], p[1] + dy / k);
     X.scale(1 / k, 1 / k);
-    X.font = "700 12px Barlow, system-ui, sans-serif"; X.textAlign = "center"; X.textBaseline = "top";
+    X.font = "600 12px Outfit, system-ui, sans-serif"; X.textAlign = "center"; X.textBaseline = "top";
     X.lineWidth = 3; X.strokeStyle = "rgba(4,10,18,0.85)"; X.strokeText(testo, 0, 0);
     X.fillStyle = col; X.fillText(testo, 0, 0);
     X.restore();

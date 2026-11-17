@@ -857,7 +857,7 @@
     if (ms <= 0) {
       // l'episodio parte qualche minuto dopo l'orario (GitHub): si controlla ogni minuto finché non arriva
       if (Date.now() - lastCheck > 60000) { lastCheck = Date.now(); checkNew(); }
-      n.textContent = -ms > 90 * 60000 ? L("episodio in ritardo · riprova più tardi", "episode delayed · check back later") : L("nuovo episodio in preparazione…", "new episode being prepared…");
+      n.textContent = -ms > 90 * 60000 ? L(`${EPI()} in ritardo`, `${EPI()} delayed`) : L(`nuovo ${EPI()} in arrivo…`, `new ${EPI()} coming…`);
       return;
     }
     const s = Math.floor(ms / 1000), h = Math.floor(s / 3600);
@@ -1322,6 +1322,7 @@
       ultimo = await getJSON("dati/ultimo.json");
       if (!/^episodi\/S\d{2}E\d{3}\.json$/.test(String(ultimo.file))) throw new Error("percorso episodio non valido");
       if (ultimo.live && window.GD_GENERA && window.GD_GENERA.regoleLive) window.GD_GENERA.regoleLive(G); // mondo live: 5 scontri a turno
+      if (ultimo.live) $("#bWatch").textContent = L("▶ Guarda l'ultimo turno", "▶ Watch the latest turn");
       if (ultimo.live) $("#introP").textContent = L("Un mondo che vive da solo: ogni 30 minuti un nuovo turno di battaglie, rivoluzioni, alleanze e tradimenti. E tu puoi cambiarne il corso.", "A world that lives on its own: every 30 minutes a new turn of battles, revolutions, alliances and betrayals. And you can change its course.");
       ep = await getJSON("dati/" + ultimo.file);
       if (!valid(ep)) throw new Error("episodio non valido");

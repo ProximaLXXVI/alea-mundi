@@ -13,6 +13,8 @@
   const GD = window.GD, G = GD.game, M = GD.map, CEN = window.GD_CENTRI || {};
   const KEY = "alea.globo";
   let on = false, cv = null, X = null, w = 0, h = 0, dpr = 1;
+  const ZMIN = 0.8, ZMAX = 8;
+  let zoomT = 1;
   let rot = [-12, -28, 0], zoom = 1, R0 = 300, raf = 0, lastTouch = 0, anim = null, dragging = false;
   let feats = null, emp = { key: "", list: [] }, stars = null, spot = null;
   let onClick = null, onHover = null;
@@ -39,8 +41,12 @@
     emp = { key, list };
     return list;
   }
+  // altezza dei continenti sopra l'oceano (frazione del raggio): la terra si vede sulla sfera 1 + ELEV, quindi bordi,
+  // simboli, tratte e clic usano quella scala (combaciano con la terra; navi e porti stanno "sul ciglio", non si nota)
+  const ELEV = 0.014;
+  const alza = () => (gl ? 1 + ELEV : 1);
   function proiezione() {
-    return d3.geoOrthographic().translate([w / 2, h / 2 + 10]).scale(R0 * zoom).rotate(rot).clipAngle(90).precision(0.6);
+    return d3.geoOrthographic().translate([w / 2, h / 2 + 10]).scale(R0 * zoom * alza()).rotate(rot).clipAngle(90).precision(0.6);
   }
   // [lon, lat] → schermo, null se dall'altra parte del globo
   function punto(proj, ll) {
@@ -107,28 +113,52 @@
   let TW = 4096, TH = 2048, texCv = null, texKey = "", texManca = false, texTimer = 0;
   let det = null, detCv = null, detTimer = 0; // det: { f, key, kScreen } finestra dipinta a piena risoluzione
   const VS = "attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}";
+  // Rilievo (Andrea 17/11, come jordglobe): i continenti stanno su una sfera un po' più grande (1 + H) dell'oceano.
+  // Per ogni pixel: tetto della terra sulla sfera esterna; se lì c'è mare, il raggio scende fino all'oceano e se attraversa
+  // terra (5 campioni) disegna la parete laterale, più scura; sull'oceano l'ombra della terra verso il basso a destra.
   const FS = (der) => `${der ? "#extension GL_OES_standard_derivatives : enable\n" : ""}precision highp float;
-uniform vec2 res;uniform vec2 cen;uniform float R;uniform vec2 rot;uniform sampler2D tb;uniform sampler2D td;uniform vec4 db;uniform float don;
+uniform vec2 res;uniform vec2 cen;uniform float R;uniform vec2 rot;uniform sampler2D tb;uniform sampler2D td;uniform vec4 db;uniform float don;uniform float H;
 const float PI=3.14159265359;
+float cP,sP;bool sw;
 float wpi(float a){return a-2.*PI*floor((a+PI)/(2.*PI));}
+vec2 ll(vec3 v){return vec2(wpi(atan(v.x,v.z*cP+v.y*sP)-rot.x),asin(clamp(v.y*cP-v.z*sP,-1.,1.)));}
+vec4 camp(vec3 v){
+  vec2 q=ll(v);float u=(q.x+PI)/(2.*PI);if(sw)u=fract(u+.5)-.5;
+  vec4 t=texture2D(tb,vec2(u,(PI/2.-q.y)/PI));
+  float du=(wpi(q.x-db.x)+db.y)/(2.*db.y),dv=(db.z-q.y)/db.w;
+  vec4 d=texture2D(td,vec2(clamp(du,0.,1.),clamp(dv,0.,1.)));
+  float in1=don*step(0.,du)*step(du,1.)*step(0.,dv)*step(dv,1.);
+  return mix(t,d,in1);
+}
 void main(){
   vec2 s=vec2(gl_FragCoord.x,res.y-gl_FragCoord.y);
-  float x=(s.x-cen.x)/R,y=-(s.y-cen.y)/R,r2=x*x+y*y;
-  if(r2>1.){discard;}
-  float z=sqrt(1.-r2),cP=cos(rot.y),sP=sin(rot.y);
-  float lam=wpi(atan(x,z*cP+y*sP)-rot.x),phi=asin(clamp(y*cP-z*sP,-1.,1.));
-  float u=(lam+PI)/(2.*PI),v=(PI/2.-phi)/PI;
-  ${der ? "float u2=fract(u+.5)-.5;if(fwidth(u)>fwidth(u2)+.0001)u=u2;" : ""}
-  vec4 t=texture2D(tb,vec2(u,v));
-  if(don>.5){float du=(wpi(lam-db.x)+db.y)/(2.*db.y),dv=(db.z-phi)/db.w;if(du>0.&&du<1.&&dv>0.&&dv<1.)t=texture2D(td,vec2(du,dv));}
+  float x=(s.x-cen.x)/R,y=-(s.y-cen.y)/R,r2=x*x+y*y,Ro=1.+H;
+  if(r2>Ro*Ro){discard;}
+  cP=cos(rot.y);sP=sin(rot.y);sw=false;
+  float zo=sqrt(Ro*Ro-r2);vec3 vo=vec3(x,y,zo)/Ro;
+  vec2 qt=ll(vo);float ut=(qt.x+PI)/(2.*PI);
+  ${der ? "float u2=fract(ut+.5)-.5;sw=fwidth(ut)>fwidth(u2)+.0001;" : ""}
+  vec4 top=camp(vo);
+  float dentro=step(r2,1.),zi=sqrt(max(0.,1.-r2));
+  vec4 muro=vec4(0.);float colpo=0.;
+  for(int i=1;i<=8;i++){float z=mix(zo,zi*dentro,float(i)/8.);vec4 c=camp(normalize(vec3(x,y,z)));float l=step(.5,c.a)*(1.-colpo);muro+=c*l;colpo=max(colpo,step(.5,c.a));}
+  vec3 vi=vec3(x,y,zi);vec2 qi=ll(vi);
   float d=length(vec2(x,y)-vec2(-.35,.35)),k=clamp((d-.1)/.9,0.,1.);
   vec3 sea=mix(vec3(.184,.561,.878),vec3(.043,.247,.541),k);
-  vec3 c=sea*(1.-t.a)+t.rgb;
-  ${der ? "vec2 g=vec2(u*36.,phi*18./PI);vec2 gg=abs(fract(g-.5)-.5)/fwidth(g);float gr=1.-min(min(gg.x,gg.y),1.);c=mix(c,vec3(1.),.06*gr*(1.-t.a*.6));" : ""}
+  float xs=x-H*1.4,ys=y+H*1.4;vec4 om=camp(normalize(vec3(xs,ys,sqrt(max(0.,Ro*Ro-xs*xs-ys*ys)))));
+  sea*=1.-.38*step(.5,om.a);
+  ${der ? "vec2 g=vec2((qi.x+PI)/(2.*PI)*36.,qi.y*18./PI);if(sw)g.x=(fract((qi.x+PI)/(2.*PI)+.5)-.5)*36.;vec2 gg=abs(fract(g-.5)-.5)/fwidth(g);float gr=1.-min(min(gg.x,gg.y),1.);sea=mix(sea,vec3(1.),.06*gr);" : ""}
+  float aO=clamp((1.-sqrt(r2))*R,0.,1.)*dentro;
+  vec4 c=vec4(sea*aO,aO);
+  vec3 mc=muro.rgb/max(muro.a,.001)*.52;
+  c=vec4(mc,1.)*colpo+c*(1.-colpo);
+  float aT=clamp((Ro-sqrt(r2))*R,0.,1.);
+  vec4 tc=top*aT;
+  c=tc+c*(1.-tc.a);
   float d2=length(vec2(x,y)-vec2(-.4,.4)),q=clamp((d2-.2)/.82,0.,1.);
-  if(q<.65)c=mix(c,vec3(1.),.10*(1.-q/.65));else c=mix(c,vec3(0.,0.,.118),.45*(q-.65)/.35);
-  float a=clamp((1.-sqrt(r2))*R,0.,1.);
-  gl_FragColor=vec4(c*a,a);
+  vec3 cc=c.rgb;
+  if(q<.65)cc=mix(cc,vec3(c.a),.10*(1.-q/.65));else cc=mix(cc,vec3(0.,0.,.118)*c.a,.45*(q-.65)/.35);
+  gl_FragColor=vec4(cc,c.a);
 }`;
   function avviaGL() {
     glc = document.createElement("canvas");
@@ -147,7 +177,7 @@ void main(){
     const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
     const loc = gl.getAttribLocation(prog, "p"); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-    for (const n of ["res", "cen", "R", "rot", "tb", "td", "db", "don"]) U[n] = gl.getUniformLocation(prog, n);
+    for (const n of ["res", "cen", "R", "rot", "tb", "td", "db", "don", "H"]) U[n] = gl.getUniformLocation(prog, n);
     const max = gl.getParameter(gl.MAX_TEXTURE_SIZE) || 4096;
     TW = Math.min(4096, max); TH = TW / 2;
     const nuova = (unit, mip) => { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t);
@@ -231,6 +261,7 @@ void main(){
     gl.uniform2f(U.res, glc.width, glc.height);
     gl.uniform2f(U.cen, (w / 2) * dpr, (h / 2 + 10) * dpr);
     gl.uniform1f(U.R, R);
+    gl.uniform1f(U.H, ELEV);
     gl.uniform2f(U.rot, (rot[0] * Math.PI) / 180, (rot[1] * Math.PI) / 180);
     const dOn = det && det.key === texKey;
     gl.uniform1f(U.don, dOn ? 1 : 0);
@@ -277,17 +308,19 @@ void main(){
     raf = 0;
     if (!on || !G.state) return;
     geo();
-    // rotazione automatica lenta quando nessuno tocca e non c'è una battaglia da seguire
+    // niente rotazione automatica (Andrea 17/11): il globo si muove solo se lo muovi tu o se segue una battaglia
+    let zoomVa = false;
     if (anim) {
       const t = Math.min(1, (now - anim.t0) / anim.dur), e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
       rot = [anim.r0[0] + (anim.r1[0] - anim.r0[0]) * e, anim.r0[1] + (anim.r1[1] - anim.r0[1]) * e, 0];
-      zoom = anim.z0 + (anim.z1 - anim.z0) * e;
+      zoom = zoomT = anim.z0 + (anim.z1 - anim.z0) * e;
       if (t >= 1) anim = null;
-    } else if (!reduce && now - lastTouch > 4000 && zoom < 1.6) rot[0] += 0.04;
+    } else if (Math.abs(zoomT - zoom) > zoom * 0.002) { zoom += (zoomT - zoom) * (reduce ? 1 : 0.22); zoomVa = true; } // zoom morbido verso l'obiettivo
+    else zoom = zoomT;
     const R = R0 * zoom, proj = proiezione(), path = d3.geoPath(proj, X);
     const fw = M.fightOwners ? M.fightOwners() : null;
     if (gl) {
-      if (bgR !== R) { sfondo(BX, R); bgR = R; }
+      if (bgR !== R) { sfondo(BX, R * alza()); bgR = R; }
       disegnaGL();
       X.setTransform(1, 0, 0, 1, 0, 0); X.clearRect(0, 0, cv.width, cv.height);
       X.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -301,7 +334,7 @@ void main(){
     // simboli (monumenti da vicino, trincee, stretti chiusi, Mondiali): stesse regole della mappa piatta
     if (window.GD_SIMBOLI) window.GD_SIMBOLI.draw(X, 1, now, !!fw, (ll) => punto(proj, ll), Math.max(1, zoom * 1.4));
     const fermo = now - lastTouch > 160;
-    const vivo = anim || (!reduce && now - lastTouch > 4000 && zoom < 1.6) || (!gl && !fermo) || dragging;
+    const vivo = anim || zoomVa || (!gl && !fermo) || dragging;
     if (vivo) render();
     else { if (!gl && !fermo) setTimeout(render, 170); forseDettaglio(); }
   }
@@ -343,7 +376,7 @@ void main(){
       if (pts.size >= 2) {
         const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
         if (!drag.d) drag.d = d / zoom;
-        zoom = Math.max(0.7, Math.min(12, d / drag.d));
+        zoom = zoomT = Math.max(ZMIN, Math.min(ZMAX, d / drag.d));
       } else {
         const k = 0.25 / zoom, dx = e.clientX - drag.x, dy = e.clientY - drag.y;
         drag.moved = Math.max(drag.moved, Math.abs(dx) + Math.abs(dy));
@@ -361,7 +394,30 @@ void main(){
     cv.addEventListener("pointerup", fine);
     cv.addEventListener("pointercancel", fine);
     cv.addEventListener("pointerleave", () => onHover && onHover(null));
-    cv.addEventListener("wheel", (e) => { e.preventDefault(); anim = null; zoom = Math.max(0.7, Math.min(12, zoom * Math.exp(-e.deltaY * 0.0015))); lastTouch = performance.now(); render(); }, { passive: false });
+    // trackpad (Andrea 17/11: "lo zoom dal trackpad è difficile"): due dita = gira il globo, pizzico = zoom;
+    // rotella del mouse (scatti grossi o a righe) = zoom a passi morbidi
+    cv.addEventListener("wheel", (e) => {
+      e.preventDefault(); anim = null; lastTouch = performance.now();
+      const f = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1, dx = e.deltaX * f, dy = e.deltaY * f;
+      const rotella = e.deltaMode !== 0 || (dx === 0 && Math.abs(dy) >= 50 && Number.isInteger(e.deltaY));
+      if (e.ctrlKey) zooma(zoomT * Math.exp(-dy * 0.012));
+      else if (rotella) zooma(zoomT * (dy > 0 ? 1 / 1.35 : 1.35));
+      else { const k = 0.22 / zoom; rot = [rot[0] - dx * k, Math.max(-85, Math.min(85, rot[1] + dy * k)), 0]; }
+      render();
+    }, { passive: false });
+  }
+  // zoom con obiettivo: il disegno ci arriva in modo morbido (anche dai pulsanti + e −)
+  function zooma(z) { anim = null; zoomT = Math.max(ZMIN, Math.min(ZMAX, z)); lastTouch = performance.now(); render(); }
+  function pulsantiZoom() {
+    const b = document.createElement("div"); b.className = "zoomb";
+    let en = false;
+    try { en = (localStorage.getItem("alea.lang") || (/^it/i.test(navigator.language || "") ? "it" : "en")) === "en"; } catch (e) { /* niente */ }
+    for (const [t, k, lab] of [["+", 1.6, en ? "Zoom in" : "Avvicina"], ["−", 1 / 1.6, en ? "Zoom out" : "Allontana"]]) {
+      const x = document.createElement("button"); x.type = "button"; x.textContent = t; x.setAttribute("aria-label", lab); x.title = lab;
+      x.onclick = () => zooma(zoomT * k);
+      b.append(x);
+    }
+    document.body.append(b);
   }
   // territorio sotto il puntatore
   function trova(x, y) {
@@ -419,6 +475,7 @@ void main(){
     else { bg = null; canvas.after(cv); }
     X = cv.getContext("2d");
     comandi();
+    pulsantiZoom();
     let rs;
     window.addEventListener("resize", () => { clearTimeout(rs); rs = setTimeout(() => on && resize(), 120); });
     // nuova interfaccia (Andrea 17/11): solo il globo, la mappa piatta resta sotto come riserva
