@@ -35,6 +35,11 @@
     [[18.403, -33.962], "monte", "Table Mountain", "Table Mountain"],
     [[-58.382, -34.604], "obelisco", "Obelisco di Buenos Aires", "Obelisk of Buenos Aires"],
   ];
+  // modelli 3D colorati (web/js/monumenti.js, Andrea 17/11): id del disegno per ogni monumento
+  const IDM = { "Colosseo": "colosseo", "Torre Eiffel": "eiffel", "Big Ben": "bigben", "Piramidi di Giza": "giza", "Statua della Libertà": "liberta", "Cremlino": "cremlino",
+    "Grande Muraglia": "muraglia", "Taj Mahal": "tajmahal", "Opera di Sydney": "sydney", "Monte Fuji": "fuji", "Burj Khalifa": "burj", "Machu Picchu": "machu",
+    "Chichén Itzá": "chichen", "Porta di Brandeburgo": "brandeburgo", "Partenone": "partenone", "Santa Sofia": "santasofia", "Petra": "petra", "Angkor Wat": "angkor",
+    "CN Tower": "cntower", "Table Mountain": "table", "Obelisco di Buenos Aires": "obelisco" };
   // ---- stadi: [lon, lat], territorio, nome. Ospitano i Mondiali (uno ogni 4 turni, a rotazione) ----
   const STADI = [
     [[-43.23, -22.912], "BRA", "Maracanã", "Brasile", "Brazil"],
@@ -146,7 +151,16 @@
         X.beginPath(); X.moveTo(0, -0.2); X.lineTo(0, 0.2); X.strokeStyle = "rgba(255,255,255,0.8)"; X.stroke(); return;
     }
   }
-  function simbolo(X, p, k, size, tipo, alpha) {
+  function simbolo(X, p, k, size, tipo, alpha, id) {
+    const spr = id && window.GD_MONUMENTI ? window.GD_MONUMENTI.sprite(id) : null;
+    if (spr) {
+      // modello colorato: base del disegno (88% dell'altezza) sul punto del monumento
+      const S = (size * 1.7) / k;
+      X.save(); X.globalAlpha = alpha; X.imageSmoothingQuality = "high";
+      X.drawImage(spr, p[0] - S / 2, p[1] - S * 0.88, S, S);
+      X.restore();
+      return;
+    }
     X.save();
     X.globalAlpha = alpha;
     X.translate(p[0], p[1]);
@@ -165,7 +179,7 @@
     X.globalAlpha = alpha;
     X.translate(p[0], p[1] + dy / k);
     X.scale(1 / k, 1 / k);
-    X.font = "600 11px system-ui, sans-serif"; X.textAlign = "center"; X.textBaseline = "top";
+    X.font = "700 12px Barlow, system-ui, sans-serif"; X.textAlign = "center"; X.textBaseline = "top";
     X.lineWidth = 3; X.strokeStyle = "rgba(4,10,18,0.85)"; X.strokeText(testo, 0, 0);
     X.fillStyle = col; X.fillText(testo, 0, 0);
     X.restore();
@@ -242,13 +256,13 @@
     const mo = cache.mondiali;
     if (mo) {
       const p = P(mo[0]);
-      if (p && z >= 2) { const sz = Math.min(64, 26 + (z - 2) * 4); simbolo(X, p, k, sz, "stadio", 1); fuochi(X, p, k, now, sz / 26); if (z >= 3) etichetta(X, p, k, L(`Mondiali in ${mo[3]} · ${mo[2]}`, `World Cup in ${mo[4]} · ${mo[2]}`), 16, COL.oro, 1); }
+      if (p && z >= 2) { const sz = Math.min(64, 26 + (z - 2) * 4); simbolo(X, p, k, sz, "stadio", 1, "stadio"); fuochi(X, p, k, now, sz / 26); if (z >= 3) etichetta(X, p, k, L(`Mondiali in ${mo[3]} · ${mo[2]}`, `World Cup in ${mo[4]} · ${mo[2]}`), 16, COL.oro, 1); }
       else if (p) { X.beginPath(); X.arc(p[0], p[1], 4 / k, 0, Math.PI * 2); X.fillStyle = COL.oro; X.fill(); }
     }
     // monumenti: solo da vicino, con dissolvenza
     if (z >= 3) {
-      const a = Math.min(1, (z - 3) / 1.5), size = Math.min(60, 22 + (z - 3) * 4);
-      for (const m of MON) { const p = P(m[0]); if (p) { simbolo(X, p, k, size, m[1], a * (inFight ? 0.5 : 1)); if (z >= 5) etichetta(X, p, k, L(m[2], m[3]), size * 0.6, "#f3ead6", a); } }
+      const a = Math.min(1, (z - 3) / 1.5), size = Math.min(80, 30 + (z - 3) * 6);
+      for (const m of MON) { const p = P(m[0]); if (p) { simbolo(X, p, k, size, m[1], a * (inFight ? 0.5 : 1), IDM[m[2]]); if (z >= 4) etichetta(X, p, k, L(m[2], m[3]), size * 0.35, "#ffffff", a); } }
     }
   }
 
