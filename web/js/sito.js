@@ -727,7 +727,8 @@
     if (!quiet) try { if (id) localStorage.setItem("alea.pane", id); else localStorage.removeItem("alea.pane"); } catch (e) { /* niente */ }
   }
   // per la nuova interfaccia (web/js/ui.js): bersagli degli interventi, modalità libera, pannelli del menu
-  window.GD_SITO = { bersagli: (t) => bersagli(t), libera: () => libera, openPane: (id) => openPane(id), pane: () => openPaneId, L };
+  window.GD_SITO = { bersagli: (t) => bersagli(t), libera: () => libera, openPane: (id) => openPane(id), pane: () => openPaneId, L,
+    openScheda: (o) => openScheda(o), playing: () => playing, stagione: () => ep && ep.stagione, T: (s) => T(s), guarda: () => { $("#intro").classList.add("hidden"); $("#summary").classList.add("hidden"); play(); } };
   function explore() {
     // salta subito alla fine dell'episodio: mappa aggiornata
     G.state = P.clone(ep.inizio); startCounts = counts();

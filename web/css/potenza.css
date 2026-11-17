@@ -74,3 +74,6 @@
   .hint { bottom: calc(80px + env(safe-area-inset-bottom)); font-size: 12.5px; }
   .row2 { grid-template-columns: 1fr; gap: 0; }
 }
+/* ritorno al menu (Andrea 17/11), sempre in alto a destra */
+.pot .casa { margin-left: auto; pointer-events: auto; text-decoration: none; color: #f4f1ea; font: 600 14px system-ui, sans-serif; padding: 9px 14px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.15); background: rgba(13, 19, 38, 0.85); }
+.pot .casa:hover, .pot .casa:focus-visible { border-color: #f0b54a; outline: none; }

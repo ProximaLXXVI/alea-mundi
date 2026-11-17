@@ -423,7 +423,7 @@
     set("#subT", "YOUR POWER"); set("#sK", "YOUR POWER"); set("#sH", "Found your power and conquer the world");
     set("#sP", "Turn-based game: each turn everyone places reinforcements, gives orders and plays cards at the same time; then all battles are resolved together, by the dice.");
     set("#lNome", "Name of your power"); set("#lBand", "Flag"); set("#lUpl", "Upload your flag"); set("#lCasa", "Starting country"); set("#lBot", "Opponents (bots)");
-    set("#lModo", "Game"); set("#lTempo", "Time per turn"); set("#bInizia", "Start the game"); set("#bIndietro", "Back to the live show");
+    set("#lModo", "Game"); set("#lTempo", "Time per turn"); set("#bInizia", "Start the game"); set("#bIndietro", "⌂ Back to the menu"); set("#bCasa", "⌂ Menu");
     set("#sNote", "For now against bots, on your device. Coming soon: rooms with friends."); set("#bRivincita", "Rematch"); set("#bNuova", "New power"); set("#bPronto", "Ready ▶");
     $("#fModo").options[0].text = "Quick: 10 turns or majority"; $("#fModo").options[1].text = "Classic: two thirds of the world or elimination";
     $("#fTempo").options[0].text = "60 seconds"; $("#fTempo").options[1].text = "90 seconds"; $("#fTempo").options[2].text = "No limit";

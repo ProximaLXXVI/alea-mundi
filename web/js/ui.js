@@ -33,10 +33,28 @@
   $("#sideX").onclick = () => apri(false);
   $("#sideBack").onclick = () => { if (window.GD_SITO && window.GD_SITO.pane()) { window.GD_SITO.openPane(null); titolo(); } else apri(false); };
   $("#mFree").onclick = () => { apri(false); const b = $("#bFree"); if (b && !b.disabled) b.click(); };
+  // ---------- ritorno alla schermata iniziale (Andrea 17/11: "da nessuna modalità torno all'inizio") ----------
+  // logo cliccabile, prima voce del menu, "✕ Esci" in vista nella partita tutta tua (che resta salvata: "Riprendi")
+  function casa() {
+    apri(false);
+    if (window.GD_SITO && window.GD_SITO.libera()) { location.assign("./"); return; }
+    for (const id of ["summary", "roundCard", "bollettino", "mioBox", "freeBox", "agBox", "meBox"]) { const o = document.getElementById(id); if (o) o.classList.add("hidden"); }
+    const sc = document.getElementById("scX"); if (sc && !document.getElementById("scheda").classList.contains("hidden")) sc.click();
+    const i = document.getElementById("intro"); i.classList.remove("hidden");
+    const b = document.getElementById("bMap"); if (b) b.focus();
+  }
+  const logo = document.querySelector(".logo");
+  logo.setAttribute("role", "link"); logo.tabIndex = 0; logo.title = L("Schermata iniziale", "Home screen"); logo.setAttribute("aria-label", "Alea Mundi · " + logo.title);
+  logo.onclick = casa; logo.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); casa(); } };
+  const mCasa = el("button", "mcasa", L("⌂ Schermata iniziale", "⌂ Home screen")); mCasa.type = "button"; mCasa.onclick = casa;
+  const esci = el("button", "esci hidden", L("✕ Esci", "✕ Exit")); esci.type = "button"; esci.title = L("Torna alla schermata iniziale (la partita resta salvata)", "Back to the home screen (your game is saved)"); esci.onclick = casa;
+  $(".brand").append(esci);
+  setInterval(() => esci.classList.toggle("hidden", !(window.GD_SITO && window.GD_SITO.libera())), 700);
   // "Il tuo paese" anche nel menu (sul telefono il pulsante in alto non c'è)
   const mMio = el("button", null, L("★ Il tuo paese", "★ Your country")); mMio.type = "button";
   mMio.onclick = () => { apri(false); $("#bMio").click(); };
   $("#menuX").prepend(mMio);
+  $("#menuX").prepend(mCasa);
   // un pannello aperto da tastiera (N) o da sito.js apre anche il menu
   new MutationObserver(() => { titolo(); if (document.querySelector(".tab[aria-selected='true']") && !aperto()) apri(true); })
     .observe($("#side .tabs"), { subtree: true, attributes: true, attributeFilter: ["aria-selected"] });
@@ -165,6 +183,94 @@
     corpo.replaceChildren(...kids);
     setTimeout(() => cerca.focus(), 50);
   }
+  // ---------- "Mentre eri via" (Andrea 17/11): si entra subito nel mondo; qui si recupera solo quello che interessa ----------
+  // Notizie dalla cronaca della partita (G.state.chron: eventi grossi) dopo l'ultima volta che si è aperto l'elenco
+  // (alea.visto = { s: stagione, r: round }). Filtri per tipo; un tocco porta il globo sul paese e ne apre la scheda.
+  // Le battaglie dell'ultimo turno si rivedono da qui. I controlli di riproduzione compaiono solo mentre si rivede.
+  const SITO = () => window.GD_SITO;
+  const KI = { elim: "⚔️", fall: "🏚️", rival: "🔥", civil: "💥", coup: "🎖️", rise: "🌱", exit: "✂️", reborn: "🕊️", merge: "🤝", plan: "🗺️", coal: "🛡️", leader: "👤", eq: "🧊", war: "⚔️", attacco: "🚀", viewer: "🎲" };
+  const FILTRI = [
+    ["tutte", L("Tutte", "All"), null],
+    ["guerre", L("Guerre", "Wars"), ["elim", "fall", "rival", "civil", "war", "attacco"]],
+    ["stati", L("Nuovi stati", "New states"), ["rise", "exit", "reborn", "merge", "fed"]],
+    ["politica", L("Politica", "Politics"), ["coup", "leader", "plan", "coal", "eq", "election", "govcrisis", "viewer"]],
+  ];
+  const visto = () => { try { return JSON.parse(localStorage.getItem("alea.visto")) || null; } catch (e) { return null; } };
+  function nuove() {
+    const st = G.state, sg = SITO() && SITO().stagione();
+    if (!st || !st.chron) return [];
+    const v = visto(), da = v && v.s === sg ? v.r : -1;
+    return st.chron.filter((c) => c.r > da).slice(-80);
+  }
+  const cu = el("button", "cub hidden"); cu.type = "button"; cu.id = "bCu"; cu.setAttribute("aria-haspopup", "dialog");
+  const cuT = el("span"), cuN = el("b", "cun hidden");
+  cu.append(cuT, cuN);
+  document.body.append(cu);
+  function aggiornaCu() {
+    const sito = SITO(), inIntro = !document.getElementById("intro").classList.contains("hidden");
+    const gioca = !!(sito && sito.playing()), lib = !!(sito && sito.libera());
+    document.getElementById("ctrl").classList.toggle("nascosto", !gioca && !lib);
+    cu.classList.toggle("hidden", inIntro || gioca || lib || !G.state);
+    const n = nuove().length, v = visto();
+    cuN.textContent = n ? String(n) : ""; cuN.classList.toggle("hidden", !n);
+    cuT.textContent = v ? L("📰 Mentre eri via", "📰 While you were away") : L("📰 Ultime notizie", "📰 Latest news");
+    cu.classList.toggle("pulsa", n > 0);
+  }
+  setInterval(aggiornaCu, 700);
+  let cuBox = null, filtro = "tutte";
+  function apriCu() {
+    if (!cuBox) {
+      cuBox = el("div", "overlay hidden cubox"); cuBox.id = "cuBox"; cuBox.setAttribute("role", "dialog"); cuBox.setAttribute("aria-label", L("Mentre eri via", "While you were away"));
+      const b = el("div", "box"), x = el("button", "mex", "×"); x.type = "button"; x.setAttribute("aria-label", L("Chiudi", "Close")); x.onclick = () => cuBox.classList.add("hidden");
+      b.append(x, el("div", "cucorpo")); cuBox.append(b);
+      cuBox.addEventListener("click", (e) => { if (e.target === cuBox) cuBox.classList.add("hidden"); });
+      document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !cuBox.classList.contains("hidden")) { e.stopPropagation(); cuBox.classList.add("hidden"); } }, true);
+      document.body.append(cuBox);
+    }
+    const lista = nuove(), v = visto(), st = G.state, sito = SITO();
+    const tutte = lista.length ? lista : (st.chron || []).slice(-15); // niente di nuovo: le ultime notizie
+    const anno = (r) => 2025 + r;
+    const corpo = cuBox.querySelector(".cucorpo"), kids = [];
+    kids.push(el("div", "k", lista.length ? L(`${lista.length} NOTIZIE`, `${lista.length} STORIES`) : L("NIENTE DI NUOVO", "NOTHING NEW")));
+    kids.push(el("h2", null, v && lista.length ? L("Mentre eri via", "While you were away") : L("Le ultime notizie", "Latest news")));
+    if (tutte.length) kids.push(el("p", "agsub", tutte.length > 1 ? L(`Dal ${anno(tutte[0].r)} al ${anno(tutte[tutte.length - 1].r)}. Tocca una notizia per vedere dove è successo.`, `From ${anno(tutte[0].r)} to ${anno(tutte[tutte.length - 1].r)}. Tap a story to see where it happened.`) : L("Tocca la notizia per vedere dove è successo.", "Tap the story to see where it happened.")));
+    const chips = el("div", "cuchips");
+    for (const [k, t, tipi] of FILTRI) {
+      const n = tipi ? tutte.filter((c) => tipi.includes(c.k)).length : tutte.length;
+      const b = el("button", null, `${t} · ${n}`); b.type = "button"; b.setAttribute("aria-pressed", String(filtro === k)); b.disabled = !n && k !== "tutte";
+      b.onclick = () => { filtro = k; apriCu(); };
+      chips.append(b);
+    }
+    kids.push(chips);
+    const tipi = (FILTRI.find((f) => f[0] === filtro) || FILTRI[0])[2];
+    const vis = tutte.filter((c) => !tipi || tipi.includes(c.k)).slice().reverse();
+    const ul = el("div", "culist");
+    let annoPrec = null;
+    for (const c of vis) {
+      if (anno(c.r) !== annoPrec) { annoPrec = anno(c.r); ul.append(el("div", "cuanno", String(annoPrec))); }
+      const vivo = G.ownedBy && G.ownedBy(c.o).length > 0;
+      const r = el("button", "curow" + (vivo ? "" : " spento")); r.type = "button";
+      const src = c.o != null && G.flagSrc ? G.flagSrc(c.o) : null;
+      r.append(el("span", "cuic", KI[c.k] || "•"), el("span", "cut", sito ? sito.T(c.t) : c.t));
+      if (src) { const i = el("img", "flag"); i.alt = ""; i.loading = "lazy"; i.src = src; r.append(i); } else r.append(el("span"));
+      r.disabled = !vivo;
+      if (!vivo) r.title = L("Questo impero non c'è più", "This empire no longer exists");
+      r.onclick = () => { cuBox.classList.add("hidden"); if (sito) sito.openScheda(c.o); };
+      ul.append(r);
+    }
+    if (!vis.length) ul.append(el("p", "agvuoto", L("Nessuna notizia di questo tipo.", "No stories of this kind.")));
+    kids.push(ul);
+    const g = el("button", "agok", L("▶ Rivedi le battaglie dell'ultimo turno", "▶ Replay the last turn's battles")); g.type = "button";
+    g.onclick = () => { cuBox.classList.add("hidden"); if (sito) sito.guarda(); };
+    kids.push(g);
+    corpo.replaceChildren(...kids);
+    cuBox.classList.remove("hidden");
+    // letto: da adesso contano solo le notizie nuove
+    try { localStorage.setItem("alea.visto", JSON.stringify({ s: sito && sito.stagione(), r: st.round })); } catch (e) { /* niente */ }
+    aggiornaCu();
+  }
+  cu.onclick = () => { filtro = "tutte"; apriCu(); };
+
   function toast(t) {
     const x = el("div", "metoast", t); x.setAttribute("role", "status");
     document.body.append(x);
