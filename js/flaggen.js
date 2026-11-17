@@ -1,4 +1,4 @@
-// GeoDadi — generatore di bandiere (SVG) con schemi vessillologici realistici
+// Alea Mundi — generatore di bandiere (SVG) con schemi vessillologici realistici
 (function () {
   const GD = (window.GD = window.GD || {});
 

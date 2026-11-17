@@ -1,4 +1,4 @@
-// GeoDadi — generatore di bandiere composte per gli stati nati in partita.
+// Alea Mundi — generatore di bandiere composte per gli stati nati in partita.
 // Compone le bandiere VERE dei paesi che formano lo stato (scudi partiti, cantoni, quarti, triangoli) con ornamenti
 // araldici che dipendono da chi governa (corona, alloro, ingranaggio e spighe, mezzaluna, spade). Niente stelle aggiunte.
 // Lo stesso nome dà sempre la stessa "ricetta" (seme = nome), e la ricetta viene salvata nel database delle bandiere.

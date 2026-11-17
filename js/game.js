@@ -1,4 +1,4 @@
-// GeoDadi — regole, stato della partita, salvataggi
+// Alea Mundi — regole, stato della partita, salvataggi
 (function () {
   const GD = (window.GD = window.GD || {});
   const META = window.GEO_DATA.meta;
@@ -1635,7 +1635,7 @@
 
     exportAll() { return { app: "GeoDadi", v: 1, settings: this.settings, custom: this.custom, state: this.state }; },
     importAll(o) {
-      if (!o || o.app !== "GeoDadi") throw new Error("File non valido");
+      if (!o || (o.app !== "GeoDadi" && o.app !== "Alea Mundi")) throw new Error("File non valido");
       if (o.settings) this.settings = merge(DEFAULTS, o.settings);
       if (o.custom) this.custom = o.custom;
       if (o.state) this.state = o.state;

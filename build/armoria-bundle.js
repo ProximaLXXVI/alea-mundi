@@ -30,7 +30,7 @@ renderer = renderer.replace(/async function getCharges\([\s\S]*?\n}\n\nasync fun
 if (/fetchCharge|HTMLParser|await /.test(renderer)) throw new Error("conversione del motore non riuscita");
 const mod = (name, code) => `  M[${JSON.stringify(name)}] = (function () { const module = { exports: {} }; const exports = module.exports;\n${code}\n  return module.exports; })();\n`;
 const bundle = `// Armoria (c) 2021 Azgaar (Maxim Haniyeu) — codice MIT: https://github.com/Azgaar/armoria-api
-// Adattato per GeoDadi da build/armoria-bundle.js: disegno degli stemmi araldici in SVG, senza rete.
+// Adattato per Alea Mundi da build/armoria-bundle.js: disegno degli stemmi araldici in SVG, senza rete.
 (function () {
   const M = {};
   const require = (n) => M[n.replace(/^\\.\\/(app\\/)?/, "./")];

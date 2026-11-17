@@ -1,7 +1,7 @@
 {
-  "name": "geodadi",
+  "name": "alea-mundi",
   "version": "1.0.0",
-  "description": "GeoDadi - conquista del mondo a colpi di dadi",
+  "description": "Alea Mundi - conquista del mondo a colpi di dadi",
   "main": "main.js",
   "private": true,
   "scripts": {

@@ -200,7 +200,7 @@ console.log("data.js:", (json.length / 1024).toFixed(0), "KB");
 
 // ---------- 6. Bandiere ----------
 (async () => {
-  const UA = { "User-Agent": "GeoDadi-build/1.0 (local hobby game)" };
+  const UA = { "User-Agent": "AleaMundi-build/1.0 (local hobby game)" };
   const flags = {};
   const custom = {
     "x-somaliland": `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480"><path fill="#008d3a" d="M0 0h640v160H0z"/><path fill="#fff" d="M0 160h640v160H0z"/><path fill="#da2128" d="M0 320h640v160H0z"/><path fill="#000" d="m320 186 17 52h55l-44 32 17 52-45-32-44 32 17-52-44-32h54z"/></svg>`,

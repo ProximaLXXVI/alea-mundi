@@ -27,4 +27,4 @@ http.createServer((req, res) => {
     res.writeHead(200, { ...SEC, "Content-Type": TYPES[ext] || "application/octet-stream", "Cache-Control": f.includes(path.sep + "dati" + path.sep) ? "no-store" : "no-cache", ...extra });
     res.end(req.method === "HEAD" ? undefined : buf);
   });
-}).listen(PORT, "127.0.0.1", () => console.log(`GeoDadi pubblico su http://localhost:${PORT}`));
+}).listen(PORT, "127.0.0.1", () => console.log(`Alea Mundi pubblico su http://localhost:${PORT}`));

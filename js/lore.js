@@ -1,4 +1,4 @@
-// GeoDadi — lore: ideologie al potere, rivendicazioni storiche e nomi dei regimi
+// Alea Mundi — lore: ideologie al potere, rivendicazioni storiche e nomi dei regimi
 // Il nome di un impero dipende da chi governa: un'Italia nazionalista che riprende le terre dell'Impero Romano
 // diventa "Nuovo Impero Romano"; una Russia comunista con altri popoli diventa "Unione Sovietica".
 (function () {

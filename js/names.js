@@ -1,4 +1,4 @@
-// GeoDadi — nomi pseudo-realistici per le nazioni nate dagli eventi
+// Alea Mundi — nomi pseudo-realistici per le nazioni nate dagli eventi
 (function () {
   const GD = (window.GD = window.GD || {});
   const pick = (a) => a[Math.floor(Math.random() * a.length)];

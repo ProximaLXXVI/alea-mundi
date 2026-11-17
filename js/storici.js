@@ -1,4 +1,4 @@
-// GeoDadi — titoli e bandiere storiche per gli imperi che crescono ("ascesa")
+// Alea Mundi — titoli e bandiere storiche per gli imperi che crescono ("ascesa")
 // f = chiave in FLAG_DATA (scaricata da build/storici-build.js); null = tiene la bandiera attuale; nessuna bandiera generata: senza bandiera storica vera resta quella del fondatore
 // wiki = file Wikimedia da cui scaricare la bandiera (alternative in ordine)
 window.GD_STORICI = {

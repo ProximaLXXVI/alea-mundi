@@ -1,4 +1,4 @@
-// GeoDadi — interfaccia, flusso degli scontri, personalizzazione
+// Alea Mundi — interfaccia, flusso degli scontri, personalizzazione
 (function () {
   const GD = window.GD;
   const G = GD.game, M = GD.map, META = GD.META;
@@ -693,7 +693,7 @@
     const s = G.settings;
     const el = $("#menu");
     el.innerHTML = `<button class="btn small x" data-close>✕</button>
-      <h2>GeoDadi</h2><div class="note">Ogni scontro: dadi contro dadi, moltiplicati per la forza dell'impero.</div>
+      <h2>Alea Mundi</h2><div class="note">Ogni scontro: dadi contro dadi, moltiplicati per la forza dell'impero.</div>
       <div class="btnrow" style="margin-top:14px"><button class="btn primary" id="mnNew">NUOVA PARTITA</button><button class="btn" id="mnExit">SALVA ED ESCI</button><button class="btn" id="mnSim50">Salta 50 round (istantaneo)</button></div>
       <div class="btnrow"><button class="btn small" id="mnExp">Esporta partita</button><button class="btn small" id="mnImp">Importa</button><button class="btn small" id="mnLog">Registro</button><button class="btn small" id="mnHist">Storia</button></div>
       <div class="btnrow"><button class="btn small" id="mnFlags">Importa bandiere</button></div><div class="note">Raccolta bandiere: ${GD.flagLib.size()} salvate. Il nome del file deve essere il nome dello stato (es. "Regno d'Oman e Iran.png"): ogni volta che uno stato prende quel nome, anche in partite nuove, usa quella bandiera.</div>

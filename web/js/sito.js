@@ -1,4 +1,4 @@
-// GeoDadi pubblico — il "regista": scarica l'ultimo episodio e lo riproduce sulla mappa.
+// Alea Mundi pubblico — il "regista": scarica l'ultimo episodio e lo riproduce sulla mappa.
 // Tutto il testo va in pagina con textContent (mai HTML costruito dai dati).
 (function () {
   "use strict";

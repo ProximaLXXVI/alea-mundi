@@ -1,4 +1,4 @@
-# GeoDadi
+# Alea Mundi
 
 Gioco locale: mappa del mondo, un impero a caso attacca un confinante, si lanciano i dadi, chi vince prende il territorio.
 Funziona offline: basta aprire `index.html` con Chrome o Edge (doppio clic).

@@ -1,4 +1,4 @@
-// Carica il motore di GeoDadi (gli stessi file del gioco) fuori dal browser.
+// Carica il motore di Alea Mundi (gli stessi file del gioco) fuori dal browser.
 // Restituisce G = GD.game con salvataggi in memoria (niente localStorage).
 const fs = require("fs");
 const path = require("path");

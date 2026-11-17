@@ -1,4 +1,4 @@
-// GeoDadi — app da desktop (Electron): finestra a schermo intero, scheda video dedicata (NVIDIA)
+// Alea Mundi — app da desktop (Electron): finestra a schermo intero, scheda video dedicata (NVIDIA)
 const { app, BrowserWindow, Menu, ipcMain } = require("electron");
 const path = require("path");
 
@@ -16,7 +16,7 @@ function createWindow() {
     show: false,
     fullscreen: !SMOKE,
     backgroundColor: "#0b1d26",
-    title: "GeoDadi",
+    title: "Alea Mundi",
     icon: path.join(__dirname, "icon.ico"),
     webPreferences: { backgroundThrottling: false, spellcheck: false, preload: path.join(__dirname, "preload.js") },
   });

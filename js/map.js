@@ -1,4 +1,4 @@
-// GeoDadi — mappa su canvas: bandiere sugli imperi, camera fluida, evidenziazioni
+// Alea Mundi — mappa su canvas: bandiere sugli imperi, camera fluida, evidenziazioni
 // Prestazioni: il mondo intero è disegnato in un'immagine in cache ("bitmap").
 // Da lontano si disegna solo quella; da vicino si aggiunge il dettaglio vettoriale delle zone visibili.
 // Dopo una conquista si ridisegna solo il riquadro cambiato.

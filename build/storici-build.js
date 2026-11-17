@@ -14,7 +14,7 @@ const fsrc = fs.readFileSync(path.join(JS, "flags.js"), "utf8");
 const FLAGS = JSON.parse(fsrc.slice(fsrc.indexOf("=") + 1, fsrc.lastIndexOf(";")));
 const CACHE = path.join(__dirname, "flagcache");
 fs.mkdirSync(CACHE, { recursive: true });
-const UA = { "User-Agent": "GeoDadi-build/1.0 (local hobby game)" };
+const UA = { "User-Agent": "AleaMundi-build/1.0 (local hobby game)" };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function get(name) {
   // "local:file.svg" = bandiera disegnata da noi in build/flags-custom (per le unioni senza una bandiera libera su Wikimedia)

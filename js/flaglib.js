@@ -1,4 +1,4 @@
-// GeoDadi — raccolta di bandiere per nome di stato (IndexedDB, resta tra una partita e l'altra)
+// Alea Mundi — raccolta di bandiere per nome di stato (IndexedDB, resta tra una partita e l'altra)
 // Quando uno stato nato in partita prende un nome che ha già una bandiera nella raccolta, il gioco la usa da solo.
 (function () {
   const GD = (window.GD = window.GD || {});

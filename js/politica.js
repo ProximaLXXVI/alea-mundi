@@ -1,4 +1,4 @@
-// GeoDadi — governi, aree culturali e unioni storiche reali (nomi e bandiere realistici degli imperi)
+// Alea Mundi — governi, aree culturali e unioni storiche reali (nomi e bandiere realistici degli imperi)
 // Governi: R repubblica democratica · F repubblica federale · M monarchia costituzionale · A monarchia assoluta
 //          I repubblica islamica · E emirato islamico · C partito unico comunista · D regime autoritario · G giunta militare
 (function () {
