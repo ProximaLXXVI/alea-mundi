@@ -1432,6 +1432,50 @@
     set("#tabLead", "Leaders"); set("#ldH", "Leaders"); set("#ldA", "In power"); set("#ldB", "The most feared of the season"); attr("#stepBar", "aria-label", "Next step");
     set("#fCont", "Start from today's world"); set("#fNew", "New world"); set("#fBack", "Cancel");
   }
+  // ---------- schermata iniziale (Andrea 17/11): alla prima visita si presenta Alea Mundi, poi "Bentornato" e una frase
+  // che incuriosisce, presa da quello che è successo davvero nel mondo (senza svelarlo: lo scopri entrando) ----------
+  function benvenuto() {
+    let gia = false;
+    try { gia = localStorage.getItem("alea.gia") === "1"; } catch (e) { /* niente */ }
+    const h1 = $("#intro h1"), p = $("#introP");
+    $("#bMap").addEventListener("click", () => { try { localStorage.setItem("alea.gia", "1"); } catch (e) { /* niente */ } }, { once: true });
+    if (!gia) {
+      h1.textContent = L("Benvenuto in Alea Mundi", "Welcome to Alea Mundi");
+      p.textContent = L("Un mondo che va avanti da solo, giorno e notte: imperi che nascono e crollano, guerre decise dai dadi, epidemie, alleanze e tradimenti. Puoi stare a guardare, oppure metterci lo zampino.",
+        "A world that runs on its own, day and night: empires rise and fall, wars are decided by dice, epidemics, alliances and betrayals. Sit back and watch, or stick your nose in.");
+      return;
+    }
+    h1.textContent = L("Bentornato", "Welcome back");
+    p.textContent = curiosita();
+  }
+  function curiosita() {
+    const st = G.state, ch = st.chron || [];
+    let v = null;
+    try { v = JSON.parse(localStorage.getItem("alea.visto")); } catch (e) { /* niente */ }
+    const nuove = v && v.s === ep.stagione ? ch.filter((c) => c.r > v.r) : [];
+    const vivo = (o) => o != null && G.ownedBy(o).length > 0;
+    const pesa = { elim: 6, fall: 5, civil: 5, rival: 4, coup: 4, rise: 3, epidemia: 3, coal: 3, plan: 3, war: 3, exit: 2, merge: 2, reborn: 2 };
+    const top = nuove.filter((c) => vivo(c.o)).sort((a, b) => (pesa[b.k] || 1) - (pesa[a.k] || 1))[0];
+    if (nuove.length > 1 && top) {
+      const N = G.name(top.o), n = EN ? NP(top.o) : G.sog(N), k = top.k, In = (x) => cap(G.prep("in", x)), Da = (x) => G.prep("da", x);
+      const frase = { elim: L(`Un impero è caduto. ${cap(n)} ne sa qualcosa.`, `An empire has fallen. ${cap(n)} knows something.`),
+        fall: L(`Un impero è caduto. ${cap(n)} ne sa qualcosa.`, `An empire has fallen. ${cap(n)} knows something.`),
+        civil: L(`C'è aria di guerra civile, e riguarda ${n}.`, `Civil war is in the air, and it involves ${n}.`),
+        coup: L(`${In(N)} non comanda più chi comandava prima.`, `In ${n}, the people in charge are not the ones you left.`),
+        epidemia: L(`Qualcosa viaggia lungo le rotte. È partito ${Da(N)}?`, `Something is travelling along the trade routes. Did it start in ${n}?`),
+        rival: L(`Una vecchia rivalità si è riaccesa. Al centro c'è ${n}.`, `An old rivalry has flared up. ${cap(n)} is at the centre of it.`) }[k];
+      return L(`Mentre eri via sono successe ${nuove.length} cose. `, `${nuove.length} things happened while you were away. `) + (frase || L(`Una riguarda ${n}.`, `One of them involves ${n}.`));
+    }
+    // niente di nuovo: una domanda sul mondo di adesso
+    const c = counts(), ord = Object.keys(c).sort((a, b) => c[b] - c[a]), big = ord[0], sec = ord[1];
+    const ganci = [
+      big && L(`${cap(G.sog(G.name(big)))} controlla ${c[big]} territori. Quanto può durare?`, `${cap(NP(big))} controls ${c[big]} territories. How long can it last?`),
+      sec && L(`Al secondo posto c'è ${G.sog(G.name(sec))}, e non ha nessuna voglia di restarci.`, `${cap(NP(sec))} is second and has no intention of staying there.`),
+      L("Da qualche parte qualcuno sta preparando una guerra. Indovina chi.", "Somewhere, someone is preparing a war. Guess who."),
+      L(`Restano ${ord.length} imperi. Domani saranno di meno.`, `${ord.length} empires remain. Tomorrow there will be fewer.`),
+    ].filter(Boolean);
+    return ganci[Math.floor(Math.random() * ganci.length)];
+  }
   async function start() {
     document.title = NOME;
     $(".logo").textContent = NOME;
@@ -1478,6 +1522,7 @@
     $("#bWatch").disabled = false; $("#bMap").disabled = false; $("#bFree").disabled = !window.GD_GENERA;
     $("#bMap").focus();
     if (ep.live) { lastCheck = Date.now(); avviaDiretta(); } else setInterval(checkNew, 5 * 60 * 1000);
+    benvenuto();
     tickNext(); setInterval(tickNext, 1000);
     const saveData = navigator.connection && navigator.connection.saveData;
     if (!saveData) setTimeout(loadGeneratore, 4000);
