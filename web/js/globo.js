@@ -440,8 +440,12 @@ void main(){
   }
   // territorio sotto il puntatore
   function trova(x, y) {
+    // fuori dal disco del globo non c'è nessun paese (Andrea 17/11: col puntatore nello spazio si apriva l'Australia):
+    // lì la proiezione inversa dà coordinate non valide e il controllo sulla distanza non le scartava
+    if (Math.hypot(x - CX, y - CY) > R0 * zoom * alza()) return null;
     const ll = proiezione().invert([x, y]);
-    if (!ll || d3.geoDistance(ll, proiezione().invert([CX, CY])) > Math.PI / 2) return null;
+    if (!ll || !isFinite(ll[0]) || !isFinite(ll[1])) return null;
+    if (!(d3.geoDistance(ll, proiezione().invert([CX, CY])) <= Math.PI / 2)) return null;
     for (const id in feats) if (G.state.owner[id] != null && d3.geoContains(feats[id], ll)) return id;
     return null;
   }
