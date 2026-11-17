@@ -89,6 +89,17 @@
       fine = now + 3200;
     },
     stop() { fine = performance.now() + 1200; },
+    // attacco nucleare: lampo enorme, onda d'urto, colonna di fumo che sale e si allarga a fungo, tremolio lungo
+    nucleare(id) {
+      const ll = llDi(id); if (!ll) return;
+      const now = performance.now();
+      aggiungi({ k: "lampo", ll, t0: now, vita: 900, s: 150 });
+      aggiungi({ k: "onda", ll, t0: now, vita: 1600 });
+      if (reduce) return;
+      for (let i = 0; i < 26; i++) { const ang = rnd(0, TAU), v = rnd(60, 160); aggiungi({ k: "scintilla", ll, ox: 0, oy: 0, vx: Math.cos(ang) * v, vy: Math.sin(ang) * v - 60, t0: now, vita: rnd(500, 1000) }); }
+      for (let i = 0; i < 14; i++) aggiungi({ k: "fungo", ll, t0: now + i * 70, vita: rnd(4500, 6500), i });
+      scossa = { t0: now, vita: 1400 };
+    },
     draw(X, Pf, now, R) {
       if (!FX.attivo()) return;
       const t0 = performance.now();
@@ -148,6 +159,15 @@
         } else if (p.k === "fiamma") {
           const y = q[1] - e * 14 * sc, s = p.s * sc * (1 - e * 0.5);
           X.globalCompositeOperation = "lighter"; X.globalAlpha = (1 - e) * 0.9; X.drawImage(IM.fuoco, q[0] - s, y - s * 1.3, s * 2, s * 2.6);
+        } else if (p.k === "onda") {
+          X.globalCompositeOperation = "lighter"; X.globalAlpha = (1 - e) * 0.8; X.strokeStyle = "rgba(255,230,180,1)"; X.lineWidth = 3 * sc * (1 - e) + 0.5;
+          X.beginPath(); X.ellipse(q[0], q[1], 110 * sc * e, 55 * sc * e, 0, 0, TAU); X.stroke();
+        } else if (p.k === "fungo") {
+          // colonna che sale, poi il cappello che si allarga
+          const sal = Math.min(1, e * 2.2), alto = 70 * sc * sal, cap = p.i >= 8, x = q[0] + (cap ? (p.i - 11) * 9 * sc * Math.min(1, e * 2) : 0);
+          const y = q[1] - (cap ? alto : alto * (p.i / 8)), s = (cap ? 26 : 14) * sc * (0.6 + e);
+          X.globalCompositeOperation = "source-over"; X.globalAlpha = Math.min(1, (1 - e) * 1.4);
+          X.drawImage(e < 0.25 ? IM.fuoco : IM.fumoChiaro, x - s, y - s, s * 2, s * 2);
         } else if (p.k === "truppa") {
           const ll = [p.da[0] + (p.a[0] - p.da[0]) * e, p.da[1] + (p.a[1] - p.da[1]) * e], qa = Pf(ll), qb = Pf(p.a);
           if (!qa || !qb) continue;

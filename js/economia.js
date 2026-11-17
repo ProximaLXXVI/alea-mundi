@@ -271,6 +271,31 @@
         }
       }
     },
+    // epidemia fatta partire da fuori (azione bonus degli spettatori): dal paese scelto, poi viaggia come le altre
+    startEpidemia(o) {
+      const st = this.state, r = st.round;
+      if (o == null || !this.ownedBy(o).length) return null;
+      const E = st.epi || (st.epi = { seq: 1, l: [], inf: {}, imm: {} });
+      if (E.inf[o]) return null; // già malato
+      delete E.imm[o];
+      const usate = new Set(E.l.map((x) => x.m)), scelte = MALI.map((_, i) => i).filter((i) => !usate.has(i));
+      const x = { id: E.seq++, m: any(scelte.length ? scelte : MALI.map((_, i) => i)), c: 1, o };
+      E.l.push(x);
+      const dur = 4 + rnd(3);
+      E.inf[o] = { e: x.id, until: r + dur };
+      st.mods[o] = (st.mods[o] || []).filter((m) => m.label !== "Epidemia");
+      st.mods[o].push({ m: 0.85, until: r + dur, label: "Epidemia" });
+      if (st.pol && st.pol[o]) st.pol[o].stab = Math.max(0, st.pol[o].stab - 6);
+      return MALI[x.m];
+    },
+    // vaccino: l'impero guarisce subito e resta immune per 20 round
+    curaEpidemia(o) {
+      const st = this.state, E = st.epi;
+      if (o == null || !E || !E.inf[o]) return false;
+      delete E.inf[o]; E.imm[o] = st.round + 20;
+      if (st.mods[o]) { st.mods[o] = st.mods[o].filter((m) => m.label !== "Epidemia"); if (!st.mods[o].length) delete st.mods[o]; }
+      return true;
+    },
     rollTrade(ev) {
       const st = this.state, own = st.owner, r = st.round, e = this.eco();
       e.of = e.of || {};

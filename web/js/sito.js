@@ -346,8 +346,8 @@
     if (!last) { await W(900); $("#why").replaceChildren(B(L("Parità", "Stalemate")), L("Le forze si equivalgono: lo scontro riprende", "The forces are evenly matched: fighting resumes")); await W(900); }
   }
 
-  const KIT = { secession: "Indipendenza", revolt: "Insurrezione", civil: "Guerra civile", merge: "Unione", coup: "Cambio di regime", boom: "Congiuntura favorevole", crisis: "Calamità", rise: "Proclamazione", fall: "Collasso", election: "Elezioni", govcrisis: "Crisi di governo", war: "Guerra", ally: "Diplomazia", peace: "Pace", truce: "Armistizio", breach: "Violazione dei trattati", fed: "Unificazione", exit: "Secessione", unrest: "Disordini", reborn: "Restaurazione", trade: "Commercio", blockade: "Blocco navale", hijack: "Dirottamento", sabotage: "Sabotaggio", embargo: "Embargo", storm: "Rotte interrotte", tradeclose: "Commercio interrotto", mio: "★ Il tuo paese", viewer: "Intervento degli spettatori", reazione: "Il mondo reagisce", attacco: "Impatto", difesa: "Intercettato", rival: "Rivalità storica", nero: "Mercato nero", plan: "Piano di conquista", coal: "Coalizione", leader: "Al potere", eq: "Guerra fredda", end: "Fine della stagione", epidemia: "Epidemia" };
-  const KEN = { secession: "Independence", revolt: "Uprising", civil: "Civil war", merge: "Union", coup: "Regime change", boom: "Windfall", crisis: "Calamity", rise: "Proclamation", fall: "Collapse", election: "Elections", govcrisis: "Government crisis", war: "War", ally: "Diplomacy", peace: "Peace", truce: "Armistice", breach: "Treaty violation", fed: "Unification", exit: "Secession", unrest: "Unrest", reborn: "Restoration", trade: "Trade", blockade: "Naval blockade", hijack: "Hijacking", sabotage: "Sabotage", embargo: "Embargo", storm: "Routes disrupted", tradeclose: "Trade halted", mio: "★ Your country", viewer: "Viewers' intervention", reazione: "The world reacts", attacco: "Impact", difesa: "Intercepted", rival: "Historic rivalry", nero: "Black market", plan: "Conquest plan", coal: "Coalition", leader: "In power", eq: "Cold war", end: "End of the season", epidemia: "Epidemic" };
+  const KIT = { secession: "Indipendenza", revolt: "Insurrezione", civil: "Guerra civile", merge: "Unione", coup: "Cambio di regime", boom: "Congiuntura favorevole", crisis: "Calamità", rise: "Proclamazione", fall: "Collasso", election: "Elezioni", govcrisis: "Crisi di governo", war: "Guerra", ally: "Diplomazia", peace: "Pace", truce: "Armistizio", breach: "Violazione dei trattati", fed: "Unificazione", exit: "Secessione", unrest: "Disordini", reborn: "Restaurazione", trade: "Commercio", blockade: "Blocco navale", hijack: "Dirottamento", sabotage: "Sabotaggio", embargo: "Embargo", storm: "Rotte interrotte", tradeclose: "Commercio interrotto", mio: "★ Il tuo paese", viewer: "Intervento degli spettatori", reazione: "Il mondo reagisce", attacco: "Impatto", difesa: "Intercettato", rival: "Rivalità storica", nero: "Mercato nero", plan: "Piano di conquista", coal: "Coalizione", leader: "Al potere", eq: "Guerra fredda", end: "Fine della stagione", epidemia: "Epidemia", nucleare: "☢ Attacco nucleare" };
+  const KEN = { secession: "Independence", revolt: "Uprising", civil: "Civil war", merge: "Union", coup: "Regime change", boom: "Windfall", crisis: "Calamity", rise: "Proclamation", fall: "Collapse", election: "Elections", govcrisis: "Government crisis", war: "War", ally: "Diplomacy", peace: "Peace", truce: "Armistice", breach: "Treaty violation", fed: "Unification", exit: "Secession", unrest: "Unrest", reborn: "Restoration", trade: "Trade", blockade: "Naval blockade", hijack: "Hijacking", sabotage: "Sabotage", embargo: "Embargo", storm: "Routes disrupted", tradeclose: "Trade halted", mio: "★ Your country", viewer: "Viewers' intervention", reazione: "The world reacts", attacco: "Impact", difesa: "Intercepted", rival: "Historic rivalry", nero: "Black market", plan: "Conquest plan", coal: "Coalition", leader: "In power", eq: "Cold war", end: "End of the season", epidemia: "Epidemic", nucleare: "☢ Nuclear strike" };
   // tempo di lettura: più lungo per i testi lunghi; Invio, → o un clic passano subito alla notizia dopo
   const readMs = (s) => Math.max(4500, Math.min(9000, 3000 + 45 * String(s || "").length));
   let newsNext = null;
@@ -360,8 +360,9 @@
     const z = ids.length ? fuoco(ids, REDUCE ? 0 : 800 / speed, { top: ph ? 230 : 190, bottom: ph ? 90 : 110, maxZoom: 10 }) : Promise.resolve();
     const n = $("#news"); n.classList.remove("hidden"); n.style.animation = "none"; void n.offsetWidth; n.style.animation = "";
     await z;
-    const col = e.type === "mio" || e.type === "viewer" || e.type === "reazione" || e.type === "difesa" || e.type === "end" ? "#ffd36b" : ["attacco", "plan", "coal", "crisis", "epidemia", "war", "breach", "civil", "unrest", "blockade", "hijack", "sabotage", "embargo", "tradeclose"].includes(e.type) ? "#ff6b6b" : ["ally", "peace", "truce", "trade"].includes(e.type) ? "#7fc8ff" : "#ffd36b";
+    const col = e.type === "mio" || e.type === "viewer" || e.type === "reazione" || e.type === "difesa" || e.type === "end" ? "#ffd36b" : ["attacco", "nucleare", "plan", "coal", "crisis", "epidemia", "war", "breach", "civil", "unrest", "blockade", "hijack", "sabotage", "embargo", "tradeclose"].includes(e.type) ? "#ff6b6b" : ["ally", "peace", "truce", "trade"].includes(e.type) ? "#7fc8ff" : "#ffd36b";
     M.flash(ids, col, 2200 / speed);
+    if (e.type === "nucleare" && window.GD_FX && ids[0]) window.GD_FX.nucleare(ids[0]); // fungo atomico sul globo
     for (const r of e.routes || (e.route ? [e.route] : [])) if (window.GD_ROTTE) window.GD_ROTTE.hot(r, col);
     const ms = readMs($("#newsT").textContent);
     const h = $("#newsH"); h.replaceChildren(el("span", null, TOUCH ? L("tocca per continuare", "tap to continue") : L("Invio per continuare", "Enter to continue")), el("i"));
@@ -1158,12 +1159,19 @@
   // bersagli possibili per il prossimo episodio: sullo stato alla fine dell'episodio (in modalità libera: lo stato attuale)
   function bersagli(tipo) {
     const keep = G.state;
-    if (!libera && ep) { const s = P.clone(ep.inizio); for (const p of ep.passi) P.apply(s, p.patch); G.state = s; G.buildAdj(); }
+    if (!libera && ep && !dir) { const s = P.clone(ep.inizio); for (const p of ep.passi) P.apply(s, p.patch); G.state = s; G.buildAdj(); }
     let out = [];
     try {
       const tutti = () => G.owners().map((o) => [G.capital(o), G.name(o)]).sort((a, b) => a[1].localeCompare(b[1], LOC));
       const st = G.state, cnt = counts();
+      const inf = (o) => !!(st.epi && st.epi.inf && st.epi.inf[o]);
       if (tipo === "sostegno" || tipo === "crisi" || tipo === "opposizione" || tipo === "mercenari") out = tutti();
+      // azioni bonus
+      else if (["golpe", "ricostruzione", "alleanza", "scudo", "ispettori"].includes(tipo)) out = tutti();
+      else if (tipo === "epidemia") out = tutti().filter(([id]) => !inf(st.owner[id]));
+      else if (tipo === "vaccino") out = tutti().filter(([id]) => inf(st.owner[id]));
+      else if (tipo === "guerracivile") out = tutti().filter(([id]) => (cnt[st.owner[id]] || 0) >= 4);
+      else if (tipo === "blocco") out = tutti().filter(([id]) => ((st.eco && st.eco.r) || []).some((t) => t.k !== "nero" && (st.owner[t.a] === st.owner[id] || st.owner[t.b] === st.owner[id])));
       else if (tipo === "sabotaggio") out = ((st.eco && st.eco.r) || []).filter((t) => t.k !== "nero" && G.routeLive(t) && G.routeState(t) === "ok").sort((a, b) => b.v - a.v).map((t) => [String(t.id), `${G.routeName(t)} · ${t.v} ${MLD}`]);
       else if (tipo === "denuncia") out = ((st.eco && st.eco.r) || []).filter((t) => t.k === "nero" && G.routeLive(t)).map((t) => [String(t.id), `${G.routeName(t)} ${L("via", "via")} ${G.name(t.hn)}`]);
       else if (tipo === "fuga") out = Object.keys(st.lead || {}).filter((o) => st.lead[o].c === "conq" && (cnt[o] || 0) >= 6).map((o) => [G.capital(o), `${G.name(o)} · ${st.lead[o].n}`]);

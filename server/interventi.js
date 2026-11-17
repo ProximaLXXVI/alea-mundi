@@ -17,6 +17,16 @@
     aiuti: { costo: 20, it: "Aiuti umanitari a un impero colpito da una calamità", en: "Humanitarian aid to an empire hit by a disaster" },
     mercenari: { costo: 25, it: "Mercenari: forza +25% nel prossimo scontro", en: "Mercenaries: strength +25% in the next battle" },
     mediazione: { costo: 35, due: 1, it: "Mediazione di pace tra due imperi in guerra (i leader possono rifiutare)", en: "Peace mediation between two empires at war (leaders may refuse)" },
+    // ---- azioni bonus (Andrea 17/11): costano molto di più e fanno molto più danno o bene; sempre a coppie ----
+    epidemia: { costo: 500, bonus: 1, male: 1, it: "Fai partire un'epidemia: viaggerà lungo le tratte", en: "Start an epidemic: it will travel along the trade routes" },
+    vaccino: { costo: 400, bonus: 1, it: "Vaccino: l'impero guarisce subito e resta immune", en: "Vaccine: the empire recovers at once and stays immune" },
+    golpe: { costo: 600, bonus: 1, male: 1, it: "Colpo di stato: cade il governo, arriva un regime nuovo", en: "Coup: the government falls, a new regime takes over" },
+    ricostruzione: { costo: 900, bonus: 1, m: 1.3, round: 10, it: "Piano di ricostruzione: forza +30% e stabilità per 10 round", en: "Reconstruction plan: strength +30% and stability for 10 rounds" },
+    guerracivile: { costo: 800, bonus: 1, male: 1, it: "Guerra civile: l'impero si spacca in due", en: "Civil war: the empire splits in two" },
+    alleanza: { costo: 700, bonus: 1, it: "Alleanza imposta con il vicino più forte che non è in guerra con lui", en: "Forced alliance with its strongest neighbour not at war with it" },
+    blocco: { costo: 400, bonus: 1, male: 1, round: 5, it: "Blocco totale: chiuse tutte le tratte dell'impero per 5 round", en: "Total blockade: all the empire's trade routes closed for 5 rounds" },
+    scudo: { costo: 800, bonus: 1, round: 10, it: "Scudo antimissile: missili e testate su questo impero quasi sempre intercettati per 10 round", en: "Missile shield: missiles and warheads on this empire almost always intercepted for 10 rounds" },
+    ispettori: { costo: 600, bonus: 1, round: 10, it: "Ispettori internazionali: per 10 round questo impero non può lanciare testate nucleari", en: "International inspectors: for 10 rounds this empire cannot launch nuclear warheads" },
   };
   // disponibilità dei leader ad accettare una mediazione, per carattere (js/potenze.js)
   const ACCETTA = { paci: 0.9, prud: 0.75, opp: 0.55, para: 0.3, conq: 0.1 };
@@ -28,7 +38,7 @@
   // in poco tempo, il mondo reagisce da solo. Dichiarata nelle regole e annunciata in onda: mai finti spettatori.
   // Forte a inizio stagione (90%), più debole verso la fine (40% dal settimo giorno): il finale lo decidono di più gli spettatori.
   const REAZIONE = { FINESTRA: 6, SOGLIA: 5, PAUSA: 12, P0: 0.9, P1: 0.4, GIORNI: 7, TURNI_GIORNO: 48, DURATA: 6 };
-  const FAVORE = new Set(["sostegno", "mercenari", "aiuti"]), CONTRO = new Set(["crisi", "opposizione", "sabotaggio", "fuga"]);
+  const FAVORE = new Set(["sostegno", "mercenari", "aiuti", "vaccino", "ricostruzione", "scudo"]), CONTRO = new Set(["crisi", "opposizione", "sabotaggio", "fuga", "epidemia", "golpe", "guerracivile", "blocco"]);
   // probabilità che il mondo reagisca, dal giorno della stagione (turno 1 = primo giorno)
   function probReazione(round) {
     const R = REAZIONE, giorno = Math.floor(Math.max(0, round - 1) / R.TURNI_GIORNO); // 0 = primo giorno
@@ -193,6 +203,40 @@
           }
         }
       }
+      else if (T.bonus) {
+        // azioni bonus: bersaglio = un territorio dell'impero (la capitale nella lista del sito)
+        o = own[iv.a];
+        const n = o != null ? G.name(o) : "";
+        if (o != null && pieno(o)) aspetta = true;
+        else if (o != null && iv.tipo === "epidemia") { const m = G.startEpidemia && G.startEpidemia(o); if (m) ev = { type: "epidemia", o, ids: G.ownedBy(o), text: `${pre}${m} esplode ${G.prep("in", n)}` }; }
+        else if (o != null && iv.tipo === "vaccino") { if (G.curaEpidemia && G.curaEpidemia(o)) ev = { type: "viewer", o, ids: G.ownedBy(o), text: `${pre}arriva il vaccino ${G.prep("in", n)}: epidemia finita` }; }
+        else if (o != null && iv.tipo === "golpe") { const x = G.regimeChange && G.regimeChange(o, true, "Colpo di stato"); if (x) ev = { type: "coup", o, ids: G.ownedBy(o), text: pre + x.text.charAt(0).toLowerCase() + x.text.slice(1) }; }
+        else if (o != null && iv.tipo === "ricostruzione") {
+          st.mods = st.mods || {};
+          (st.mods[o] = st.mods[o] || []).push({ m: T.m, until: r + T.round - 1, label: "Piano di ricostruzione" });
+          if (G.pol) G.pol(o).stab = Math.min(100, G.pol(o).stab + 20);
+          ev = { type: "viewer", o, ids: G.ownedBy(o), text: `${pre}piano di ricostruzione per ${G.sog ? G.sog(n) : n}: forza +30% per ${T.round} round` };
+        } else if (o != null && iv.tipo === "guerracivile" && G.civilWar) {
+          const agg = {}; for (const id in own) (agg[own[id]] = agg[own[id]] || []).push(id);
+          if ((agg[o] || []).length >= 4) { const e = G.civilWar(o, agg); if (e) { e.text = pre + e.text.charAt(0).toLowerCase() + e.text.slice(1); ev = e; } }
+        } else if (o != null && iv.tipo === "alleanza" && G.setRel) {
+          const vic = new Set();
+          for (const id of G.ownedBy(o)) for (const d of G.adj[id] || []) if (own[d] != null && own[d] !== o) vic.add(own[d]);
+          const pop = (q) => G.ownedBy(q).length;
+          const q = [...vic].filter((q) => !G.atWar(o, q)).sort((a, b) => pop(b) - pop(a))[0];
+          if (q != null) { G.setRel(o, q, { t: "ally", until: r + (G.ts ? G.ts(30) : 30) }); ev = { type: "ally", o, ids: [...G.ownedBy(o), ...G.ownedBy(q)], text: `${pre}alleanza imposta tra ${G.name(o)} e ${G.name(q)}` }; }
+        } else if (o != null && iv.tipo === "blocco" && st.eco) {
+          let k = 0;
+          for (const t of st.eco.r) if (t.k !== "nero" && (own[t.a] === o || own[t.b] === o)) { t.x = { k: "blocco", by: null, until: r + T.round - 1 }; k++; }
+          if (k) ev = { type: "blockade", o, ids: G.ownedBy(o), text: `${pre}blocco totale ${G.pa ? G.pa("di", n) : "di " + n}: chiuse ${k} tratte per ${T.round} round` };
+        } else if (o != null && iv.tipo === "scudo") {
+          st.scudo = st.scudo || {}; st.scudo[o] = r + T.round - 1;
+          ev = { type: "viewer", o, ids: G.ownedBy(o), text: `${pre}scudo antimissile a protezione ${G.pa ? G.pa("di", n) : "di " + n} per ${T.round} round` };
+        } else if (o != null && iv.tipo === "ispettori") {
+          st.ispez = st.ispez || {}; st.ispez[o] = r + T.round - 1;
+          ev = { type: "viewer", o, ids: G.ownedBy(o), text: `${pre}ispettori internazionali ${G.prep("in", n)}: niente testate nucleari per ${T.round} round` };
+        }
+      }
       if (aspetta) continue; // stesso impero già colpito due volte: resta in coda per il prossimo episodio
       if (!ev) { scartati.push(iv.n); continue; }
       colpiti[o] = (colpiti[o] || 0) + 1;
@@ -207,7 +251,13 @@
   // per la difesa o per rinforzare l'attacco. All'impatto: probabilità = attacco / (attacco + difesa), poi la fortuna.
   const ATTACCHI = {
     missile: { costo: 40, turni: 4, base: 20, m: 0.8, durata: 3, stab: 10, it: "Missile su un territorio: colpisce tra circa 2 ore, si può intercettare", en: "Missile on a territory: hits in about 2 hours, can be intercepted" },
+    // nucleare (azione bonus): programma finanziato anche a quote (rinforzi), dopo 3 ore il leader di un impero nemico decide
+    // se premere il bottone, secondo il carattere; chi lancia si ritrova il mondo contro
+    nucleare: { costo: 1500, turni: 6, base: 300, m: 0.5, durata: 8, stab: 30, bonus: 1, it: "Programma nucleare: tra circa 3 ore un nemico del bersaglio decide se lanciare (un pacifista può rifiutare). Chi lancia si ritrova il mondo contro", en: "Nuclear programme: in about 3 hours an enemy of the target decides whether to launch (a pacifist may refuse). Whoever launches turns the world against them" },
   };
+  // probabilità che un leader prema il bottone, per carattere (js/potenze.js)
+  const LANCIA = { conq: 0.95, para: 0.85, opp: 0.65, prud: 0.35, paci: 0.08 };
+  const CARN = { conq: "il conquistatore", para: "il paranoico", opp: "l'opportunista", prud: "il prudente", paci: "il pacifista" };
   const MAX_ATTACCHI = 10, MAX_SU_BERSAGLIO = 3, RINFORZO = [5, 100]; // attivi al massimo; punti per ogni rinforzo o difesa
   // lista = attacchi arrivati all'impatto [{ n, tipo, a, nome, att, dif }] (att = costo + rinforzi, dif = difese degli spettatori)
   function risolviAttacchi(G, lista) {
@@ -215,8 +265,35 @@
     for (const x of lista || []) {
       const T = ATTACCHI[x.tipo], o = T ? own[x.a] : null;
       if (!T || o == null) { risolti.push({ n: x.n, esito: "scartato" }); continue; }
-      const att = Math.max(1, +x.att || T.costo), dif = T.base + Math.max(0, +x.dif || 0);
-      const p = att / (att + dif), colpito = Math.random() < p, chi = String(x.nome || "uno spettatore").slice(0, 40), dove = G.origName ? G.origName(x.a) : x.a;
+      const scudo = st.scudo && st.scudo[o] >= r ? (x.tipo === "nucleare" ? 6000 : 400) : 0; // scudo antimissile degli spettatori
+      const att = Math.max(1, +x.att || T.costo), dif = T.base + Math.max(0, +x.dif || 0) + scudo;
+      const p = att / (att + dif), chi = String(x.nome || "uno spettatore").slice(0, 40), dove = G.origName ? G.origName(x.a) : x.a;
+      let colpito = Math.random() < p;
+      if (x.tipo === "nucleare") {
+        // chi lancia: il nemico in guerra con il bersaglio più propenso a farlo (niente ispettori); se nessuno è in guerra,
+        // il vicino più ostile. Poi decide il suo leader.
+        const nemici = [];
+        for (const k in st.dip || {}) { const v = st.dip[k]; if (v.t !== "war") continue; const i = k.indexOf("|"), a = k.slice(0, i), b = k.slice(i + 1); const q = a === o ? b : b === o ? a : null; if (q != null && G.ownedBy(q).length && !(st.ispez && st.ispez[q] >= r)) nemici.push(q); }
+        if (!nemici.length) for (const id of G.ownedBy(o)) for (const d of G.adj[id] || []) { const q = own[d]; if (q != null && q !== o && !nemici.includes(q) && !(st.ispez && st.ispez[q] >= r) && !(G.rel && G.rel(o, q) && G.rel(o, q).t === "ally")) nemici.push(q); }
+        const car = (q) => (st.lead && st.lead[q] ? st.lead[q].c : "opp");
+        const q = nemici.sort((a, b) => (LANCIA[car(b)] || 0.5) - (LANCIA[car(a)] || 0.5))[0];
+        if (q == null) { eventi.push({ type: "difesa", o, ids: [x.a], text: `Programma nucleare fermo: nessun nemico ${G.pa ? G.pa("di", G.name(o)) : "di " + G.name(o)} può lanciare la testata finanziata da ${chi}` }); risolti.push({ n: x.n, tipo: x.tipo, esito: "fermo" }); continue; }
+        const l = st.lead && st.lead[q], capo = l ? `${l.n}, ${CARN[l.c] || "il leader"} ${G.pa ? G.pa("di", G.name(q)) : "di " + G.name(q)}` : `il governo ${G.pa ? G.pa("di", G.name(q)) : "di " + G.name(q)}`;
+        if (Math.random() >= (LANCIA[car(q)] || 0.5)) { eventi.push({ type: "difesa", o, ids: [x.a], text: `Il bottone resta intatto: ${capo} si rifiuta di lanciare la testata su ${dove}` }); risolti.push({ n: x.n, tipo: x.tipo, esito: "rifiutato" }); continue; }
+        if (!colpito) { eventi.push({ type: "difesa", o, ids: [x.a], text: `Testata intercettata: ${capo} lancia su ${dove}, ma la difesa ${G.pa ? G.pa("di", G.name(o)) : "di " + G.name(o)} la abbatte in volo` }); risolti.push({ n: x.n, tipo: x.tipo, esito: "intercettato", p: Math.round(p * 100) }); continue; }
+        st.mods = st.mods || {};
+        (st.mods[o] = st.mods[o] || []).push({ m: T.m, until: r + T.durata - 1, label: "Attacco nucleare" });
+        if (G.pol) G.pol(o).stab = Math.max(0, G.pol(o).stab - T.stab);
+        const testo = `Attacco nucleare: ${capo} colpisce ${dove} (${G.name(o)}). Forza dimezzata per ${T.durata} round`;
+        eventi.push({ type: "nucleare", o, ids: [x.a], text: testo });
+        if (G.chron) G.chron(q, testo, "nucleare");
+        // il mondo si rivolta contro chi ha lanciato
+        const extra = [];
+        if (G.forceCoalition && G.ownedBy(q).length >= 2 && G.forceCoalition(q, extra)) { eventi.push({ type: "reazione", o: q, ids: G.ownedBy(q), text: `Il mondo reagisce: coalizione contro ${G.sog ? G.sog(G.name(q)) : G.name(q)} dopo l'attacco nucleare` }); for (const e of extra) eventi.push(e); }
+        else { (st.mods[q] = st.mods[q] || []).push({ m: 0.8, until: r + 9, label: "Isolamento internazionale" }); eventi.push({ type: "reazione", o: q, ids: G.ownedBy(q), text: `Il mondo reagisce: isolamento internazionale ${G.pa ? G.pa("di", G.name(q)) : "di " + G.name(q)}, forza −20% per 10 round` }); }
+        risolti.push({ n: x.n, tipo: x.tipo, esito: "colpito", p: Math.round(p * 100) });
+        continue;
+      }
       if (colpito) {
         st.mods = st.mods || {};
         (st.mods[o] = st.mods[o] || []).push({ m: T.m, until: r + T.durata - 1, label: "Colpito da un missile" });
@@ -224,7 +301,7 @@
         st.press = st.press || {}; (st.press[o] = st.press[o] || []).push({ r, s: -1 }); // conta per la reazione del mondo
         eventi.push({ type: "attacco", o, ids: [x.a], text: `Impatto: il missile di ${chi} colpisce ${dove} (${G.name(o)}): forza −20% per ${T.durata} round` });
       } else eventi.push({ type: "difesa", o, ids: [x.a], text: `Intercettato: la contraerea ${G.pa ? G.pa("di", G.name(o)) : "di " + G.name(o)} abbatte il missile di ${chi} su ${dove}` });
-      risolti.push({ n: x.n, esito: colpito ? "colpito" : "intercettato", p: Math.round(p * 100) });
+      risolti.push({ n: x.n, tipo: x.tipo, esito: colpito ? "colpito" : "intercettato", p: Math.round(p * 100) });
     }
     reazioni(G, eventi);
     return { eventi, risolti };

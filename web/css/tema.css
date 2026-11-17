@@ -451,3 +451,9 @@ body:has(.fight:not(.hidden)) .cub { display: none; }
 .fight.colpo { animation: colpo 0.45s ease-out; }
 @keyframes colpo { 0% { transform: translateX(-50%) scale(1.035); box-shadow: 0 0 0 2px rgba(255, 200, 120, 0.9), 0 0 40px rgba(255, 140, 60, 0.55); } 100% { transform: translateX(-50%) scale(1); } }
 @media (prefers-reduced-motion: reduce) { .die.cade, .fight.colpo { animation: none; } }
+
+/* ---------- Agisci: due schede, azioni normali e bonus (Andrea 17/11) ---------- */
+.agtabs { display: flex; justify-content: center; gap: 8px; margin: 6px 0 10px; }
+.agtab { border: 1px solid var(--line); background: rgba(255, 255, 255, 0.04); color: var(--text); border-radius: 999px; padding: 9px 20px; font: 600 14px var(--sans); cursor: pointer; }
+.agtab[aria-selected="true"] { border-color: var(--brass); background: rgba(240, 181, 74, 0.14); }
+.agtab.oro { color: var(--brass); }

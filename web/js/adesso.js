@@ -50,7 +50,7 @@
     lista.replaceChildren();
     for (const x of volo) {
       const li = el("li"), r = el("div", "riga"), o = G.state && G.state.owner[x.a];
-      r.append(el("b", null, `🚀 ${x.nome}`), document.createTextNode(` → ${nomeT(x.a)}` + (o != null ? ` (${nomeO(o)})` : "")));
+      r.append(el("b", null, `${x.tipo === "nucleare" ? "☢️" : "🚀"} ${x.nome}`), document.createTextNode(` → ${nomeT(x.a)}` + (o != null ? ` (${nomeO(o)})` : "")));
       const cd = el("span", "cd", x.quando ? conta(x.quando) : "—"); cd.dataset.q = x.quando || "";
       r.append(cd);
       const tot = x.att + x.dif, bar = el("div", "bar"), i = el("i");
@@ -66,7 +66,8 @@
     const es = (dati && dati.esiti) || [];
     if (!volo.length && es.length) {
       const x = es[0], li = el("li", "esito");
-      li.textContent = x.esito === "colpito" ? L(`Ultimo impatto: il missile di ${x.nome} ha colpito ${nomeT(x.a)}`, `Last impact: ${x.nome}'s missile hit ${nomeT(x.a)}`) : L(`Ultimo missile: ${x.nome} su ${nomeT(x.a)}, intercettato`, `Last missile: ${x.nome} on ${nomeT(x.a)}, intercepted`);
+      if (x.tipo === "nucleare") li.textContent = L(`Ultima testata (${x.nome}) su ${nomeT(x.a)}: ${{ colpito: "colpito", intercettato: "intercettata", rifiutato: "il leader si è rifiutato di lanciare", fermo: "nessuno poteva lanciarla" }[x.esito] || x.esito}`, `Last warhead (${x.nome}) on ${nomeT(x.a)}: ${{ colpito: "hit", intercettato: "intercepted", rifiutato: "the leader refused to launch", fermo: "nobody could launch it" }[x.esito] || x.esito}`);
+      else li.textContent = x.esito === "colpito" ? L(`Ultimo impatto: il missile di ${x.nome} ha colpito ${nomeT(x.a)}`, `Last impact: ${x.nome}'s missile hit ${nomeT(x.a)}`) : L(`Ultimo missile: ${x.nome} su ${nomeT(x.a)}, intercettato`, `Last missile: ${x.nome} on ${nomeT(x.a)}, intercepted`);
       lista.append(li);
     }
     if (window.GD_SIMBOLI && window.GD_SIMBOLI.setMirini) window.GD_SIMBOLI.setMirini(volo.map((x) => ({ a: x.a, quando: x.quando })));

@@ -93,8 +93,13 @@ async function segnaEseguiti(DB, u) {
   if (!u) return;
   // azioni a tempo risolte nell'ultimo turno; quelle di una stagione finita si annullano (il lancio torna a chi l'aveva pagato)
   for (const x of (Array.isArray(u.attacchi) ? u.attacchi : []).slice(0, 30)) {
-    if (!x || !Number.isInteger(x.n) || !["colpito", "intercettato", "scartato"].includes(x.esito)) continue;
-    await DB.prepare("UPDATE attacchi SET stato = ? WHERE n = ? AND stato = 'attivo'").bind(x.esito, x.n).run();
+    if (!x || !Number.isInteger(x.n) || !["colpito", "intercettato", "scartato", "rifiutato", "fermo"].includes(x.esito)) continue;
+    const fatto = await DB.prepare("UPDATE attacchi SET stato = ? WHERE n = ? AND stato = 'attivo'").bind(x.esito, x.n).run();
+    // testata nucleare che nessuno poteva lanciare (nessun nemico): i punti tornano a chi l'aveva pagata
+    if (x.esito === "fermo" && fatto.meta && fatto.meta.changes) {
+      const v = await DB.prepare("SELECT id, tipo FROM attacchi WHERE n = ?").bind(x.n).first();
+      if (v && INT.ATTACCHI[v.tipo]) await DB.prepare("UPDATE giocatori SET punti = punti + ? WHERE id = ?").bind(INT.ATTACCHI[v.tipo].costo, v.id).run();
+    }
   }
   const vecchi = await DB.prepare("SELECT n, id, tipo FROM attacchi WHERE stato = 'attivo' AND stagione < ?").bind(u.stagione).all();
   for (const v of vecchi.results || []) {

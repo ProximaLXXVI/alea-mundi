@@ -64,12 +64,20 @@
 
   // ---------- Agisci: due tocchi ----------
   const INTV = window.GD_INTERVENTI || { TIPI: {}, ATTACCHI: {} };
-  const ICONA = { missile: "🚀", sostegno: "💪", crisi: "🔥", sabotaggio: "🧨", tregua: "🕊️", contrabbando: "📦", denuncia: "🔦", fuga: "📰", opposizione: "📣", aiuti: "🎁", mercenari: "⚔️", mediazione: "🤝" };
+  const ICONA = { missile: "🚀", sostegno: "💪", crisi: "🔥", sabotaggio: "🧨", tregua: "🕊️", contrabbando: "📦", denuncia: "🔦", fuga: "📰", opposizione: "📣", aiuti: "🎁", mercenari: "⚔️", mediazione: "🤝",
+    nucleare: "☢️", epidemia: "🦠", golpe: "🎖️", guerracivile: "💥", blocco: "⚓", scudo: "🛡️", ispettori: "🔍", vaccino: "💉", ricostruzione: "🏗️", alleanza: "🤝" };
   const NOME = {
     missile: L("Missile", "Missile"), sostegno: L("Sostieni", "Back"), crisi: L("Disordini", "Unrest"), sabotaggio: L("Sabotaggio", "Sabotage"),
     tregua: L("Tregua", "Truce"), contrabbando: L("Contrabbando", "Smuggling"), denuncia: L("Denuncia", "Expose"), fuga: L("Fuga di notizie", "Leak"),
     opposizione: L("Opposizione", "Opposition"), aiuti: L("Aiuti", "Aid"), mercenari: L("Mercenari", "Mercenaries"), mediazione: L("Mediazione", "Mediation"),
+    nucleare: L("Nucleare", "Nuclear"), epidemia: L("Epidemia", "Epidemic"), golpe: L("Colpo di stato", "Coup"), guerracivile: L("Guerra civile", "Civil war"), blocco: L("Blocco totale", "Total blockade"),
+    scudo: L("Scudo antimissile", "Missile shield"), ispettori: L("Ispettori", "Inspectors"), vaccino: L("Vaccino", "Vaccine"), ricostruzione: L("Ricostruzione", "Reconstruction"), alleanza: L("Alleanza imposta", "Forced alliance"),
   };
+  // azioni bonus (Andrea 17/11): seconda scheda, costano molto di più e fanno molto di più
+  const MALE_B = ["nucleare", "epidemia", "golpe", "guerracivile", "blocco"];
+  const BENE_B = ["scudo", "ispettori", "vaccino", "ricostruzione", "alleanza"];
+  const ATT = (k) => !!(INTV.ATTACCHI && INTV.ATTACCHI[k]); // azioni a tempo (missile, nucleare)
+  let scheda = "base";
   const MALE = ["missile", "crisi", "sabotaggio", "contrabbando", "fuga", "opposizione"];
   const BENE = ["sostegno", "aiuti", "tregua", "mediazione", "mercenari", "denuncia"];
   const bA = $("#bAgisci");
@@ -99,8 +107,8 @@
     passo1(); box.classList.remove("hidden");
     if (U()) U().load().then(() => { if (box && !box.classList.contains("hidden") && corpo.dataset.passo === "1") passo1(); });
   };
-  const costo = (k) => (k === "missile" ? (INTV.ATTACCHI && INTV.ATTACCHI.missile ? INTV.ATTACCHI.missile.costo : 40) : INTV.TIPI[k].costo);
-  const desc = (k) => { const T = k === "missile" ? INTV.ATTACCHI && INTV.ATTACCHI.missile : INTV.TIPI[k]; return T ? (EN ? T.en : T.it) : ""; };
+  const costo = (k) => (ATT(k) ? INTV.ATTACCHI[k].costo : INTV.TIPI[k].costo);
+  const desc = (k) => { const T = ATT(k) ? INTV.ATTACCHI[k] : INTV.TIPI[k]; return T ? (EN ? T.en : T.it) : ""; };
   function moneta(n) { const s = el("span", "coin"); s.append(el("i"), document.createTextNode(String(n))); return s; }
 
   function passo1() {
@@ -109,12 +117,21 @@
     const h = el("div", "aghead");
     h.append(el("h2", null, L("Cosa vuoi fare?", "What will you do?")), moneta(punti()));
     kids.push(h, el("p", "agsub", L("Scegli un'azione: il mondo reagirà a modo suo.", "Pick an action: the world will react in its own way.")));
+    // due schede: azioni normali e azioni bonus (più care, più forti)
+    const tabs = el("div", "agtabs"); tabs.setAttribute("role", "tablist");
+    for (const [k, t] of [["base", L("Azioni", "Actions")], ["bonus", L("★ Bonus", "★ Bonus")]]) {
+      const b = el("button", "agtab" + (k === "bonus" ? " oro" : ""), t); b.type = "button"; b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(scheda === k));
+      b.onclick = () => { scheda = k; passo1(); };
+      tabs.append(b);
+    }
+    kids.push(tabs);
+    if (scheda === "bonus") kids.push(el("p", "agsub", L("Azioni pesanti: costano molto di più e cambiano la partita. Il mondo se le ricorda.", "Heavy actions: they cost much more and change the game. The world remembers them.")));
     const gruppo = (tit, cls, lista) => {
       kids.push(el("h3", "aggr " + cls, tit));
       const g = el("div", "aggrid");
       for (const k of lista) {
-        if (k !== "missile" && !INTV.TIPI[k]) continue;
-        if (k === "missile" && !live) continue;
+        if (!ATT(k) && !INTV.TIPI[k]) continue;
+        if (ATT(k) && !live) continue;
         const c = costo(k), b = el("button", "agcard " + cls); b.type = "button";
         b.append(el("span", "agic", ICONA[k] || "•"), el("b", null, NOME[k] || k), el("small", null, desc(k)), moneta(c));
         b.disabled = punti() < c;
@@ -124,15 +141,15 @@
       }
       kids.push(g);
     };
-    gruppo(L("Colpisci", "Strike"), "male", MALE);
-    gruppo(L("Aiuta", "Help"), "bene", BENE);
+    if (scheda === "bonus") { gruppo(L("Colpisci", "Strike"), "male", MALE_B); gruppo(L("Aiuta", "Help"), "bene", BENE_B); }
+    else { gruppo(L("Colpisci", "Strike"), "male", MALE); gruppo(L("Aiuta", "Help"), "bene", BENE); }
     corpo.replaceChildren(...kids);
   }
 
   function bersagli(k) {
     const st = G.state;
     if (!st) return [];
-    if (k === "missile") {
+    if (ATT(k)) {
       const nomeT = (id) => { const n = G.origName ? G.origName(id) : id; return EN && window.GD_EN ? window.GD_EN.nome(n) || n : n; };
       return Object.keys(st.owner).filter((id) => st.owner[id] != null).map((id) => { const t = nomeT(id), s = G.name(st.owner[id]); return { v: id, t, s: s === t ? "" : s, o: st.owner[id] }; }).sort((a, b) => a.t.localeCompare(b.t, EN ? "en" : "it"));
     }
@@ -151,7 +168,7 @@
     const ok = el("button", "agok"); ok.type = "button"; ok.disabled = true;
     const msg = el("p", "agmsg"); msg.setAttribute("role", "status");
     let scelto = null;
-    const etichetta = () => { ok.replaceChildren(document.createTextNode(scelto ? (k === "missile" ? L("Lancia", "Launch") : L("Conferma", "Confirm")) + " · " : L("Scegli il bersaglio", "Pick the target"))); if (scelto) ok.append(moneta(c)); };
+    const etichetta = () => { ok.replaceChildren(document.createTextNode(scelto ? (ATT(k) ? L("Lancia", "Launch") : L("Conferma", "Confirm")) + " · " : L("Scegli il bersaglio", "Pick the target"))); if (scelto) ok.append(moneta(c)); };
     const righe = [];
     for (const x of lista) {
       const r = el("button", "agrow"); r.type = "button"; r.setAttribute("role", "option"); r.setAttribute("aria-selected", "false");
@@ -168,12 +185,13 @@
       ok.disabled = true;
       const io = U().io, id = U().id;
       let r;
-      if (k === "missile") r = await U().api("attacco", { id, tipo: "missile", a: scelto.v });
+      if (ATT(k)) r = await U().api("attacco", { id, tipo: k, a: scelto.v });
       else { const [a, b2] = INTV.TIPI[k].due ? String(scelto.v).split("|") : [String(scelto.v), null]; r = await U().api("intervento", { id, tipo: k, a, b: b2 }); }
       if (!r || !r.ok) { msg.textContent = L("Non riuscito: ", "Failed: ") + ((r && r.errore) || ""); ok.disabled = false; return; }
       void io;
       chiudi();
-      toast(k === "missile" ? L(`🚀 Missile in volo verso ${scelto.t}! Impatto tra circa 2 ore: chiunque può difenderlo o rinforzarlo.`, `🚀 Missile flying to ${scelto.t}! Impact in about 2 hours: anyone can defend or reinforce it.`)
+      toast(k === "nucleare" ? L(`☢️ Programma nucleare avviato contro ${scelto.t}. Tra circa 3 ore un nemico deciderà se premere il bottone: chiunque può finanziarlo o difendersi.`, `☢️ Nuclear programme launched against ${scelto.t}. In about 3 hours an enemy will decide whether to press the button: anyone can fund it or defend.`)
+        : k === "missile" ? L(`🚀 Missile in volo verso ${scelto.t}! Impatto tra circa 2 ore: chiunque può difenderlo o rinforzarlo.`, `🚀 Missile flying to ${scelto.t}! Impact in about 2 hours: anyone can defend or reinforce it.`)
         : L(`${ICONA[k] || ""} Fatto! Lo vedrai in onda entro mezz'ora.`, `${ICONA[k] || ""} Done! You will see it on air within half an hour.`));
       U().load();
       if (window.GD_ADESSO) window.GD_ADESSO.aggiorna();
@@ -188,10 +206,10 @@
   // (alea.visto = { s: stagione, r: round }). Filtri per tipo; un tocco porta il globo sul paese e ne apre la scheda.
   // Le battaglie dell'ultimo turno si rivedono da qui. I controlli di riproduzione compaiono solo mentre si rivede.
   const SITO = () => window.GD_SITO;
-  const KI = { elim: "⚔️", fall: "🏚️", rival: "🔥", civil: "💥", coup: "🎖️", rise: "🌱", exit: "✂️", reborn: "🕊️", merge: "🤝", plan: "🗺️", coal: "🛡️", leader: "👤", eq: "🧊", war: "⚔️", attacco: "🚀", viewer: "🎲", epidemia: "🦠" };
+  const KI = { elim: "⚔️", fall: "🏚️", rival: "🔥", civil: "💥", coup: "🎖️", rise: "🌱", exit: "✂️", reborn: "🕊️", merge: "🤝", plan: "🗺️", coal: "🛡️", leader: "👤", eq: "🧊", war: "⚔️", attacco: "🚀", viewer: "🎲", epidemia: "🦠", nucleare: "☢️" };
   const FILTRI = [
     ["tutte", L("Tutte", "All"), null],
-    ["guerre", L("Guerre", "Wars"), ["elim", "fall", "rival", "civil", "war", "attacco"]],
+    ["guerre", L("Guerre", "Wars"), ["elim", "fall", "rival", "civil", "war", "attacco", "nucleare"]],
     ["stati", L("Nuovi stati", "New states"), ["rise", "exit", "reborn", "merge", "fed"]],
     ["politica", L("Politica", "Politics"), ["coup", "leader", "plan", "coal", "eq", "election", "govcrisis", "viewer"]],
     ["epidemie", L("Epidemie", "Epidemics"), ["epidemia", "crisis"]],
