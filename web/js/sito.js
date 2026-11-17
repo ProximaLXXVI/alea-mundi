@@ -237,6 +237,8 @@
     hit.addEventListener("pointerleave", () => { hx.setAttribute("visibility", "hidden"); read.textContent = L("Passa sul grafico per i valori di ogni round", "Hover the chart for each round's values"); });
     read.textContent = L("Passa sul grafico per i valori di ogni round", "Hover the chart for each round's values");
   }
+  const ICO = (n) => (window.GD_ICO ? window.GD_ICO.el(n) : document.createTextNode(""));
+  const SPADE = () => { const s = el("span", "vs"); s.append(" ", ICO("spade"), " "); return s; };
   function feed(round, parts, cls) {
     const li = el("li", cls || "");
     li.append(el("span", "r", "R" + round));
@@ -346,8 +348,8 @@
     if (!last) { await W(900); $("#why").replaceChildren(B(L("Parità", "Stalemate")), L("Le forze si equivalgono: lo scontro riprende", "The forces are evenly matched: fighting resumes")); await W(900); }
   }
 
-  const KIT = { secession: "Indipendenza", revolt: "Insurrezione", civil: "Guerra civile", merge: "Unione", coup: "Cambio di regime", boom: "Congiuntura favorevole", crisis: "Calamità", rise: "Proclamazione", fall: "Collasso", election: "Elezioni", govcrisis: "Crisi di governo", war: "Guerra", ally: "Diplomazia", peace: "Pace", truce: "Armistizio", breach: "Violazione dei trattati", fed: "Unificazione", exit: "Secessione", unrest: "Disordini", reborn: "Restaurazione", trade: "Commercio", blockade: "Blocco navale", hijack: "Dirottamento", sabotage: "Sabotaggio", embargo: "Embargo", storm: "Rotte interrotte", tradeclose: "Commercio interrotto", mio: "★ Il tuo paese", viewer: "Intervento degli spettatori", reazione: "Il mondo reagisce", attacco: "Impatto", difesa: "Intercettato", rival: "Rivalità storica", nero: "Mercato nero", plan: "Piano di conquista", coal: "Coalizione", leader: "Al potere", eq: "Guerra fredda", end: "Fine della stagione", epidemia: "Epidemia", nucleare: "☢ Attacco nucleare" };
-  const KEN = { secession: "Independence", revolt: "Uprising", civil: "Civil war", merge: "Union", coup: "Regime change", boom: "Windfall", crisis: "Calamity", rise: "Proclamation", fall: "Collapse", election: "Elections", govcrisis: "Government crisis", war: "War", ally: "Diplomacy", peace: "Peace", truce: "Armistice", breach: "Treaty violation", fed: "Unification", exit: "Secession", unrest: "Unrest", reborn: "Restoration", trade: "Trade", blockade: "Naval blockade", hijack: "Hijacking", sabotage: "Sabotage", embargo: "Embargo", storm: "Routes disrupted", tradeclose: "Trade halted", mio: "★ Your country", viewer: "Viewers' intervention", reazione: "The world reacts", attacco: "Impact", difesa: "Intercepted", rival: "Historic rivalry", nero: "Black market", plan: "Conquest plan", coal: "Coalition", leader: "In power", eq: "Cold war", end: "End of the season", epidemia: "Epidemic", nucleare: "☢ Nuclear strike" };
+  const KIT = { secession: "Indipendenza", revolt: "Insurrezione", civil: "Guerra civile", merge: "Unione", coup: "Cambio di regime", boom: "Congiuntura favorevole", crisis: "Calamità", rise: "Proclamazione", fall: "Collasso", election: "Elezioni", govcrisis: "Crisi di governo", war: "Guerra", ally: "Diplomazia", peace: "Pace", truce: "Armistizio", breach: "Violazione dei trattati", fed: "Unificazione", exit: "Secessione", unrest: "Disordini", reborn: "Restaurazione", trade: "Commercio", blockade: "Blocco navale", hijack: "Dirottamento", sabotage: "Sabotaggio", embargo: "Embargo", storm: "Rotte interrotte", tradeclose: "Commercio interrotto", mio: "★ Il tuo paese", viewer: "Intervento degli spettatori", reazione: "Il mondo reagisce", attacco: "Impatto", difesa: "Intercettato", rival: "Rivalità storica", nero: "Mercato nero", plan: "Piano di conquista", coal: "Coalizione", leader: "Al potere", eq: "Guerra fredda", end: "Fine della stagione", epidemia: "Epidemia", nucleare: "Attacco nucleare" };
+  const KEN = { secession: "Independence", revolt: "Uprising", civil: "Civil war", merge: "Union", coup: "Regime change", boom: "Windfall", crisis: "Calamity", rise: "Proclamation", fall: "Collapse", election: "Elections", govcrisis: "Government crisis", war: "War", ally: "Diplomacy", peace: "Peace", truce: "Armistice", breach: "Treaty violation", fed: "Unification", exit: "Secession", unrest: "Unrest", reborn: "Restoration", trade: "Trade", blockade: "Naval blockade", hijack: "Hijacking", sabotage: "Sabotage", embargo: "Embargo", storm: "Routes disrupted", tradeclose: "Trade halted", mio: "★ Your country", viewer: "Viewers' intervention", reazione: "The world reacts", attacco: "Impact", difesa: "Intercepted", rival: "Historic rivalry", nero: "Black market", plan: "Conquest plan", coal: "Coalition", leader: "In power", eq: "Cold war", end: "End of the season", epidemia: "Epidemic", nucleare: "Nuclear strike" };
   // tempo di lettura: più lungo per i testi lunghi; Invio, → o un clic passano subito alla notizia dopo
   const readMs = (s) => Math.max(4500, Math.min(9000, 3000 + 45 * String(s || "").length));
   let newsNext = null;
@@ -454,7 +456,7 @@
     say(vh + ". " + vs);
     stage(3);
     roundLog.f.push([cap(nA), cap(nD), vs]);
-    feed(G.state.round, [B(cap(nA)), " ⚔ ", B(cap(nD)), o.taken.length ? (wA ? L(" · annessione", " · annexation") : L(" · controffensiva", " · counteroffensive")) : o.hold ? L(" · stallo al fronte", " · stalemate") : L(" · offensiva respinta", " · offensive repelled")]);
+    feed(G.state.round, [B(cap(nA)), SPADE(), B(cap(nD)), o.taken.length ? (wA ? L(" · annessione", " · annexation") : L(" · controffensiva", " · counteroffensive")) : o.hold ? L(" · stallo al fronte", " · stalemate") : L(" · offensiva respinta", " · offensive repelled")]);
     if (o.elim) feed(G.state.round, [B(cap(EN ? nLose : G.sog(nLose))), EN ? " capitulates" : G.plur(nLose) ? " capitolano" : " capitola"], "ev");
     updateBoard(); setMeta();
     await W(3500); // tempo per leggere il verdetto
@@ -505,7 +507,7 @@
     $("#rcH").textContent = L("Il punto della situazione", "Situation report");
     $("#rcA").textContent = L("Battaglie", "Battles"); $("#rcB").textContent = L("Eventi", "Events");
     const uf = $("#rcF"), ue = $("#rcE");
-    uf.replaceChildren(...(f.length ? f.map(([a, d, out]) => { const li = el("li"); li.append(B(a), " ⚔ ", B(d), el("span", null, " — " + out)); return li; }) : [el("li", null, L("Nessuna battaglia", "No battles"))]));
+    uf.replaceChildren(...(f.length ? f.map(([a, d, out]) => { const li = el("li"); li.append(B(a), SPADE(), B(d), el("span", null, " — " + out)); return li; }) : [el("li", null, L("Nessuna battaglia", "No battles"))]));
     ue.replaceChildren(...(e.length ? e.slice(0, 8).map((t) => el("li", null, t)) : [el("li", null, L("Nessun evento di rilievo", "No major events"))]));
     $("#rcN").textContent = L(`Prossimo: round ${round + 1} · ${TOUCH ? "tocca" : "clic"} per continuare`, `Next: round ${round + 1} · ${TOUCH ? "tap" : "click"} to continue`);
     const card = $("#roundCard");
@@ -677,7 +679,7 @@
   }
 
   // ---------- controlli ----------
-  function setPauseBtn() { const st = paused || !playing || waiting; const b = $("#bPlay"); b.textContent = st ? "▶" : "❚❚"; b.setAttribute("aria-label", st ? L("Riproduci", "Play") : L("Pausa", "Pause")); }
+  function setPauseBtn() { const st = paused || !playing || waiting; const b = $("#bPlay"); b.replaceChildren(ICO(st ? "play" : "pausa")); b.setAttribute("aria-label", st ? L("Riproduci", "Play") : L("Pausa", "Pause")); }
   function bindControls() {
     $("#bPlay").onclick = () => {
       if (waiting && stepGo) { stepGo(); return; }
@@ -773,7 +775,7 @@
     if (p.k === "scontro") {
       const nA = cap(NP(p.f.ao)), nD = cap(NP(p.f.do)), o = p.out;
       applyPatch(p.patch);
-      feed(G.state.round, [B(nA), " ⚔ ", B(nD), o.taken.length ? (o.win === p.f.ao ? L(" · annessione", " · annexation") : L(" · controffensiva", " · counteroffensive")) : o.hold ? L(" · stallo al fronte", " · stalemate") : L(" · offensiva respinta", " · offensive repelled")]);
+      feed(G.state.round, [B(nA), SPADE(), B(nD), o.taken.length ? (o.win === p.f.ao ? L(" · annessione", " · annexation") : L(" · controffensiva", " · counteroffensive")) : o.hold ? L(" · stallo al fronte", " · stalemate") : L(" · offensiva respinta", " · offensive repelled")]);
       return;
     }
     applyPatch(p.patch);
@@ -1307,8 +1309,8 @@
   }
   function mioBtn() {
     const b = $("#bMio");
-    if (!mioOk()) { b.replaceChildren("★ " + L("Il tuo paese", "Your country")); b.title = L("Scegli un paese da seguire", "Pick a country to follow"); return; }
-    b.replaceChildren("★ ", flagImg(G.state.owner[mio]), mioNome());
+    if (!mioOk()) { b.replaceChildren(ICO("stella"), L("Il tuo paese", "Your country")); b.title = L("Scegli un paese da seguire", "Pick a country to follow"); return; }
+    b.replaceChildren(ICO("stella"), flagImg(G.state.owner[mio]), mioNome());
     b.title = mioStato();
   }
   function mioMenu() {
@@ -1354,7 +1356,7 @@
     if (!mioOk()) { p.classList.add("hidden"); return; }
     const was = mioInizio, now = G.state.owner[mio];
     const cambio = was != null && was !== now ? L(` All'inizio dell'episodio era con ${G.sog(nameIt(was))}.`, ` At the start of the episode it was with ${NP(was)}.`) : "";
-    p.textContent = "★ " + mioStato() + cambio;
+    p.replaceChildren(ICO("stella"), mioStato() + cambio);
     p.classList.remove("hidden");
   }
 
@@ -1424,7 +1426,7 @@
   // testi fissi della pagina in inglese (in italiano restano quelli di index.html)
   function staticEN() {
     document.documentElement.lang = "en";
-    const set = (sel, txt) => { const e = $(sel); if (e) e.textContent = txt; };
+    const set = (sel, txt) => { const e = $(sel); if (!e) return; if (e.dataset.ico && window.GD_ICO) window.GD_ICO.label(e, e.dataset.ico, txt); else e.textContent = txt; };
     const attr = (sel, a, v) => { const e = $(sel); if (e) e.setAttribute(a, v); };
     const md = document.querySelector('meta[name="description"]'); if (md) md.content = "A world at war, decided by dice. New episodes three times a day.";
     attr("#map", "aria-label", "World map of the empires"); attr("#side", "aria-label", "Panels"); attr("#ctrl", "aria-label", "Episode controls");
@@ -1441,7 +1443,7 @@
     const h3 = document.querySelectorAll("#summary h3"); if (h3[0]) h3[0].textContent = "Most territories"; if (h3[1]) h3[1].textContent = "Key moments";
     set("#bExplore", "Explore the map"); set("#tabSpect", "Viewers"); set("#spH", "Viewers"); set("#pronH", "Your prediction"); set("#pronQ", "Who will gain the most territories in the next half hour?"); set("#bShare", "Share"); set("#mioK", "YOUR COUNTRY"); set("#mioH", "Follow a country"); set("#mioOk", "Follow this country"); set("#mioNo", "Close");
     set("#mioP", "Pick a country: we tell you what happens to it, who conquers it and when it is free again.");
-    const ms = $("#mioSel"); if (ms) ms.setAttribute("aria-label", "Country to follow"); set("#bReplay", "Replay"); set("#bFree", "🎲 A game of your own"); set("#bPot", "⚔ Take on the bots"); set("#bLive", "Back to the live show");
+    const ms = $("#mioSel"); if (ms) ms.setAttribute("aria-label", "Country to follow"); set("#bReplay", "Replay"); set("#bFree", "A game of your own"); set("#bPot", "Take on the bots"); set("#bLive", "Back to the live show");
     set("#freeK", "FREE PLAY"); set("#freeH", "Play yourself: go as far as you like");
     set("#freeP", "You roll the dice: one round at a time, played right here on your device. The official game does not change.");
     attr("#bMode", "aria-label", "Step by step or automatic");

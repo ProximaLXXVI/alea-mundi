@@ -12,6 +12,8 @@
   const $ = (s) => document.querySelector(s);
   const el = (t, c, txt) => { const e = document.createElement(t); if (c) e.className = c; if (txt != null) e.textContent = txt; return e; };
   const GD = window.GD, G = GD.game;
+  const ICO = (n) => (window.GD_ICO ? window.GD_ICO.el(n) : document.createTextNode(""));
+  const conIco = (e, n, t) => { e.replaceChildren(ICO(n), document.createTextNode(t)); return e; };
 
   // ---------- menu ☰ ----------
   const side = $("#side"), bMenu = $("#bMenu");
@@ -46,12 +48,12 @@
   const logo = document.querySelector(".logo");
   logo.setAttribute("role", "link"); logo.tabIndex = 0; logo.title = L("Schermata iniziale", "Home screen"); logo.setAttribute("aria-label", "Alea Mundi · " + logo.title);
   logo.onclick = casa; logo.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); casa(); } };
-  const mCasa = el("button", "mcasa", L("⌂ Schermata iniziale", "⌂ Home screen")); mCasa.type = "button"; mCasa.onclick = casa;
-  const esci = el("button", "esci hidden", L("✕ Esci", "✕ Exit")); esci.type = "button"; esci.title = L("Torna alla schermata iniziale (la partita resta salvata)", "Back to the home screen (your game is saved)"); esci.onclick = casa;
+  const mCasa = conIco(el("button", "mcasa"), "casa", L("Schermata iniziale", "Home screen")); mCasa.type = "button"; mCasa.onclick = casa;
+  const esci = conIco(el("button", "esci hidden"), "chiudi", L("Esci", "Exit")); esci.type = "button"; esci.title = L("Torna alla schermata iniziale (la partita resta salvata)", "Back to the home screen (your game is saved)"); esci.onclick = casa;
   $(".brand").append(esci);
   setInterval(() => esci.classList.toggle("hidden", !(window.GD_SITO && window.GD_SITO.libera())), 700);
   // "Il tuo paese" anche nel menu (sul telefono il pulsante in alto non c'è)
-  const mMio = el("button", null, L("★ Il tuo paese", "★ Your country")); mMio.type = "button";
+  const mMio = conIco(el("button"), "stella", L("Il tuo paese", "Your country")); mMio.type = "button";
   mMio.onclick = () => { apri(false); $("#bMio").click(); };
   $("#menuX").prepend(mMio);
   $("#menuX").prepend(mCasa);
@@ -59,13 +61,15 @@
   new MutationObserver(() => { titolo(); if (document.querySelector(".tab[aria-selected='true']") && !aperto()) apri(true); })
     .observe($("#side .tabs"), { subtree: true, attributes: true, attributeFilter: ["aria-selected"] });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && aperto()) { e.stopPropagation(); apri(false); } }, true);
-  if (EN) { $("#mFree").textContent = "🎲 Play yourself"; $("#mPot").textContent = "⚔ Your power"; $("#sideBack").setAttribute("aria-label", "Back"); $("#sideX").setAttribute("aria-label", "Close the menu"); }
+  if (EN) { conIco($("#mFree"), "dado", "Play yourself"); conIco($("#mPot"), "spade", "Your power"); $("#sideBack").setAttribute("aria-label", "Back"); $("#sideX").setAttribute("aria-label", "Close the menu"); }
   titolo();
 
   // ---------- Agisci: due tocchi ----------
   const INTV = window.GD_INTERVENTI || { TIPI: {}, ATTACCHI: {} };
-  const ICONA = { missile: "🚀", sostegno: "💪", crisi: "🔥", sabotaggio: "🧨", tregua: "🕊️", contrabbando: "📦", denuncia: "🔦", fuga: "📰", opposizione: "📣", aiuti: "🎁", mercenari: "⚔️", mediazione: "🤝",
-    nucleare: "☢️", epidemia: "🦠", golpe: "🎖️", guerracivile: "💥", blocco: "⚓", scudo: "🛡️", ispettori: "🔍", vaccino: "💉", ricostruzione: "🏗️", alleanza: "🤝" };
+  // nomi delle icone disegnate (web/js/icone.js)
+  const ICONA = { missile: "missile", sostegno: "pugno", crisi: "fuoco", sabotaggio: "bomba", tregua: "colomba", contrabbando: "pacco", denuncia: "occhio", fuga: "giornale", opposizione: "megafono", aiuti: "regalo", mercenari: "elmo", mediazione: "stretta",
+    nucleare: "nucleare", epidemia: "virus", golpe: "medaglia", guerracivile: "esplosione", blocco: "ancora", scudo: "scudo", ispettori: "lente", vaccino: "siringa", ricostruzione: "martello", alleanza: "stretta" };
+  const icona = (k, cls) => { const s = el("span", cls); s.append(ICO(ICONA[k] || "stella")); return s; };
   const NOME = {
     missile: L("Missile", "Missile"), sostegno: L("Sostieni", "Back"), crisi: L("Disordini", "Unrest"), sabotaggio: L("Sabotaggio", "Sabotage"),
     tregua: L("Tregua", "Truce"), contrabbando: L("Contrabbando", "Smuggling"), denuncia: L("Denuncia", "Expose"), fuga: L("Fuga di notizie", "Leak"),
@@ -119,8 +123,8 @@
     kids.push(h, el("p", "agsub", L("Scegli un'azione: il mondo reagirà a modo suo.", "Pick an action: the world will react in its own way.")));
     // due schede: azioni normali e azioni bonus (più care, più forti)
     const tabs = el("div", "agtabs"); tabs.setAttribute("role", "tablist");
-    for (const [k, t] of [["base", L("Azioni", "Actions")], ["bonus", L("★ Bonus", "★ Bonus")]]) {
-      const b = el("button", "agtab" + (k === "bonus" ? " oro" : ""), t); b.type = "button"; b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(scheda === k));
+    for (const [k, t] of [["base", L("Azioni", "Actions")], ["bonus", "Bonus"]]) {
+      const b = el("button", "agtab" + (k === "bonus" ? " oro" : "")); if (k === "bonus") conIco(b, "stella", t); else b.textContent = t; b.type = "button"; b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(scheda === k));
       b.onclick = () => { scheda = k; passo1(); };
       tabs.append(b);
     }
@@ -133,7 +137,7 @@
         if (!ATT(k) && !INTV.TIPI[k]) continue;
         if (ATT(k) && !live) continue;
         const c = costo(k), b = el("button", "agcard " + cls); b.type = "button";
-        b.append(el("span", "agic", ICONA[k] || "•"), el("b", null, NOME[k] || k), el("small", null, desc(k)), moneta(c));
+        b.append(icona(k, "agic"), el("b", null, NOME[k] || k), el("small", null, desc(k)), moneta(c));
         b.disabled = punti() < c;
         if (b.disabled) b.title = L(`Servono ${c} punti`, `You need ${c} points`);
         b.onclick = () => passo2(k);
@@ -159,7 +163,7 @@
     corpo.dataset.passo = "2";
     const c = costo(k), lista = bersagli(k), kids = [];
     const h = el("div", "aghead"), back = el("button", "agback", "‹"); back.type = "button"; back.setAttribute("aria-label", L("Indietro", "Back")); back.onclick = passo1;
-    const t = el("h2"); t.append(el("span", "agic", ICONA[k] || "•"), document.createTextNode(" " + (NOME[k] || k)));
+    const t = el("h2"); t.append(icona(k, "agic"), document.createTextNode(" " + (NOME[k] || k)));
     h.append(back, t, moneta(c));
     kids.push(h, el("p", "agsub", desc(k)));
     if (!lista.length) { kids.push(el("p", "agvuoto", INTV.TIPI[k] && INTV.TIPI[k].due ? L("Nessuna guerra in corso adesso.", "No wars right now.") : L("Nessun bersaglio disponibile adesso.", "No target available right now."))); corpo.replaceChildren(...kids); return; }
@@ -190,9 +194,9 @@
       if (!r || !r.ok) { msg.textContent = L("Non riuscito: ", "Failed: ") + ((r && r.errore) || ""); ok.disabled = false; return; }
       void io;
       chiudi();
-      toast(k === "nucleare" ? L(`☢️ Programma nucleare avviato contro ${scelto.t}. Tra circa 3 ore un nemico deciderà se premere il bottone: chiunque può finanziarlo o difendersi.`, `☢️ Nuclear programme launched against ${scelto.t}. In about 3 hours an enemy will decide whether to press the button: anyone can fund it or defend.`)
-        : k === "missile" ? L(`🚀 Missile in volo verso ${scelto.t}! Impatto tra circa 2 ore: chiunque può difenderlo o rinforzarlo.`, `🚀 Missile flying to ${scelto.t}! Impact in about 2 hours: anyone can defend or reinforce it.`)
-        : L(`${ICONA[k] || ""} Fatto! Lo vedrai in onda entro mezz'ora.`, `${ICONA[k] || ""} Done! You will see it on air within half an hour.`));
+      toast(k === "nucleare" ? L(`Programma nucleare avviato contro ${scelto.t}. Tra circa 3 ore un nemico deciderà se premere il bottone: chiunque può finanziarlo o difendersi.`, `Nuclear programme launched against ${scelto.t}. In about 3 hours an enemy will decide whether to press the button: anyone can fund it or defend.`)
+        : k === "missile" ? L(`Missile in volo verso ${scelto.t}! Impatto tra circa 2 ore: chiunque può difenderlo o rinforzarlo.`, `Missile flying to ${scelto.t}! Impact in about 2 hours: anyone can defend or reinforce it.`)
+        : L(`Fatto! Lo vedrai in onda entro mezz'ora.`, `Done! You will see it on air within half an hour.`), ICONA[k]);
       U().load();
       if (window.GD_ADESSO) window.GD_ADESSO.aggiorna();
     };
@@ -206,7 +210,7 @@
   // (alea.visto = { s: stagione, r: round }). Filtri per tipo; un tocco porta il globo sul paese e ne apre la scheda.
   // Le battaglie dell'ultimo turno si rivedono da qui. I controlli di riproduzione compaiono solo mentre si rivede.
   const SITO = () => window.GD_SITO;
-  const KI = { elim: "⚔️", fall: "🏚️", rival: "🔥", civil: "💥", coup: "🎖️", rise: "🌱", exit: "✂️", reborn: "🕊️", merge: "🤝", plan: "🗺️", coal: "🛡️", leader: "👤", eq: "🧊", war: "⚔️", attacco: "🚀", viewer: "🎲", epidemia: "🦠", nucleare: "☢️" };
+  const KI = { elim: "spade", fall: "rovina", rival: "fuoco", civil: "esplosione", coup: "medaglia", rise: "germoglio", exit: "forbici", reborn: "colomba", merge: "stretta", plan: "mappa", coal: "scudo", leader: "persona", eq: "fiocco", war: "spade", attacco: "missile", viewer: "dado", epidemia: "virus", nucleare: "nucleare", fed: "stretta", election: "persona", govcrisis: "fuoco", crisis: "fuoco" };
   const FILTRI = [
     ["tutte", L("Tutte", "All"), null],
     ["guerre", L("Guerre", "Wars"), ["elim", "fall", "rival", "civil", "war", "attacco", "nucleare"]],
@@ -243,7 +247,7 @@
     cu.classList.toggle("hidden", inIntro || gioca || lib || !G.state);
     const n = nuove().length, v = visto();
     cuN.textContent = n ? String(n) : ""; cuN.classList.toggle("hidden", !n);
-    cuT.textContent = v ? L("📰 Mentre eri via", "📰 While you were away") : L("📰 Ultime notizie", "📰 Latest news");
+    { const t = v ? L("Mentre eri via", "While you were away") : L("Ultime notizie", "Latest news"); if (cuT.dataset.t !== t) { cuT.dataset.t = t; conIco(cuT, "giornale", t); } }
     cu.classList.toggle("pulsa", n > 0);
   }
   setInterval(aggiornaCu, 700);
@@ -281,7 +285,7 @@
       const vivo = G.ownedBy && G.ownedBy(c.o).length > 0;
       const r = el("button", "curow" + (vivo ? "" : " spento")); r.type = "button";
       const src = c.o != null && G.flagSrc ? G.flagSrc(c.o) : null;
-      r.append(el("span", "cuic", KI[c.k] || "•"), el("span", "cut", sito ? sito.T(c.t) : c.t));
+      r.append((() => { const s = el("span", "cuic"); s.append(ICO(KI[c.k] || "stella")); return s; })(), el("span", "cut", sito ? sito.T(c.t) : c.t));
       if (src) { const i = el("img", "flag"); i.alt = ""; i.loading = "lazy"; i.src = src; r.append(i); } else r.append(el("span"));
       r.disabled = !vivo;
       if (!vivo) r.title = L("Questo impero non c'è più", "This empire no longer exists");
@@ -304,8 +308,9 @@
   }
   cu.onclick = () => { filtro = "tutte"; apriCu(); };
 
-  function toast(t) {
-    const x = el("div", "metoast", t); x.setAttribute("role", "status");
+  function toast(t, ico) {
+    const x = el("div", "metoast"); x.setAttribute("role", "status");
+    if (ico) x.append(ICO(ico)); x.append(t);
     document.body.append(x);
     setTimeout(() => x.classList.add("via"), 4200);
     setTimeout(() => x.remove(), 5000);

@@ -8,6 +8,8 @@
 <meta name="description" content="Crea la tua potenza e conquista il mondo a turni: rinforzi, ordini e carte.">
 <meta name="color-scheme" content="dark light">
 <link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<meta name="theme-color" content="#0b1020">
 <link rel="stylesheet" href="css/sala.css">
 <link rel="stylesheet" href="css/potenza.css">
 </head>
@@ -20,10 +22,10 @@
     <span id="hTurno">TURNO 1/10</span>
     <span class="tim" id="hTimer">60</span>
     <span id="hRinf" title="Rinforzi da piazzare">+0</span>
-    <span id="hEn" title="Energia per le carte">⚡0</span>
+    <span id="hEn" title="Energia per le carte"><span class="ico-f" data-ico="fulmine"></span><span id="hEnN">0</span></span>
   </div>
   <button type="button" class="pronto" id="bPronto" hidden>Pronto ▶</button>
-  <a class="casa" href="./" id="bCasa">⌂ Menu</a>
+  <a class="casa" href="./" id="bCasa" data-ico="casa">Menu</a>
 </header>
 
 <!-- elenco delle potenze -->
@@ -56,7 +58,7 @@
     </div>
     <div class="btns">
       <button type="button" class="primary" id="bInizia">Inizia la partita</button>
-      <a href="./" id="bIndietro">⌂ Torna al menu</a>
+      <a href="./" id="bIndietro" data-ico="casa">Torna al menu</a>
     </div>
     <p class="note" id="sNote">Per ora contro i bot, sul tuo dispositivo. Presto: stanze con gli amici.</p>
   </div>
@@ -85,6 +87,7 @@
 <script src="js/game.js"></script>
 <script src="js/centri.js"></script>
 <script src="js/map.js"></script>
+<script src="js/icone.js"></script>
 <script src="js/en.js"></script>
 <script src="js/potenza-motore.js"></script>
 <script src="js/potenza.js"></script>

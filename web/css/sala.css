@@ -436,3 +436,12 @@ button { font: inherit; color: inherit; }
   .me { order: -1; margin-left: auto; padding-right: 9px; gap: 6px; }
   .menm { display: none; }
 }
+
+/* ---------- icone disegnate (web/js/icone.js, Andrea 17/11): stesse su ogni sistema ---------- */
+.ico { display: inline-block; width: 1.15em; height: 1.15em; vertical-align: -0.2em; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.ico-f { display: inline-flex; }
+.ico-f .ico { margin-right: 1px; }
+/* spazio tra icona e testo anche nei pulsanti flex (dove lo spazio scritto sparisce) */
+button > .ico, a > .ico, .metoast > .ico, .hint > .ico, b > .ico, span > .ico { margin-right: 0.35em; }
+/* pulsanti con la sola icona: niente spazio */
+.agic > .ico, .cuic > .ico, .ico-f > .ico, #bPlay > .ico, #bSkip > .ico, .medado > .ico, .sx > .ico, .lk > .ico, .srow button > .ico { margin-right: 0; }

@@ -5,6 +5,7 @@
 // Tutto il testo va in pagina con textContent. Stile in web/css/sala.css (la CSP non ammette stili scritti nella pagina).
 (function () {
   "use strict";
+  const ICO = (n) => (window.GD_ICO ? window.GD_ICO.el(n) : document.createTextNode(""));
   let LANG = "it";
   try { LANG = localStorage.getItem("alea.lang") || ""; } catch (e) { /* niente */ }
   if (LANG !== "it" && LANG !== "en") LANG = /^it\b/i.test(navigator.language || "") ? "it" : "en";
@@ -149,7 +150,7 @@
     // nome: da scegliere (il primo è un soprannome) o da cambiare
     if (modifica) {
       const riga = el("div", "menome"), inp = el("input"); inp.type = "text"; inp.maxLength = 24; inp.value = io.scelto ? io.nome : ""; inp.placeholder = L("Il tuo nome", "Your name"); inp.setAttribute("aria-label", L("Il tuo nome", "Your name")); inp.autocomplete = "off"; inp.spellcheck = false;
-      const dado = el("button", "medado", "🎲"); dado.type = "button"; dado.title = L("Genera un nome", "Generate a name"); dado.setAttribute("aria-label", dado.title);
+      const dado = el("button", "medado"); dado.append(ICO("dado")); dado.type = "button"; dado.title = L("Genera un nome", "Generate a name"); dado.setAttribute("aria-label", dado.title);
       const ok = el("button", "spok", L("Salva", "Save")); ok.type = "button";
       const msg = el("p", "spmsg");
       dado.onclick = () => { inp.value = genera(); inp.focus(); };
@@ -165,7 +166,7 @@
       if (io.scelto) { const an = el("button", "lnk", L("Annulla", "Cancel")); an.type = "button"; an.onclick = () => { modifica = false; scheda(); }; kids.push(an); }
       setTimeout(() => inp.focus(), 50);
     } else {
-      const cb = el("button", "lnk", io.scelto ? L("✎ Cambia nome", "✎ Change name") : L("✎ Scegli il tuo nome", "✎ Choose your name")); cb.type = "button";
+      const cb = el("button", "lnk"); cb.append(ICO("matita"), (io.scelto ? L("Cambia nome", "Change name") : L("Scegli il tuo nome", "Choose your name"))); cb.type = "button";
       cb.onclick = () => { modifica = true; scheda(); };
       kids.push(cb);
     }
@@ -208,7 +209,7 @@
     kids.push(el("p", "memuted", L("Il profilo vive in questo browser. Per usarlo anche altrove copia il codice e inseriscilo lì. Non darlo a nessuno: chi lo ha usa i tuoi punti.", "Your profile lives in this browser. To use it elsewhere, copy the code and enter it there. Keep it private: whoever has it can spend your points.")));
     const cod = el("div", "mecod"), cv = el("code", "mono", id.match(/.{4}/g).join("-"));
     const cp = el("button", null, L("Copia", "Copy")); cp.type = "button";
-    cp.onclick = async () => { try { await navigator.clipboard.writeText(cv.textContent); cp.textContent = L("Copiato ✓", "Copied ✓"); } catch (e) { const r = document.createRange(); r.selectNodeContents(cv); const s = getSelection(); s.removeAllRanges(); s.addRange(r); } };
+    cp.onclick = async () => { try { await navigator.clipboard.writeText(cv.textContent); cp.replaceChildren(L("Copiato", "Copied"), " ", ICO("ok")); } catch (e) { const r = document.createRange(); r.selectNodeContents(cv); const s = getSelection(); s.removeAllRanges(); s.addRange(r); } };
     cod.append(cv, cp);
     kids.push(cod);
     const altro = el("details", "mealtro"), sm = el("summary", null, L("Hai già un codice? Usalo qui", "Already have a code? Use it here"));

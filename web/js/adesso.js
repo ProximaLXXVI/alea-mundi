@@ -3,6 +3,7 @@
 // Usa l'API degli spettatori (functions/api): senza archivio o fuori dal mondo live la striscia non compare.
 (function () {
   "use strict";
+  const ICO = (n) => (window.GD_ICO ? window.GD_ICO.el(n) : document.createTextNode(""));
   const GD = window.GD, G = GD.game;
   let LANG = "it";
   try { LANG = localStorage.getItem("alea.lang") || ""; } catch (e) { /* niente */ }
@@ -30,7 +31,7 @@
     box = el("section"); box.id = "adesso"; box.setAttribute("aria-label", L("Adesso: azioni in volo", "Now: actions in flight")); box.hidden = true;
     const head = el("div", "head");
     head.append(el("span", "tit", L("● ADESSO", "● NOW")));
-    const b = el("button", "lancia", L("🚀 Lancia un missile", "🚀 Launch a missile")); b.type = "button"; b.onclick = scegli;
+    const b = el("button", "lancia"); b.append(ICO("missile"), L("Lancia un missile", "Launch a missile")); b.type = "button"; b.onclick = scegli;
     head.append(b);
     lista = el("ul"); msg = el("div", "msg");
     msg.setAttribute("role", "status");
@@ -50,15 +51,15 @@
     lista.replaceChildren();
     for (const x of volo) {
       const li = el("li"), r = el("div", "riga"), o = G.state && G.state.owner[x.a];
-      r.append(el("b", null, `${x.tipo === "nucleare" ? "☢️" : "🚀"} ${x.nome}`), document.createTextNode(` → ${nomeT(x.a)}` + (o != null ? ` (${nomeO(o)})` : "")));
+      r.append((() => { const t = el("b"); t.append(ICO(x.tipo === "nucleare" ? "nucleare" : "missile"), x.nome); return t; })(), document.createTextNode(` → ${nomeT(x.a)}` + (o != null ? ` (${nomeO(o)})` : "")));
       const cd = el("span", "cd", x.quando ? conta(x.quando) : "—"); cd.dataset.q = x.quando || "";
       r.append(cd);
       const tot = x.att + x.dif, bar = el("div", "bar"), i = el("i");
       i.style.width = `${Math.round((x.att / Math.max(1, tot)) * 100)}%`; bar.append(i);
       bar.title = L(`Attacco ${x.att} · Difesa ${x.dif}: probabilità di colpire ${Math.round((x.att / Math.max(1, tot)) * 100)}%`, `Attack ${x.att} · Defence ${x.dif}: chance to hit ${Math.round((x.att / Math.max(1, tot)) * 100)}%`);
       const bt = el("div", "bt");
-      const d = el("button", "dif", L(`🛡 Difendi +10 (${x.dif})`, `🛡 Defend +10 (${x.dif})`)); d.type = "button"; d.onclick = () => rinforza(x.n, "dif");
-      const a = el("button", "att", L(`⚔ Rinforza +10 (${x.att})`, `⚔ Reinforce +10 (${x.att})`)); a.type = "button"; a.onclick = () => rinforza(x.n, "att");
+      const d = el("button", "dif"); d.append(ICO("scudo"), L(`Difendi +10 (${x.dif})`, `Defend +10 (${x.dif})`)); d.type = "button"; d.onclick = () => rinforza(x.n, "dif");
+      const a = el("button", "att"); a.append(ICO("spade"), L(`Rinforza +10 (${x.att})`, `Reinforce +10 (${x.att})`)); a.type = "button"; a.onclick = () => rinforza(x.n, "att");
       bt.append(d, a);
       li.append(r, bar, bt);
       lista.append(li);

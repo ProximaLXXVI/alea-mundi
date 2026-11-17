@@ -2,6 +2,7 @@
 // Regole e bot in js/potenza-motore.js (GD_POT); mappa e bandiere quelle del sito (js/map.js, js/game.js).
 (function () {
   "use strict";
+  const ICO = (n) => (window.GD_ICO ? window.GD_ICO.el(n) : document.createTextNode(""));
   const GD = window.GD, G = GD.game, M = GD.map, META = GD.META, POT = window.GD_POT;
   const $ = (s) => document.querySelector(s);
   let LANG = "";
@@ -107,7 +108,7 @@
   function render() {
     $("#hRinf").textContent = `+${rinfTot() - rinfUsati()}`;
     $("#hRinf").classList.toggle("todo", rinfTot() - rinfUsati() > 0);
-    $("#hEn").textContent = `⚡${enLibera()}`;
+    $("#hEnN").textContent = String(enLibera());
     renderLista(); renderCarte(); renderSel();
     M.refresh();
   }
@@ -118,7 +119,7 @@
       const p = s.pl[r.p], row = el("div", "prow" + (r.p === ME ? " me" : "") + (p.fuori ? " out" : ""));
       const f = el("img", "pflag"); f.src = p.bandiera; f.alt = "";
       const sw = el("i", "psw"); sw.style.background = COL[r.p];
-      row.append(sw, f, el("span", "pn", p.nome), el("span", "pt mono", p.fuori ? "✕" : `${r.terr} · ${r.truppe}`));
+      row.append(sw, f, el("span", "pn", p.nome), (() => { const t = el("span", "pt mono"); if (p.fuori) t.append(ICO("teschio")); else t.textContent = `${r.terr} · ${r.truppe}`; return t; })());
       row.title = L(`${r.terr} territori su ${tot}, ${r.truppe} truppe`, `${r.terr} of ${tot} territories, ${r.truppe} troops`);
       box.append(row);
     }
@@ -132,7 +133,7 @@
       b.disabled = anim || s.pl[ME].fuori || (!usata && enLibera() < C.costo);
       b.setAttribute("aria-pressed", String(carta === k || usata));
       b.title = EN ? C.den : C.dit;
-      b.append(el("b", "cc mono", "⚡" + C.costo), el("span", null, EN ? C.en : C.it));
+      b.append((() => { const t = el("b", "cc mono"); t.append(ICO("fulmine"), String(C.costo)); return t; })(), el("span", null, EN ? C.en : C.it));
       b.onclick = () => {
         if (usata) { // annulla la carta già giocata
           piano.carte = piano.carte.filter((c) => c.c !== k);
@@ -152,7 +153,7 @@
     if (B === "potenza") return L("Scegli un territorio della potenza da colpire.", "Choose a territory of the power to target.");
     return sel ? L(`Scegli un territorio a due passi da ${NT(sel)}.`, `Choose a territory two steps from ${NT(sel)}.`) : L("Prima scegli un tuo territorio da cui partire, poi il bersaglio a due passi.", "First choose one of your territories to launch from, then the target two steps away.");
   }
-  function hint(t) { const h = $("#hint"); h.textContent = t || ""; h.hidden = !t; }
+  function hint(t, ico) { const h = $("#hint"); h.replaceChildren(); if (ico && t) h.append(ICO(ico)); h.append(t || ""); h.hidden = !t; }
 
   // pannello del territorio selezionato: rinforzi e ordini che partono da lì
   function renderSel() {
@@ -161,7 +162,7 @@
     box.replaceChildren();
     const head = el("div", "sh");
     head.append(el("b", null, NT(sel)), el("span", "mono", `${s.tr[sel] + extra(sel)} ${L("truppe", "troops")}${usciti(sel) ? ` (${usciti(sel)} ${L("in uscita", "leaving")})` : ""}`));
-    const x = el("button", "sx", "✕"); x.type = "button"; x.onclick = () => { sel = null; render(); }; head.append(x);
+    const x = el("button", "sx"); x.append(ICO("chiudi")); x.setAttribute("aria-label", L("Chiudi", "Close")); x.type = "button"; x.onclick = () => { sel = null; render(); }; head.append(x);
     box.append(head);
     const libere = rinfTot() - rinfUsati();
     const rb = el("div", "srow");
@@ -173,10 +174,10 @@
     for (const o of ord) {
       const r = el("div", "srow ord");
       const q = s.own[o.a];
-      r.append(el("span", null, `${o.para ? "🪂" : q === ME ? "→" : "⚔"} ${NT(o.a)}`));
+      r.append((() => { const t = el("span"); t.append(ICO(o.para ? "paracadute" : q === ME ? "freccia" : "spade"), NT(o.a)); return t; })());
       const n = el("b", "mono", String(o.n));
       const st = (d) => { const b = el("button", null, d > 0 ? "+" : "−"); b.type = "button"; b.onclick = () => { o.n = Math.max(1, Math.min(o.n + d, o.n + disp(sel), o.para ? POT.OPZ.paraMax : 1e9)); render(); }; return b; };
-      const del = el("button", null, "✕"); del.type = "button"; del.onclick = () => { piano.ordini = piano.ordini.filter((y) => y !== o); render(); };
+      const del = el("button"); del.append(ICO("chiudi")); del.setAttribute("aria-label", L("Togli", "Remove")); del.type = "button"; del.onclick = () => { piano.ordini = piano.ordini.filter((y) => y !== o); render(); };
       r.append(st(-1), n, st(1), del);
       box.append(r);
     }
@@ -253,7 +254,7 @@
         const dove = typeof e.t === "string" ? NT(e.t) : nm(e.t);
         linee.push(`${nm(e.p)}: ${cn} → ${dove}`);
         if (typeof e.t === "string") { M.pulse(e.t, COL[e.p]); }
-        if (mio(e) || e.t === ME || (typeof e.t === "string" && (v.own[e.t] === ME))) { hint(`⚡ ${nm(e.p)}: ${cn} → ${dove}`); await wait(900); }
+        if (mio(e) || e.t === ME || (typeof e.t === "string" && (v.own[e.t] === ME))) { hint(`${nm(e.p)}: ${cn} → ${dove}`, "fulmine"); await wait(900); }
       } else if (e.k === "rinforzi") {
         for (const id in e.metti) mostra.tr[id] += e.metti[id];
       } else if (e.k === "attacco" || e.k === "sposta" || e.k === "scudo" || e.k === "tregua") {
@@ -276,10 +277,10 @@
         if (mio(e)) {
           const txt = e.preso ? L(`${nm(e.p)} conquista ${NT(e.a)} (${chi}): ${e.n} contro ${e.difesa}, restano ${e.resta}`, `${nm(e.p)} takes ${NT(e.a)} (${chi}): ${e.n} vs ${e.difesa}, ${e.resta} left`)
             : L(`${nm(e.p)} respinto a ${NT(e.a)} (${chi}): ${e.n} contro ${e.difesa}, la difesa tiene con ${e.restaD}`, `${nm(e.p)} repelled at ${NT(e.a)} (${chi}): ${e.n} vs ${e.difesa}, defence holds with ${e.restaD}`);
-          hint((e.para ? "🪂 " : "⚔ ") + txt); await wait(700);
+          hint(txt, e.para ? "paracadute" : "spade"); await wait(700);
         }
       } else if (e.k === "eliminato") {
-        hint(L(`☠ ${nm(e.p)} è eliminata da ${nm(e.da)}`, `☠ ${nm(e.p)} is eliminated by ${nm(e.da)}`)); await wait(1400);
+        hint(L(`${nm(e.p)} è eliminata da ${nm(e.da)}`, `${nm(e.p)} is eliminated by ${nm(e.da)}`), "teschio"); await wait(1400);
       }
     }
     frecce = [];
@@ -359,7 +360,7 @@
     PRESET.forEach((p, i) => {
       const b = el("button", "pf" + (p.locked ? " lock" : "")); b.type = "button";
       const im = el("img"); im.src = p.s; im.alt = p.n; b.append(im);
-      if (p.locked) b.append(el("span", "lk", "🔒"));
+      if (p.locked) { const t = el("span", "lk"); t.append(ICO("lucchetto")); b.append(t); }
       b.title = p.locked ? L(`${p.n}: si sblocca con una donazione libera (presto)`, `${p.n}: unlocked with a free donation (soon)`) : p.n;
       b.setAttribute("aria-pressed", String(i === presetSel));
       b.disabled = !!p.locked;
@@ -418,12 +419,12 @@
 
   // testi in inglese
   if (EN) {
-    const set = (q, t) => { const e = $(q); if (e) e.textContent = t; };
+    const set = (q, t) => { const e = $(q); if (!e) return; if (e.dataset.ico && window.GD_ICO) window.GD_ICO.label(e, e.dataset.ico, t); else e.textContent = t; };
     document.documentElement.lang = "en";
     set("#subT", "YOUR POWER"); set("#sK", "YOUR POWER"); set("#sH", "Found your power and conquer the world");
     set("#sP", "Turn-based game: each turn everyone places reinforcements, gives orders and plays cards at the same time; then all battles are resolved together, by the dice.");
     set("#lNome", "Name of your power"); set("#lBand", "Flag"); set("#lUpl", "Upload your flag"); set("#lCasa", "Starting country"); set("#lBot", "Opponents (bots)");
-    set("#lModo", "Game"); set("#lTempo", "Time per turn"); set("#bInizia", "Start the game"); set("#bIndietro", "⌂ Back to the menu"); set("#bCasa", "⌂ Menu");
+    set("#lModo", "Game"); set("#lTempo", "Time per turn"); set("#bInizia", "Start the game"); set("#bIndietro", "Back to the menu"); set("#bCasa", "Menu");
     set("#sNote", "For now against bots, on your device. Coming soon: rooms with friends."); set("#bRivincita", "Rematch"); set("#bNuova", "New power"); set("#bPronto", "Ready ▶");
     $("#fModo").options[0].text = "Quick: 10 turns or majority"; $("#fModo").options[1].text = "Classic: two thirds of the world or elimination";
     $("#fTempo").options[0].text = "60 seconds"; $("#fTempo").options[1].text = "90 seconds"; $("#fTempo").options[2].text = "No limit";

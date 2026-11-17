@@ -8,6 +8,8 @@
 <meta name="description" content="Un mondo che si fa la guerra a colpi di dadi. Nuovi episodi tre volte al giorno.">
 <meta name="color-scheme" content="dark light">
 <link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<meta name="theme-color" content="#0b1020">
 <link rel="stylesheet" href="css/sala.css">
 <link rel="stylesheet" href="css/tema.css">
 </head>
@@ -24,7 +26,7 @@
     <div class="meta" id="epMeta">—</div>
     <div class="next" id="next" title="Data del mondo">—</div>
   </div>
-  <button type="button" class="mio" id="bMio" aria-haspopup="dialog">★ Il tuo paese</button>
+  <button type="button" class="mio" id="bMio" aria-haspopup="dialog" data-ico="stella">Il tuo paese</button>
   <button type="button" class="menub" id="bMenu" aria-haspopup="true" aria-controls="side" aria-expanded="false" aria-label="Menu"><i></i><i></i><i></i></button>
 </header>
 
@@ -36,16 +38,16 @@
     <button type="button" class="sideb" id="sideX" aria-label="Chiudi il menu">×</button>
   </div>
   <div class="tabs" role="tablist" aria-orientation="vertical">
-    <button type="button" role="tab" class="tab" data-pane="board" id="tabBoard" aria-controls="board" aria-selected="false">Imperi</button>
-    <button type="button" role="tab" class="tab" data-pane="feedBox" id="tabFeed" aria-controls="feedBox" aria-selected="false">Registro</button>
-    <button type="button" role="tab" class="tab" data-pane="trade" id="tabTrade" aria-controls="trade" aria-selected="false">Tratte</button>
-    <button type="button" role="tab" class="tab" data-pane="hist" id="tabHist" aria-controls="hist" aria-selected="false">Storia</button>
-    <button type="button" role="tab" class="tab" data-pane="lead" id="tabLead" aria-controls="lead" aria-selected="false">Leader</button>
-    <button type="button" role="tab" class="tab spt" data-pane="spect" id="tabSpect" aria-controls="spect" aria-selected="false">Spettatori</button>
+    <button type="button" role="tab" class="tab" data-pane="board" id="tabBoard" data-ico="colonne" aria-controls="board" aria-selected="false">Imperi</button>
+    <button type="button" role="tab" class="tab" data-pane="feedBox" id="tabFeed" data-ico="elenco" aria-controls="feedBox" aria-selected="false">Registro</button>
+    <button type="button" role="tab" class="tab" data-pane="trade" id="tabTrade" data-ico="rotta" aria-controls="trade" aria-selected="false">Tratte</button>
+    <button type="button" role="tab" class="tab" data-pane="hist" id="tabHist" data-ico="grafico" aria-controls="hist" aria-selected="false">Storia</button>
+    <button type="button" role="tab" class="tab" data-pane="lead" id="tabLead" data-ico="corona" aria-controls="lead" aria-selected="false">Leader</button>
+    <button type="button" role="tab" class="tab spt" data-pane="spect" id="tabSpect" data-ico="coppa" aria-controls="spect" aria-selected="false">Spettatori</button>
   </div>
   <div class="menux" id="menuX">
-    <button type="button" id="mFree">🎲 Gioca tu</button>
-    <a href="potenza.html" id="mPot">⚔ La tua potenza</a>
+    <button type="button" id="mFree" data-ico="dado">Gioca tu</button>
+    <a href="potenza.html" id="mPot" data-ico="spade">La tua potenza</a>
     <button type="button" class="lang" id="bLang" aria-label="Switch to English">EN</button>
   </div>
   <div class="panes">
@@ -103,11 +105,11 @@
 <div class="news hidden" id="news" aria-live="polite"><div class="nk mono" id="newsK"></div><div class="nt" id="newsT"></div><div class="nh mono" id="newsH"></div></div>
 
 <nav class="ctrl" id="ctrl" aria-label="Controlli episodio">
-  <button type="button" id="bPlay" aria-label="Pausa">❚❚</button>
+  <button type="button" id="bPlay" aria-label="Pausa" data-ico="pausa"></button>
   <button type="button" id="bSpeed" class="mono" aria-label="Velocità">1×</button>
   <div class="prog" id="prog" aria-hidden="true"><div id="progBar"></div></div>
   <button type="button" id="bRoutes" class="mono" aria-label="Tratte commerciali sulla mappa" aria-pressed="true" title="Tratte commerciali (T)">⇄</button>
-  <button type="button" id="bSkip" aria-label="Vai alla fine dell'episodio">⏭</button>
+  <button type="button" id="bSkip" aria-label="Vai alla fine dell'episodio" data-ico="avanti"></button>
   <button type="button" id="bMode" class="mono" aria-pressed="true" title="Passo passo: ti fermi dopo ogni scontro (A per cambiare)">PASSO</button>
 </nav>
 
@@ -120,7 +122,7 @@
 <div class="tip hidden" id="tip" role="tooltip"></div>
 
 <!-- azione principale: due tocchi (scegli l'azione, poi il bersaglio) — web/js/ui.js -->
-<button type="button" class="agisci hidden" id="bAgisci" aria-haspopup="dialog">🎲 Agisci</button>
+<button type="button" class="agisci hidden" id="bAgisci" aria-haspopup="dialog" data-ico="dado">Agisci</button>
 
 <!-- scheda dell'impero: clic su un territorio (Andrea 14/11), il resto della mappa va in ombra -->
 <aside class="scheda hidden" id="scheda" role="dialog" aria-labelledby="scNm">
@@ -144,8 +146,8 @@
     <div class="introsez">
       <div class="introk" id="introB">Per conto tuo</div>
       <div class="btns">
-        <button type="button" id="bFree" disabled>🎲 Una partita tutta tua</button>
-        <a href="potenza.html" id="bPot">⚔ Sfida i bot</a>
+        <button type="button" id="bFree" disabled data-ico="dado">Una partita tutta tua</button>
+        <a href="potenza.html" id="bPot" data-ico="spade">Sfida i bot</a>
       </div>
     </div>
   </div>
@@ -261,6 +263,7 @@
 <script src="js/battaglia.js"></script>
 <script src="js/simboli.js"></script>
 <script src="js/globo.js"></script>
+<script src="js/icone.js"></script>
 <script src="js/utente.js"></script>
 <script src="js/adesso.js"></script>
 <script src="js/en.js"></script>
