@@ -51,7 +51,7 @@
     lista.replaceChildren();
     for (const x of volo) {
       const li = el("li"), r = el("div", "riga"), o = G.state && G.state.owner[x.a];
-      r.append((() => { const t = el("b"); t.append(ICO(x.tipo === "nucleare" ? "nucleare" : "missile"), x.nome); return t; })(), document.createTextNode(` → ${nomeT(x.a)}` + (o != null ? ` (${nomeO(o)})` : "")));
+      r.append((() => { const t = el("b"); t.append(ICO(x.tipo === "nucleare" ? "nucleare" : "missile"), x.nome); return t; })(), document.createTextNode((x.da && G.state.owner[x.da] != null ? ` · ${nomeO(G.state.owner[x.da])}` : "") + ` → ${nomeT(x.a)}` + (o != null ? ` (${nomeO(o)})` : "")));
       const cd = el("span", "cd", x.quando ? conta(x.quando) : "—"); cd.dataset.q = x.quando || "";
       r.append(cd);
       const tot = x.att + x.dif, bar = el("div", "bar"), i = el("i");
@@ -105,7 +105,7 @@
     s.setAttribute("aria-label", L("Bersaglio", "Target"));
     const ids = Object.keys(G.state.owner).filter((id) => G.state.owner[id] != null).sort((a, b) => nomeT(a).localeCompare(nomeT(b), EN ? "en" : "it"));
     for (const id of ids) { const o = el("option", null, `${nomeT(id)} · ${nomeO(G.state.owner[id])}`); o.value = id; s.append(o); }
-    const ok = el("button", "lancia", L(`Lancia (${T.costo} punti) · impatto tra circa 2 ore`, `Launch (${T.costo} points) · impact in about 2 hours`)); ok.type = "button";
+    const ok = el("button", "lancia", L(`Lancia (${T.costo} punti) · impatto entro mezz'ora`, `Launch (${T.costo} points) · impact within half an hour`)); ok.type = "button";
     ok.onclick = async () => {
       const r = await api("attacco", { id: myId, tipo: "missile", a: s.value });
       w.remove();

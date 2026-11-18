@@ -303,6 +303,24 @@
   rule(`Scoperta la rete di contrabbando tra (.+) e (.+?) via (.+?): sequestri e arresti`, (m) => `Smuggling ring between ${P(m[1])} and ${P(m[2])} via ${P(m[3])} uncovered: seizures and arrests`);
   rule(`Contrabbando smascherato: (.+?) accusa ${ART}(.+) di fare da porto franco`, (m) => `Smuggling exposed: ${P(m[1])} accuses ${P(m[2])} of acting as a free port`);
   // interventi degli spettatori (14/11)
+  // 18/11: chi lancia scelto dallo spettatore, negoziati, incidente di confine, alleanza
+  const TRATTO = { "il conquistatore": "the conqueror", "il paranoico": "the paranoid", "l'opportunista": "the opportunist", "il prudente": "the cautious", "il pacifista": "the pacifist", "il leader": "the leader" };
+  const capoEN = (c) => { let m = new RegExp(`^(.+?), (il conquistatore|il paranoico|l'opportunista|il prudente|il pacifista|il leader) ${DI}(.+)$`).exec(c); if (m) return `${m[1]}, ${TRATTO[m[2]]} of ${P(m[3])}`; m = new RegExp(`^il governo ${DI}(.+)$`).exec(c); return m ? `the government of ${P(m[1])}` : c; };
+  const dovEN = (d) => { const m = /^(.+) \((.+)\)$/.exec(d); return m ? `${P(m[1])} (${P(m[2])})` : P(d); };
+  rule(`Impatto: (.+) lancia un missile su (.+), finanziato da (.+?): forza −20% per ([0-9]+) round\. È guerra`, (m) => `Impact: ${capoEN(m[1])} fires a missile at ${dovEN(m[2])}, funded by ${m[3]}: strength −20% for ${m[4]} rounds. It's war`);
+  rule(`Intercettato: (.+) lancia un missile su (.+), ma la contraerea lo abbatte\. È guerra`, (m) => `Intercepted: ${capoEN(m[1])} fires a missile at ${dovEN(m[2])}, but air defence shoots it down. It's war`);
+  rule(`Missile rimasto a terra: (.+) si rifiuta di colpire (.+)`, (m) => `Missile stays grounded: ${capoEN(m[1])} refuses to strike ${dovEN(m[2])}`);
+  rule(`Lancio annullato: chi doveva lanciare su (.+) non può più farlo`, (m) => `Launch cancelled: whoever was to fire at ${P(m[1])} no longer can`);
+  rule(`Programma nucleare fermo: gli ispettori internazionali bloccano ${ART}(.+)`, (m) => `Nuclear programme halted: international inspectors block ${P(m[1])}`);
+  rule(`Intervento degli spettatori: negoziati riusciti, pace tra (.+) e (.+)`, (m) => `Viewers' intervention: talks succeed, peace between ${P(m[1])} and ${P(m[2])}`);
+  rule(`Intervento degli spettatori: negoziati riusciti, alleanza tra (.+) e (.+)`, (m) => `Viewers' intervention: talks succeed, alliance between ${P(m[1])} and ${P(m[2])}`);
+  rule(`Intervento degli spettatori: negoziati falliti, (.+?) rifiuta la pace con (.+)`, (m) => `Viewers' intervention: talks fail, ${P(m[1])} rejects peace with ${P(m[2])}`);
+  rule(`Intervento degli spettatori: negoziati falliti, (.+?) non vuole allearsi con (.+)`, (m) => `Viewers' intervention: talks fail, ${P(m[1])} refuses an alliance with ${P(m[2])}`);
+  rule(`Intervento degli spettatori: alleanza imposta tra (.+) e (.+)`, (m) => `Viewers' intervention: alliance imposed between ${P(m[1])} and ${P(m[2])}`);
+  rule(`Intervento degli spettatori: (.+) e (.+) rinnovano la loro alleanza`, (m) => `Viewers' intervention: ${P(m[1])} and ${P(m[2])} renew their alliance`);
+  rule(`Intervento degli spettatori: incidente di confine tra (.+) e (.+?): la guerra si inasprisce`, (m) => `Viewers' intervention: border incident between ${P(m[1])} and ${P(m[2])}: the war escalates`);
+  rule(`Intervento degli spettatori: incidente di confine tra (.+) e (.+?): (.+) dichiara guerra`, (m) => `Viewers' intervention: border incident between ${P(m[1])} and ${P(m[2])}: ${capoEN(m[3])} declares war`);
+  rule(`Intervento degli spettatori: incidente di confine tra (.+) e (.+?): (.+) sceglie di non rispondere`, (m) => `Viewers' intervention: border incident between ${P(m[1])} and ${P(m[2])}: ${capoEN(m[3])} chooses not to respond`);
   rule(`Intervento degli spettatori: contrabbando tra (.+) e (.+?) via (.+)`, (m) => `Viewers' intervention: smuggling between ${P(m[1])} and ${P(m[2])} via ${P(m[3])}`);
   rule(`Intervento degli spettatori: denunciata la rete di contrabbando tra (.+) e (.+?) via (.+)`, (m) => `Viewers' intervention: smuggling ring between ${P(m[1])} and ${P(m[2])} via ${P(m[3])} exposed`);
   rule(`Intervento degli spettatori: fuga di notizie: svelati i piani di guerra di (.+) \\((.+)\\)`, (m) => `Viewers' intervention: leak: the war plans of ${m[1]} (${P(m[2])}) exposed`);

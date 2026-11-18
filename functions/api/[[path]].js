@@ -75,6 +75,9 @@ async function schema(DB) {
   const ha = (c) => (col || []).some((x) => x.name === c);
   if (!ha("nome")) await DB.prepare("ALTER TABLE giocatori ADD COLUMN nome TEXT").run();
   if (!ha("giorno")) await DB.prepare("ALTER TABLE giocatori ADD COLUMN giorno TEXT").run();
+  // 18/11: chi lancia (territorio scelto dallo spettatore) per missili e testate
+  const { results: colA } = await DB.prepare("PRAGMA table_info(attacchi)").all();
+  if (!(colA || []).some((x) => x.name === "da")) await DB.prepare("ALTER TABLE attacchi ADD COLUMN da TEXT").run();
   await DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS giocatori_nome ON giocatori (lower(nome))").run();
   pronto = true;
 }
@@ -95,8 +98,8 @@ async function segnaEseguiti(DB, u) {
   for (const x of (Array.isArray(u.attacchi) ? u.attacchi : []).slice(0, 30)) {
     if (!x || !Number.isInteger(x.n) || !["colpito", "intercettato", "scartato", "rifiutato", "fermo"].includes(x.esito)) continue;
     const fatto = await DB.prepare("UPDATE attacchi SET stato = ? WHERE n = ? AND stato = 'attivo'").bind(x.esito, x.n).run();
-    // testata nucleare che nessuno poteva lanciare (nessun nemico): i punti tornano a chi l'aveva pagata
-    if (x.esito === "fermo" && fatto.meta && fatto.meta.changes) {
+    // lancio che non è partito (nessuno poteva lanciare, o il leader scelto ha rifiutato): i punti tornano a chi l'aveva pagato
+    if ((x.esito === "fermo" || x.esito === "rifiutato") && fatto.meta && fatto.meta.changes) {
       const v = await DB.prepare("SELECT id, tipo FROM attacchi WHERE n = ?").bind(x.n).first();
       if (v && INT.ATTACCHI[v.tipo]) await DB.prepare("UPDATE giocatori SET punti = punti + ? WHERE id = ?").bind(INT.ATTACCHI[v.tipo].costo, v.id).run();
     }
@@ -277,14 +280,14 @@ export async function onRequest(ctx) {
       if (imp != null) {
         const R = parseInt(imp, 10);
         if (!Number.isInteger(R)) return json({ errore: "round non valido" }, 400);
-        const { results } = await DB.prepare("SELECT x.n, x.id, x.tipo, x.a, x.impatto, x.att, x.dif, g.nome FROM attacchi x LEFT JOIN giocatori g ON g.id = x.id WHERE x.stato = 'attivo' AND x.stagione = ? AND x.impatto <= ? ORDER BY x.n LIMIT 30").bind(u.stagione, R).all();
-        return json({ attacchi: results.map((x) => ({ n: x.n, tipo: x.tipo, a: x.a, impatto: x.impatto, att: x.att, dif: x.dif, nome: nomeDi(x.id, x.nome) })) });
+        const { results } = await DB.prepare("SELECT x.n, x.id, x.tipo, x.a, x.da, x.impatto, x.att, x.dif, g.nome FROM attacchi x LEFT JOIN giocatori g ON g.id = x.id WHERE x.stato = 'attivo' AND x.stagione = ? AND x.impatto <= ? ORDER BY x.n LIMIT 30").bind(u.stagione, R).all();
+        return json({ attacchi: results.map((x) => ({ n: x.n, tipo: x.tipo, a: x.a, da: x.da || undefined, impatto: x.impatto, att: x.att, dif: x.dif, nome: nomeDi(x.id, x.nome) })) });
       }
       const quando = quandoDi(u);
-      const { results: volo } = await DB.prepare("SELECT x.n, x.id, x.tipo, x.a, x.impatto, x.att, x.dif, x.na, x.nd, g.nome FROM attacchi x LEFT JOIN giocatori g ON g.id = x.id WHERE x.stato = 'attivo' AND x.stagione = ? ORDER BY x.impatto, x.n LIMIT 30").bind(u.stagione).all();
+      const { results: volo } = await DB.prepare("SELECT x.n, x.id, x.tipo, x.a, x.da, x.impatto, x.att, x.dif, x.na, x.nd, g.nome FROM attacchi x LEFT JOIN giocatori g ON g.id = x.id WHERE x.stato = 'attivo' AND x.stagione = ? ORDER BY x.impatto, x.n LIMIT 30").bind(u.stagione).all();
       const { results: fatti } = await DB.prepare("SELECT x.n, x.id, x.tipo, x.a, x.stato, g.nome FROM attacchi x LEFT JOIN giocatori g ON g.id = x.id WHERE x.stato IN ('colpito', 'intercettato') ORDER BY x.n DESC LIMIT 5").all();
       return json({
-        volo: volo.map((x) => ({ n: x.n, tipo: x.tipo, a: x.a, nome: nomeDi(x.id, x.nome), quando: quando(x.impatto), att: x.att, dif: x.dif + (INT.ATTACCHI[x.tipo] ? INT.ATTACCHI[x.tipo].base : 0), na: x.na, nd: x.nd })),
+        volo: volo.map((x) => ({ n: x.n, tipo: x.tipo, a: x.a, da: x.da || undefined, nome: nomeDi(x.id, x.nome), quando: quando(x.impatto), att: x.att, dif: x.dif + (INT.ATTACCHI[x.tipo] ? INT.ATTACCHI[x.tipo].base : 0), na: x.na, nd: x.nd })),
         esiti: fatti.map((x) => ({ n: x.n, tipo: x.tipo, a: x.a, nome: nomeDi(x.id, x.nome), esito: x.stato })),
         tipi: INT.ATTACCHI, rinforzo: INT.RINFORZO,
       });
@@ -297,7 +300,7 @@ export async function onRequest(ctx) {
       if (!u.live || !Number.isInteger(u.round) || u.stagioneFinita) return json({ errore: "le azioni a tempo funzionano solo nel mondo live, a stagione in corso" }, 400);
       if (via === "attacco") {
         const T = Object.prototype.hasOwnProperty.call(INT.ATTACCHI, b.tipo) ? INT.ATTACCHI[b.tipo] : null;
-        if (!T || !/^[A-Za-z0-9_-]{1,12}$/.test(String(b.a || ""))) return json({ errore: "azione non valida" }, 400);
+        if (!T || !/^[A-Za-z0-9_-]{1,12}$/.test(String(b.a || "")) || (b.da != null && (!/^[A-Za-z0-9_-]{1,12}$/.test(String(b.da)) || String(b.da) === String(b.a)))) return json({ errore: "azione non valida" }, 400);
         const mio = await DB.prepare("SELECT COUNT(*) AS c FROM attacchi WHERE id = ? AND stato = 'attivo'").bind(b.id).first();
         if (mio.c >= 1) return json({ errore: "hai già un'azione in volo: aspetta l'impatto" }, 400);
         const tot = await DB.prepare("SELECT COUNT(*) AS c FROM attacchi WHERE stato = 'attivo'").first();
@@ -307,7 +310,7 @@ export async function onRequest(ctx) {
         const pay = await DB.prepare("UPDATE giocatori SET punti = punti - ? WHERE id = ? AND punti >= ?").bind(T.costo, b.id, T.costo).run();
         if (!pay.meta || !pay.meta.changes) return json({ errore: "punti insufficienti" }, 400);
         const imp = u.round + T.turni - 1;
-        await DB.prepare("INSERT INTO attacchi (id, tipo, a, stagione, impatto, att, stato, creato) VALUES (?, ?, ?, ?, ?, ?, 'attivo', ?)").bind(b.id, b.tipo, String(b.a), u.stagione, imp, T.costo, new Date().toISOString()).run();
+        await DB.prepare("INSERT INTO attacchi (id, tipo, a, da, stagione, impatto, att, stato, creato) VALUES (?, ?, ?, ?, ?, ?, ?, 'attivo', ?)").bind(b.id, b.tipo, String(b.a), b.da != null ? String(b.da) : null, u.stagione, imp, T.costo, new Date().toISOString()).run();
         return json({ ok: true, punti: g.punti - T.costo });
       }
       const n = Number(b.n), pt = Number(b.punti), lato = b.lato === "att" ? "att" : b.lato === "dif" ? "dif" : null;

@@ -67,13 +67,13 @@
   // ---------- Agisci: due tocchi ----------
   const INTV = window.GD_INTERVENTI || { TIPI: {}, ATTACCHI: {} };
   // nomi delle icone disegnate (web/js/icone.js)
-  const ICONA = { missile: "missile", sostegno: "pugno", crisi: "fuoco", sabotaggio: "bomba", tregua: "colomba", contrabbando: "pacco", denuncia: "occhio", fuga: "giornale", opposizione: "megafono", aiuti: "regalo", mercenari: "elmo", mediazione: "stretta",
+  const ICONA = { missile: "missile", sostegno: "pugno", crisi: "fuoco", sabotaggio: "bomba", tregua: "colomba", contrabbando: "pacco", denuncia: "occhio", fuga: "giornale", opposizione: "megafono", aiuti: "regalo", mercenari: "elmo", mediazione: "stretta", incidente: "fulmine",
     nucleare: "nucleare", epidemia: "virus", golpe: "medaglia", guerracivile: "esplosione", blocco: "ancora", scudo: "scudo", ispettori: "lente", vaccino: "siringa", ricostruzione: "martello", alleanza: "stretta" };
   const icona = (k, cls) => { const s = el("span", cls); s.append(ICO(ICONA[k] || "stella")); return s; };
   const NOME = {
     missile: L("Missile", "Missile"), sostegno: L("Sostieni", "Back"), crisi: L("Disordini", "Unrest"), sabotaggio: L("Sabotaggio", "Sabotage"),
     tregua: L("Tregua", "Truce"), contrabbando: L("Contrabbando", "Smuggling"), denuncia: L("Denuncia", "Expose"), fuga: L("Fuga di notizie", "Leak"),
-    opposizione: L("Opposizione", "Opposition"), aiuti: L("Aiuti", "Aid"), mercenari: L("Mercenari", "Mercenaries"), mediazione: L("Mediazione", "Mediation"),
+    opposizione: L("Opposizione", "Opposition"), aiuti: L("Aiuti", "Aid"), mercenari: L("Mercenari", "Mercenaries"), mediazione: L("Negoziati", "Talks"), incidente: L("Incidente di confine", "Border incident"),
     nucleare: L("Nucleare", "Nuclear"), epidemia: L("Epidemia", "Epidemic"), golpe: L("Colpo di stato", "Coup"), guerracivile: L("Guerra civile", "Civil war"), blocco: L("Blocco totale", "Total blockade"),
     scudo: L("Scudo antimissile", "Missile shield"), ispettori: L("Ispettori", "Inspectors"), vaccino: L("Vaccino", "Vaccine"), ricostruzione: L("Ricostruzione", "Reconstruction"), alleanza: L("Alleanza imposta", "Forced alliance"),
   };
@@ -82,7 +82,7 @@
   const BENE_B = ["scudo", "ispettori", "vaccino", "ricostruzione", "alleanza"];
   const ATT = (k) => !!(INTV.ATTACCHI && INTV.ATTACCHI[k]); // azioni a tempo (missile, nucleare)
   let scheda = "base";
-  const MALE = ["missile", "crisi", "sabotaggio", "contrabbando", "fuga", "opposizione"];
+  const MALE = ["missile", "incidente", "crisi", "sabotaggio", "contrabbando", "fuga", "opposizione"];
   const BENE = ["sostegno", "aiuti", "tregua", "mediazione", "mercenari", "denuncia"];
   const bA = $("#bAgisci");
   let live = false;
@@ -159,49 +159,98 @@
     return (window.GD_SITO ? window.GD_SITO.bersagli(k) : []).map(([v, t]) => { const id = String(v).split("|")[0]; return { v, t, s: "", o: st.owner[id] }; });
   }
   // ---------- bersaglio sul globo (Andrea 18/11): scelta l'azione si tocca il paese sulla mappa, poi si conferma.
-  // Così un tocco sbagliato dal telefono non fa partire niente. "Elenco" resta per chi preferisce cercare per nome. ----------
+  // Così un tocco sbagliato dal telefono non fa partire niente. Missile e testata: prima chi lancia, poi il bersaglio.
+  // Azioni tra due paesi (tregua, negoziati, incidente, alleanza…): due tocchi. "Elenco" resta per chi cerca per nome. ----------
   const nomeTerr = (id) => { const n = G.origName ? G.origName(id) : id; return EN && window.GD_EN ? window.GD_EN.nome(n) || n : n; };
-  // imperi coinvolti da un bersaglio (capitale, coppia in guerra "a|b", tratta commerciale)
+  const DA = (k) => !!(ATT(k) && INTV.ATTACCHI[k].da); // si sceglie chi lancia
+  const COPPIA = (k) => !ATT(k) && !!(INTV.TIPI[k] && INTV.TIPI[k].due);
+  const LIBERA = (k) => COPPIA(k) && !!INTV.TIPI[k].libera; // due paesi qualsiasi (non solo in guerra)
+  const ROTTA = (k) => k === "sabotaggio" || k === "denuncia";
+  // imperi coinvolti da un bersaglio (capitale, coppia "a|b", tratta commerciale)
   function coinvolti(k, v) {
     const st = G.state;
     if (ATT(k)) return [st.owner[v]];
-    if (k === "sabotaggio" || k === "denuncia") { const t = ((st.eco && st.eco.r) || []).find((r) => String(r.id) === String(v)); return t ? [st.owner[t.a], st.owner[t.b], t.hn != null ? st.owner[t.hn] : null] : []; }
+    if (ROTTA(k)) { const t = ((st.eco && st.eco.r) || []).find((r) => String(r.id) === String(v)); return t ? [st.owner[t.a], st.owner[t.b], t.hn != null ? st.owner[t.hn] : null] : []; }
     return String(v).split("|").map((id) => st.owner[id]);
+  }
+  const capOf = (o) => (G.capital ? G.capital(o) : G.ownedBy(o)[0]);
+  // passi della scelta: testo per ogni tocco
+  function passiDi(k) {
+    const male = MALE.includes(k) || MALE_B.includes(k);
+    if (DA(k)) return [L("Tocca il paese da cui parte l'attacco", "Tap the country that launches"), L("Ora tocca il bersaglio", "Now tap the target")];
+    if (COPPIA(k)) return [L("Tocca il primo paese", "Tap the first country"), L("Ora tocca il secondo paese", "Now tap the second country")];
+    if (ROTTA(k)) return [L("Tocca un paese della tratta", "Tap a country on the route")];
+    return [male ? L("Tocca il paese da colpire", "Tap the country to strike") : L("Tocca il paese da aiutare", "Tap the country to help")];
+  }
+  // un tocco al passo i (scelti = territori già toccati): null se va bene, altrimenti il motivo
+  function valida(k, i, id, scelti) {
+    const st = G.state, o = id ? st.owner[id] : null;
+    if (o == null) return L("Lì non c'è nessun paese.", "No country there.");
+    const prima = scelti.length ? st.owner[scelti[0]] : null;
+    if (i === 1 && o === prima) return L("Scegli un paese diverso dal primo.", "Pick a different country from the first one.");
+    if (DA(k)) return null;
+    if (COPPIA(k)) {
+      if (LIBERA(k)) return null;
+      // tregua, contrabbando: solo paesi in guerra (la lista del sito sa quali coppie valgono)
+      const ok = bersagli(k).some((x) => { const c = coinvolti(k, x.v); return c.includes(o) && (i === 0 || c.includes(prima)); });
+      return ok ? null : i === 0 ? L(`${G.name(o)} non è in guerra con nessuno adesso.`, `${G.name(o)} is not at war with anyone right now.`) : L(`${G.name(prima)} e ${G.name(o)} non sono in guerra.`, `${G.name(prima)} and ${G.name(o)} are not at war.`);
+    }
+    return bersagli(k).some((x) => coinvolti(k, x.v).includes(o)) ? null : L(`Su ${G.name(o)} questa azione adesso non si può usare.`, `This action can't be used on ${G.name(o)} right now.`);
+  }
+  // dai territori toccati ai bersagli da confermare
+  function candidati(k, scelti) {
+    const st = G.state, o = st.owner[scelti[scelti.length - 1]];
+    if (DA(k)) { const [da, a] = scelti; return [{ v: a, da, t: nomeTerr(a), s: L(`lancia ${G.name(st.owner[da])}`, `launched by ${G.name(st.owner[da])}`), o: st.owner[a] }]; }
+    if (COPPIA(k)) {
+      const x = st.owner[scelti[0]], y = o;
+      if (LIBERA(k)) return [{ v: capOf(x) + "|" + capOf(y), t: `${G.name(x)} – ${G.name(y)}`, s: "", o: x }];
+      return bersagli(k).filter((c) => { const q = coinvolti(k, c.v); return q.includes(x) && q.includes(y); });
+    }
+    if (ATT(k)) { const id = scelti[0]; return [{ v: id, t: nomeTerr(id), s: "", o }]; }
+    return bersagli(k).filter((x) => coinvolti(k, x.v).includes(o));
   }
   let bar = null;
   function miraFine() { if (bar) bar.classList.add("hidden"); if (window.GD_SITO && window.GD_SITO.mira) window.GD_SITO.mira(null); }
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && bar && !bar.classList.contains("hidden")) { e.stopPropagation(); miraFine(); } }, true);
-  function passo2(k) {
-    const lista = bersagli(k);
-    if (!lista.length || !(window.GD_SITO && window.GD_SITO.mira)) return passoLista(k);
+  function passo2(k, scelti0) {
+    const scelti = scelti0 ? scelti0.slice() : [];
+    if (!(window.GD_SITO && window.GD_SITO.mira)) return passoLista(k, scelti);
+    if (!COPPIA(k) && !DA(k) && !bersagli(k).length) return passoLista(k, scelti);
     if (!bar) { bar = el("div", "agmira hidden"); bar.setAttribute("role", "status"); document.body.append(bar); }
-    const txt = el("span", "agmt"), lst = el("button", "agmb", L("Elenco", "List")), no = el("button", "agmb", L("Annulla", "Cancel"));
+    const testi = passiDi(k), txt = el("span", "agmt"), lst = el("button", "agmb", L("Elenco", "List")), no = el("button", "agmb", L("Annulla", "Cancel"));
     lst.type = no.type = "button";
-    const male = MALE.includes(k) || MALE_B.includes(k);
-    const base = k === "sabotaggio" || k === "denuncia" ? L("Tocca un paese della tratta", "Tap a country on the route") : male ? L("Tocca il paese da colpire", "Tap the country to strike") : L("Tocca il paese da aiutare", "Tap the country to help");
-    txt.textContent = base;
-    lst.onclick = () => { miraFine(); passoLista(k); box.classList.remove("hidden"); };
-    no.onclick = () => { miraFine(); bA.focus(); };
     const tit = el("span", "agmh"); tit.append(icona(k, "agic"), el("b", null, NOME[k] || k));
+    const passo = el("small", "agmp");
+    const aggiorna = (msg) => {
+      const i = scelti.length;
+      passo.textContent = testi.length > 1 ? L(`Passo ${i + 1} di ${testi.length}`, `Step ${i + 1} of ${testi.length}`) + (i ? " · " + (DA(k) ? L("lancia ", "launcher: ") : "") + G.name(G.state.owner[scelti[0]]) : "") : "";
+      txt.textContent = (msg ? msg + " " : "") + testi[i];
+    };
+    lst.onclick = () => { miraFine(); passoLista(k, scelti); box.classList.remove("hidden"); };
+    no.onclick = () => { miraFine(); bA.focus(); };
     const btn = el("span", "agmbs"); btn.append(lst, no);
-    bar.replaceChildren(tit, txt, btn);
+    bar.replaceChildren(tit, passo, txt, btn);
+    aggiorna();
     bar.classList.remove("hidden");
     chiudi(); // via la finestra: si vede il globo
-    window.GD_SITO.mira((id) => {
-      const o = id ? G.state.owner[id] : null;
-      if (o == null) { txt.textContent = L("Lì non c'è nessun paese. ", "No country there. ") + base; return; }
-      const cand = bersagli(k).filter((x) => coinvolti(k, x.v).includes(o));
-      if (!cand.length) { txt.textContent = L(`Su ${G.name(o)} questa azione adesso non si può usare. `, `This action can't be used on ${G.name(o)} right now. `) + base; return; }
+    const tocco = (id) => {
+      const err = valida(k, scelti.length, id, scelti);
+      if (err) { aggiorna(err); return; }
+      scelti.push(id);
+      if (window.GD && GD.map && GD.map.flash) GD.map.flash(G.ownedBy(G.state.owner[id]), "#ffd36b", 1800);
+      if (scelti.length < testi.length) { aggiorna(); return; }
       miraFine();
-      passo3(k, ATT(k) ? [cand.find((c) => c.v === id) || cand[0]] : cand);
-    });
+      passo3(k, candidati(k, scelti), scelti);
+    };
+    window.GD_SITO.mira(tocco);
   }
-  // conferma: bandiera e nome del bersaglio (se il paese ne ha più di uno si sceglie qui), poi il pulsante
-  function passo3(k, cand) {
+  // conferma: bandiera e nome del bersaglio (se ce n'è più di uno si sceglie qui), poi il pulsante
+  function passo3(k, cand, scelti) {
     if (!box) crea();
     corpo.dataset.passo = "3";
     const c = costo(k), kids = [];
-    const h = el("div", "aghead"), back = el("button", "agback", "‹"); back.type = "button"; back.setAttribute("aria-label", L("Cambia paese", "Change country")); back.onclick = () => passo2(k);
+    const rifai = () => passo2(k);
+    const h = el("div", "aghead"), back = el("button", "agback", "‹"); back.type = "button"; back.setAttribute("aria-label", L("Cambia paese", "Change country")); back.onclick = rifai;
     const t = el("h2"); t.append(icona(k, "agic"), document.createTextNode(" " + (NOME[k] || k)));
     h.append(back, t, moneta(c));
     kids.push(h, el("p", "agsub", desc(k)));
@@ -211,18 +260,19 @@
     const etichetta = () => { ok.disabled = !scelto; ok.replaceChildren(document.createTextNode(scelto ? (ATT(k) ? L("Lancia", "Launch") : L("Conferma", "Confirm")) + " · " : L("Scegli il bersaglio", "Pick the target"))); if (scelto) ok.append(moneta(c)); };
     const ul = el("div", "aglist"); ul.setAttribute("role", "listbox");
     const righe = [];
+    if (!cand.length) ul.append(el("p", "agvuoto", L("Nessun bersaglio valido.", "No valid target.")));
     for (const x of cand) {
       const r = riga(x); r.setAttribute("aria-selected", String(x === scelto));
       if (cand.length > 1) r.onclick = () => { scelto = x; for (const y of righe) y.setAttribute("aria-selected", String(y === r)); etichetta(); };
       righe.push(r); ul.append(r);
     }
-    const cambia = el("button", "agmb agcambia", L("Cambia paese", "Change country")); cambia.type = "button"; cambia.onclick = () => passo2(k);
+    const cambia = el("button", "agmb agcambia", (scelti && scelti.length > 1) ? L("Cambia paesi", "Change countries") : L("Cambia paese", "Change country")); cambia.type = "button"; cambia.onclick = rifai;
     ok.onclick = () => esegui(k, scelto, ok, msg);
     etichetta();
     kids.push(el("p", "agsub", cand.length > 1 ? L("Quale?", "Which one?") : L("Confermi?", "Confirm?")), ul, msg, ok, cambia);
     corpo.replaceChildren(...kids);
     box.classList.remove("hidden");
-    setTimeout(() => (scelto ? ok : righe[0]).focus(), 50);
+    setTimeout(() => (scelto ? ok : righe[0] || cambia).focus(), 50);
   }
   function riga(x) {
     const r = el("button", "agrow"); r.type = "button"; r.setAttribute("role", "option"); r.setAttribute("aria-selected", "false");
@@ -236,32 +286,50 @@
     ok.disabled = true;
     const id = U().id;
     let r;
-    if (ATT(k)) r = await U().api("attacco", { id, tipo: k, a: scelto.v });
+    if (ATT(k)) r = await U().api("attacco", scelto.da != null ? { id, tipo: k, a: scelto.v, da: scelto.da } : { id, tipo: k, a: scelto.v });
     else { const [a, b2] = INTV.TIPI[k].due ? String(scelto.v).split("|") : [String(scelto.v), null]; r = await U().api("intervento", { id, tipo: k, a, b: b2 }); }
     if (!r || !r.ok) { msg.textContent = L("Non riuscito: ", "Failed: ") + ((r && r.errore) || ""); ok.disabled = false; return; }
     chiudi();
-    toast(k === "nucleare" ? L(`Programma nucleare avviato contro ${scelto.t}. Tra circa 3 ore un nemico deciderà se premere il bottone: chiunque può finanziarlo o difendersi.`, `Nuclear programme launched against ${scelto.t}. In about 3 hours an enemy will decide whether to press the button: anyone can fund it or defend.`)
-      : k === "missile" ? L(`Missile in volo verso ${scelto.t}! Impatto tra circa 2 ore: chiunque può difenderlo o rinforzarlo.`, `Missile flying to ${scelto.t}! Impact in about 2 hours: anyone can defend or reinforce it.`)
+    toast(k === "nucleare" ? L(`Programma nucleare avviato contro ${scelto.t}. Tra circa 3 ore il leader deciderà se premere il bottone: chiunque può finanziarlo o difendersi.`, `Nuclear programme launched against ${scelto.t}. In about 3 hours the leader will decide whether to press the button: anyone can fund it or defend.`)
+      : k === "missile" ? L(`Missile pronto contro ${scelto.t}! Entro mezz'ora il leader decide se lanciare: intanto chiunque può difendere o rinforzare.`, `Missile ready against ${scelto.t}! Within half an hour the leader decides whether to fire: meanwhile anyone can defend or reinforce.`)
       : L(`Fatto! Lo vedrai in onda entro mezz'ora.`, `Done! You will see it on air within half an hour.`), ICONA[k]);
     U().load();
     if (window.GD_ADESSO) window.GD_ADESSO.aggiorna();
   }
-  // elenco con ricerca (prima era l'unico modo): una riga porta comunque alla conferma
-  function passoLista(k) {
+  // elenco con ricerca: sceglie il paese del passo in corso (come un tocco sul globo); per le tratte, la tratta
+  function passoLista(k, scelti0) {
     if (!box) crea();
     corpo.dataset.passo = "2";
-    const c = costo(k), lista = bersagli(k), kids = [];
+    const scelti = scelti0 ? scelti0.slice() : [], c = costo(k), kids = [];
     const h = el("div", "aghead"), back = el("button", "agback", "‹"); back.type = "button"; back.setAttribute("aria-label", L("Indietro", "Back")); back.onclick = passo1;
     const t = el("h2"); t.append(icona(k, "agic"), document.createTextNode(" " + (NOME[k] || k)));
     h.append(back, t, moneta(c));
     kids.push(h, el("p", "agsub", desc(k)));
+    const testi = passiDi(k);
+    let lista;
+    if (DA(k) || COPPIA(k) || ATT(k)) {
+      // paesi: uno per impero (la capitale), oppure tutti i territori per il bersaglio di un missile
+      const st = G.state;
+      lista = DA(k) && scelti.length === 1 || (ATT(k) && !DA(k))
+        ? bersagli(k)
+        : G.owners().map((o) => ({ v: capOf(o), t: G.name(o), s: "", o })).sort((a, b) => a.t.localeCompare(b.t, EN ? "en" : "it"));
+      lista = lista.filter((x) => !valida(k, scelti.length, x.v, scelti));
+      void st;
+      kids.push(el("p", "agsub", testi[scelti.length].replace(/^Tocca|^Ora tocca/, (m) => (m === "Tocca" ? "Scegli" : "Ora scegli")).replace(/^Tap|^Now tap/, (m) => (m === "Tap" ? "Pick" : "Now pick"))));
+    } else lista = bersagli(k);
     if (!lista.length) { kids.push(el("p", "agvuoto", INTV.TIPI[k] && INTV.TIPI[k].due ? L("Nessuna guerra in corso adesso.", "No wars right now.") : L("Nessun bersaglio disponibile adesso.", "No target available right now."))); corpo.replaceChildren(...kids); return; }
-    const cerca = el("input", "agcerca"); cerca.type = "search"; cerca.placeholder = L("Cerca…", "Search…"); cerca.setAttribute("aria-label", L("Cerca il bersaglio", "Search target")); cerca.autocomplete = "off";
+    const cerca = el("input", "agcerca"); cerca.type = "search"; cerca.placeholder = L("Cerca…", "Search…"); cerca.setAttribute("aria-label", L("Cerca", "Search")); cerca.autocomplete = "off";
     const ul = el("div", "aglist"); ul.setAttribute("role", "listbox");
     const righe = [];
+    const passa = DA(k) || COPPIA(k) || ATT(k);
     for (const x of lista) {
       const r = riga(x);
-      r.onclick = () => passo3(k, [x]);
+      r.onclick = () => {
+        if (!passa) return passo3(k, [x], null);
+        const ora = scelti.concat([String(x.v)]);
+        if (ora.length < testi.length) return passoLista(k, ora);
+        passo3(k, candidati(k, ora), ora);
+      };
       r.dataset.q = (x.t + " " + x.s).toLowerCase();
       righe.push(r); ul.append(r);
     }

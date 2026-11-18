@@ -1182,6 +1182,16 @@
       else if (tipo === "denuncia") out = ((st.eco && st.eco.r) || []).filter((t) => t.k === "nero" && G.routeLive(t)).map((t) => [String(t.id), `${G.routeName(t)} ${L("via", "via")} ${G.name(t.hn)}`]);
       else if (tipo === "fuga") out = Object.keys(st.lead || {}).filter((o) => st.lead[o].c === "conq" && (cnt[o] || 0) >= 6).map((o) => [G.capital(o), `${G.name(o)} · ${st.lead[o].n}`]);
       else if (tipo === "aiuti") out = G.owners().filter((o) => (st.mods[o] || []).some((m) => m.m < 1 && !/spettatori|fomentati/i.test(m.label))).map((o) => [G.capital(o), `${G.name(o)} · ${(st.mods[o].find((m) => m.m < 1) || {}).label || ""}`]);
+      else if (tipo === "incidente") { // modalità libera: coppie di imperi confinanti non in guerra (sul globo si tocca qualsiasi coppia)
+        const visti = new Set();
+        for (const id in st.owner) for (const d of G.adj[id] || []) {
+          const a = st.owner[id], b = st.owner[d];
+          if (a == null || b == null || a === b || G.atWar(a, b)) continue;
+          const k = a < b ? a + "|" + b : b + "|" + a;
+          if (!visti.has(k)) { visti.add(k); out.push([G.capital(a) + "|" + G.capital(b), `${G.name(a)} – ${G.name(b)}`]); }
+        }
+        out.sort((x, y) => x[1].localeCompare(y[1], LOC));
+      }
       else if (tipo === "tregua" || tipo === "mediazione" || tipo === "contrabbando") {
         for (const k in G.state.dip || {}) {
           const i = k.indexOf("|"), a = k.slice(0, i), b = k.slice(i + 1);
