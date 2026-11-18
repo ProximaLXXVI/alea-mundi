@@ -57,6 +57,31 @@ function controllaNome(raw) {
   return { nome };
 }
 
+// ---------- nome + PIN (Andrea 18/11): per ritrovare il profilo su un altro dispositivo ----------
+// Il PIN (4-6 cifre) si salva solo come PBKDF2 con sale casuale ("sale:hash"), mai in chiaro. Dopo 5 errori il profilo si
+// blocca per 15 minuti; in più al massimo 30 tentativi sbagliati al giorno dalla stessa rete (contro chi prova tanti nomi).
+const PIN_RE = /^[0-9]{4,6}$/, PIN_ERRORI = 5, PIN_BLOCCO_MIN = 15, ACCESSI_IP = 30;
+const esa = (buf) => [...new Uint8Array(buf)].map((x) => x.toString(16).padStart(2, "0")).join("");
+async function hashPin(pin, sale) {
+  const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(pin), "PBKDF2", false, ["deriveBits"]);
+  return esa(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: new TextEncoder().encode(sale), iterations: 100000 }, k, 256));
+}
+async function nuovoPin(pin) { const sale = esa(crypto.getRandomValues(new Uint8Array(16))); return sale + ":" + (await hashPin(pin, sale)); }
+async function pinGiusto(salvato, pin) {
+  const [sale, h] = String(salvato || "").split(":");
+  if (!sale || !h || !PIN_RE.test(String(pin || ""))) return false;
+  const x = await hashPin(String(pin), sale);
+  let d = x.length ^ h.length; for (let i = 0; i < Math.min(x.length, h.length); i++) d |= x.charCodeAt(i) ^ h.charCodeAt(i); // confronto a tempo costante
+  return d === 0;
+}
+// errore di PIN su un profilo: conta, e al quinto blocca per 15 minuti
+async function erroriPin(DB, g) {
+  const n = (g.errori || 0) + 1;
+  if (n >= PIN_ERRORI) await DB.prepare("UPDATE giocatori SET errori = 0, blocco = ? WHERE id = ?").bind(new Date(Date.now() + PIN_BLOCCO_MIN * 60000).toISOString(), g.id).run();
+  else await DB.prepare("UPDATE giocatori SET errori = ? WHERE id = ?").bind(n, g.id).run();
+}
+const bloccato = (g) => (g.blocco && new Date(g.blocco).getTime() > Date.now() ? Math.ceil((new Date(g.blocco).getTime() - Date.now()) / 60000) : 0);
+
 // segno di "Mentre eri via" salvato nel profilo: { s: stagione, r: anno del mondo }
 function leggiVisto(t) { try { const v = JSON.parse(t || "null"); return v && Number.isInteger(v.s) && Number.isInteger(v.r) ? { s: v.s, r: v.r } : null; } catch (e) { return null; } }
 
@@ -79,6 +104,10 @@ async function schema(DB) {
   if (!ha("nome")) await DB.prepare("ALTER TABLE giocatori ADD COLUMN nome TEXT").run();
   if (!ha("giorno")) await DB.prepare("ALTER TABLE giocatori ADD COLUMN giorno TEXT").run();
   if (!ha("visto")) await DB.prepare("ALTER TABLE giocatori ADD COLUMN visto TEXT").run(); // 18/11: "Mentre eri via" legato al profilo
+  if (!ha("pin")) await DB.prepare("ALTER TABLE giocatori ADD COLUMN pin TEXT").run(); // 18/11: nome + PIN
+  if (!ha("errori")) await DB.prepare("ALTER TABLE giocatori ADD COLUMN errori INTEGER NOT NULL DEFAULT 0").run();
+  if (!ha("blocco")) await DB.prepare("ALTER TABLE giocatori ADD COLUMN blocco TEXT").run();
+  await DB.prepare("CREATE TABLE IF NOT EXISTS accessi (ip TEXT NOT NULL, giorno TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (ip, giorno))").run();
   // 18/11: chi lancia (territorio scelto dallo spettatore) per missili e testate
   const { results: colA } = await DB.prepare("PRAGMA table_info(attacchi)").all();
   if (!(colA || []).some((x) => x.name === "da")) await DB.prepare("ALTER TABLE attacchi ADD COLUMN da TEXT").run();
@@ -220,7 +249,7 @@ export async function onRequest(ctx) {
       return json({ nome: nomeDi(id, me.nome), scelto: !!me.nome, punti: me.punti, bonus: presi, giornaliero: GIORNALIERO, posto: sopra.c + 1, giocatori: tutti.c,
         giuste: me.giuste, serie: me.serie, ep: u && u.id, attesa: att, esito, interventi: miei, coda: coda.c, max: INT.MAX_EPISODIO, tipi: INT.TIPI,
         azioni: azioni.map((x) => ({ n: x.n, tipo: x.tipo, a: x.a, stato: x.stato, quando: x.stato === "attivo" ? quando(x.impatto) : null, att: x.att, dif: x.dif + (INT.ATTACCHI[x.tipo] ? INT.ATTACCHI[x.tipo].base : 0) })),
-        scommessa: sc, scommessaEsito: scEsito, posta: [POSTA_MIN, POSTA_MAX], visto: leggiVisto(me.visto) });
+        scommessa: sc, scommessaEsito: scEsito, posta: [POSTA_MIN, POSTA_MAX], visto: leggiVisto(me.visto), pin: !!me.pin });
     }
     if (request.method === "POST" && via === "nome") {
       const b = await corpo(request);
@@ -234,6 +263,43 @@ export async function onRequest(ctx) {
       try { await DB.prepare("UPDATE giocatori SET nome = ? WHERE id = ?").bind(c.nome, b.id).run(); }
       catch (e) { return json({ errore: "nome già preso da un altro spettatore" }, 409); }
       return json({ ok: true, nome: c.nome });
+    }
+    // nome + PIN del profilo di questo dispositivo (prima volta, o cambio: serve il PIN attuale)
+    if (request.method === "POST" && via === "profilo") {
+      const b = await corpo(request);
+      if (!b || !ID_RE.test(String(b.id || ""))) return json({ errore: "richiesta non valida" }, 400);
+      const g = await giocatore(ctx, b.id, false);
+      if (!g) return json({ errore: "codice sconosciuto" }, 404);
+      const c = controllaNome(b.nome);
+      if (c.errore) return json({ errore: c.errore }, 400);
+      if (!PIN_RE.test(String(b.pin || ""))) return json({ errore: "il PIN va da 4 a 6 cifre" }, 400);
+      if (g.pin) {
+        const m = bloccato(g);
+        if (m) return json({ errore: `troppi tentativi: riprova tra ${m} minuti` }, 429);
+        if (!(await pinGiusto(g.pin, b.vecchio))) { await erroriPin(DB, g); return json({ errore: "PIN attuale sbagliato" }, 403); }
+      }
+      const preso = await DB.prepare("SELECT id FROM giocatori WHERE lower(nome) = lower(?) AND id <> ?").bind(c.nome, b.id).first();
+      if (preso) return json({ errore: "nome già preso da un altro spettatore" }, 409);
+      try { await DB.prepare("UPDATE giocatori SET nome = ?, pin = ?, errori = 0, blocco = NULL WHERE id = ?").bind(c.nome, await nuovoPin(String(b.pin)), b.id).run(); }
+      catch (e) { return json({ errore: "nome già preso da un altro spettatore" }, 409); }
+      return json({ ok: true, nome: c.nome });
+    }
+    // entra da un altro dispositivo con nome e PIN: restituisce il codice del profilo (il browser lo salva)
+    if (request.method === "POST" && via === "accedi") {
+      const b = await corpo(request);
+      const nome = String((b && b.nome) || "").normalize("NFC").trim().replace(/\s+/g, " "), pin = String((b && b.pin) || "");
+      if (!nome || nome.length > 40 || !PIN_RE.test(pin)) return json({ errore: "nome o PIN sbagliati" }, 400);
+      const ip = await sha((request.headers.get("CF-Connecting-IP") || "?") + "accedi");
+      const acc = await DB.prepare("SELECT n FROM accessi WHERE ip = ? AND giorno = ?").bind(ip, oggi()).first();
+      if (acc && acc.n >= ACCESSI_IP) return json({ errore: "troppi tentativi da questa rete: riprova domani" }, 429);
+      const sbagliato = async () => { await DB.prepare("INSERT INTO accessi (ip, giorno, n) VALUES (?, ?, 1) ON CONFLICT (ip, giorno) DO UPDATE SET n = n + 1").bind(ip, oggi()).run(); return json({ errore: "nome o PIN sbagliati" }, 403); };
+      const g = await DB.prepare("SELECT * FROM giocatori WHERE lower(nome) = lower(?) AND pin IS NOT NULL").bind(nome).first();
+      if (!g) return sbagliato();
+      const m = bloccato(g);
+      if (m) return json({ errore: `troppi tentativi su questo profilo: riprova tra ${m} minuti` }, 429);
+      if (!(await pinGiusto(g.pin, pin))) { await erroriPin(DB, g); return sbagliato(); }
+      if (g.errori) await DB.prepare("UPDATE giocatori SET errori = 0 WHERE id = ?").bind(g.id).run();
+      return json({ ok: true, id: g.id, nome: g.nome });
     }
     // segno di "Mentre eri via" (Andrea 18/11: legato al profilo, non al browser): stagione e anno del mondo visti per ultimi.
     // Va solo in avanti, così un dispositivo rimasto indietro non lo riporta indietro.

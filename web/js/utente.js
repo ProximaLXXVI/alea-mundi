@@ -116,7 +116,82 @@
     if (U.io && !prima && U.io.bonus) setTimeout(() => toast(L(`Bentornato! +${U.io.bonus} punti per oggi.`, `Welcome back! +${U.io.bonus} points for today.`)), 900);
     if (box && !box.classList.contains("hidden") && !modifica) scheda(); // mentre si scrive il nome la scheda non si ridisegna
     for (const fn of ascolta) { try { fn(U.io); } catch (e) { /* niente */ } }
+    if (U.io && !U.io.pin) primoAccesso();
     return U.io;
+  }
+
+  // ---------- prima volta su questo browser (Andrea 18/11): nome + PIN, oppure "Ho già un profilo" ----------
+  // Obbligatoria: senza nome e PIN il profilo resterebbe chiuso in questo browser. Il nome è unico (controllo sul server).
+  let pa = null;
+  const campoPin = (ph) => { const i = el("input"); i.type = "password"; i.inputMode = "numeric"; i.autocomplete = "off"; i.maxLength = 6; i.pattern = "[0-9]*"; i.placeholder = ph; i.setAttribute("aria-label", ph); i.oninput = () => { i.value = i.value.replace(/[^0-9]/g, "").slice(0, 6); }; return i; };
+  const campoNome = (v) => { const i = el("input"); i.type = "text"; i.maxLength = 24; i.value = v || ""; i.placeholder = L("Il tuo nome", "Your name"); i.setAttribute("aria-label", i.placeholder); i.autocomplete = "username"; i.spellcheck = false; return i; };
+  function primoAccesso() {
+    if (pa) { pa.classList.remove("hidden"); return; }
+    pa = el("div", "overlay mebox mebenv"); pa.id = "paBox"; pa.setAttribute("role", "dialog"); pa.setAttribute("aria-modal", "true"); pa.setAttribute("aria-label", L("Il tuo profilo", "Your profile"));
+    const b = el("div", "box"), c = el("div");
+    b.append(c); pa.append(b);
+    document.body.append(pa);
+    const nuovo = () => {
+      const kids = [el("div", "k mono", L("BENVENUTO IN ALEA MUNDI", "WELCOME TO ALEA MUNDI")), el("h2", null, L("Scegli il tuo nome", "Choose your name")),
+        el("p", "memuted", L("Con nome e PIN ritrovi i tuoi punti su qualsiasi dispositivo. Il nome lo vedono tutti, il PIN no.", "With your name and PIN you get your points back on any device. Everyone sees your name, nobody sees your PIN."))];
+      const riga = el("div", "menome"), nm = campoNome(U.io && U.io.scelto ? U.io.nome : "");
+      const dado = el("button", "medado"); dado.append(ICO("dado")); dado.type = "button"; dado.title = L("Genera un nome", "Generate a name"); dado.setAttribute("aria-label", dado.title);
+      dado.onclick = () => { nm.value = genera(); nm.focus(); };
+      riga.append(nm, dado);
+      const p1 = campoPin(L("PIN (4-6 cifre)", "PIN (4-6 digits)")), p2 = campoPin(L("Ripeti il PIN", "Repeat the PIN"));
+      const pins = el("div", "menome mepin"); pins.append(p1, p2);
+      const msg = el("p", "spmsg"); msg.setAttribute("role", "status");
+      const ok = el("button", "agok", L("Entra", "Enter")); ok.type = "button";
+      const salva = async () => {
+        if (!/^[0-9]{4,6}$/.test(p1.value)) { msg.textContent = L("Il PIN va da 4 a 6 cifre.", "The PIN is 4 to 6 digits."); p1.focus(); return; }
+        if (p1.value !== p2.value) { msg.textContent = L("I due PIN non coincidono.", "The two PINs don't match."); p2.focus(); return; }
+        ok.disabled = true; msg.textContent = "";
+        const r = await api("profilo", { id, nome: nm.value, pin: p1.value });
+        if (r && r.ok) { pa.classList.add("hidden"); await load(); toast(L(`Ciao ${r.nome}! Ricorda il tuo PIN.`, `Hi ${r.nome}! Remember your PIN.`)); return; }
+        msg.textContent = (r && r.errore) || L("Non riuscito", "Failed"); ok.disabled = false;
+      };
+      ok.onclick = salva;
+      for (const i of [nm, p1, p2]) i.onkeydown = (e) => { if (e.key === "Enter") salva(); };
+      const gia = el("button", "lnk", L("Ho già un profilo", "I already have a profile")); gia.type = "button"; gia.onclick = esistente;
+      kids.push(riga, pins, msg, ok, gia);
+      c.replaceChildren(...kids);
+      setTimeout(() => nm.focus(), 50);
+    };
+    const esistente = () => {
+      const kids = [el("div", "k mono", L("HAI GIÀ UN PROFILO", "YOU ALREADY HAVE A PROFILE")), el("h2", null, L("Entra con nome e PIN", "Sign in with name and PIN")),
+        el("p", "memuted", L("Quelli che hai scelto sull'altro dispositivo.", "The ones you chose on your other device."))];
+      const nm = campoNome(""), p1 = campoPin("PIN");
+      const riga = el("div", "menome mepin"); riga.append(nm, p1);
+      const msg = el("p", "spmsg"); msg.setAttribute("role", "status");
+      const ok = el("button", "agok", L("Entra", "Enter")); ok.type = "button";
+      const entra = async () => {
+        ok.disabled = true; msg.textContent = "";
+        const r = await api("accedi", { nome: nm.value, pin: p1.value });
+        if (r && r.ok && ID_RE.test(r.id || "")) { try { localStorage.setItem("alea.id", r.id); } catch (e) { /* niente */ } location.reload(); return; }
+        msg.textContent = (r && r.errore) || L("Non riuscito", "Failed"); ok.disabled = false;
+      };
+      ok.onclick = entra;
+      for (const i of [nm, p1]) i.onkeydown = (e) => { if (e.key === "Enter") entra(); };
+      const torna = el("button", "lnk", L("‹ Sono nuovo", "‹ I'm new")); torna.type = "button"; torna.onclick = nuovo;
+      // riserva: il vecchio codice lungo (profili senza PIN, creati prima del 18/11)
+      const cod = el("details", "mealtro"), sm = el("summary", null, L("Ho solo il codice lungo", "I only have the long code"));
+      const rc = el("div", "menome"), ci = el("input"); ci.type = "text"; ci.placeholder = "xxxx-xxxx-…"; ci.autocomplete = "off"; ci.spellcheck = false; ci.setAttribute("aria-label", L("Codice del profilo", "Profile code"));
+      const usa = el("button", "spok", L("Usa", "Use")); usa.type = "button";
+      usa.onclick = async () => {
+        const v = ci.value.toLowerCase().replace(/[^0-9a-f]/g, "");
+        if (!ID_RE.test(v)) { msg.textContent = L("Il codice ha 32 caratteri tra 0-9 e a-f.", "The code has 32 characters, 0-9 and a-f."); return; }
+        usa.disabled = true;
+        const r = await api("io?crea=0&id=" + v);
+        if (!r || r.errore) { msg.textContent = r && r.stato === 404 ? L("Codice sconosciuto.", "Unknown code.") : (r && r.errore) || ""; usa.disabled = false; return; }
+        try { localStorage.setItem("alea.id", v); } catch (e) { /* niente */ }
+        location.reload();
+      };
+      rc.append(ci, usa); cod.append(sm, rc);
+      kids.push(riga, msg, ok, torna, cod);
+      c.replaceChildren(...kids);
+      setTimeout(() => nm.focus(), 50);
+    };
+    nuovo();
   }
 
   function toast(t) {
@@ -224,30 +299,31 @@
     const come = el("ul", "mecome");
     for (const t of [L(`+${io.giornaliero || 5} ogni giorno in cui torni`, `+${io.giornaliero || 5} every day you come back`), L("+10 se indovini chi cresce di più nella prossima mezz'ora, +3 se cresce", "+10 if you pick who grows the most in the next half hour, +3 if it grows")]) come.append(el("li", null, t));
     kids.push(come);
-    // codice per un altro dispositivo
+    // un altro dispositivo: si entra con nome e PIN (Andrea 18/11); il codice lungo resta come riserva
     kids.push(el("h3", null, L("Su un altro dispositivo", "On another device")));
-    kids.push(el("p", "memuted", L("Il profilo vive in questo browser. Per usarlo anche altrove copia il codice e inseriscilo lì. Non darlo a nessuno: chi lo ha usa i tuoi punti.", "Your profile lives in this browser. To use it elsewhere, copy the code and enter it there. Keep it private: whoever has it can spend your points.")));
+    kids.push(el("p", "memuted", io.pin ? L(`Apri Alea Mundi, tocca "Ho già un profilo" ed entra con il nome ${io.nome} e il tuo PIN.`, `Open Alea Mundi, tap "I already have a profile" and sign in as ${io.nome} with your PIN.`) : L("Scegli nome e PIN per ritrovare il profilo altrove.", "Choose a name and PIN to find your profile elsewhere.")));
+    if (io.pin) {
+      const cp = el("details", "mealtro"), sm = el("summary", null, L("Cambia PIN", "Change PIN"));
+      const r1 = el("div", "menome mepin"), vec = campoPin(L("PIN attuale", "Current PIN")), nu = campoPin(L("PIN nuovo", "New PIN"));
+      const sv = el("button", "spok", L("Salva", "Save")); sv.type = "button";
+      const pm = el("p", "spmsg");
+      sv.onclick = async () => {
+        if (!/^[0-9]{4,6}$/.test(nu.value)) { pm.textContent = L("Il PIN va da 4 a 6 cifre.", "The PIN is 4 to 6 digits."); return; }
+        sv.disabled = true;
+        const r = await api("profilo", { id, nome: io.nome, pin: nu.value, vecchio: vec.value });
+        pm.textContent = r && r.ok ? L("PIN cambiato.", "PIN changed.") : (r && r.errore) || L("Non riuscito", "Failed");
+        sv.disabled = false; vec.value = nu.value = "";
+      };
+      r1.append(vec, nu, sv); cp.append(sm, r1, pm);
+      kids.push(cp);
+    } else { const sc = el("button", "lnk", L("Scegli nome e PIN", "Choose name and PIN")); sc.type = "button"; sc.onclick = () => { chiudi(); primoAccesso(); }; kids.push(sc); }
+    const ris = el("details", "mealtro"), sr = el("summary", null, L("Codice di riserva", "Backup code"));
     const cod = el("div", "mecod"), cv = el("code", "mono", id.match(/.{4}/g).join("-"));
-    const cp = el("button", null, L("Copia", "Copy")); cp.type = "button";
-    cp.onclick = async () => { try { await navigator.clipboard.writeText(cv.textContent); cp.replaceChildren(L("Copiato", "Copied"), " ", ICO("ok")); } catch (e) { const r = document.createRange(); r.selectNodeContents(cv); const s = getSelection(); s.removeAllRanges(); s.addRange(r); } };
-    cod.append(cv, cp);
-    kids.push(cod);
-    const altro = el("details", "mealtro"), sm = el("summary", null, L("Hai già un codice? Usalo qui", "Already have a code? Use it here"));
-    const ri = el("div", "menome"), ci = el("input"); ci.type = "text"; ci.placeholder = "xxxx-xxxx-…"; ci.autocomplete = "off"; ci.spellcheck = false; ci.setAttribute("aria-label", L("Codice del profilo", "Profile code"));
-    const usa = el("button", "spok", L("Usa", "Use")); usa.type = "button";
-    const um = el("p", "spmsg", L("Il profilo di questo browser verrà sostituito: copia prima il suo codice se vuoi tenerlo.", "This browser's profile will be replaced: copy its code first if you want to keep it."));
-    usa.onclick = async () => {
-      const c = ci.value.toLowerCase().replace(/[^0-9a-f]/g, "");
-      if (!ID_RE.test(c)) { um.textContent = L("Il codice ha 32 caratteri tra 0-9 e a-f.", "The code has 32 characters, 0-9 and a-f."); return; }
-      if (c === id) { um.textContent = L("È già il profilo di questo browser.", "That is already this browser's profile."); return; }
-      usa.disabled = true;
-      const r = await api("io?crea=0&id=" + c);
-      if (!r || r.errore) { um.textContent = r && r.stato === 404 ? L("Codice sconosciuto.", "Unknown code.") : (r && r.errore) || ""; usa.disabled = false; return; }
-      try { localStorage.setItem("alea.id", c); } catch (e) { /* niente */ }
-      location.reload();
-    };
-    ri.append(ci, usa); altro.append(sm, ri, um);
-    kids.push(altro);
+    const cpb = el("button", null, L("Copia", "Copy")); cpb.type = "button";
+    cpb.onclick = async () => { try { await navigator.clipboard.writeText(cv.textContent); cpb.replaceChildren(L("Copiato", "Copied"), " ", ICO("ok")); } catch (e) { const r = document.createRange(); r.selectNodeContents(cv); const s2 = getSelection(); s2.removeAllRanges(); s2.addRange(r); } };
+    cod.append(cv, cpb);
+    ris.append(sr, el("p", "memuted", L("Serve solo se dimentichi il PIN. Non darlo a nessuno: chi lo ha usa i tuoi punti.", "Only needed if you forget your PIN. Keep it private: whoever has it can spend your points.")), cod);
+    kids.push(ris);
     corpo.replaceChildren(...kids);
   }
 

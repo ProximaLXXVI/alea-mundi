@@ -484,3 +484,14 @@ body:has(.fight:not(.hidden)) .cub { display: none; }
 .agmb:hover, .agmb:focus-visible { background: rgba(255, 255, 255, 0.12); }
 .agcambia { display: block; margin: 10px auto 0; }
 @media (max-width: 760px) { .agmira { top: 124px; } }
+
+/* nome + PIN (Andrea 18/11): finestra della prima visita e campi PIN */
+.mebenv { z-index: 60; }
+.mebenv .box { text-align: center; }
+.mebenv h2 { margin: 4px 0 6px; }
+.mebenv .lnk { display: block; margin: 12px auto 0; background: none; border: 0; color: var(--brass); font: 600 14px var(--sans); cursor: pointer; }
+.mepin { display: flex; gap: 8px; justify-content: center; margin-top: 8px; }
+.mepin input { flex: 1; min-width: 0; letter-spacing: 0.3em; }
+.mepin input[type="text"] { letter-spacing: normal; }
+.mebenv { background: rgba(4, 7, 13, 0.97); }
+.mepin input:placeholder-shown { letter-spacing: normal; }

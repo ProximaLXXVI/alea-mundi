@@ -723,6 +723,7 @@
     $("#bLang").onclick = () => { try { localStorage.setItem("alea.lang", EN ? "it" : "en"); } catch (e) { /* niente */ } location.reload(); };
     document.addEventListener("keydown", (e) => {
       if (e.target.closest && e.target.closest("button") && (e.key === " " || e.key === "Enter")) return;
+      if (e.target.closest && e.target.closest("input, textarea, select")) return; // si sta scrivendo (nome, PIN, ricerca)
       if (!ep) return;
       if (!$("#intro").classList.contains("hidden")) { if (e.key === " " || e.key === "Enter") { e.preventDefault(); $("#bMap").click(); } return; }
       if (!$("#mioBox").classList.contains("hidden")) { if (e.key === "Escape") $("#mioBox").classList.add("hidden"); return; }
