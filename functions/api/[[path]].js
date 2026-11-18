@@ -82,6 +82,14 @@ async function erroriPin(DB, g) {
 }
 const bloccato = (g) => (g.blocco && new Date(g.blocco).getTime() > Date.now() ? Math.ceil((new Date(g.blocco).getTime() - Date.now()) / 60000) : 0);
 
+// ---------- Entra con Google (Andrea 18/11: "senza costi") ----------
+// Passaggio diretto a Google (OAuth, nessuno script esterno nel sito). Si chiede solo "openid": niente mail né nome.
+// Nel profilo resta l'impronta SHA-256 dell'identificativo Google ("sub"), non l'identificativo stesso.
+// Configurazione (segreti del progetto Pages): GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET. Senza, il pulsante non compare.
+const GOOGLE_AUTH = "https://accounts.google.com/o/oauth2/v2/auth", GOOGLE_TOKEN = "https://oauth2.googleapis.com/token";
+const googleAttivo = (env) => !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
+const torna = (url, q) => Response.redirect(new URL("/?" + new URLSearchParams(q).toString(), url).toString(), 302);
+
 // segno di "Mentre eri via" salvato nel profilo: { s: stagione, r: anno del mondo }
 function leggiVisto(t) { try { const v = JSON.parse(t || "null"); return v && Number.isInteger(v.s) && Number.isInteger(v.r) ? { s: v.s, r: v.r } : null; } catch (e) { return null; } }
 
@@ -108,6 +116,10 @@ async function schema(DB) {
   if (!ha("errori")) await DB.prepare("ALTER TABLE giocatori ADD COLUMN errori INTEGER NOT NULL DEFAULT 0").run();
   if (!ha("blocco")) await DB.prepare("ALTER TABLE giocatori ADD COLUMN blocco TEXT").run();
   await DB.prepare("CREATE TABLE IF NOT EXISTS accessi (ip TEXT NOT NULL, giorno TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (ip, giorno))").run();
+  if (!ha("google")) await DB.prepare("ALTER TABLE giocatori ADD COLUMN google TEXT").run(); // 18/11: impronta dell'account Google
+  await DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS giocatori_google ON giocatori (google)").run();
+  // passaggi a Google in corso (state, 10 minuti) e biglietti di ritorno (una sola volta)
+  await DB.prepare("CREATE TABLE IF NOT EXISTS oauth (k TEXT PRIMARY KEY, id TEXT NOT NULL, tipo TEXT NOT NULL, creato INTEGER NOT NULL)").run();
   // 18/11: chi lancia (territorio scelto dallo spettatore) per missili e testate
   const { results: colA } = await DB.prepare("PRAGMA table_info(attacchi)").all();
   if (!(colA || []).some((x) => x.name === "da")) await DB.prepare("ALTER TABLE attacchi ADD COLUMN da TEXT").run();
@@ -249,7 +261,7 @@ export async function onRequest(ctx) {
       return json({ nome: nomeDi(id, me.nome), scelto: !!me.nome, punti: me.punti, bonus: presi, giornaliero: GIORNALIERO, posto: sopra.c + 1, giocatori: tutti.c,
         giuste: me.giuste, serie: me.serie, ep: u && u.id, attesa: att, esito, interventi: miei, coda: coda.c, max: INT.MAX_EPISODIO, tipi: INT.TIPI,
         azioni: azioni.map((x) => ({ n: x.n, tipo: x.tipo, a: x.a, stato: x.stato, quando: x.stato === "attivo" ? quando(x.impatto) : null, att: x.att, dif: x.dif + (INT.ATTACCHI[x.tipo] ? INT.ATTACCHI[x.tipo].base : 0) })),
-        scommessa: sc, scommessaEsito: scEsito, posta: [POSTA_MIN, POSTA_MAX], visto: leggiVisto(me.visto), pin: !!me.pin });
+        scommessa: sc, scommessaEsito: scEsito, posta: [POSTA_MIN, POSTA_MAX], visto: leggiVisto(me.visto), pin: !!me.pin, google: !!me.google, googleAttivo: googleAttivo(env) });
     }
     if (request.method === "POST" && via === "nome") {
       const b = await corpo(request);
@@ -263,6 +275,57 @@ export async function onRequest(ctx) {
       try { await DB.prepare("UPDATE giocatori SET nome = ? WHERE id = ?").bind(c.nome, b.id).run(); }
       catch (e) { return json({ errore: "nome già preso da un altro spettatore" }, 409); }
       return json({ ok: true, nome: c.nome });
+    }
+    // Entra con Google, andata: dal sito (id del profilo di questo browser) a Google
+    if (request.method === "GET" && via === "google") {
+      if (!googleAttivo(env)) return torna(request.url, { google: "spento" });
+      const id = url.searchParams.get("id") || "";
+      if (!ID_RE.test(id)) return torna(request.url, { google: "errore" });
+      await DB.prepare("DELETE FROM oauth WHERE creato < ?").bind(Date.now() - 10 * 60000).run();
+      const state = esa(crypto.getRandomValues(new Uint8Array(24)));
+      await DB.prepare("INSERT INTO oauth (k, id, tipo, creato) VALUES (?, ?, 'state', ?)").bind(state, id, Date.now()).run();
+      const q = new URLSearchParams({ client_id: env.GOOGLE_CLIENT_ID, redirect_uri: new URL("/api/google/back", request.url).toString(), response_type: "code", scope: "openid", state, prompt: "select_account" });
+      return Response.redirect(GOOGLE_AUTH + "?" + q.toString(), 302);
+    }
+    // ritorno da Google: se l'account è già legato a un profilo si passa a quello (biglietto da ritirare), altrimenti si lega
+    // al profilo di questo browser
+    if (request.method === "GET" && via === "google/back") {
+      if (!googleAttivo(env)) return torna(request.url, { google: "spento" });
+      const state = url.searchParams.get("state") || "", code = url.searchParams.get("code") || "";
+      const st = await DB.prepare("SELECT id, creato FROM oauth WHERE k = ? AND tipo = 'state'").bind(state).first();
+      if (st) await DB.prepare("DELETE FROM oauth WHERE k = ?").bind(state).run();
+      if (!st || Date.now() - st.creato > 10 * 60000 || !code) return torna(request.url, { google: "annullato" });
+      const r = await fetch(GOOGLE_TOKEN, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ code, client_id: env.GOOGLE_CLIENT_ID, client_secret: env.GOOGLE_CLIENT_SECRET, redirect_uri: new URL("/api/google/back", request.url).toString(), grant_type: "authorization_code" }) });
+      const t = await r.json().catch(() => null);
+      if (!r.ok || !t || !t.id_token) return torna(request.url, { google: "errore" });
+      // token ricevuto direttamente da Google (TLS + segreto): basta controllare destinatario, emittente e scadenza
+      let pl = null;
+      try { pl = JSON.parse(atob(t.id_token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))); } catch (e) { pl = null; }
+      if (!pl || pl.aud !== env.GOOGLE_CLIENT_ID || !["accounts.google.com", "https://accounts.google.com"].includes(pl.iss) || !(pl.exp * 1000 > Date.now()) || !pl.sub) return torna(request.url, { google: "errore" });
+      const imp = await sha("google:" + pl.sub);
+      const gia = await DB.prepare("SELECT id FROM giocatori WHERE google = ?").bind(imp).first();
+      if (gia && gia.id !== st.id) {
+        const k = esa(crypto.getRandomValues(new Uint8Array(24)));
+        await DB.prepare("INSERT INTO oauth (k, id, tipo, creato) VALUES (?, ?, 'ritiro', ?)").bind(k, gia.id, Date.now()).run();
+        return torna(request.url, { google: "entra", t: k });
+      }
+      if (!gia) {
+        const g = await giocatore(ctx, st.id, false);
+        if (!g) return torna(request.url, { google: "errore" });
+        if (g.google && g.google !== imp) return torna(request.url, { google: "altro" }); // profilo già legato a un altro account
+        await DB.prepare("UPDATE giocatori SET google = ? WHERE id = ?").bind(imp, st.id).run();
+      }
+      return torna(request.url, { google: "ok" });
+    }
+    // biglietto di ritorno: dà il codice del profilo legato all'account Google (una volta, entro 10 minuti)
+    if (request.method === "POST" && via === "google/ritira") {
+      const b = await corpo(request), k = String((b && b.t) || "");
+      if (!/^[0-9a-f]{48}$/.test(k)) return json({ errore: "biglietto non valido" }, 400);
+      const x = await DB.prepare("SELECT id, creato FROM oauth WHERE k = ? AND tipo = 'ritiro'").bind(k).first();
+      if (x) await DB.prepare("DELETE FROM oauth WHERE k = ?").bind(k).run();
+      if (!x || Date.now() - x.creato > 10 * 60000) return json({ errore: "biglietto scaduto: riprova" }, 400);
+      return json({ ok: true, id: x.id });
     }
     // nome + PIN del profilo di questo dispositivo (prima volta, o cambio: serve il PIN attuale)
     if (request.method === "POST" && via === "profilo") {

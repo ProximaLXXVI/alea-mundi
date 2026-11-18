@@ -116,8 +116,37 @@
     if (U.io && !prima && U.io.bonus) setTimeout(() => toast(L(`Bentornato! +${U.io.bonus} punti per oggi.`, `Welcome back! +${U.io.bonus} points for today.`)), 900);
     if (box && !box.classList.contains("hidden") && !modifica) scheda(); // mentre si scrive il nome la scheda non si ridisegna
     for (const fn of ascolta) { try { fn(U.io); } catch (e) { /* niente */ } }
-    if (U.io && !U.io.pin) primoAccesso();
+    if (U.io && (!U.io.scelto || (!U.io.pin && !U.io.google))) primoAccesso(); // serve un nome e un modo per ritrovarlo
     return U.io;
+  }
+
+  // ---------- ritorno da "Entra con Google": ?google=ok|entra|annullato|errore|altro|spento (&t=biglietto) ----------
+  const ritorno = (() => {
+    try {
+      const q = new URLSearchParams(location.search), g = q.get("google");
+      if (!g) return null;
+      history.replaceState(null, "", location.pathname + location.hash); // via dall'indirizzo (anche il biglietto)
+      return { g, t: q.get("t") };
+    } catch (e) { return null; }
+  })();
+  const avvisoGoogle = { annullato: L("Accesso con Google annullato.", "Google sign-in cancelled."), errore: L("Accesso con Google non riuscito: riprova.", "Google sign-in failed: try again."),
+    altro: L("Questo profilo è già collegato a un altro account Google.", "This profile is already linked to another Google account."), spento: L("L'accesso con Google non è ancora attivo.", "Google sign-in is not active yet.") };
+  async function ritornoGoogle() {
+    if (!ritorno) return;
+    if (ritorno.g === "entra" && /^[0-9a-f]{48}$/.test(ritorno.t || "")) {
+      const r = await api("google/ritira", { t: ritorno.t });
+      if (r && r.ok && ID_RE.test(r.id || "")) { try { localStorage.setItem("alea.id", r.id); } catch (e) { /* niente */ } location.reload(); return; }
+      setTimeout(() => toast((r && r.errore) || avvisoGoogle.errore), 600); return;
+    }
+    if (ritorno.g === "ok") setTimeout(() => toast(L("Profilo collegato a Google: lo ritrovi su ogni dispositivo.", "Profile linked to Google: you'll find it on every device.")), 600);
+    else if (avvisoGoogle[ritorno.g]) setTimeout(() => toast(avvisoGoogle[ritorno.g]), 600);
+  }
+  const vaiGoogle = () => { if (id) location.assign("api/google?id=" + id); };
+  function bottoneGoogle(testo) {
+    const b = el("button", "agok gbtn"); b.type = "button";
+    const g = el("span", "glogo", "G"); g.setAttribute("aria-hidden", "true");
+    b.append(g, document.createTextNode(testo)); b.onclick = vaiGoogle;
+    return b;
   }
 
   // ---------- prima volta su questo browser (Andrea 18/11): nome + PIN, oppure "Ho già un profilo" ----------
@@ -126,7 +155,7 @@
   const campoPin = (ph) => { const i = el("input"); i.type = "password"; i.inputMode = "numeric"; i.autocomplete = "off"; i.maxLength = 6; i.pattern = "[0-9]*"; i.placeholder = ph; i.setAttribute("aria-label", ph); i.oninput = () => { i.value = i.value.replace(/[^0-9]/g, "").slice(0, 6); }; return i; };
   const campoNome = (v) => { const i = el("input"); i.type = "text"; i.maxLength = 24; i.value = v || ""; i.placeholder = L("Il tuo nome", "Your name"); i.setAttribute("aria-label", i.placeholder); i.autocomplete = "username"; i.spellcheck = false; return i; };
   function primoAccesso() {
-    if (pa) { pa.classList.remove("hidden"); return; }
+    if (pa) { pa.mostra(); pa.classList.remove("hidden"); return; }
     pa = el("div", "overlay mebox mebenv"); pa.id = "paBox"; pa.setAttribute("role", "dialog"); pa.setAttribute("aria-modal", "true"); pa.setAttribute("aria-label", L("Il tuo profilo", "Your profile"));
     const b = el("div", "box"), c = el("div");
     b.append(c); pa.append(b);
@@ -154,6 +183,7 @@
       for (const i of [nm, p1, p2]) i.onkeydown = (e) => { if (e.key === "Enter") salva(); };
       const gia = el("button", "lnk", L("Ho già un profilo", "I already have a profile")); gia.type = "button"; gia.onclick = esistente;
       kids.push(riga, pins, msg, ok, gia);
+      if (U.io && U.io.googleAttivo) { const gg = el("button", "lnk", L("‹ Entra con Google", "‹ Sign in with Google")); gg.type = "button"; gg.onclick = vaiGoogle; kids.push(gg); }
       c.replaceChildren(...kids);
       setTimeout(() => nm.focus(), 50);
     };
@@ -191,7 +221,37 @@
       c.replaceChildren(...kids);
       setTimeout(() => nm.focus(), 50);
     };
-    nuovo();
+    // solo il nome (profilo già legato a Google)
+    const soloNome = () => {
+      const kids = [el("div", "k mono", L("ULTIMO PASSO", "LAST STEP")), el("h2", null, L("Scegli il tuo nome", "Choose your name")),
+        el("p", "memuted", L("Lo vedono tutti, in classifica e nelle notizie. Deve essere unico.", "Everyone sees it, in the rankings and in the news. It must be unique."))];
+      const riga = el("div", "menome"), nm = campoNome("");
+      const dado = el("button", "medado"); dado.append(ICO("dado")); dado.type = "button"; dado.title = L("Genera un nome", "Generate a name"); dado.setAttribute("aria-label", dado.title);
+      dado.onclick = () => { nm.value = genera(); nm.focus(); };
+      riga.append(nm, dado);
+      const msg = el("p", "spmsg"); msg.setAttribute("role", "status");
+      const ok = el("button", "agok", L("Entra", "Enter")); ok.type = "button";
+      const salva = async () => {
+        ok.disabled = true; msg.textContent = "";
+        const r = await api("nome", { id, nome: nm.value });
+        if (r && r.ok) { pa.classList.add("hidden"); await load(); toast(L(`Ciao ${r.nome}!`, `Hi ${r.nome}!`)); return; }
+        msg.textContent = (r && r.errore) || L("Non riuscito", "Failed"); ok.disabled = false;
+      };
+      ok.onclick = salva; nm.onkeydown = (e) => { if (e.key === "Enter") salva(); };
+      kids.push(riga, msg, ok);
+      c.replaceChildren(...kids);
+      setTimeout(() => nm.focus(), 50);
+    };
+    // scelta iniziale con Google attivo
+    const inizio = () => {
+      const kids = [el("div", "k mono", L("BENVENUTO IN ALEA MUNDI", "WELCOME TO ALEA MUNDI")), el("h2", null, L("Entra nel mondo", "Enter the world")),
+        el("p", "memuted", L("Con Google ritrovi i tuoi punti su ogni dispositivo, in un tocco. Non vediamo la tua mail né il tuo nome.", "With Google you get your points back on any device, in one tap. We don't see your email or your name."))];
+      const pin = el("button", "lnk", L("Oppure usa nome e PIN", "Or use name and PIN")); pin.type = "button"; pin.onclick = nuovo;
+      kids.push(bottoneGoogle(L("Entra con Google", "Sign in with Google")), pin);
+      c.replaceChildren(...kids);
+    };
+    pa.mostra = () => { if (U.io && U.io.google && !U.io.scelto) soloNome(); else if (U.io && U.io.googleAttivo) inizio(); else nuovo(); };
+    pa.mostra();
   }
 
   function toast(t) {
@@ -317,6 +377,8 @@
       r1.append(vec, nu, sv); cp.append(sm, r1, pm);
       kids.push(cp);
     } else { const sc = el("button", "lnk", L("Scegli nome e PIN", "Choose name and PIN")); sc.type = "button"; sc.onclick = () => { chiudi(); primoAccesso(); }; kids.push(sc); }
+    if (io.google) kids.push(el("p", "memuted", L("✓ Collegato a Google: su un altro dispositivo tocca \"Entra con Google\".", "✓ Linked to Google: on another device tap \"Sign in with Google\".")));
+    else if (io.googleAttivo) kids.push(bottoneGoogle(L("Collega Google", "Link Google")));
     const ris = el("details", "mealtro"), sr = el("summary", null, L("Codice di riserva", "Backup code"));
     const cod = el("div", "mecod"), cv = el("code", "mono", id.match(/.{4}/g).join("-"));
     const cpb = el("button", null, L("Copia", "Copy")); cpb.type = "button";
@@ -330,6 +392,7 @@
   // avvio: badge subito (nascosto finché il profilo non risponde), profilo letto all'apertura e poi ogni 5 minuti
   function avvia() {
     creaBadge();
+    ritornoGoogle();
     load();
     setInterval(() => { if (!document.hidden) load(); }, 5 * 60 * 1000);
     document.addEventListener("visibilitychange", () => { if (!document.hidden && U.io) load(); });
