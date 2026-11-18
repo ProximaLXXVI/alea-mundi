@@ -76,7 +76,10 @@
   // altezza dei continenti sopra l'oceano (frazione del raggio): la terra si vede sulla sfera 1 + ELEV, quindi bordi,
   // simboli, tratte e clic usano quella scala (combaciano con la terra; navi e porti stanno "sul ciglio", non si nota)
   const ELEV = 0.014;
-  const alza = () => (gl ? 1 + ELEV : 1);
+  // da vicino il rilievo resta di pochi pixel (Andrea 18/11: "problema nelle ombre, non si capiscono le isole": con
+  // l'altezza fissa, a zoom alto l'ombra si staccava di decine di pixel e sotto le isole piccole sembrava un'altra isola)
+  const elev = () => Math.min(ELEV, 7 / Math.max(1, R0 * zoom));
+  const alza = () => (gl ? 1 + elev() : 1);
   function proiezione() {
     return d3.geoOrthographic().translate([CX, CY]).scale(R0 * zoom * alza()).rotate(rot).clipAngle(90).precision(0.6);
   }
@@ -135,8 +138,13 @@
       C.restore();
     }
     // confini sopra tutte le bandiere (un impero dipinto dopo non copre il bordo del vicino)
-    C.strokeStyle = "rgba(10,20,30,0.75)"; C.lineWidth = spessore;
-    for (const e of vis) { C.beginPath(); path(e.geo); C.stroke(); }
+    // isole minuscole (Andrea 18/11: "non si capiscono le isole"): bordo sottile e chiaro, se no il nero copre la bandiera
+    const piccolo = (e) => { const b = e.bb, w = b[1][0] >= b[0][0] ? b[1][0] - b[0][0] : b[1][0] + 360 - b[0][0]; return Math.max(w, b[1][1] - b[0][1]) * f.k < 14 * spessore; };
+    for (const e of vis) {
+      const pk = piccolo(e);
+      C.strokeStyle = pk ? "rgba(10,20,30,0.4)" : "rgba(10,20,30,0.75)"; C.lineWidth = pk ? spessore * 0.35 : spessore;
+      C.beginPath(); path(e.geo); C.stroke();
+    }
     return manca;
   }
 
@@ -177,8 +185,8 @@ void main(){
   vec3 vi=vec3(x,y,zi);vec2 qi=ll(vi);
   float d=length(vec2(x,y)-vec2(-.35,.35)),k=clamp((d-.1)/.9,0.,1.);
   vec3 sea=mix(vec3(.184,.561,.878),vec3(.043,.247,.541),k);
-  float xs=x-H*1.4,ys=y+H*1.4;vec4 om=camp(normalize(vec3(xs,ys,sqrt(max(0.,Ro*Ro-xs*xs-ys*ys)))));
-  sea*=1.-.38*step(.5,om.a);
+  float xs=x-H*.9,ys=y+H*.9;vec4 om=camp(normalize(vec3(xs,ys,sqrt(max(0.,Ro*Ro-xs*xs-ys*ys)))));
+  sea*=1.-.3*step(.5,om.a);
   ${der ? "vec2 g=vec2((qi.x+PI)/(2.*PI)*36.,qi.y*18./PI);if(sw)g.x=(fract((qi.x+PI)/(2.*PI)+.5)-.5)*36.;vec2 gg=abs(fract(g-.5)-.5)/fwidth(g);float gr=1.-min(min(gg.x,gg.y),1.);sea=mix(sea,vec3(1.),.06*gr);" : ""}
   float aO=clamp((1.-sqrt(r2))*R,0.,1.)*dentro;
   vec4 c=vec4(sea*aO,aO);
@@ -293,7 +301,7 @@ void main(){
     gl.uniform2f(U.res, glc.width, glc.height);
     gl.uniform2f(U.cen, (CX) * dpr, (CY) * dpr);
     gl.uniform1f(U.R, R);
-    gl.uniform1f(U.H, ELEV);
+    gl.uniform1f(U.H, elev());
     gl.uniform2f(U.rot, (rot[0] * Math.PI) / 180, (rot[1] * Math.PI) / 180);
     const dOn = det && det.key === texKey;
     gl.uniform1f(U.don, dOn ? 1 : 0);
