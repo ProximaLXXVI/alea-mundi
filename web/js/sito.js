@@ -348,26 +348,28 @@
     if (!last) { await W(900); $("#why").replaceChildren(B(L("Parità", "Stalemate")), L("Le forze si equivalgono: lo scontro riprende", "The forces are evenly matched: fighting resumes")); await W(900); }
   }
 
-  const KIT = { secession: "Indipendenza", revolt: "Insurrezione", civil: "Guerra civile", merge: "Unione", coup: "Cambio di regime", boom: "Congiuntura favorevole", crisis: "Calamità", rise: "Proclamazione", fall: "Collasso", election: "Elezioni", govcrisis: "Crisi di governo", war: "Guerra", ally: "Diplomazia", peace: "Pace", truce: "Armistizio", breach: "Violazione dei trattati", fed: "Unificazione", exit: "Secessione", unrest: "Disordini", reborn: "Restaurazione", trade: "Commercio", blockade: "Blocco navale", hijack: "Dirottamento", sabotage: "Sabotaggio", embargo: "Embargo", storm: "Rotte interrotte", tradeclose: "Commercio interrotto", mio: "★ Il tuo paese", viewer: "Intervento degli spettatori", reazione: "Il mondo reagisce", attacco: "Impatto", difesa: "Intercettato", rival: "Rivalità storica", nero: "Mercato nero", plan: "Piano di conquista", coal: "Coalizione", leader: "Al potere", eq: "Guerra fredda", end: "Fine della stagione", epidemia: "Epidemia", nucleare: "Attacco nucleare" };
-  const KEN = { secession: "Independence", revolt: "Uprising", civil: "Civil war", merge: "Union", coup: "Regime change", boom: "Windfall", crisis: "Calamity", rise: "Proclamation", fall: "Collapse", election: "Elections", govcrisis: "Government crisis", war: "War", ally: "Diplomacy", peace: "Peace", truce: "Armistice", breach: "Treaty violation", fed: "Unification", exit: "Secession", unrest: "Unrest", reborn: "Restoration", trade: "Trade", blockade: "Naval blockade", hijack: "Hijacking", sabotage: "Sabotage", embargo: "Embargo", storm: "Routes disrupted", tradeclose: "Trade halted", mio: "★ Your country", viewer: "Viewers' intervention", reazione: "The world reacts", attacco: "Impact", difesa: "Intercepted", rival: "Historic rivalry", nero: "Black market", plan: "Conquest plan", coal: "Coalition", leader: "In power", eq: "Cold war", end: "End of the season", epidemia: "Epidemic", nucleare: "Nuclear strike" };
+  const KIT = { secession: "Indipendenza", revolt: "Insurrezione", civil: "Guerra civile", merge: "Unione", coup: "Cambio di regime", boom: "Congiuntura favorevole", crisis: "Calamità", rise: "Proclamazione", fall: "Collasso", election: "Elezioni", govcrisis: "Crisi di governo", war: "Guerra", ally: "Diplomazia", peace: "Pace", truce: "Armistizio", breach: "Violazione dei trattati", fed: "Unificazione", exit: "Secessione", unrest: "Disordini", reborn: "Restaurazione", trade: "Commercio", blockade: "Blocco navale", hijack: "Dirottamento", sabotage: "Sabotaggio", embargo: "Embargo", storm: "Rotte interrotte", tradeclose: "Commercio interrotto", mio: "★ Il tuo paese", nome: "Nuovo nome", viewer: "Intervento degli spettatori", reazione: "Il mondo reagisce", attacco: "Impatto", difesa: "Intercettato", rival: "Rivalità storica", nero: "Mercato nero", plan: "Piano di conquista", coal: "Coalizione", leader: "Al potere", eq: "Guerra fredda", end: "Fine della stagione", epidemia: "Epidemia", nucleare: "Attacco nucleare" };
+  const KEN = { secession: "Independence", revolt: "Uprising", civil: "Civil war", merge: "Union", coup: "Regime change", boom: "Windfall", crisis: "Calamity", rise: "Proclamation", fall: "Collapse", election: "Elections", govcrisis: "Government crisis", war: "War", ally: "Diplomacy", peace: "Peace", truce: "Armistice", breach: "Treaty violation", fed: "Unification", exit: "Secession", unrest: "Unrest", reborn: "Restoration", trade: "Trade", blockade: "Naval blockade", hijack: "Hijacking", sabotage: "Sabotage", embargo: "Embargo", storm: "Routes disrupted", tradeclose: "Trade halted", mio: "★ Your country", nome: "New name", viewer: "Viewers' intervention", reazione: "The world reacts", attacco: "Impact", difesa: "Intercepted", rival: "Historic rivalry", nero: "Black market", plan: "Conquest plan", coal: "Coalition", leader: "In power", eq: "Cold war", end: "End of the season", epidemia: "Epidemic", nucleare: "Nuclear strike" };
   // tempo di lettura: più lungo per i testi lunghi; Invio, → o un clic passano subito alla notizia dopo
   const readMs = (s) => Math.max(4500, Math.min(9000, 3000 + 45 * String(s || "").length));
   let newsNext = null;
   async function news(e) {
     const K = EN ? KEN : KIT;
-    $("#newsK").textContent = L("Ultim'ora · ", "Breaking · ") + (K[e.type] || L("Notizia", "News"));
+    $("#newsK").textContent = e.kk || L("Ultim'ora · ", "Breaking · ") + (K[e.type] || L("Notizia", "News"));
     $("#newsT").textContent = e.tx || T(e.text);
     const ids = e.ids || (e.o != null ? G.ownedBy(e.o) : []);
     const ph = window.innerWidth < 760;
     const z = ids.length ? fuoco(ids, REDUCE ? 0 : 800 / speed, { top: ph ? 230 : 190, bottom: ph ? 90 : 110, maxZoom: 10 }) : Promise.resolve();
     const n = $("#news"); n.classList.remove("hidden"); n.style.animation = "none"; void n.offsetWidth; n.style.animation = "";
     await z;
+    if (e.kk && giroStop) { n.classList.add("hidden"); return; } // giro delle novità saltato mentre il globo si spostava
     const col = e.type === "mio" || e.type === "viewer" || e.type === "reazione" || e.type === "difesa" || e.type === "end" ? "#ffd36b" : ["attacco", "nucleare", "plan", "coal", "crisis", "epidemia", "war", "breach", "civil", "unrest", "blockade", "hijack", "sabotage", "embargo", "tradeclose"].includes(e.type) ? "#ff6b6b" : ["ally", "peace", "truce", "trade"].includes(e.type) ? "#7fc8ff" : "#ffd36b";
     M.flash(ids, col, 2200 / speed);
     if (e.type === "nucleare" && window.GD_FX && ids[0]) window.GD_FX.nucleare(ids[0]); // fungo atomico sul globo
     for (const r of e.routes || (e.route ? [e.route] : [])) if (window.GD_ROTTE) window.GD_ROTTE.hot(r, col);
     const ms = readMs($("#newsT").textContent);
     const h = $("#newsH"); h.replaceChildren(el("span", null, TOUCH ? L("tocca per continuare", "tap to continue") : L("Invio per continuare", "Enter to continue")), el("i"));
+    if (e.salta) { const b = el("button", "nsalta", L("Salta", "Skip")); b.type = "button"; b.onclick = (ev) => { ev.stopPropagation(); giroStop = true; if (newsNext) newsNext(); }; h.append(b); }
     h.style.setProperty("--nd", ms / speed / 1000 + "s");
     h.lastChild.style.animationPlayState = paused ? "paused" : "running";
     await Promise.race([W(ms), new Promise((res) => { newsNext = res; n.onclick = res; })]);
@@ -690,7 +692,7 @@
     setMode(stepMode, true);
     $("#bMode").onclick = () => setMode(!stepMode);
     $("#bWatch").onclick = () => { $("#intro").classList.add("hidden"); play(); };
-    $("#bMap").onclick = () => { if (!ep) return; $("#intro").classList.add("hidden"); explore(); };
+    $("#bMap").onclick = () => { if (!ep) return; const nv = novita(); $("#intro").classList.add("hidden"); explore(); if (nv.scelte.length) giroNovita(nv); };
     $("#bExplore").onclick = () => { $("#summary").classList.add("hidden"); freeBar(); };
     $("#bReplay").onclick = () => { $("#summary").classList.add("hidden"); play(); };
     $("#bShare").onclick = () => { const b = $("#bShare"); b.disabled = true; shareCard().finally(() => { b.disabled = false; }); };
@@ -726,6 +728,7 @@
       if (!$("#mioBox").classList.contains("hidden")) { if (e.key === "Escape") $("#mioBox").classList.add("hidden"); return; }
       if (!$("#roundCard").classList.contains("hidden") || !$("#freeBox").classList.contains("hidden") || !$("#bollettino").classList.contains("hidden")) return;
       if (newsNext && (e.key === "Enter" || e.key === "ArrowRight")) { e.preventDefault(); newsNext(); return; }
+      if (giroOn && e.key === "Escape") { e.preventDefault(); giroStop = true; if (newsNext) newsNext(); return; } // salta il giro delle novità
       if (waiting && stepGo && (e.key === "Enter" || e.key === "ArrowRight")) { e.preventDefault(); stepGo(); return; }
       if (e.key === " ") { e.preventDefault(); $("#bPlay").click(); }
       if (e.key === "Escape" && schedaO != null) { closeScheda(); return; }
@@ -747,7 +750,8 @@
   }
   // per la nuova interfaccia (web/js/ui.js): bersagli degli interventi, modalità libera, pannelli del menu
   window.GD_SITO = { bersagli: (t) => bersagli(t), libera: () => libera, openPane: (id) => openPane(id), pane: () => openPaneId, L,
-    openScheda: (o) => openScheda(o), playing: () => playing, stagione: () => ep && ep.stagione, T: (s) => T(s), guarda: () => { $("#intro").classList.add("hidden"); $("#summary").classList.add("hidden"); play(); }, diretta: () => !!dir, mese: () => meseMondo() };
+    openScheda: (o) => openScheda(o), playing: () => playing, stagione: () => ep && ep.stagione, T: (s) => T(s), guarda: () => { $("#intro").classList.add("hidden"); $("#summary").classList.add("hidden"); play(); }, diretta: () => !!dir, mese: () => meseMondo(), mira: (fn) => { mira = fn || null; } };
+  let mira = null; // Agisci (web/js/ui.js): il prossimo tocco sulla mappa sceglie il bersaglio invece di aprire la scheda
   // ---------- mondo sempre acceso (Andrea 17/11: "non esisteranno più i round… ogni evento dev'essere randomico") ----------
   // Il server calcola mezz'ora di mondo alla volta, ma ogni momento (scontro, notizia) ha il suo orario a caso
   // (server/episodio.js: passo.t e fineRound.tn, secondi dopo ep.at). All'apertura il mondo è già com'è adesso; poi ogni
@@ -1467,6 +1471,32 @@
     h1.textContent = L("Bentornato", "Welcome back");
     p.textContent = curiosita();
   }
+  // ---------- giro delle novità (Andrea 18/11): entrando nel mondo il globo va sulle cose più importanti successe
+  // mentre eri via, una alla volta, con la notizia sopra (come un evento in diretta). Le altre restano in "Mentre eri via".
+  const PESA_GIRO = { nucleare: 7, elim: 6, nome: 5, fall: 5, civil: 5, rival: 4, coup: 4, rise: 3, fed: 3, epidemia: 3, coal: 3, plan: 3, war: 3, exit: 2, merge: 2, reborn: 2 };
+  let giroStop = false, giroOn = false;
+  function novita() {
+    const st = G.state, ch = st.chron || [];
+    let v = null;
+    try { v = JSON.parse(localStorage.getItem("alea.visto")); } catch (e) { /* niente */ }
+    if (!v || v.s !== ep.stagione || v.r > st.round) return { tutte: 0, scelte: [] }; // prima visita o mondo azzerato
+    const nuove = ch.map((c, i) => ({ c, i })).filter((x) => x.c.r > v.r && x.c.o != null && G.ownedBy(x.c.o).length);
+    const scelte = nuove.map((x) => ({ ...x, p: PESA_GIRO[x.c.k] || 1 })).sort((a, b) => b.p - a.p || b.i - a.i).slice(0, 6).sort((a, b) => a.i - b.i).map((x) => x.c);
+    return { tutte: nuove.length, scelte };
+  }
+  async function giroNovita(nv) {
+    if (!dir || dir.occ) return;
+    dir.occ = true; giroOn = true; giroStop = false; // i momenti in diretta aspettano la fine del giro
+    try {
+      await W(700);
+      const n = nv.scelte.length;
+      for (let i = 0; i < n && !giroStop; i++) {
+        const c = nv.scelte[i], ids = G.ownedBy(c.o);
+        if (!ids.length) continue;
+        await news({ type: c.k, tx: T(c.t), ids, salta: n > 1 && i < n - 1, kk: L(`Mentre eri via · ${i + 1} di ${n}`, `While you were away · ${i + 1} of ${n}`) });
+      }
+    } catch (err) { console.error(err); } finally { dir.occ = false; giroOn = false; giroStop = false; }
+  }
   function curiosita() {
     const st = G.state, ch = st.chron || [];
     let v = null;
@@ -1522,7 +1552,7 @@
     // mappa dell'app (js/map.js): stessa grafica del gioco sul PC
     const tipOf = (click) => (id, e) => { if (playing && !waiting && !click) return; showTip(id && G.state.owner[id], e ? e.clientX : 0, e ? e.clientY : 0, click); };
     // clic: durante lo scontro la schedina veloce; a mappa ferma (pausa tra gli scontri, esplorazione) la scheda completa
-    const onClick = (id, e) => { if (playing && !waiting) return tipOf(true)(id, e); const o = id && G.state.owner[id]; if (o != null) openScheda(o, id); else closeScheda(); };
+    const onClick = (id, e) => { if (mira) { mira(id); return; } if (playing && !waiting) return tipOf(true)(id, e); const o = id && G.state.owner[id]; if (o != null) openScheda(o, id); else closeScheda(); };
     M.init($("#map"), onClick, tipOf(false));
     $("#scX").onclick = closeScheda;
     updateBoard(); setMeta(); mioBtn();

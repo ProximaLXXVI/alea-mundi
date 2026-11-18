@@ -308,11 +308,7 @@
       if (p && z >= 2) { const sz = Math.min(64, 26 + (z - 2) * 4); simbolo(X, p, k, sz, "stadio", 1, f.spr); if (f.fuochi) fuochi(X, p, k, now, sz / 26); if (z >= 3) etichetta(X, p, k, L(f.it, f.en), 16, COL.oro, 1); }
       else if (p) { X.beginPath(); X.arc(p[0], p[1], 4 / k, 0, Math.PI * 2); X.fillStyle = COL.oro; X.fill(); }
     }
-    // monumenti: solo da vicino, con dissolvenza
-    if (z >= 3) {
-      const a = Math.min(1, (z - 3) / 1.5), size = Math.min(80, 30 + (z - 3) * 6);
-      for (const m of MON) { const p = P(m[0]); if (p) { simbolo(X, p, k, size, m[1], a * (inFight ? 0.5 : 1), IDM[m[2]]); if (z >= 4) etichetta(X, p, k, L(m[2], m[3]), size * 0.35, "#ffffff", a); } }
-    }
+    // monumenti tolti (Andrea 18/11: "occupano troppo posto e incasinano la vista"); restano feste e Mondiali
   }
 
   const prev = M.overlay;

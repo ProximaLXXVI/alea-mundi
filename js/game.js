@@ -246,7 +246,7 @@
         let added = 0;
         for (const id in META) if (!(id in s.owner) && META[id].parent && META[id].parent in s.owner) { s.owner[id] = s.owner[META[id].parent]; added++; }
         if (added) { this.buildAdj(); this.save(); }
-        if (!s.v4) { for (const n of Object.values(s.nations)) if (n.kind !== "ascesa" && !n.n0) { n.n0 = n.n; n.f0 = n.flag; } for (const o of this.owners()) this.updateTitle(o, true); s.v4 = true; this.save(); }
+        if (!s.v4) { for (const n of Object.values(s.nations)) if (n.kind !== "ascesa" && !n.n0) { n.n0 = n.n; n.f0 = n.flag; } for (const o of this.owners()) this.updateTitle(o, "init"); s.v4 = true; this.save(); }
         return true;
       }
       return false;
@@ -548,7 +548,6 @@
       const rb = taken.length && E.on ? this.rebirth(win, taken) : null;
       if (rb) { st.news.unshift({ r: st.round, at: st.total, text: rb.text, o: win, type: "reborn" }); this.chron(win, rb.text, "reborn"); }
       const asc = taken.length ? this.updateTitle(win) : null;
-      if (asc) this.chron(asc.o, asc.text, "rise");
       for (const e of dip) if (!e.minor && e.type === "breach") this.chron(e.o, e.text, e.type);
       if (elim && ((st.peak && st.peak[elim]) || 0) >= 5) this.chron(win, `Cade ${this.sog(nElim0)} (fino a ${st.peak[elim]} territori), eliminato ${this.prep("da", nWin0)}`, "elim");
       if (taken.length && !elim) this.updateTitle(lose);
@@ -648,10 +647,12 @@
     },
 
     // ---------- storia della partita ----------
-    chron(o, text, type, rr) {
+    chron(o, text, type, rr, nome) {
       const st = this.state;
       st.chron = st.chron || [];
-      st.chron.push({ r: rr == null ? st.round : rr, o, t: text, k: type });
+      const c = { r: rr == null ? st.round : rr, o, t: text, k: type };
+      if (nome) c.n = nome; // cambio di nome: il nome nuovo, per non ripeterlo se un evento lo racconta già
+      st.chron.push(c);
       if (st.chron.length > 400) st.chron.splice(0, st.chron.length - 400);
     },
     record(events) {
@@ -660,7 +661,11 @@
       const cnt = {};
       for (const id in st.owner) cnt[st.owner[id]] = (cnt[st.owner[id]] || 0) + 1;
       for (const o in cnt) if (cnt[o] > (st.peak[o] || 0)) st.peak[o] = cnt[o];
-      for (const e of events || []) if (!e.minor && ["rise", "civil", "coup", "merge", "breach", "fed", "exit"].includes(e.type)) this.chron(e.o, e.text, e.type, r);
+      for (const e of events || []) if (!e.minor && ["rise", "civil", "coup", "merge", "breach", "fed", "exit"].includes(e.type)) {
+        // l'evento racconta già il nome nuovo: via la riga "X diventa Y" scritta da updateTitle
+        if (st.chron) for (let i = st.chron.length - 1; i >= 0 && i >= st.chron.length - 30; i--) { const c = st.chron[i]; if (c.k === "nome" && c.n && String(e.text).includes(c.n)) st.chron.splice(i, 1); }
+        this.chron(e.o, e.text, e.type, r);
+      }
       if (r % (this.settings.takes === "empire" ? 1 : 5) === 0 || st.over) {
         const snap = {};
         for (const o in cnt) if (cnt[o] >= 3) snap[o] = cnt[o];
@@ -939,6 +944,8 @@
       }
       this.updateTitle(o, true);
       const now = this.name(o);
+      // nome nuovo deciso qui (non da updateTitle): in cronaca anche se il colpo di stato è "minore" (record() toglie il doppione)
+      if (now !== old && !(st.chron || []).some((c) => c.k === "nome" && c.o === o && c.n === now && c.r === st.round)) this.chron(o, `${old} diventa ${now}`, "nome", null, now);
       if (what0) return { gov: ng, text: now !== old ? `${what0} ${this.prep("in", old)}: nasce ${now}` : `${what0} ${this.prep("in", old)}` };
       const what = { G: any(["Colpo di stato militare", "Golpe militare", "Pronunciamento militare"]), D: any(["Svolta autoritaria", "Pieni poteri al capo del governo", "Sospesa la costituzione"]), C: any(["Rivoluzione comunista", "Presa del potere comunista"]), R: cur === "M" || cur === "A" ? any(["Cade la monarchia", "Abdicazione del sovrano"]) : any(["Rivoluzione democratica", "Transizione democratica"]), I: any(["Rivoluzione islamica", "Presa del potere islamista"]), E: any(["Rivoluzione islamica", "Presa del potere islamista"]) }[ng];
       return { gov: ng, text: now !== old ? `${what} ${this.prep("in", old)}: nasce ${now}` : `${what} ${this.prep("in", old)}` };
@@ -1382,10 +1389,15 @@
       for (const k of ["flag", "n0", "f0", "gov", "fed", "parts", "reb", "ns", "nsPrev"]) if (st.nations[o] && st.nations[o][k] == null) delete st.nations[o][k];
       const after = this.name(o);
       if (after === before && this.flagSrc(o) === beforeFlag) return null;
-      if (quiet || after === before) return null; // stesso nome, cambia solo la bandiera: niente notizia
+      if (after === before) return null; // stesso nome, cambia solo la bandiera: niente notizia
       const up = !!t && t.tier >= prevTier;
+      // cambio di nome dopo un evento (quiet): resta nella cronaca, così si ritrova in "Mentre eri via" (Andrea 18/11:
+      // "Ucraina diventa Repubblica Unita d'Ucraina e Russia senza che fosse segnato da nessuna parte"); se l'evento
+      // stesso lo racconta, record() tiene solo quello. "init" = sistemazione dei salvataggi vecchi, niente cronaca.
+      if (quiet) { if (quiet !== "init") this.chron(o, `${before} ${up ? "diventa" : "torna"} ${after}`, "nome", null, after); return null; }
       const text = up ? any([`${before} si proclama ${after}`, `${before} diventa ${after}`]) + this.exileNote(o, after) : any([`${before} si sfalda: torna ${after}`, `${before} si disgrega: resta ${after}`]);
       st.news.unshift({ r: st.round, at: st.total, text, o, type: up ? "rise" : "fall" });
+      this.chron(o, text, up ? "rise" : "nome", null, after); // anche per chi perde territori (prima solo chi vinceva)
       return up ? { type: "rise", o, ids: this.ownedBy(o), text, level: t.tier } : null;
     },
 

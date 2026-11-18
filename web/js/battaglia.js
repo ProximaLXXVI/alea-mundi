@@ -15,8 +15,8 @@
 
   // ---- qualità automatica: 2 alta, 1 media, 0 bassa ----
   let Q = (navigator.hardwareConcurrency || 4) <= 2 ? 0 : 1, lento = 0, svelto = 0;
-  const MAXP = [70, 150, 260];
-  const RITMO = [380, 260, 200]; // millisecondi tra un colpo e l'altro
+  const MAXP = [50, 90, 140];
+  const RITMO = [650, 520, 440]; // millisecondi tra un colpo e l'altro (Andrea 18/11: "troppi missili, diventa un mappazzone")
 
   // ---- immagini sfumate (una volta sola) ----
   function bolla(r, stops) {
@@ -50,10 +50,10 @@
     aggiungi({ k: "colpo", da, a, t0: now, vita: rnd(650, 1000), h: rnd(30, 60), dif: daDifesa });
   }
   function impatto(ll, now, forza) {
-    aggiungi({ k: "lampo", ll, t0: now, vita: 300, s: 40 * forza });
-    const n = Q === 0 ? 3 : Q === 1 ? 6 : 9;
-    for (let i = 0; i < n * forza; i++) { const ang = rnd(0, TAU), v = rnd(30, 90) * forza; aggiungi({ k: "scintilla", ll, ox: 0, oy: 0, vx: Math.cos(ang) * v, vy: Math.sin(ang) * v - 40, t0: now, vita: rnd(350, 650) }); }
-    aggiungi({ k: "fumo", ll, ox: rnd(-4, 4), oy: 0, t0: now, vita: rnd(2600, 4200), s: rnd(16, 26) * forza, chiaro: false });
+    aggiungi({ k: "lampo", ll, t0: now, vita: 260, s: 16 * forza });
+    const n = Q === 0 ? 2 : Q === 1 ? 3 : 4;
+    for (let i = 0; i < n * forza; i++) { const ang = rnd(0, TAU), v = rnd(20, 55) * forza; aggiungi({ k: "scintilla", ll, ox: 0, oy: 0, vx: Math.cos(ang) * v, vy: Math.sin(ang) * v - 40, t0: now, vita: rnd(350, 650) }); }
+    aggiungi({ k: "fumo", ll, ox: rnd(-4, 4), oy: 0, t0: now, vita: rnd(2200, 3400), s: rnd(9, 14) * forza, chiaro: false });
   }
   function truppe(now) {
     const f = fronte;
@@ -105,21 +105,21 @@
       const t0 = performance.now();
       const IM = immagini();
       // scala con l'ingrandimento: piccoli da lontano, più grandi da vicino (limiti per non coprire tutto)
-      const sc = Math.max(1, Math.min(2.4, R / 300));
+      const sc = Math.max(0.8, Math.min(1.5, R / 400));
       if (fronte && fine && now > fine) { fronte = null; fine = 0; }
       // fronte che pulsa (anche con "meno animazioni")
       if (fronte) {
         const pa = Pf(fronte.a), pd = Pf(fronte.d);
         if (pd) {
           const k = 0.5 + 0.5 * Math.sin(now / 180);
-          X.save(); X.globalCompositeOperation = "lighter"; X.globalAlpha = 0.25 + 0.25 * k;
-          const s = 34 * sc * (1 + 0.2 * k); X.drawImage(IM.lampo, pd[0] - s, pd[1] - s, s * 2, s * 2); X.restore();
+          X.save(); X.globalCompositeOperation = "lighter"; X.globalAlpha = 0.15 + 0.15 * k;
+          const s = 16 * sc * (1 + 0.2 * k); X.drawImage(IM.lampo, pd[0] - s, pd[1] - s, s * 2, s * 2); X.restore();
         }
         if (!reduce && pa && pd && !esitoT) {
           // il ritmo dei colpi segue la qualità; ogni tanto risponde la difesa
           // salve di 1–3 colpi (più fitte con più qualità); ogni tanto risponde la difesa
-          if (now - ultimoColpo > RITMO[Q] * rnd(0.6, 1.4)) { ultimoColpo = now; const n = 1 + Math.floor(Math.random() * (Q + 1)); for (let i = 0; i < n; i++) { colpo(now + i * 90, Math.random() < 0.3); FX.colpi++; } if (Math.random() < 0.4) truppe(now); }
-          if (Math.random() < 0.06 * (Q + 1)) aggiungi({ k: "fumo", ll: vicino(fronte.d, fronte.r), ox: 0, oy: 0, t0: now, vita: rnd(3000, 4500), s: rnd(16, 28), chiaro: Math.random() < 0.4 });
+          if (now - ultimoColpo > RITMO[Q] * rnd(0.6, 1.4)) { ultimoColpo = now; const n = Q === 2 && Math.random() < 0.3 ? 2 : 1; for (let i = 0; i < n; i++) { colpo(now + i * 90, Math.random() < 0.3); FX.colpi++; } if (Math.random() < 0.4) truppe(now); }
+          if (Math.random() < 0.025 * (Q + 1)) aggiungi({ k: "fumo", ll: vicino(fronte.d, fronte.r), ox: 0, oy: 0, t0: now, vita: rnd(2600, 3800), s: rnd(10, 16), chiaro: Math.random() < 0.4 });
         }
         if (!reduce && esitoT && dirTruppe < 0 && Math.random() < 0.05) truppe(now);
       }
@@ -141,8 +141,8 @@
           const y = q[1] - Math.sin(Math.PI * e) * p.h * sc;
           const e2 = Math.max(0, e - 0.08), ll2 = [p.da[0] + (p.a[0] - p.da[0]) * e2, p.da[1] + (p.a[1] - p.da[1]) * e2], q2 = Pf(ll2);
           X.globalCompositeOperation = "lighter";
-          if (q2) { X.strokeStyle = p.dif ? "rgba(140,230,255,0.55)" : "rgba(255,200,120,0.6)"; X.lineWidth = 1.6 * sc; X.beginPath(); X.moveTo(q2[0], q2[1] - Math.sin(Math.PI * e2) * p.h * sc); X.lineTo(q[0], y); X.stroke(); }
-          X.globalAlpha = 1; const s = 7 * sc; X.drawImage(IM.lampo, q[0] - s, y - s, s * 2, s * 2);
+          if (q2) { X.strokeStyle = p.dif ? "rgba(140,230,255,0.55)" : "rgba(255,200,120,0.6)"; X.lineWidth = 1.1 * sc; X.beginPath(); X.moveTo(q2[0], q2[1] - Math.sin(Math.PI * e2) * p.h * sc); X.lineTo(q[0], y); X.stroke(); }
+          X.globalAlpha = 1; const s = 4 * sc; X.drawImage(IM.lampo, q[0] - s, y - s, s * 2, s * 2);
           continue;
         }
         const q = Pf(p.ll || p.da);

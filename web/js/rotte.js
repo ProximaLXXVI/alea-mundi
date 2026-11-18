@@ -270,7 +270,7 @@
       // scia vera (Andrea 17/11: il cono bianco sembrava due fari a poppa): striscia di schiuma stretta
       // al centro e due onde sottili a V che si aprono e svaniscono; niente punto luminoso attaccato allo scafo
       X.save(); X.rotate(ang);
-      const x0 = -L * 0.48, x1 = -L * 1.7, xv = -L * 1.25;
+      const x0 = -L * 0.48, x1 = -L * 1.05, xv = -L * 0.9; // corta (Andrea 18/11: in curva la scia finiva sulla terraferma)
       const g = X.createLinearGradient(x1, 0, x0, 0); g.addColorStop(0, "rgba(235,245,255,0)"); g.addColorStop(0.75, "rgba(235,245,255,0.22)"); g.addColorStop(1, "rgba(235,245,255,0.12)");
       X.fillStyle = g; X.beginPath(); X.moveTo(x0, -H * 0.22); X.quadraticCurveTo(x1 * 0.6, -H * 0.3, x1, -H * 0.12); X.lineTo(x1, H * 0.12); X.quadraticCurveTo(x1 * 0.6, H * 0.3, x0, H * 0.22); X.closePath(); X.fill();
       const v = X.createLinearGradient(xv, 0, x0, 0); v.addColorStop(0, "rgba(235,245,255,0)"); v.addColorStop(1, "rgba(235,245,255,0.3)");
@@ -281,6 +281,39 @@
     X.rotate(ang);
     X.drawImage(sprite(kind), -L / 2, -H / 2, L, H);
     X.restore();
+  }
+
+  // un mezzo sul suo percorso (Andrea 18/11: "sterzata più smooth, sembrano un blocco unico"): la direzione è la corda
+  // tra un punto dietro e uno davanti al mezzo, così in curva gira poco alla volta; il treno si piega carro per carro.
+  // pos(s) → [x, y] nel sistema di X (o null se non si vede); Ltot = lunghezza del percorso; u = unità del percorso per
+  // pixel del disegno; k = scala di vehicle()
+  function mezzo(X, kind, pos, s, dir, Ltot, u, k) {
+    const Lp = LUNG[kind] || 24, lim = (x) => Math.max(0, Math.min(Ltot, x));
+    const head = (sc, w) => {
+      const a = pos(lim(sc - dir * w)), b = pos(lim(sc + dir * w));
+      if (!a || !b) return null;
+      const dx = b[0] - a[0], dy = b[1] - a[1], d = Math.hypot(dx, dy);
+      return d > 1e-9 && d < (4 * w) / u / k + 1e-6 ? Math.atan2(dy, dx) : null; // salto da un bordo all'altro della mappa: niente
+    };
+    if (kind !== "terra") {
+      const p = pos(lim(s));
+      if (!p) return;
+      const ang = head(s, Lp * 0.7 * u);
+      if (ang != null) vehicle(X, kind, p[0], p[1], ang, k);
+      return;
+    }
+    // treno: tre carri e la locomotiva, ognuno sul binario al suo posto e girato come il binario lì
+    const H = Lp / 2, spr = sprite("terra");
+    for (const [a, b] of [[0, 23.5], [23.5, 44.5], [44.5, 65.5], [65.5, 100]]) {
+      const sc = s + dir * (((a + b) / 2 - 50) / 100) * Lp * u, p = pos(lim(sc));
+      if (!p) continue;
+      const ang = head(sc, Lp * 0.18 * u);
+      if (ang == null) continue;
+      const w = ((b - a) / 100) * Lp;
+      X.save(); X.translate(p[0], p[1]); X.scale(1 / k, 1 / k); X.rotate(ang);
+      X.drawImage(spr, a * 2, 0, (b - a) * 2, 100, -w / 2, -H / 2, w, H);
+      X.restore();
+    }
   }
 
   function draw(X, k, now, fight) {
@@ -326,8 +359,7 @@
             }
             prev = cur;
           }
-          const p = at(g, v.s);
-          vehicle(X, t.k, p[0], p[1], p[2] + (v.dir < 0 ? Math.PI : 0), k);
+          mezzo(X, t.k, (x) => { const q = at(g, x); return q[3] ? null : q; }, v.s, v.dir, g.L, 1 / k, k);
         }
       }
       // notizia sulla tratta: la rotta si illumina e un'onda si allarga dal centro
@@ -348,7 +380,7 @@
         hubs.set(key, h);
       }
     }
-    for (const h of hubs.values()) hub(X, h, k);
+    for (const h of hubs.values()) hub(X, h, k, ((M.state && M.state().baseK) ? k / M.state().baseK : 3) < 2.5);
     hubs.clear();
     X.restore();
   }
@@ -381,9 +413,15 @@
     for (const v of fleet(t, g, now)) { const d = end ? g.L - v.s : v.s; if (d < near) best = Math.max(best, 1 - d / near); }
     return best;
   }
-  function hub(X, h, k) {
+  // porti, aeroporti e stazioni (Andrea 18/11: "occupano troppo posto"): icona al 60%, e da lontano solo un puntino
+  function hub(X, h, k, punto) {
     const col = h.ok ? COL[h.k] : "255,95,80";
-    X.save(); X.translate(h.x, h.y); X.scale(1 / k, 1 / k);
+    if (punto) {
+      X.save(); X.translate(h.x, h.y); X.scale(1 / k, 1 / k);
+      X.fillStyle = `rgba(${col},${h.ok ? 0.75 : 0.65})`; X.beginPath(); X.arc(0, 0, 1.6 + 1.4 * h.glow, 0, Math.PI * 2); X.fill();
+      X.restore(); return;
+    }
+    X.save(); X.translate(h.x, h.y); X.scale(0.6 / k, 0.6 / k);
     if (h.glow > 0) { X.fillStyle = `rgba(${col},${(0.35 * h.glow).toFixed(3)})`; X.beginPath(); X.arc(0, 0, 6 + 6 * h.glow, 0, Math.PI * 2); X.fill(); }
     X.fillStyle = "rgba(6,12,20,0.92)"; X.strokeStyle = `rgba(${col},${h.ok ? 0.95 : 0.85})`; X.lineWidth = 1.3;
     X.beginPath(); X.arc(0, 0, 5.5, 0, Math.PI * 2); X.fill(); X.stroke();
@@ -509,8 +547,7 @@
             }
             prev = cur;
           }
-          const p0 = P(atLL(g, v.s)), p1 = P(atLL(g, v.s + v.dir * Math.max(0.5, 4 / Math.max(0.05, pxU))));
-          if (p0) vehicle(X, t.k, p0[0], p0[1], p1 ? Math.atan2(p1[1] - p0[1], p1[0] - p0[0]) : 0, 1 / kz);
+          mezzo(X, t.k, (x) => P(atLL(g, x)), v.s, v.dir, g.L, kz / Math.max(0.05, pxU), 1 / kz);
         }
       }
       for (const h of hot) if (h.id === t.id) {
@@ -531,7 +568,7 @@
         scali.set(key, h);
       }
     }
-    for (const h of scali.values()) hub(X, h, 1 / kz);
+    for (const h of scali.values()) hub(X, h, 1 / kz, ctx.R < 900);
     X.restore();
   }
 

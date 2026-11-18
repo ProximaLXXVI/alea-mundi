@@ -391,6 +391,7 @@
   rule(`(${Object.keys(WHY).map(esc).join("|")}): accuse a (.+)`, (m) => `${WHY[m[1]]}: ${P(m[2])} blamed`);
   rule(`(${Object.keys(WHY).map(esc).join("|")}): (.+)`, (m) => `${WHY[m[1]]}: ${list(m[2])}`);
   rule(`(${Object.keys(WHY).map(esc).join("|")})`, (m) => WHY[m[1]]);
+  rule(`(.+) torna (.+)`, (m) => `${P(m[1])} becomes ${P(m[2])} again`); // cambio di nome all'indietro (in fondo: è generica)
 
   function esc(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
   const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
