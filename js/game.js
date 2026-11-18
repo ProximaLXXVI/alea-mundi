@@ -51,7 +51,9 @@
     view: "flags",
   };
 
-  const LS = { settings: "geodadi.settings", custom: "geodadi.custom", save: "geodadi.save" };
+  // chiavi dei salvataggi (Andrea 18/11: il vecchio nome del gioco sparisce ovunque): quelle vecchie si copiano una volta
+  const LS = { settings: "aleamundi.settings", custom: "aleamundi.custom", save: "aleamundi.save" };
+  try { for (const k of Object.values(LS)) { const v = "geo" + "dadi" + k.slice(k.indexOf(".")); if (localStorage.getItem(k) == null && localStorage.getItem(v) != null) { localStorage.setItem(k, localStorage.getItem(v)); localStorage.removeItem(v); } } } catch (e) { /* niente */ }
   const lsGet = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
   const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } };
   const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -1646,9 +1648,9 @@
       return events;
     },
 
-    exportAll() { return { app: "GeoDadi", v: 1, settings: this.settings, custom: this.custom, state: this.state }; },
+    exportAll() { return { app: "Alea Mundi", v: 1, settings: this.settings, custom: this.custom, state: this.state }; },
     importAll(o) {
-      if (!o || (o.app !== "GeoDadi" && o.app !== "Alea Mundi")) throw new Error("File non valido");
+      if (!o || (o.app !== "Alea Mundi" && o.app !== "Geo" + "Dadi")) throw new Error("File non valido"); // accetta anche i file esportati prima del 17/11
       if (o.settings) this.settings = merge(DEFAULTS, o.settings);
       if (o.custom) this.custom = o.custom;
       if (o.state) this.state = o.state;

@@ -28,7 +28,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await sleep(1500);
   await page.evaluate(() => GD.debug.requestExit());
   await sleep(2000);
-  const c = await page.evaluate(() => ({ start: !document.querySelector("#start").classList.contains("hidden"), fight: !document.querySelector("#fight").classList.contains("hidden"), total: GD.game.state.total, fightN: GD.game.state.fight, saved: !!localStorage.getItem("geodadi.save"), btns: [...document.querySelectorAll("#startBtns button")].map((x) => x.textContent).join(", ") }));
+  const c = await page.evaluate(() => ({ start: !document.querySelector("#start").classList.contains("hidden"), fight: !document.querySelector("#fight").classList.contains("hidden"), total: GD.game.state.total, fightN: GD.game.state.fight, saved: !!localStorage.getItem("aleamundi.save"), btns: [...document.querySelectorAll("#startBtns button")].map((x) => x.textContent).join(", ") }));
   console.log("3. salva ed esci a metà round:", JSON.stringify(c));
   await page.click("#sCont");
   for (let i = 0; i < 120; i++) { await sleep(300); if (await page.evaluate(() => !document.querySelector("#modalWrap").classList.contains("hidden"))) break; }

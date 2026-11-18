@@ -5,7 +5,7 @@ const fs = require("fs"), path = require("path"), os = require("os"), zlib = req
 const { execFileSync } = require("child_process");
 const P = require("../server/patch");
 const N = +(process.argv[2] || 40);
-const dati = fs.mkdtempSync(path.join(os.tmpdir(), "geodadi-ep-"));
+const dati = fs.mkdtempSync(path.join(os.tmpdir(), "alea-mundi-ep-"));
 const J = JSON.stringify;
 let errori = 0, peso = 0, pesoZ = 0, stagioni = 0;
 const t0 = Date.now();

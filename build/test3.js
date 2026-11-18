@@ -29,7 +29,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await shot("21-riepilogo");
   await page.click("#mExit");
   await sleep(1200);
-  const saved = await page.evaluate(() => !!localStorage.getItem("geodadi.save"));
+  const saved = await page.evaluate(() => !!localStorage.getItem("aleamundi.save"));
   console.log("4. salva ed esci → schermata iniziale:", await visible("#start"), "| salvato:", saved, "| bottoni:", await page.$$eval("#startBtns button", (b) => b.map((x) => x.textContent).join(", ")));
   await shot("22-salvata");
   // ricarica la pagina: la partita deve ripartire da dove era

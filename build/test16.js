@@ -10,7 +10,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   page.on("pageerror", (e) => errors.push(e.message));
   const url = pathToFileURL(path.join(__dirname, "..", "index.html")).href;
   await page.goto(url);
-  await page.evaluate(async () => { localStorage.clear(); await new Promise((r) => { const q = indexedDB.deleteDatabase("geodadi"); q.onsuccess = q.onerror = q.onblocked = () => r(); }); });
+  await page.evaluate(async () => { localStorage.clear(); await new Promise((r) => { const q = indexedDB.deleteDatabase("aleamundi"); q.onsuccess = q.onerror = q.onblocked = () => r(); }); });
   await page.reload();
   await sleep(1500);
   // immagine finta 2:1 (fasce verde/giallo/rosso)

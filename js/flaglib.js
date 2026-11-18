@@ -5,9 +5,10 @@
   const key = (n) => String(n || "").normalize("NFC").replace(/[’‘`´]/g, "'").replace(/\s+/g, " ").trim().toLowerCase();
   const lib = new Map(); // chiave → { n: nome, src }
   let db = null;
-  const open = () => new Promise((res) => {
+  const VECCHIO = "geo" + "dadi"; // nome del gioco prima del 17/11: la raccolta si copia una volta nel database nuovo
+  const open = (nome = "aleamundi") => new Promise((res) => {
     try {
-      const rq = indexedDB.open("geodadi", 1);
+      const rq = indexedDB.open(nome, 1);
       rq.onupgradeneeded = () => rq.result.createObjectStore("flags");
       rq.onsuccess = () => res(rq.result);
       rq.onerror = () => res(null);
@@ -18,9 +19,20 @@
     try { const t = db.transaction("flags", mode); fn(t.objectStore("flags")); t.oncomplete = () => res(true); t.onerror = t.onabort = () => res(false); } catch (e) { res(false); }
   });
 
+  async function migra() {
+    const tutti = (d) => new Promise((res) => { const out = []; try { const rq = d.transaction("flags").objectStore("flags").openCursor(); rq.onsuccess = () => { const c = rq.result; if (!c) return res(out); out.push([c.key, c.value]); c.continue(); }; rq.onerror = () => res(out); } catch (e) { res(out); } });
+    if ((await tutti(db)).length) return;
+    const vecchio = await open(VECCHIO);
+    if (!vecchio) return;
+    const righe = await tutti(vecchio);
+    vecchio.close();
+    if (righe.length) await tx("readwrite", (s) => { for (const [k, v] of righe) s.put(v, k); });
+    try { indexedDB.deleteDatabase(VECCHIO); } catch (e) { /* niente */ }
+  }
   const ready = (async () => {
     db = await open();
     if (!db) return;
+    await migra();
     await new Promise((res) => {
       try {
         const rq = db.transaction("flags").objectStore("flags").openCursor();

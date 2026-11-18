@@ -558,14 +558,14 @@
     const lead = can ? G.ranking("pop")[0] : null;
     $("#startSave").innerHTML = (msg ? `<div class="note" style="color:var(--win);margin-bottom:12px">${esc(msg)}</div>` : "") +
       (can ? `<div class="save">${flagDiv(lead.o)}<div><b>Partita in corso${st.mode === "storia" ? " · Storia" : ""} · Round ${st.round}</b><div class="note">${G.owners().length} imperi · ${st.total} scontri · in testa ${esc(G.name(lead.o))}</div></div></div>` : "");
-    $("#startBtns").innerHTML = (can ? '<button class="btn primary" id="sCont">CONTINUA PARTITA</button><button class="btn" id="sNew">NUOVA PARTITA CLASSICA</button>' : '<button class="btn primary" id="sNew">NUOVA PARTITA CLASSICA</button>') + '<button class="btn" id="sStoria" title="Attacca chi ha un motivo: dittature aggressive, democrazie che combattono i regimi, terre perdute, rivoluzioni dopo le sconfitte">NUOVA PARTITA STORIA</button><button class="btn" id="sSet">IMPOSTAZIONI</button>' + (window.geodadiApp ? '<button class="btn" id="sQuit">ESCI DAL GIOCO</button>' : "");
+    $("#startBtns").innerHTML = (can ? '<button class="btn primary" id="sCont">CONTINUA PARTITA</button><button class="btn" id="sNew">NUOVA PARTITA CLASSICA</button>' : '<button class="btn primary" id="sNew">NUOVA PARTITA CLASSICA</button>') + '<button class="btn" id="sStoria" title="Attacca chi ha un motivo: dittature aggressive, democrazie che combattono i regimi, terre perdute, rivoluzioni dopo le sconfitte">NUOVA PARTITA STORIA</button><button class="btn" id="sSet">IMPOSTAZIONI</button>' + (window.aleaApp ? '<button class="btn" id="sQuit">ESCI DAL GIOCO</button>' : "");
     $("#start").classList.remove("hidden");
     if (can) $("#sCont").onclick = () => { hideStart(); startRound(); };
     const ask = () => !can || confirm("Iniziare una nuova partita? Quella salvata verrà sostituita e nomi e bandiere personalizzati torneranno quelli originali.");
     $("#sNew").onclick = () => { if (!ask()) return; hideStart(); newGame("classica"); startRound(); };
     $("#sStoria").onclick = () => { if (!ask()) return; hideStart(); newGame("storia"); startRound(); };
     $("#sSet").onclick = () => { hideStart(true); openMenu(); };
-    if ($("#sQuit")) $("#sQuit").onclick = () => { G.save(); window.geodadiApp.quit(); };
+    if ($("#sQuit")) $("#sQuit").onclick = () => { G.save(); window.aleaApp.quit(); };
   }
   function hideStart(toMenu) { $("#start").classList.add("hidden"); if (!toMenu) closeDrawers(); }
   function victory() {
@@ -809,7 +809,7 @@
     const blob = new Blob([JSON.stringify(G.exportAll())], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = `geodadi-round${G.state.round}-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `alea-mundi-round${G.state.round}-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   }
@@ -980,10 +980,10 @@
     let ch = 0;
     // una volta sola: tolte le bandiere fatte con ChatGPT (raccolta e immagini caricate), ora le fa il generatore
     try {
-      if (!localStorage.getItem("geodadi.noChatGPT")) {
+      if (!localStorage.getItem("aleamundi.noChatGPT")) {
         if (GD.flagLib.size()) { await GD.flagLib.clear(); ch++; }
         for (const id of Object.keys(G.custom)) if (G.custom[id].flag && /^data:image\/(png|jpe?g|webp)/.test(G.custom[id].flag)) { G.setCustom(id, { flag: null }); ch++; }
-        localStorage.setItem("geodadi.noChatGPT", "1");
+        localStorage.setItem("aleamundi.noChatGPT", "1");
       }
     } catch (e) {}
     for (const id of Object.keys(G.custom)) {
@@ -1046,8 +1046,8 @@
     $("#btnPause").onclick = togglePause;
     $("#pResume").onclick = () => setPause(false);
     $("#pExit").onclick = requestExit;
-    if (window.geodadiApp) {
-      for (const b of ["#btnMin", "#pMin"]) { $(b).classList.remove("hidden"); $(b).onclick = () => { if (busy || playing) setPause(true); window.geodadiApp.minimize(); }; }
+    if (window.aleaApp) {
+      for (const b of ["#btnMin", "#pMin"]) { $(b).classList.remove("hidden"); $(b).onclick = () => { if (busy || playing) setPause(true); window.aleaApp.minimize(); }; }
     }
     document.addEventListener("visibilitychange", () => { if (document.hidden && (busy || playing) && !paused) setPause(true); });
     $("#btnSim").onclick = () => simulateVisible(10);

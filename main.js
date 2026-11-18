@@ -28,7 +28,7 @@ function createWindow() {
   });
   win.once("ready-to-show", () => win.show());
   // comandi dalla pagina: riduci a icona, esci, schermo intero
-  ipcMain.on("geodadi-win", (e, cmd) => {
+  ipcMain.on("alea-win", (e, cmd) => {
     if (cmd === "min") win.minimize();
     else if (cmd === "quit") app.quit();
     else if (cmd === "fs") win.setFullScreen(!win.isFullScreen());
@@ -41,9 +41,9 @@ function createWindow() {
       setTimeout(async () => {
         const info = await app.getGPUInfo("complete").catch(() => ({}));
         const gpus = (info.auxAttributes && info.auxAttributes.glRenderer) || "?";
-        const ok = await win.webContents.executeJavaScript("!!(window.GD && GD.game && GD.game.state && document.querySelector('#start')) + ' · app: ' + !!window.geodadiApp + ' · pulsante riduci: ' + !document.querySelector('#btnMin').classList.contains('hidden')").catch((e) => "errore " + e);
+        const ok = await win.webContents.executeJavaScript("!!(window.GD && GD.game && GD.game.state && document.querySelector('#start')) + ' · app: ' + !!window.aleaApp + ' · pulsante riduci: ' + !document.querySelector('#btnMin').classList.contains('hidden')").catch((e) => "errore " + e);
         const fs = require("fs");
-        fs.writeFileSync(path.join(app.getPath("temp"), "geodadi-smoke.txt"), [
+        fs.writeFileSync(path.join(app.getPath("temp"), "alea-mundi-smoke.txt"), [
           "gioco caricato: " + ok,
           "gpu: " + gpus + " | canvas: " + app.getGPUFeatureStatus()["2d_canvas"] + " | compositing: " + app.getGPUFeatureStatus().gpu_compositing,
           "errori: " + (errors.length ? errors.join(" | ") : "nessuno"),

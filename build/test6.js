@@ -8,7 +8,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto(pathToFileURL(path.join(__dirname, "..", "index.html")).href);
-  await page.evaluate(() => { localStorage.clear(); localStorage.setItem("geodadi.settings", JSON.stringify({ v2: true, v3: true, speed: 8 })); });
+  await page.evaluate(() => { localStorage.clear(); localStorage.setItem("aleamundi.settings", JSON.stringify({ v2: true, v3: true, speed: 8 })); });
   await page.reload();
   await sleep(2500);
   await page.click("#sNew");
