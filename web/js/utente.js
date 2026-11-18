@@ -31,7 +31,27 @@
   }
 
   const ascolta = [];
-  const U = (window.AM_UTENTE = { id, io: null, api, load, on: (fn) => ascolta.push(fn) });
+  const U = (window.AM_UTENTE = { id, io: null, api, load, on: (fn) => ascolta.push(fn), visto, segnaVisto });
+
+  // ---------- segno di "Mentre eri via" (Andrea 18/11: legato al profilo, non al browser) ----------
+  // Nel profilo (D1) e una copia nel browser; vale il più avanti dei due nella stagione in corso (sg).
+  const vLS = () => { try { const v = JSON.parse(localStorage.getItem("alea.visto")); return v && Number.isInteger(v.r) ? v : null; } catch (e) { return null; } };
+  function visto(sg) {
+    const c = [vLS(), U.io && U.io.visto].filter((v) => v && (sg == null || v.s === sg));
+    if (!c.length) return vLS() || (U.io && U.io.visto) || null; // nessuno della stagione in corso: chi legge lo scarta
+    return c.sort((a, b) => b.r - a.r)[0];
+  }
+  let inviato = null;
+  function segnaVisto(sg, r) {
+    if (sg == null || !Number.isInteger(r)) return;
+    const v = { s: sg, r };
+    try { localStorage.setItem("alea.visto", JSON.stringify(v)); } catch (e) { /* niente */ }
+    if (U.io && U.io.visto && U.io.visto.s === sg && U.io.visto.r >= r) return; // il profilo è già avanti
+    // al profilo solo quando cambia l'anno del mondo (una volta ogni mezz'ora circa)
+    if (!id || (inviato && inviato.s === sg && inviato.r === r)) return;
+    inviato = v;
+    api("visto", { id, s: sg, r }).then((j) => { if (j && j.ok && j.visto && U.io) U.io.visto = j.visto; });
+  }
 
   // ---------- nomi generati (tasto 🎲): ruolo + carattere, niente divinità ----------
   const RUOLI_IT = ["Stratega", "Cartografo", "Ammiraglio", "Console", "Ambasciatore", "Granduca", "Tribuno", "Viceré", "Navigatore", "Barone", "Corsaro", "Alchimista", "Burattinaio", "Cospiratore", "Mercante", "Archivista", "Ministro", "Generale", "Esploratore", "Diplomatico"];

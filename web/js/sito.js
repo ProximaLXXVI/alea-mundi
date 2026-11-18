@@ -1480,15 +1480,17 @@
     }
     h1.textContent = L("Bentornato", "Welcome back");
     p.textContent = curiosita();
+    let prima = JSON.stringify(vistoProfilo());
+    if (window.AM_UTENTE) window.AM_UTENTE.on(() => { const ora = JSON.stringify(vistoProfilo()); if (ora !== prima && !$("#intro").classList.contains("hidden")) { prima = ora; p.textContent = curiosita(); } });
   }
   // ---------- giro delle novità (Andrea 18/11): entrando nel mondo il globo va sulle cose più importanti successe
   // mentre eri via, una alla volta, con la notizia sopra (come un evento in diretta). Le altre restano in "Mentre eri via".
   const PESA_GIRO = { nucleare: 7, elim: 6, nome: 5, fall: 5, civil: 5, rival: 4, coup: 4, rise: 3, fed: 3, epidemia: 3, coal: 3, plan: 3, war: 3, exit: 2, merge: 2, reborn: 2 };
   let giroStop = false, giroOn = false;
+  const vistoProfilo = () => (window.AM_UTENTE && window.AM_UTENTE.visto ? window.AM_UTENTE.visto(ep && ep.stagione) : null);
   function novita() {
     const st = G.state, ch = st.chron || [];
-    let v = null;
-    try { v = JSON.parse(localStorage.getItem("alea.visto")); } catch (e) { /* niente */ }
+    const v = vistoProfilo();
     if (!v || v.s !== ep.stagione || v.r > st.round) return { tutte: 0, scelte: [] }; // prima visita o mondo azzerato
     const nuove = ch.map((c, i) => ({ c, i })).filter((x) => x.c.r > v.r && x.c.o != null && G.ownedBy(x.c.o).length);
     const scelte = nuove.map((x) => ({ ...x, p: PESA_GIRO[x.c.k] || 1 })).sort((a, b) => b.p - a.p || b.i - a.i).slice(0, 6).sort((a, b) => a.i - b.i).map((x) => x.c);
@@ -1509,8 +1511,7 @@
   }
   function curiosita() {
     const st = G.state, ch = st.chron || [];
-    let v = null;
-    try { v = JSON.parse(localStorage.getItem("alea.visto")); } catch (e) { /* niente */ }
+    const v = vistoProfilo();
     const nuove = v && v.s === ep.stagione && v.r <= st.round ? ch.filter((c) => c.r > v.r) : [];
     const vivo = (o) => o != null && G.ownedBy(o).length > 0;
     const pesa = { elim: 6, fall: 5, civil: 5, rival: 4, coup: 4, rise: 3, epidemia: 3, coal: 3, plan: 3, war: 3, exit: 2, merge: 2, reborn: 2 };

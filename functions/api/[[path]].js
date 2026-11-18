@@ -57,6 +57,9 @@ function controllaNome(raw) {
   return { nome };
 }
 
+// segno di "Mentre eri via" salvato nel profilo: { s: stagione, r: anno del mondo }
+function leggiVisto(t) { try { const v = JSON.parse(t || "null"); return v && Number.isInteger(v.s) && Number.isInteger(v.r) ? { s: v.s, r: v.r } : null; } catch (e) { return null; } }
+
 let pronto = false;
 async function schema(DB) {
   if (pronto) return;
@@ -75,6 +78,7 @@ async function schema(DB) {
   const ha = (c) => (col || []).some((x) => x.name === c);
   if (!ha("nome")) await DB.prepare("ALTER TABLE giocatori ADD COLUMN nome TEXT").run();
   if (!ha("giorno")) await DB.prepare("ALTER TABLE giocatori ADD COLUMN giorno TEXT").run();
+  if (!ha("visto")) await DB.prepare("ALTER TABLE giocatori ADD COLUMN visto TEXT").run(); // 18/11: "Mentre eri via" legato al profilo
   // 18/11: chi lancia (territorio scelto dallo spettatore) per missili e testate
   const { results: colA } = await DB.prepare("PRAGMA table_info(attacchi)").all();
   if (!(colA || []).some((x) => x.name === "da")) await DB.prepare("ALTER TABLE attacchi ADD COLUMN da TEXT").run();
@@ -216,7 +220,7 @@ export async function onRequest(ctx) {
       return json({ nome: nomeDi(id, me.nome), scelto: !!me.nome, punti: me.punti, bonus: presi, giornaliero: GIORNALIERO, posto: sopra.c + 1, giocatori: tutti.c,
         giuste: me.giuste, serie: me.serie, ep: u && u.id, attesa: att, esito, interventi: miei, coda: coda.c, max: INT.MAX_EPISODIO, tipi: INT.TIPI,
         azioni: azioni.map((x) => ({ n: x.n, tipo: x.tipo, a: x.a, stato: x.stato, quando: x.stato === "attivo" ? quando(x.impatto) : null, att: x.att, dif: x.dif + (INT.ATTACCHI[x.tipo] ? INT.ATTACCHI[x.tipo].base : 0) })),
-        scommessa: sc, scommessaEsito: scEsito, posta: [POSTA_MIN, POSTA_MAX] });
+        scommessa: sc, scommessaEsito: scEsito, posta: [POSTA_MIN, POSTA_MAX], visto: leggiVisto(me.visto) });
     }
     if (request.method === "POST" && via === "nome") {
       const b = await corpo(request);
@@ -230,6 +234,22 @@ export async function onRequest(ctx) {
       try { await DB.prepare("UPDATE giocatori SET nome = ? WHERE id = ?").bind(c.nome, b.id).run(); }
       catch (e) { return json({ errore: "nome già preso da un altro spettatore" }, 409); }
       return json({ ok: true, nome: c.nome });
+    }
+    // segno di "Mentre eri via" (Andrea 18/11: legato al profilo, non al browser): stagione e anno del mondo visti per ultimi.
+    // Va solo in avanti, così un dispositivo rimasto indietro non lo riporta indietro.
+    if (request.method === "POST" && via === "visto") {
+      const b = await corpo(request);
+      if (!b || !ID_RE.test(String(b.id || ""))) return json({ errore: "richiesta non valida" }, 400);
+      const sg = Number(b.s), r = Number(b.r);
+      if (!Number.isInteger(sg) || !Number.isInteger(r) || sg < 1 || sg > 9999 || r < 0 || r > 100000) return json({ errore: "valori non validi" }, 400);
+      const g = await giocatore(ctx, b.id, false);
+      if (!g) return json({ errore: "codice sconosciuto" }, 404);
+      const v = leggiVisto(g.visto), u = await ultimo(ctx);
+      const vale = (x) => !!(x && u && x.s === u.stagione); // segno della stagione in corso
+      if (u && sg !== u.stagione) return json({ ok: true, visto: v }); // stagione vecchia: non conta
+      if (vale(v) && v.r >= r) return json({ ok: true, visto: v });
+      await DB.prepare("UPDATE giocatori SET visto = ? WHERE id = ?").bind(JSON.stringify({ s: sg, r }), b.id).run();
+      return json({ ok: true, visto: { s: sg, r } });
     }
     if (request.method === "POST" && via === "scommessa") {
       const b = await corpo(request);

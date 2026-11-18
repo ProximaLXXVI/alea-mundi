@@ -353,10 +353,14 @@
   ];
   // mondo sempre acceso: la base del conteggio si legge una volta all'apertura (quello che è successo mentre eri via);
   // mentre sei dentro al mondo e guardi, il segno si sposta da solo, così alla prossima visita contano solo le novità
-  const vistoLS = () => { try { return JSON.parse(localStorage.getItem("alea.visto")) || null; } catch (e) { return null; } };
-  let base = vistoLS();
+  // il segno sta nel profilo (web/js/utente.js, Andrea 18/11): visto dal telefono vale anche sul PC
+  const stag = () => SITO() && SITO().stagione && SITO().stagione();
+  const vistoP = () => (U() && U().visto ? U().visto(stag()) : null);
+  let base = vistoP(), aperto0 = false;
+  // il profilo arriva dopo l'avvio: se lì il segno è più avanti (visto da un altro dispositivo), vale quello
+  setTimeout(() => { if (U()) U().on(() => { if (aperto0) return; const v = vistoP(); if (v && (!base || base.s !== v.s || v.r > base.r)) base = v; }); }, 0);
   const visto = () => base;
-  const segna = (st, sito) => { try { localStorage.setItem("alea.visto", JSON.stringify({ s: sito && sito.stagione(), r: st.round })); } catch (e) { /* niente */ } };
+  const segna = (st, sito) => { if (U() && U().segnaVisto) U().segnaVisto(sito && sito.stagione(), st.round); };
   setInterval(() => {
     const sito = SITO();
     if (!sito || !sito.diretta || !sito.diretta() || sito.libera() || document.hidden || !G.state) return;
@@ -435,7 +439,7 @@
     corpo.replaceChildren(...kids);
     cuBox.classList.remove("hidden");
     // letto: da adesso contano solo le notizie nuove
-    base = { s: sito && sito.stagione(), r: st.round };
+    base = { s: sito && sito.stagione(), r: st.round }; aperto0 = true;
     segna(st, sito);
     aggiornaCu();
   }
