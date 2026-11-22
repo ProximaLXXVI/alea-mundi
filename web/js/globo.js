@@ -92,6 +92,41 @@
   }
   const wrap180 = (x) => ((((x + 180) % 360) + 360) % 360) - 180;
 
+  // ---------- cartina fisica (Andrea 22/11: "al posto delle bandiere la cartina fisica") ----------
+  // Blue Marble della NASA (pubblico dominio, equirettangolare 4096x2048): sulle terre al posto delle bandiere, con i
+  // confini degli imperi sopra; sul mare (fondali) nello shader al posto del blu uniforme. Pulsante sotto lo zoom per
+  // tornare alle bandiere; la scelta resta nel browser.
+  const VISTA = "alea.globo.vista";
+  let fisica = true, terraOk = false, fondoOk = false;
+  try { fisica = localStorage.getItem(VISTA) !== "bandiere"; } catch (e) { /* niente */ }
+  const terra = new Image();
+  terra.onload = () => { terraOk = true; texKey = ""; det = null; render(); };
+  terra.src = "img/terra.jpg";
+  // stessa immagine nella texture del mare (unità 2), una volta sola
+  function caricaFondo() {
+    if (!gl || !terraOk || fondoOk) return;
+    let src = terra;
+    if (terra.naturalWidth > TW) { src = document.createElement("canvas"); src.width = TW; src.height = TH; src.getContext("2d").drawImage(terra, 0, 0, TW, TH); }
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, texFis);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    fondoOk = true;
+  }
+  function cambiaVista(v) {
+    fisica = !!v;
+    try { localStorage.setItem(VISTA, fisica ? "fisica" : "bandiere"); } catch (e) { /* niente */ }
+    texKey = ""; det = null;
+    const b = document.getElementById("bVista");
+    if (b) titoloVista(b);
+    render();
+  }
+  function titoloVista(b) {
+    let en = false;
+    try { en = (localStorage.getItem("alea.lang") || (/^it/i.test(navigator.language || "") ? "it" : "en")) === "en"; } catch (e) { /* niente */ }
+    const t = fisica ? (en ? "Show flags" : "Mostra le bandiere") : (en ? "Show physical map" : "Mostra la cartina fisica");
+    b.title = t; b.setAttribute("aria-label", t); b.setAttribute("aria-pressed", String(!fisica));
+  }
+
   // ---------- planisfero con le bandiere (texture) ----------
   // Una "finestra" equirettangolare: centro in longitudine c, mezza larghezza hw, latitudine in alto t, k pixel per grado.
   // Il planisfero intero è la finestra { c: 0, hw: 180, t: 90 }.
@@ -125,7 +160,16 @@
       return ![0, -360, 360].some((o) => a + o <= f.hw && a + o + s >= -f.hw);
     };
     const vis = list.filter((e) => !fuori(e));
-    for (const e of vis) {
+    const fis = fisica && terraOk;
+    if (fis) {
+      // cartina fisica ritagliata sulle terre (tutti gli imperi insieme, un solo disegno; ripetuta oltre l'antimeridiano)
+      C.beginPath(); for (const e of vis) path(e.geo);
+      C.save(); C.clip();
+      const x0 = (-180 - f.c + f.hw) * f.k, y = (f.t - 90) * f.k, iw = 360 * f.k, ih = 180 * f.k;
+      for (const dx of [0, -iw, iw]) { const x = x0 + dx; if (x < W && x + iw > 0) C.drawImage(terra, x, y, iw, ih); }
+      C.restore();
+    }
+    for (const e of fis ? [] : vis) {
       const fe = M.flagEntry(G.flagSrc(e.o));
       C.beginPath(); path(e.geo);
       if (!fe.ready) { manca = true; C.fillStyle = fe.dom || fe.avg || "#6a8a5a"; C.fill(); continue; }
@@ -142,14 +186,15 @@
     const piccolo = (e) => { const b = e.bb, w = b[1][0] >= b[0][0] ? b[1][0] - b[0][0] : b[1][0] + 360 - b[0][0]; return Math.max(w, b[1][1] - b[0][1]) * f.k < 14 * spessore; };
     for (const e of vis) {
       const pk = piccolo(e);
-      C.strokeStyle = pk ? "rgba(10,20,30,0.4)" : "rgba(10,20,30,0.75)"; C.lineWidth = pk ? spessore * 0.35 : spessore;
+      if (fis) { C.strokeStyle = pk ? "rgba(255,255,255,0.35)" : "rgba(255,255,255,0.6)"; C.lineWidth = pk ? spessore * 0.35 : spessore * 0.8; }
+      else { C.strokeStyle = pk ? "rgba(10,20,30,0.4)" : "rgba(10,20,30,0.75)"; C.lineWidth = pk ? spessore * 0.35 : spessore; }
       C.beginPath(); path(e.geo); C.stroke();
     }
     return manca;
   }
 
   // ---------- WebGL: la sfera ----------
-  let gl = null, glc = null, prog = null, U = {}, texBase = null, texDet = null, derivate = false;
+  let gl = null, glc = null, prog = null, U = {}, texBase = null, texDet = null, texFis = null, derivate = false;
   let TW = 4096, TH = 2048, texCv = null, texKey = "", texManca = false, texTimer = 0;
   let det = null, detCv = null, detTimer = 0; // det: { f, key, kScreen } finestra dipinta a piena risoluzione
   const VS = "attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}";
@@ -157,7 +202,7 @@
   // Per ogni pixel: tetto della terra sulla sfera esterna; se lì c'è mare, il raggio scende fino all'oceano e se attraversa
   // terra (5 campioni) disegna la parete laterale, più scura; sull'oceano l'ombra della terra verso il basso a destra.
   const FS = (der) => `${der ? "#extension GL_OES_standard_derivatives : enable\n" : ""}precision highp float;
-uniform vec2 res;uniform vec2 cen;uniform float R;uniform vec2 rot;uniform sampler2D tb;uniform sampler2D td;uniform vec4 db;uniform float don;uniform float H;
+uniform vec2 res;uniform vec2 cen;uniform float R;uniform vec2 rot;uniform sampler2D tb;uniform sampler2D td;uniform vec4 db;uniform float don;uniform float H;uniform sampler2D tf;uniform float fis;
 const float PI=3.14159265359;
 float cP,sP;bool sw;
 float wpi(float a){return a-2.*PI*floor((a+PI)/(2.*PI));}
@@ -185,6 +230,7 @@ void main(){
   vec3 vi=vec3(x,y,zi);vec2 qi=ll(vi);
   float d=length(vec2(x,y)-vec2(-.35,.35)),k=clamp((d-.1)/.9,0.,1.);
   vec3 sea=mix(vec3(.184,.561,.878),vec3(.043,.247,.541),k);
+  if(fis>.5){float uf=(qi.x+PI)/(2.*PI);if(sw)uf=fract(uf+.5)-.5;sea=texture2D(tf,vec2(uf,(PI/2.-qi.y)/PI)).rgb*mix(1.15,.8,k);}
   float xs=x-H*.9,ys=y+H*.9;vec4 om=camp(normalize(vec3(xs,ys,sqrt(max(0.,Ro*Ro-xs*xs-ys*ys)))));
   sea*=1.-.3*step(.5,om.a);
   ${der ? "vec2 g=vec2((qi.x+PI)/(2.*PI)*36.,qi.y*18./PI);if(sw)g.x=(fract((qi.x+PI)/(2.*PI)+.5)-.5)*36.;vec2 gg=abs(fract(g-.5)-.5)/fwidth(g);float gr=1.-min(min(gg.x,gg.y),1.);sea=mix(sea,vec3(1.),.06*gr);" : ""}
@@ -217,18 +263,18 @@ void main(){
     const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
     const loc = gl.getAttribLocation(prog, "p"); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-    for (const n of ["res", "cen", "R", "rot", "tb", "td", "db", "don", "H"]) U[n] = gl.getUniformLocation(prog, n);
+    for (const n of ["res", "cen", "R", "rot", "tb", "td", "db", "don", "H", "tf", "fis"]) U[n] = gl.getUniformLocation(prog, n);
     const max = gl.getParameter(gl.MAX_TEXTURE_SIZE) || 4096;
     TW = Math.min(4096, max); TH = TW / 2;
     const nuova = (unit, mip) => { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mip ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, mip ? gl.REPEAT : gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); return t; };
-    texBase = nuova(0, true); texDet = nuova(1, false);
-    gl.uniform1i(U.tb, 0); gl.uniform1i(U.td, 1);
+    texBase = nuova(0, true); texDet = nuova(1, false); texFis = nuova(2, true);
+    gl.uniform1i(U.tb, 0); gl.uniform1i(U.td, 1); gl.uniform1i(U.tf, 2);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
     const ext = gl.getExtension("EXT_texture_filter_anisotropic");
-    if (ext) { gl.activeTexture(gl.TEXTURE0); gl.texParameterf(gl.TEXTURE_2D, ext.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(ext.MAX_TEXTURE_MAX_ANISOTROPY_EXT))); }
+    if (ext) for (const u of [0, 2]) { gl.activeTexture(gl.TEXTURE0 + u); gl.texParameterf(gl.TEXTURE_2D, ext.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(ext.MAX_TEXTURE_MAX_ANISOTROPY_EXT))); }
     glc.addEventListener("webglcontextlost", (e) => { e.preventDefault(); gl = null; glc.style.display = "none"; texKey = ""; render(); });
     texCv = document.createElement("canvas"); texCv.width = TW; texCv.height = TH;
     return true;
@@ -302,6 +348,8 @@ void main(){
     gl.uniform2f(U.cen, (CX) * dpr, (CY) * dpr);
     gl.uniform1f(U.R, R);
     gl.uniform1f(U.H, elev());
+    caricaFondo();
+    gl.uniform1f(U.fis, fisica && fondoOk ? 1 : 0);
     gl.uniform2f(U.rot, (rot[0] * Math.PI) / 180, (rot[1] * Math.PI) / 180);
     const dOn = det && det.key === texKey;
     gl.uniform1f(U.don, dOn ? 1 : 0);
@@ -462,6 +510,14 @@ void main(){
       const x = document.createElement("button"); x.type = "button"; x.textContent = t; x.setAttribute("aria-label", lab); x.title = lab;
       x.onclick = () => zooma(zoomT * k);
       b.append(x);
+    }
+    // cartina fisica ↔ bandiere (solo con WebGL: senza, il globo resta a bandiere)
+    if (gl) {
+      const v = document.createElement("button"); v.type = "button"; v.id = "bVista";
+      if (window.GD_ICO) v.append(window.GD_ICO.el("mappa")); else v.textContent = "◐";
+      titoloVista(v);
+      v.onclick = () => cambiaVista(!fisica);
+      b.append(v);
     }
     document.body.append(b);
   }

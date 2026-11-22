@@ -27,6 +27,7 @@ cp("web/js/utente.js", "js/utente.js");
 cp("web/js/ui.js", "js/ui.js"); // menu ☰ e pulsante "Agisci" della nuova interfaccia // profilo dello spettatore: badge con nome e punti, scheda personale (Andrea 17/11)
 cp("web/js/adesso.js", "js/adesso.js"); // striscia "Adesso": azioni a tempo in volo (Andrea 16/11)
 cp("web/js/globo.js", "js/globo.js"); // vista globo (Andrea 17/11)
+cp("web/img/terra.jpg", "img/terra.jpg"); // cartina fisica del globo: Blue Marble NASA, pubblico dominio (Andrea 22/11)
 cp("web/js/simboli.js", "js/simboli.js");
 cp("web/js/monumenti.js", "js/monumenti.js");
 cp("web/js/icone.js", "js/icone.js"); // icone disegnate al posto delle emoji (Andrea 17/11)
@@ -100,6 +101,9 @@ fs.writeFileSync(path.join(DIST, "_headers"), `/*
   ! Cache-Control
   Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; img-src data:
   Cache-Control: public, max-age=86400
+/img/*
+  ! Cache-Control
+  Cache-Control: public, max-age=604800
 /dati/*
   ! Cache-Control
   Cache-Control: no-store
