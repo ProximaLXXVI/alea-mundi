@@ -435,7 +435,7 @@
       if (z >= 2.5) etichetta(X, P(s.ll), k, L(s.it + " chiuso", s.en + " closed"), 13, "#ff8a80", 1);
     }
     // trincee sui fronti: dal medio zoom
-    if (z >= 1.8) { const a = Math.min(1, (z - 1.8) / 0.8); for (const f of cache.fronti) trincea(X, f, k, a, P, now); }
+    if (z >= 1.8) { const a = Math.min(1, (z - 1.8) / 0.8); const sc = Pf ? Math.max(1, Math.min(4, z / 4)) : 1; for (const f of cache.fronti) trincea(X, f, k / sc, a, P, now); } // da vicino le trincee crescono
     // Andrea 22/11: "il singolo evento meno invadente ma su tutto il paese coinvolto (capodanno cinese: fuochi d'artificio
     // su tutto il territorio)". Niente simbolo grande né etichetta: piccoli effetti sparsi su tutti i territori
     // dell'impero, ognuno col suo ritmo. Il nome resta solo da molto vicino, piccolo.

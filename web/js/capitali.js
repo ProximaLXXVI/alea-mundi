@@ -181,27 +181,135 @@
     for (const id in own) if (own[id] === o && C[id] && (META[id] ? META[id].pop : 0) > bp) { best = id; bp = META[id] ? META[id].pop : 0; }
     return best;
   }
+  // ---------- immagine della città con la situazione di adesso (Andrea 22/11) ----------
+  // Base: illustrazione generata con Codex (web/img/capitali, build/capitali-ai.py): dedicata per le capitali grandi,
+  // dell'area culturale per le altre (2 varianti, scelta fissa per città). Sopra, esagerando un po' per farla "parlare":
+  // chi governa (bandiere e stendardi dell'impero, toni del regime), l'anno (dal 2060 droni e veicoli volanti, poi
+  // torri olografiche, poi megastrutture e un anello orbitale), guerra (fumo, bagliori), missile (incendi), nucleare
+  // (fungo, cielo bruciato, cenere), epidemia (foschia verde), ricostruzione (gru). In basso la data come in una foto.
+  const IMG = new Map();
+  function immagine(f) {
+    let e = IMG.get(f);
+    if (!e) { e = { img: new Image(), ok: false, attesa: [] }; e.img.onload = () => { e.ok = true; for (const fn of e.attesa.splice(0)) fn(); }; e.img.src = "img/capitali/" + f; IMG.set(f, e); }
+    return e;
+  }
+  function baseDi(id) {
+    const F = window.GD_FOTO || {};
+    if (F[id]) return F[id].f;
+    const M0 = (window.GEO_DATA && window.GEO_DATA.meta) || {}, sub = (M0[id] && M0[id].sub) || "", k = sub.replace(/[^A-Za-z]/g, "") || "Polynesia";
+    const n = semeDi(id) % 2, a = F[`a-${k}-${n}`] || F[`a-${k}-${1 - n}`];
+    return a ? a.f : null;
+  }
+  const MESI = EN ? ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"] : ["GEN", "FEB", "MAR", "APR", "MAG", "GIU", "LUG", "AGO", "SET", "OTT", "NOV", "DIC"];
+  function effetti(X, W, H, s, r) {
+    const grade = (col, a, modo) => { X.save(); X.globalCompositeOperation = modo || "source-over"; X.globalAlpha = a; X.fillStyle = col; X.fillRect(0, 0, W, H); X.restore(); };
+    // toni del regime
+    if (s.ideo === "com") { grade("#b0201a", 0.22, "multiply"); grade("#ff4030", 0.08, "overlay"); }
+    else if (s.ideo === "isl") { grade("#c99a4a", 0.25, "multiply"); grade("#1f7a4a", 0.06, "overlay"); }
+    else if (s.ideo === "mil" || s.ideo === "naz") { grade("#808080", 0.45, "saturation"); grade("#2a2f36", 0.35, "multiply"); }
+    else if (s.ideo === "mon") { grade("#e0b040", 0.18, "overlay"); }
+    // futuro: più va avanti l'anno, più tecnologia nel cielo e sulla città
+    const fut = Math.max(0, Math.min(1, (s.anno - 2060) / 180));
+    if (fut > 0.35) {
+      // torri olografiche e megastrutture (sagome slanciate con i bordi azzurri)
+      const n = Math.round(2 + fut * 6);
+      for (let i = 0; i < n; i++) {
+        const x = W * (0.08 + r() * 0.84), w = 10 + r() * 22, h = H * (0.45 + r() * 0.4 * fut), y = H * 0.82 - h;
+        const g = X.createLinearGradient(x, y, x + w, y); g.addColorStop(0, "rgba(160,220,255,0.55)"); g.addColorStop(0.5, "rgba(40,70,110,0.55)"); g.addColorStop(1, "rgba(120,200,255,0.4)");
+        X.fillStyle = g; X.beginPath(); X.moveTo(x, H * 0.82); X.lineTo(x + w * 0.3, y); X.lineTo(x + w * 0.7, y); X.lineTo(x + w, H * 0.82); X.closePath(); X.fill();
+        X.strokeStyle = "rgba(140,230,255,0.8)"; X.lineWidth = 1; X.stroke();
+      }
+    }
+    if (fut > 0.7) { X.strokeStyle = "rgba(200,230,255,0.45)"; X.lineWidth = 3; X.beginPath(); X.ellipse(W * 0.55, H * 0.05, W * 0.75, H * 0.16, -0.08, 0.1 * Math.PI, 0.95 * Math.PI); X.stroke(); }
+    if (fut > 0.05) {
+      for (let i = 0; i < 6 + fut * 40; i++) { const x = r() * W, y = H * (0.08 + r() * 0.45), l = 4 + r() * 8; X.strokeStyle = "rgba(255,255,255,0.35)"; X.lineWidth = 1; X.beginPath(); X.moveTo(x - l, y + 1); X.lineTo(x, y); X.stroke(); X.fillStyle = r() < 0.5 ? "#9fe6ff" : "#ffffff"; X.fillRect(x - 1.5, y - 1, 3, 2); }
+      grade("#4fa8ff", 0.08 * fut, "overlay");
+    }
+    // ricostruzione: gru sulla città
+    if (s.ricostr) for (let i = 0; i < 3; i++) { const x = W * (0.15 + r() * 0.7), y = H * (0.3 + r() * 0.2); X.strokeStyle = "rgba(255,200,40,0.9)"; X.lineWidth = 2; X.beginPath(); X.moveTo(x, H * 0.85); X.lineTo(x, y); X.lineTo(x + 50, y); X.moveTo(x - 14, y); X.lineTo(x, y); X.stroke(); X.lineWidth = 0.8; X.beginPath(); X.moveTo(x + 40, y); X.lineTo(x + 40, y + 24); X.stroke(); }
+    // guerra e attacchi
+    const fumo = (x, y, n, scuro) => { for (let k = 0; k < n; k++) { const rr = 8 + k * 3.2, yy = y - k * 11; X.fillStyle = `rgba(${scuro ? 30 : 70},${scuro ? 28 : 66},${scuro ? 26 : 62},${(0.55 - k * 0.025).toFixed(3)})`; X.beginPath(); X.arc(x + k * k * 0.35, yy, rr, 0, Math.PI * 2); X.fill(); } };
+    const fuoco = (x, y, R) => { const g = X.createRadialGradient(x, y, 1, x, y, R); g.addColorStop(0, "rgba(255,235,150,0.95)"); g.addColorStop(0.4, "rgba(255,120,30,0.7)"); g.addColorStop(1, "rgba(200,40,10,0)"); X.fillStyle = g; X.fillRect(x - R, y - R, R * 2, R * 2); };
+    if (s.colpita === 2) {
+      grade("#a04010", 0.45, "multiply"); grade("#ff8030", 0.18, "overlay");
+      const x = W * (0.3 + r() * 0.4), base = H * 0.7;
+      const g = X.createLinearGradient(0, base - H * 0.6, 0, base); g.addColorStop(0, "rgba(150,110,90,0.9)"); g.addColorStop(1, "rgba(255,150,60,0.9)");
+      X.fillStyle = g; X.fillRect(x - 9, base - H * 0.5, 18, H * 0.5);
+      for (let k = 0; k < 9; k++) { X.fillStyle = `rgba(${170 - k * 6},${120 - k * 5},${90 - k * 4},0.85)`; X.beginPath(); X.ellipse(x + (k - 4) * 12, base - H * 0.55, 34 - Math.abs(k - 4) * 3, 22, 0, 0, Math.PI * 2); X.fill(); }
+      fuoco(x, base - H * 0.55, 40);
+      for (let i = 0; i < 160; i++) { X.fillStyle = "rgba(60,55,50,0.5)"; X.fillRect(r() * W, r() * H, 1.5, 1.5); }
+    } else if (s.colpita === 1 || s.guerra) {
+      grade("#40342a", s.colpita ? 0.35 : 0.22, "multiply");
+      const n = s.colpita ? 4 : 2;
+      for (let i = 0; i < n; i++) { const x = W * (0.12 + r() * 0.76), y = H * (0.62 + r() * 0.15); fumo(x, y, 12, true); if (s.colpita || r() < 0.5) fuoco(x, y + 6, 22); }
+      if (s.guerra) for (let i = 0; i < 5; i++) { X.strokeStyle = "rgba(255,200,120,0.7)"; X.lineWidth = 1; const x = r() * W, y = H * (0.1 + r() * 0.3); X.beginPath(); X.moveTo(x, y); X.lineTo(x + 18, y - 8); X.stroke(); }
+    }
+    if (s.epidemia) { grade("#5aa040", 0.18, "overlay"); const g = X.createLinearGradient(0, H * 0.5, 0, H); g.addColorStop(0, "rgba(140,190,110,0)"); g.addColorStop(1, "rgba(140,190,110,0.35)"); X.fillStyle = g; X.fillRect(0, 0, W, H); }
+  }
+  function bandieraSu(X, src, x, y, h, verticale) {
+    const fe = window.GD && window.GD.map && window.GD.map.flagEntry ? window.GD.map.flagEntry(src) : null;
+    if (!fe || !fe.ready) return false;
+    if (verticale) {
+      // stendardo appeso: bandiera ruotata, con ombra e asta orizzontale in alto
+      const w = h * 0.42;
+      X.save(); X.translate(x, y); X.fillStyle = "rgba(0,0,0,0.35)"; X.fillRect(3, 3, w, h);
+      X.translate(w, 0); X.rotate(Math.PI / 2); X.drawImage(fe.lods[256] || fe.img, 0, 0, h, w); X.restore();
+      X.fillStyle = "#c9a040"; X.fillRect(x - 3, y - 2, w + 6, 3);
+      return true;
+    }
+    const w = h * fe.ar;
+    X.fillStyle = "#d9dde3"; X.fillRect(x - 1, y, 2, h * 2.6);
+    for (let i = 0; i < 6; i++) { const sx = (fe.img.naturalWidth || 300) / 6; X.drawImage(fe.lods[256] || fe.img, i * (256 / 6), 0, 256 / 6 + 0.5, Math.round(256 / fe.ar), x + 1 + i * (w / 6), y + Math.sin(i * 0.9) * h * 0.06 * (i / 5), w / 6 + 0.6, h); void sx; }
+    return true;
+  }
+  const cache2 = new Map();
   function foto(o, opz) {
     const G = window.GD.game, st = G.state, META = (window.GEO_DATA && window.GEO_DATA.meta) || {}, CEN = window.GD_CENTRI || {};
-    const id = capitaleDi(o); if (!id) return null;
-    const anno = (opz && opz.anno) || 2025 + (st.round || 0);
+    // la città del territorio indicato (se ha una capitale), altrimenti la capitale dell'impero
+    let id = opz && opz.id && C[opz.id] && st.owner[opz.id] === o ? opz.id : capitaleDi(o);
+    if (!id) return null;
+    const anno = 2025 + (st.round || 0);
     let ideo = "lib"; try { ideo = G.ideo(o) || "lib"; } catch (e) { /* niente */ }
-    const tech = window.GD_TECH ? window.GD_TECH.livello(o) : 0.4;
-    const mods = (st.mods && st.mods[o]) || [], r = st.round || 0;
-    const colpita = mods.some((m) => m.until >= r && /nucleare/i.test(m.label || "")) ? 2 : mods.some((m) => m.until >= r && /missile/i.test(m.label || "")) ? 1 : 0;
+    const mods = (st.mods && st.mods[o]) || [], r0 = st.round || 0, attivo = (re) => mods.some((m) => m.until >= r0 && re.test(m.label || ""));
+    const colpita = attivo(/nucleare/i) ? 2 : attivo(/missile/i) ? 1 : 0;
     let guerra = false; try { guerra = G.wars ? G.wars(o).length > 0 : false; } catch (e) { /* niente */ }
-    const m = META[id] || {}, ll = CEN[id] || [0, 0];
-    const s = { id, anno, ideo, tech: Math.round(tech * 10) / 10, cont: m.cont, lat: ll[1], mare: !!(m.sea && m.sea.length && m.sea[0][1] < 60) || id.length === 3 && (m.area || 0) < 30000, guerra, colpita };
-    const key = JSON.stringify(s);
-    if (cache.has(key)) return cache.get(key);
-    const cv = document.createElement("canvas"); cv.width = 360; cv.height = 200;
-    dipingi(cv, s);
-    cv.className = "capfoto";
-    cv.setAttribute("role", "img");
-    cv.setAttribute("aria-label", (EN ? "View of " : "Veduta di ") + nome(id) + ", " + anno);
-    const res = { cv, id, nome: nome(id), anno };
-    cache.set(key, res);
-    if (cache.size > 40) cache.delete(cache.keys().next().value);
+    const s = { id, o, anno, ideo, guerra, colpita, epidemia: attivo(/epidemia/i), ricostr: attivo(/ricostruzione/i), flag: G.flagSrc(o), straniero: G.founder ? G.founder(o) !== id && id !== o : id !== o };
+    const base = baseDi(id);
+    const key = JSON.stringify(s) + "|" + base;
+    if (cache2.has(key)) return cache2.get(key);
+    const cv = document.createElement("canvas"); cv.width = 640; cv.height = 360;
+    cv.className = "capfoto"; cv.setAttribute("role", "img");
+    const titolo = (EN ? "View of " : "Veduta di ") + nome(id) + ", " + anno;
+    cv.setAttribute("aria-label", titolo);
+    const disegna = () => {
+      const X = cv.getContext("2d"), W = cv.width, H = cv.height, r = rng(semeDi(id + "|" + Math.floor(anno / 10)));
+      const e = base && immagine(base);
+      if (e && e.ok) X.drawImage(e.img, 0, 0, W, H);
+      else {
+        const m = META[id] || {}, ll = CEN[id] || [0, 0];
+        const tmp = document.createElement("canvas"); tmp.width = 360; tmp.height = 200;
+        dipingi(tmp, { id, anno, ideo, tech: 0.5, cont: m.cont, lat: ll[1], mare: !!(m.sea && m.sea.length && m.sea[0][1] < 60), guerra, colpita });
+        X.drawImage(tmp, 0, 0, W, H);
+        if (e && !e.ok) e.attesa.push(disegna);
+      }
+      effetti(X, W, H, s, r);
+      // bandiere di chi governa: due stendardi appesi e una bandiera in alto a destra
+      const ok = bandieraSu(X, s.flag, W - 86, 18, 26, false);
+      if (ok && (s.straniero || ideo === "com" || ideo === "mil" || ideo === "naz" || ideo === "isl" || ideo === "mon")) { bandieraSu(X, s.flag, 22, 0, 70, true); bandieraSu(X, s.flag, W - 54, 0, 70, true); }
+      if (!ok) setTimeout(disegna, 500);
+      // data come in una foto
+      const m = window.GD_SITO && window.GD_SITO.mese ? window.GD_SITO.mese() : null;
+      X.font = "600 15px ui-monospace, Consolas, monospace"; X.fillStyle = "rgba(255,170,60,0.95)"; X.shadowColor = "rgba(0,0,0,0.8)"; X.shadowBlur = 3;
+      X.fillText((m != null ? MESI[m] + " " : "") + anno, 14, H - 14); X.shadowBlur = 0;
+      // vignettatura
+      const vg = X.createRadialGradient(W / 2, H / 2, H * 0.35, W / 2, H / 2, W * 0.7); vg.addColorStop(0, "rgba(0,0,0,0)"); vg.addColorStop(1, "rgba(0,0,0,0.4)");
+      X.fillStyle = vg; X.fillRect(0, 0, W, H);
+    };
+    disegna();
+    const sotto = s.straniero ? (EN ? ` · under ${G.name(o)}` : ` · sotto ${G.name(o)}`) : "";
+    const res = { cv, id, nome: nome(id) + sotto, anno };
+    cache2.set(key, res);
+    if (cache2.size > 30) cache2.delete(cache2.keys().next().value);
     return res;
   }
   window.GD_CAPITALI = { nome, capitaleDi, foto, _dipingi: dipingi };

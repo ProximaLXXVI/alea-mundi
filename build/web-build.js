@@ -29,6 +29,10 @@ cp("web/js/adesso.js", "js/adesso.js"); // striscia "Adesso": azioni a tempo in 
 cp("web/js/globo.js", "js/globo.js"); // vista globo (Andrea 17/11)
 cp("web/js/tecnologie.js", "js/tecnologie.js"); // tecnologie dei paesi e satelliti (Andrea 22/11)
 cp("web/js/capitali.js", "js/capitali.js"); // capitali e veduta della capitale nella scheda (Andrea 22/11)
+// immagini delle capitali (build/capitali-ai.py) e rilievo ad alta risoluzione per lo zoom (build/rilievo-tasselli.py)
+if (fs.existsSync(path.join(ROOT, "web/js/capitali-foto.js"))) cp("web/js/capitali-foto.js", "js/capitali-foto.js");
+if (fs.existsSync(path.join(ROOT, "web/img/capitali"))) cpDir(path.join(ROOT, "web/img/capitali"), "img/capitali", (f) => f.endsWith(".jpg"));
+for (const L of ["3", "4", "5"]) if (fs.existsSync(path.join(ROOT, "web/img/rilievo", L))) cpDir(path.join(ROOT, "web/img/rilievo", L), "img/rilievo/" + L, (f) => f.endsWith(".jpg"));
 cp("web/img/terra.jpg", "img/terra.jpg"); // cartina fisica del globo: Blue Marble NASA, pubblico dominio (Andrea 22/11)
 cp("web/js/simboli.js", "js/simboli.js");
 cp("web/js/monumenti.js", "js/monumenti.js");

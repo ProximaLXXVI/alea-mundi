@@ -13,7 +13,7 @@
   const GD = window.GD, G = GD.game, M = GD.map, CEN = window.GD_CENTRI || {};
   const KEY = "alea.globo";
   let on = false, cv = null, X = null, w = 0, h = 0, dpr = 1;
-  const ZMIN = 0.8, ZMAX = 8;
+  const ZMIN = 0.8, ZMAX = 40; // Andrea 22/11: zoom fino a vedere montagne e trincee da vicino (prima 8)
   // centro verticale del globo: a metà schermo, oppure (Andrea 17/11: "non vedo più niente") a metà dello spazio libero
   // sopra la barra della battaglia quando c'è; ci arriva in modo morbido
   // anche in orizzontale: con la scheda del paese a sinistra (PC) il globo si sposta nello spazio libero a destra;
@@ -127,6 +127,37 @@
     b.title = t; b.setAttribute("aria-label", t); b.setAttribute("aria-pressed", String(!fisica));
   }
 
+  // ---------- rilievo ad alta risoluzione (build/rilievo-tasselli.py) ----------
+  // Tasselli equirettangolari 675x675 in img/rilievo/<L>/<x>-<y>.jpg: livello 3 = 15 px/grado, 4 = 30, 5 = 60.
+  // Colori della Blue Marble, rilievo e fiumi di Natural Earth. Si caricano solo quelli della zona inquadrata da vicino.
+  const TAS = new Map(), PXG = { 3: 15, 4: 30, 5: 60 };
+  let tasTimer = 0, forzaDet = false;
+  function tassello(L, x, y) {
+    const k = L + "/" + x + "-" + y;
+    let t = TAS.get(k);
+    if (!t) {
+      t = { img: new Image(), ok: false };
+      t.img.onload = () => { t.ok = true; clearTimeout(tasTimer); tasTimer = setTimeout(() => { forzaDet = true; forseDettaglio(); }, 250); }; // il dettaglio vecchio resta finché il nuovo è pronto
+      t.img.src = "img/rilievo/" + k + ".jpg";
+      TAS.set(k, t);
+      if (TAS.size > 160) TAS.delete(TAS.keys().next().value);
+    }
+    return t;
+  }
+  function tasselli(C, W, H, f) {
+    const L = f.k <= 18 ? 3 : f.k <= 36 ? 4 : 5, nx = 2 ** L, ny = 2 ** (L - 1), tw = 360 / nx, th = 180 / ny;
+    const bot = f.t - H / f.k, i0 = Math.floor((f.c - f.hw + 180) / tw), i1 = Math.floor((f.c + f.hw + 180) / tw);
+    const j0 = Math.max(0, Math.floor((90 - f.t) / th)), j1 = Math.min(ny - 1, Math.floor((90 - bot) / th));
+    let manca = false;
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+      const t = tassello(L, ((i % nx) + nx) % nx, j);
+      if (!t.ok) { manca = true; continue; }
+      const x = (-180 + i * tw - f.c + f.hw) * f.k, y = (f.t - (90 - j * th)) * f.k;
+      C.drawImage(t.img, x, y, tw * f.k + 0.6, th * f.k + 0.6);
+    }
+    return manca;
+  }
+
   // ---------- planisfero con le bandiere (texture) ----------
   // Una "finestra" equirettangolare: centro in longitudine c, mezza larghezza hw, latitudine in alto t, k pixel per grado.
   // Il planisfero intero è la finestra { c: 0, hw: 180, t: 90 }.
@@ -167,6 +198,7 @@
       C.save(); C.clip();
       const x0 = (-180 - f.c + f.hw) * f.k, y = (f.t - 90) * f.k, iw = 360 * f.k, ih = 180 * f.k;
       for (const dx of [0, -iw, iw]) { const x = x0 + dx; if (x < W && x + iw > 0) C.drawImage(terra, x, y, iw, ih); }
+      if (f.k > (TW / 360) * 1.15) manca = tasselli(C, W, H, f) || manca; // da vicino: rilievo ad alta risoluzione
       C.restore();
     }
     for (const e of fis ? [] : vis) {
@@ -314,7 +346,8 @@ void main(){
     const m = 0.12;
     const hw = Math.min(180, a * (1 + m) + 1), t = Math.min(90, lb + (lb - la) * m + 0.5), bot = Math.max(-90, la - (lb - la) * m - 0.5);
     const kScreen = (R * dpr * Math.PI) / 180; // pixel di schermo per grado al centro
-    const k = Math.min(kScreen * 1.1, 2048 / (2 * hw), 2048 / (t - bot));
+    const DM = gl ? Math.min(4096, gl.getParameter(gl.MAX_TEXTURE_SIZE) || 2048) : 2048; // dettaglio più grande: più nitido da vicino
+    const k = Math.min(kScreen * 1.1, DM / (2 * hw), DM / (t - bot));
     return { c: c[0], hw, t, bot, k, kScreen };
   }
   function coperta(f) {
@@ -322,13 +355,15 @@ void main(){
     const d = det.f;
     return Math.abs(wrap180(f.c - d.c)) + f.hw <= d.hw + 0.01 && f.t <= d.t + 0.01 && f.bot >= d.t - d.H / d.k - 0.01 && d.k >= Math.min(f.kScreen * 0.75, 2048 / (2 * d.hw));
   }
+  // un solo controllo in attesa alla volta: i ridisegni continui (mezzi, bandiere, satelliti) non lo rimandano all'infinito
   function forseDettaglio() {
-    clearTimeout(detTimer);
-    if (!gl || zoom < 1.8) return;
+    if (detTimer || !gl || zoom < 1.8) return;
     detTimer = setTimeout(() => {
+      detTimer = 0;
       if (!on || !gl || anim || dragging || performance.now() - lastTouch < 250) return forseDettaglio();
       const f = finestraVista();
-      if (!f || f.k < (TW / 360) * 1.3 || coperta(f)) return;
+      if (!f || f.k < (TW / 360) * 1.3 || (!forzaDet && coperta(f))) return;
+      forzaDet = false;
       const W = Math.max(2, Math.ceil(2 * f.hw * f.k)), H = Math.max(2, Math.ceil((f.t - f.bot) * f.k));
       if (!detCv) detCv = document.createElement("canvas");
       detCv.width = W; detCv.height = H;

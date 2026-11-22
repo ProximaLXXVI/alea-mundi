@@ -917,7 +917,7 @@
     void p;
     kids.push(num);
     // veduta della capitale oggi (web/js/capitali.js): cambia con anno, regime, tecnologie, guerre
-    const cf = window.GD_CAPITALI && window.GD_CAPITALI.foto(o);
+    const cf = window.GD_CAPITALI && window.GD_CAPITALI.foto(o, { id });
     if (cf) {
       const fig = el("figure", "capfig");
       fig.append(cf.cv, el("figcaption", null, `${cf.nome} · ${meseMondo ? meseMondo() || anno(st.round) : anno(st.round)}`));
