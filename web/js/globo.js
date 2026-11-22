@@ -552,12 +552,12 @@ void main(){
     });
   }
 
-  // bandierine (Andrea 22/11): sopra ogni territorio la sua bandiera vera, piccola; con la cartina fisica.
+  // bandierine (Andrea 22/11): sopra ogni territorio la bandiera attuale di chi lo possiede ("se la Russia conquista l'Italia
+  // ci dovrà essere la bandiera russa"), piccola; con la cartina fisica.
   // Prima i territori più grandi; quelle che si sovrappongono a una già messa si saltano (avvicinando ne compaiono di più).
   let ordine = null, miniTimer = 0;
   const META = (window.GEO_DATA && window.GEO_DATA.meta) || {};
   const mini = new Map();
-  function bandieraVera(id) { const m = META[id]; return (m && window.FLAG_DATA && window.FLAG_DATA[m.f]) || GD.fallbackFlag(id); }
   function miniImg(src) {
     let c = mini.get(src);
     if (c) return c;
@@ -580,7 +580,8 @@ void main(){
       if (m && m.cat === "ind" && m.parent && own[id] === own[m.parent]) continue;
       const p = punto(proj, CEN[id]);
       if (!p) continue;
-      const img = miniImg(bandieraVera(id));
+      if (own[id] == null) continue;
+      const img = miniImg(G.flagSrc(own[id]));
       if (!img) { manca = true; continue; }
       const fw2 = fh * (img.width / img.height), x = p[0] - fw2 / 2, y = p[1] - fh / 2;
       if (presi.some((r) => x < r[2] + 3 && x + fw2 > r[0] - 3 && y < r[3] + 3 && y + fh > r[1] - 3)) continue;
