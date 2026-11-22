@@ -367,17 +367,44 @@ void main(){
     stars = null; bgR = -1; det = null;
     render();
   }
+  // Spazio realistico (Andrea 22/11: "un blu profondo per simulare lo spazio e le stelle realistiche"): fondo quasi nero
+  // con un velo di blu profondo, Via Lattea come fascia diagonale tenue (nubi di gas e migliaia di stelline), stelle di
+  // tre grandezze con i colori veri (bianco-azzurre, bianche, gialline, arancio), le più luminose con un piccolo alone e
+  // le punte di diffrazione. Tutto disegnato una volta su una tela a parte.
   function cielo() {
-    // stelle disegnate una volta su una tela a parte
     const c = document.createElement("canvas"); c.width = cv.width; c.height = cv.height;
-    const x = c.getContext("2d"), n = Math.round((w * h) / 2600);
+    const x = c.getContext("2d"), W = c.width, H = c.height, area = (w * h) / 1e6;
     let s = 7;
     const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-    const g = x.createRadialGradient(c.width / 2, c.height / 2, 0, c.width / 2, c.height / 2, Math.max(c.width, c.height) * 0.75);
-    g.addColorStop(0, "#14205a"); g.addColorStop(1, "#060a24");
-    x.fillStyle = g; x.fillRect(0, 0, c.width, c.height);
-    for (let i = 0; i < n; i++) { x.globalAlpha = 0.25 + rnd() * 0.6; x.fillStyle = "#fff"; x.beginPath(); x.arc(rnd() * c.width, rnd() * c.height, (rnd() * 1.1 + 0.3) * dpr, 0, Math.PI * 2); x.fill(); }
-    x.globalAlpha = 1;
+    const g = x.createRadialGradient(W * 0.5, H * 0.55, 0, W * 0.5, H * 0.55, Math.max(W, H) * 0.8);
+    g.addColorStop(0, "#0b1433"); g.addColorStop(0.55, "#050a1c"); g.addColorStop(1, "#020409");
+    x.fillStyle = g; x.fillRect(0, 0, W, H);
+    // Via Lattea: fascia diagonale con nubi tenui
+    const ang = -0.42, cxm = W * 0.5, cym = H * 0.45, lung = Math.hypot(W, H), larg = Math.min(W, H) * 0.22;
+    x.save(); x.translate(cxm, cym); x.rotate(ang);
+    for (let i = 0; i < 90; i++) {
+      const px = (rnd() - 0.5) * lung, py = (rnd() + rnd() + rnd() - 1.5) * larg * 0.6, r = larg * (0.25 + rnd() * 0.5);
+      const ng = x.createRadialGradient(px, py, 0, px, py, r), tinta = rnd() < 0.7 ? "120,140,200" : rnd() < 0.5 ? "200,170,210" : "150,190,220";
+      ng.addColorStop(0, `rgba(${tinta},${(0.025 + rnd() * 0.03).toFixed(3)})`); ng.addColorStop(1, `rgba(${tinta},0)`);
+      x.fillStyle = ng; x.fillRect(px - r, py - r, r * 2, r * 2);
+    }
+    // polvere scura che spezza la fascia
+    for (let i = 0; i < 25; i++) { const px = (rnd() - 0.5) * lung, py = (rnd() - 0.5) * larg * 0.3, r = larg * (0.1 + rnd() * 0.2); const dg = x.createRadialGradient(px, py, 0, px, py, r); dg.addColorStop(0, "rgba(2,4,10,0.35)"); dg.addColorStop(1, "rgba(2,4,10,0)"); x.fillStyle = dg; x.fillRect(px - r, py - r, r * 2, r * 2); }
+    // stelline fitte nella fascia
+    for (let i = 0; i < 2600 * area; i++) { const px = (rnd() - 0.5) * lung, py = (rnd() + rnd() + rnd() + rnd() - 2) * larg * 0.45; x.fillStyle = `rgba(225,232,255,${(0.15 + rnd() * 0.35).toFixed(2)})`; x.fillRect(px, py, dpr * 0.8, dpr * 0.8); }
+    x.restore();
+    // stelle: tante deboli, alcune medie, poche luminose; colore secondo la temperatura
+    const COL = [[170, 195, 255], [205, 220, 255], [255, 255, 255], [255, 244, 225], [255, 222, 180], [255, 196, 150]];
+    const tinta = () => COL[Math.min(COL.length - 1, Math.floor(Math.pow(rnd(), 1.6) * COL.length + (rnd() < 0.5 ? 0 : 1)))];
+    for (let i = 0; i < 900 * area; i++) { const c0 = tinta(); x.fillStyle = `rgba(${c0[0]},${c0[1]},${c0[2]},${(0.25 + rnd() * 0.45).toFixed(2)})`; x.fillRect(rnd() * W, rnd() * H, dpr * 0.9, dpr * 0.9); }
+    for (let i = 0; i < 160 * area; i++) { const c0 = tinta(), px = rnd() * W, py = rnd() * H; x.fillStyle = `rgba(${c0[0]},${c0[1]},${c0[2]},${(0.6 + rnd() * 0.4).toFixed(2)})`; x.beginPath(); x.arc(px, py, (0.7 + rnd() * 0.6) * dpr, 0, Math.PI * 2); x.fill(); }
+    for (let i = 0; i < 14 * area; i++) {
+      const c0 = tinta(), px = rnd() * W, py = rnd() * H, r = (1.1 + rnd() * 0.8) * dpr;
+      const hg = x.createRadialGradient(px, py, 0, px, py, r * 6); hg.addColorStop(0, `rgba(${c0[0]},${c0[1]},${c0[2]},0.35)`); hg.addColorStop(1, `rgba(${c0[0]},${c0[1]},${c0[2]},0)`);
+      x.fillStyle = hg; x.fillRect(px - r * 6, py - r * 6, r * 12, r * 12);
+      x.strokeStyle = `rgba(${c0[0]},${c0[1]},${c0[2]},0.35)`; x.lineWidth = 0.6 * dpr; x.beginPath(); x.moveTo(px - r * 5, py); x.lineTo(px + r * 5, py); x.moveTo(px, py - r * 5); x.lineTo(px, py + r * 5); x.stroke();
+      x.fillStyle = "#fff"; x.beginPath(); x.arc(px, py, r, 0, Math.PI * 2); x.fill();
+    }
     return c;
   }
   function sfondo(C, R) {
@@ -385,10 +412,11 @@ void main(){
     C.setTransform(1, 0, 0, 1, 0, 0);
     C.drawImage(stars, 0, 0);
     C.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // atmosfera: bordo azzurro sottile e luminoso (come nelle foto dallo spazio) e un alone tenue che si spegne presto
     const cx = CX, cy = CY;
-    const halo = C.createRadialGradient(cx, cy, R * 0.9, cx, cy, R * 1.22);
-    halo.addColorStop(0, "rgba(80,170,255,0.55)"); halo.addColorStop(1, "rgba(80,170,255,0)");
-    C.fillStyle = halo; C.beginPath(); C.arc(cx, cy, R * 1.22, 0, Math.PI * 2); C.fill();
+    const halo = C.createRadialGradient(cx, cy, R * 0.97, cx, cy, R * 1.12);
+    halo.addColorStop(0, "rgba(120,190,255,0.55)"); halo.addColorStop(0.25, "rgba(80,160,255,0.28)"); halo.addColorStop(1, "rgba(60,120,255,0)");
+    C.fillStyle = halo; C.beginPath(); C.arc(cx, cy, R * 1.12, 0, Math.PI * 2); C.fill();
   }
 
   function render() { if (on && !raf) raf = requestAnimationFrame(disegna); }
@@ -427,7 +455,8 @@ void main(){
       if (hovO != null && hovO !== spot && !inFw(hovO)) evidenzia(hovO, "rgba(255,255,255,0.95)", "rgba(255,255,255,0.12)", 2);
       if (spot != null && !inFw(spot)) evidenzia(spot, "#ffd36b", "rgba(255,211,107,0.16)", 3);
       if (fw) { bordo(fw[0], "#ff9466", 2.4); bordo(fw[1], "#62d9e0", 2.4); }
-      if (fisica && terraOk) bandierine(proj, R);
+      if (fisica && terraOk) bandierine(proj, R, now); else colpi = [];
+      satelliti(now);
     } else disegna2d(now, R, proj, path, fw);
     // tratte commerciali sul globo (web/js/rotte.js): navi, aerei, convogli; quelli dietro la Terra non si vedono
     if (window.GD_ROTTE && window.GD_ROTTE.drawGlobe) { const c = proj.invert([CX, CY]); if (c) window.GD_ROTTE.drawGlobe(X, { proj, c, R, now, fight: !!fw }); }
@@ -490,13 +519,13 @@ void main(){
     });
     const fine = (e) => {
       pts.delete(e.pointerId);
-      if (drag && drag.moved < 5 && pts.size === 0 && onClick) onClick(trova(e.clientX, e.clientY), e);
+      if (drag && drag.moved < 5 && pts.size === 0 && onClick) onClick(bandieraIn(e.clientX, e.clientY) || trova(e.clientX, e.clientY), e);
       if (!pts.size) { drag = null; dragging = false; }
       lastTouch = performance.now(); render();
     };
     cv.addEventListener("pointerup", fine);
     cv.addEventListener("pointercancel", fine);
-    cv.addEventListener("pointerleave", () => { if (hovO != null) { hovO = null; render(); } if (onHover) onHover(null); });
+    cv.addEventListener("pointerleave", () => { clearTimeout(hovT); hovF = null; if (hovO != null) { hovO = null; render(); } if (onHover) onHover(null); });
     // trackpad (Andrea 17/11: "lo zoom dal trackpad è difficile"): due dita = gira il globo, pizzico = zoom;
     // rotella del mouse (scatti grossi o a righe) = zoom a passi morbidi
     cv.addEventListener("wheel", (e) => {
@@ -541,12 +570,20 @@ void main(){
     for (const id in feats) if (G.state.owner[id] != null && d3.geoContains(feats[id], ll)) return id;
     return null;
   }
-  let hv = 0, hovO = null;
+  let hv = 0, hovO = null, hovF = null, hovT = 0;
+  // bandierina sotto il puntatore (le ultime disegnate stanno sopra)
+  function bandieraIn(x, y) { for (let i = colpi.length - 1; i >= 0; i--) { const c = colpi[i]; if (x >= c[0] && x <= c[2] && y >= c[1] && y <= c[3]) return c[4]; } return null; }
   function hover(e) {
     if (hv) return;
     hv = requestAnimationFrame(() => {
       hv = 0;
-      const id = trova(e.clientX, e.clientY), o = id != null ? G.state.owner[id] : null;
+      // Andrea 22/11: "se miri la bandiera si apre la tendina del paese": fermo ~0,3 s sulla bandierina → scheda da sinistra
+      const f = bandieraIn(e.clientX, e.clientY);
+      if (f !== hovF) {
+        hovF = f; clearTimeout(hovT); cv.style.cursor = f ? "pointer" : "grab"; render();
+        if (f && window.GD_SITO && window.GD_SITO.schedaFerma) hovT = setTimeout(() => { if (hovF === f) window.GD_SITO.schedaFerma(f); }, 280);
+      }
+      const id = f || trova(e.clientX, e.clientY), o = id != null ? G.state.owner[id] : null;
       if (o !== hovO) { hovO = o; render(); }
       if (onHover) onHover(id, e);
     });
@@ -568,30 +605,101 @@ void main(){
     mini.set(src, c);
     return c;
   }
-  function bandierine(proj, R) {
+  // Andrea 22/11: "le bandiere con l'asta, piantate, modello simile ad aerei, navi e treni": asta metallica con pomolo
+  // dorato piantata sul centro del territorio (ombra a terra), telo attaccato in cima che sventola (strisce spostate da
+  // un'onda, con pieghe chiare e scure). Da lontano il telo è fermo (meno lavoro); quella puntata col mouse si ingrandisce.
+  let colpi = []; // [x0, y0, x1, y1, id] delle bandierine disegnate, per mouse e tocchi
+  function bandierine(proj, R, now) {
     geo();
     if (!ordine) ordine = Object.keys(feats).filter((id) => CEN[id]).sort((a, b) => d3.geoArea(feats[b]) - d3.geoArea(feats[a]));
-    const fh = Math.max(7, Math.min(16, R * 0.022)), presi = [];
+    const fh0 = Math.max(7, Math.min(15, R * 0.02)), presi = [], disegna = [];
     let manca = false;
     const own = G.state.owner;
     for (const id of ordine) {
       // regioni indipendentiste ancora dentro il paese madre (Scozia, Padania…): niente bandierina finché non si staccano
       const m = META[id];
       if (m && m.cat === "ind" && m.parent && own[id] === own[m.parent]) continue;
+      if (own[id] == null) continue;
       const p = punto(proj, CEN[id]);
       if (!p) continue;
-      if (own[id] == null) continue;
       const img = miniImg(G.flagSrc(own[id]));
       if (!img) { manca = true; continue; }
-      const fw2 = fh * (img.width / img.height), x = p[0] - fw2 / 2, y = p[1] - fh / 2;
-      if (presi.some((r) => x < r[2] + 3 && x + fw2 > r[0] - 3 && y < r[3] + 3 && y + fh > r[1] - 3)) continue;
-      presi.push([x, y, x + fw2, y + fh]);
-      X.fillStyle = "rgba(0,0,0,0.35)"; X.fillRect(x + 1, y + 1.5, fw2, fh);
-      X.drawImage(img, x, y, fw2, fh);
-      X.strokeStyle = "rgba(255,255,255,0.7)"; X.lineWidth = 0.8; X.strokeRect(x, y, fw2, fh);
+      const su = id === hovF, fh = fh0 * (su ? 1.35 : 1), fw = fh * (img.width / img.height), asta = fh * 2.1;
+      const x0 = p[0] - 1, y0 = p[1] - asta, box = [x0 - 2, y0 - 3, x0 + fw + 3, p[1] + 2];
+      if (!su && presi.some((r) => box[0] < r[2] + 2 && box[2] > r[0] - 2 && box[1] < r[3] && box[3] > r[1])) continue;
+      presi.push(box);
+      disegna.push({ id, p, img, fh, fw, asta, su, box });
+    }
+    // dall'alto in basso: quelle più in basso (più vicine) coprono le altre; la puntata per ultima
+    disegna.sort((a, b) => (a.su - b.su) || a.p[1] - b.p[1]);
+    colpi = [];
+    const onda = fh0 >= 9;
+    for (const d of disegna) {
+      const { p, img, fh, fw, asta } = d, px = p[0], top = p[1] - asta;
+      // ombra a terra e base
+      X.fillStyle = "rgba(0,0,0,0.35)"; X.beginPath(); X.ellipse(px + 2, p[1] + 0.5, 3.2, 1.1, 0, 0, Math.PI * 2); X.fill();
+      // asta metallica cilindrica
+      const ga = X.createLinearGradient(px - 1, 0, px + 1.2, 0); ga.addColorStop(0, "#6f747c"); ga.addColorStop(0.45, "#f2f4f7"); ga.addColorStop(1, "#5a5f67");
+      X.fillStyle = ga; X.fillRect(px - 0.8, top, 1.7, asta);
+      X.fillStyle = "#e8c45a"; X.beginPath(); X.arc(px + 0.05, top - 0.6, 1.4, 0, Math.PI * 2); X.fill();
+      // telo che sventola: strisce verticali spostate da un'onda che cresce allontanandosi dall'asta
+      const x0 = px + 0.9, y0 = top + 0.6;
+      if (onda || d.su) {
+        const n = 7, sw = img.width / n, w = fw / n, fase = now / 420 + (d.id.charCodeAt(0) + d.id.charCodeAt(1)) * 0.7;
+        for (let i = 0; i < n; i++) {
+          const k = i / (n - 1), dy = Math.sin(fase - i * 0.9) * fh * 0.09 * k;
+          X.drawImage(img, i * sw, 0, sw + 0.5, img.height, x0 + i * w, y0 + dy, w + 0.6, fh);
+          const lum = Math.cos(fase - i * 0.9) * 0.16 * k;
+          X.fillStyle = lum > 0 ? `rgba(255,255,255,${lum.toFixed(3)})` : `rgba(0,0,0,${(-lum).toFixed(3)})`;
+          X.fillRect(x0 + i * w, y0 + dy, w + 0.6, fh);
+        }
+      } else X.drawImage(img, x0, y0, fw, fh);
+      X.strokeStyle = d.su ? "rgba(255,211,107,0.95)" : "rgba(0,0,0,0.35)"; X.lineWidth = d.su ? 1.2 : 0.5; X.strokeRect(x0, y0, fw, fh);
+      colpi.push([d.box[0], d.box[1], d.box[2], d.box[3], d.id]);
     }
     // bandiere ancora in arrivo: un nuovo disegno tra poco (una volta sola)
     if (manca && !miniTimer) miniTimer = setTimeout(() => { miniTimer = 0; render(); }, 600);
+  }
+
+  // satelliti e stazioni orbitali (web/js/tecnologie.js): in orbita intorno al globo, nascosti quando passano dietro.
+  // Modellini disegnati una volta (corpo dorato, pannelli solari blu) e solo ruotati.
+  let SAT = null, orb = { t: 0, l: [] };
+  function modelliSat() {
+    if (SAT) return SAT;
+    const mk = (w, h, f) => { const c = document.createElement("canvas"); c.width = w * 4; c.height = h * 4; const x = c.getContext("2d"); x.scale(4, 4); f(x); return c; };
+    const pannello = (x, px, py, w, h) => { const g = x.createLinearGradient(px, py, px, py + h); g.addColorStop(0, "#3b6fd0"); g.addColorStop(1, "#16336e"); x.fillStyle = g; x.fillRect(px, py, w, h); x.strokeStyle = "rgba(200,220,255,0.45)"; x.lineWidth = 0.15; x.beginPath(); for (let i = 1; i < w / 1.2; i++) { x.moveTo(px + i * 1.2, py); x.lineTo(px + i * 1.2, py + h); } x.moveTo(px, py + h / 2); x.lineTo(px + w, py + h / 2); x.stroke(); };
+    SAT = {
+      sat: mk(20, 6, (x) => { pannello(x, 0, 1.5, 7, 3); pannello(x, 13, 1.5, 7, 3); x.fillStyle = "#8a8f98"; x.fillRect(6.5, 2.8, 7, 0.4); const g = x.createLinearGradient(0, 1, 0, 5); g.addColorStop(0, "#f6dc8a"); g.addColorStop(1, "#a87a1e"); x.fillStyle = g; x.fillRect(8, 1, 4, 4); x.fillStyle = "#eee"; x.beginPath(); x.arc(10, 3, 0.9, 0, 7); x.fill(); }),
+      stazione: mk(28, 16, (x) => { for (const [px, py] of [[0, 1], [0, 10], [19, 1], [19, 10]]) pannello(x, px, py, 9, 5); x.fillStyle = "#b9bec6"; x.fillRect(8.6, 7.4, 10.8, 1.2); x.fillRect(13.4, 2, 1.2, 12); const g = x.createLinearGradient(0, 5, 0, 11); g.addColorStop(0, "#ffffff"); g.addColorStop(1, "#9aa1ab"); x.fillStyle = g; x.fillRect(11, 5.5, 6, 5); }),
+    };
+    return SAT;
+  }
+  function satelliti(now) {
+    if (!window.GD_TECH) return;
+    if (now - orb.t > 2000) orb = { t: now, l: window.GD_TECH.orbite() };
+    if (!orb.l.length) return;
+    const M3 = modelliSat(), ruota = d3.geoRotation(rot), R = R0 * zoom, rad = Math.PI / 180;
+    const pos = (o, t) => {
+      const th = (o.fase + (t / 60000) * 360 * o.vel) * rad, i = o.inc * rad;
+      const lat = Math.asin(Math.sin(i) * Math.sin(th)), lon = o.nodo * rad + Math.atan2(Math.cos(i) * Math.sin(th), Math.cos(th));
+      const q = ruota([lon / rad, lat / rad]), l = q[0] * rad, f = q[1] * rad, k = R * (1 + o.alt);
+      const x = Math.cos(f) * Math.sin(l), y = -Math.sin(f), z = Math.cos(f) * Math.cos(l);
+      return { x: CX + k * x, y: CY + k * y, vis: z > 0 || (x * x + y * y) * (1 + o.alt) * (1 + o.alt) > 1 };
+    };
+    const sz = Math.max(9, Math.min(26, R * 0.03));
+    for (const o of orb.l) {
+      const a = pos(o, now);
+      if (!a.vis) continue;
+      // scia dell'orbita: arco corto e tenue dietro al satellite
+      X.strokeStyle = "rgba(200,225,255,0.18)"; X.lineWidth = 0.8; X.beginPath(); X.moveTo(a.x, a.y);
+      for (let j = 1; j <= 10; j++) { const b = pos(o, now - j * 900 / o.vel); if (!b.vis) break; X.lineTo(b.x, b.y); }
+      X.stroke();
+      const b = pos(o, now + 400), ang = Math.atan2(b.y - a.y, b.x - a.x) + Math.PI / 2;
+      const img = o.tipo === "stazione" ? M3.stazione : M3.sat, w = o.tipo === "stazione" ? sz * 1.6 : sz, h = (w * img.height) / img.width;
+      X.save(); X.translate(a.x, a.y); X.rotate(ang); X.drawImage(img, -w / 2, -h / 2, w, h); X.restore();
+      // riflesso del sole sui pannelli ogni tanto
+      if (((now / 1000 + o.fase) % 7) < 0.12) { X.fillStyle = "rgba(255,255,255,0.9)"; X.beginPath(); X.arc(a.x, a.y, 2.2, 0, Math.PI * 2); X.fill(); }
+    }
   }
 
   // gira il globo verso dei territori (battaglie, notizie, scheda dell'impero)

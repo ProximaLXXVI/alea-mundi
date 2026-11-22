@@ -78,21 +78,38 @@
   let cache = { key: "", fronti: [], chiusi: [], mondiali: null, feste: [] };
 
   // fronti delle guerre in corso: coppie di territori confinanti via terra con padroni in guerra tra loro
+  // Trincee (Andrea 22/11: "molto più realistiche e nei posti giusti, dove c'è uno scontro in atto o delle ostilità"):
+  // lungo il confine vero tra due territori confinanti di imperi in guerra, o tra i due dello scontro in corso.
+  // Il confine comune si ricava dalla topologia una volta per coppia (pochi punti: al massimo ~70 per tratto).
+  const confini = new Map();
+  function confine(a, b) {
+    const k = a < b ? a + "|" + b : b + "|" + a;
+    if (confini.has(k)) return confini.get(k);
+    let linee = [];
+    try {
+      const topo = window.GEO_DATA.topology, m = topojson.mesh(topo, topo.objects.countries, (x, y) => (x.id === a && y.id === b) || (x.id === b && y.id === a));
+      linee = (m && m.coordinates) || [];
+      linee = linee.map((l) => { const passo = Math.max(1, Math.ceil(l.length / 70)); return l.filter((_, i) => i % passo === 0 || i === l.length - 1); }).filter((l) => l.length > 1);
+    } catch (e) { linee = []; }
+    confini.set(k, linee);
+    return linee;
+  }
   function fronti() {
     const st = G.state, own = st.owner, out = [], visti = new Set();
     if (!G.atWar) return out;
+    const fw = M.fightOwners ? M.fightOwners() : null;
+    const ostili = (p, q) => G.atWar(p, q) || (fw && ((fw[0] === p && fw[1] === q) || (fw[0] === q && fw[1] === p)));
     for (const id in own) {
       const md = META[id];
       if (!md || !md.land) continue;
       for (const y of md.land) {
         if (own[y] == null || own[y] === own[id] || y < id) continue;
-        if (!G.atWar(own[id], own[y])) continue;
-        const a = CEN[id], b = CEN[y];
-        if (!a || !b) continue;
+        if (!ostili(own[id], own[y])) continue;
         const k = id + "|" + y;
         if (visti.has(k)) continue;
         visti.add(k);
-        out.push({ a, b }); // centri dei due territori [lon, lat]: posizione e verso si calcolano al disegno (mappa o globo)
+        const linee = confine(id, y);
+        if (linee.length) out.push({ linee, seme: (id.charCodeAt(0) * 31 + y.charCodeAt(1)) % 97 });
         if (out.length >= 80) return out;
       }
     }
@@ -140,10 +157,10 @@
   function feste() {
     const m = meseMondo(), anno = 2025 + (G.state.round || 0), out = [];
     if (m == null) return out;
-    for (const f of FESTE) if (f[5].includes(m) && has(f[1]) && !inGuerra(f[1])) out.push({ ll: f[0], spr: f[2], it: f[3], en: f[4], fuochi: !!f[6] });
+    for (const f of FESTE) if (f[5].includes(m) && has(f[1]) && !inGuerra(f[1])) out.push({ ll: f[0], spr: f[2], it: f[3], en: f[4], fuochi: !!f[6], o: G.state.owner[f[1]] });
     if (anno % 4 === 0 && (m === 6 || m === 7)) {
       const ok = OLIMPIADI.filter((c) => has(c[1]) && !inGuerra(c[1]));
-      if (ok.length) { const c = ok[(anno / 4 + (G.state.season || 0)) % ok.length]; out.push({ ll: c[0], spr: "olimpiadi", it: `Olimpiadi di ${c[2]}`, en: `${c[3]} Olympics`, fuochi: true }); }
+      if (ok.length) { const c = ok[(anno / 4 + (G.state.season || 0)) % ok.length]; out.push({ ll: c[0], spr: "olimpiadi", it: `Olimpiadi di ${c[2]}`, en: `${c[3]} Olympics`, fuochi: true, o: G.state.owner[c[1]] }); }
     }
     return out;
   }
@@ -228,15 +245,74 @@
     X.restore();
   }
   // trincea: linea a zig-zag con sacchetti, ruotata lungo il fronte
-  function trincea(X, f, k, alpha, Pf) {
-    const pa = Pf(f.a), pb = Pf(f.b);
-    if (!pa || !pb) return;
-    const s = 13 / k, ang = Math.atan2(pb[1] - pa[1], pb[0] - pa[0]) + Math.PI / 2;
-    X.save(); X.globalAlpha = alpha; X.translate((pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2); X.rotate(ang); X.scale(s, s);
-    X.beginPath(); X.moveTo(-1.2, 0); for (let i = 0; i < 6; i++) X.lineTo(-1.2 + (i + 0.5) * 0.4, i % 2 ? -0.25 : 0.25); X.lineTo(1.2, 0);
-    X.strokeStyle = "#5b4630"; X.lineWidth = 0.35; X.lineCap = "round"; X.lineJoin = "round"; X.stroke();
-    X.strokeStyle = "#c9a66b"; X.lineWidth = 0.14; X.stroke();
-    for (let i = -1; i <= 1; i++) { X.beginPath(); X.ellipse(i * 0.7, -0.45, 0.2, 0.12, 0, 0, Math.PI * 2); X.fillStyle = "#b89b6a"; X.fill(); }
+  // Fronte in stallo visto dall'alto (Andrea 22/11: "ambedue i paesi coinvolti, delimitando il confine da entrambe le
+  // parti; torrette fisse che si scambiano spari; DMZ, confini militari"): il confine resta al centro di una fascia
+  // smilitarizzata con crateri; ai due lati una trincea a denti per paese (fossato scuro, sacchetti verso il nemico),
+  // davanti a ciascuna il filo spinato; bunker con torretta a intervalli che sparano traccianti verso l'altra trincea,
+  // con lampo alla bocca e piccolo scoppio all'arrivo. u = un pixel sullo schermo (mappa piatta: 1/zoom; globo: 1)
+  function trincea(X, f, k, alpha, Pf, now) {
+    const u = 1 / k, D = 7 * u;
+    X.save(); X.globalAlpha = alpha; X.lineCap = "round"; X.lineJoin = "round";
+    let r = f.seme + 1; const rnd = () => ((r = (r * 16807) % 2147483647) / 2147483647);
+    for (const linea of f.linee) {
+      const pezzi = []; let cur = [];
+      for (const ll of linea) { const p = Pf(ll); if (p) cur.push(p); else if (cur.length) { pezzi.push(cur); cur = []; } }
+      if (cur.length) pezzi.push(cur);
+      for (const pts of pezzi) {
+        // campioni lungo il confine ogni 4 px, con la normale
+        const c = [];
+        for (let i = 1; i < pts.length; i++) {
+          const a = pts[i - 1], b = pts[i], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy);
+          if (L < 1e-6 || L > 120 * u) continue;
+          const nx = -dy / L, ny = dx / L;
+          for (let t = 0; t < L; t += 4 * u) c.push([a[0] + (dx * t) / L, a[1] + (dy * t) / L, nx, ny]);
+        }
+        if (c.length < 3) continue;
+        // fascia smilitarizzata: terra battuta più chiara e crateri
+        X.beginPath(); for (let i = 0; i < c.length; i++) { const z = c[i]; if (i) X.lineTo(z[0], z[1]); else X.moveTo(z[0], z[1]); }
+        X.strokeStyle = "rgba(120,100,70,0.35)"; X.lineWidth = D * 1.7; X.stroke();
+        for (let i = 0; i < c.length; i += 3) if (rnd() < 0.5) { const z = c[i], o = (rnd() - 0.5) * D * 1.2, rr = (0.7 + rnd() * 1.1) * u; X.fillStyle = "rgba(35,28,20,0.7)"; X.beginPath(); X.arc(z[0] + z[2] * o, z[1] + z[3] * o, rr, 0, Math.PI * 2); X.fill(); }
+        // linea del confine al centro: sottile, chiara, tratteggiata
+        X.setLineDash([3 * u, 2 * u]); X.strokeStyle = "rgba(255,240,200,0.55)"; X.lineWidth = 0.6 * u; X.stroke(); X.setLineDash([]);
+        for (const sg of [-1, 1]) {
+          // filo spinato davanti alla trincea, verso il nemico
+          X.setLineDash([1.6 * u, 1.2 * u]); X.lineWidth = 0.6 * u; X.strokeStyle = "rgba(185,185,180,0.8)";
+          X.beginPath(); for (let i = 0; i < c.length; i++) { const z = c[i], x = z[0] + z[2] * D * 0.6 * sg, y = z[1] + z[3] * D * 0.6 * sg; if (i) X.lineTo(x, y); else X.moveTo(x, y); } X.stroke();
+          X.setLineDash([]);
+          // trincea a denti
+          X.beginPath();
+          for (let i = 0; i < c.length; i++) { const z = c[i], o = D * sg + (Math.floor(i / 2) % 2 ? 1.5 : -1.5) * u, x = z[0] + z[2] * o, y = z[1] + z[3] * o; if (i) X.lineTo(x, y); else X.moveTo(x, y); }
+          X.strokeStyle = "#4a3a28"; X.lineWidth = 2.4 * u; X.stroke();
+          X.strokeStyle = "#221a12"; X.lineWidth = 1 * u; X.stroke();
+          // sacchetti sul lato verso il confine
+          X.fillStyle = "#b49a6c";
+          for (let i = 0; i < c.length; i += 2) { const z = c[i], o = D * sg - 1.9 * u * sg; X.beginPath(); X.ellipse(z[0] + z[2] * o, z[1] + z[3] * o, 0.9 * u, 0.55 * u, Math.atan2(z[3], z[2]), 0, Math.PI * 2); X.fill(); }
+        }
+        // bunker con torretta, alternati sui due lati; sparano traccianti verso la trincea di fronte
+        const passo = Math.max(6, Math.round(c.length / 6));
+        for (let i = Math.floor(passo / 2), j = 0; i < c.length; i += passo, j++) {
+          const z = c[i], sg = j % 2 ? 1 : -1, bx = z[0] + z[2] * (D + 3 * u) * sg, by = z[1] + z[3] * (D + 3 * u) * sg;
+          const ang = Math.atan2(-z[3] * sg, -z[2] * sg);
+          X.fillStyle = "rgba(0,0,0,0.35)"; X.beginPath(); X.arc(bx + 0.6 * u, by + 0.8 * u, 2.4 * u, 0, Math.PI * 2); X.fill();
+          X.fillStyle = "#6d706b"; X.beginPath(); X.arc(bx, by, 2.2 * u, 0, Math.PI * 2); X.fill(); X.strokeStyle = "#2f312e"; X.lineWidth = 0.5 * u; X.stroke();
+          X.fillStyle = "#8b8e88"; X.beginPath(); X.arc(bx, by, 1.2 * u, 0, Math.PI * 2); X.fill();
+          X.strokeStyle = "#2f312e"; X.lineWidth = 0.9 * u; X.beginPath(); X.moveTo(bx, by); X.lineTo(bx + Math.cos(ang) * 3.6 * u, by + Math.sin(ang) * 3.6 * u); X.stroke();
+          if (now == null) continue;
+          // colpo: ogni bunker col suo ritmo; il bersaglio è la trincea di fronte, un po' spostata
+          const per = 1500 + ((i * 37 + f.seme * 11) % 9) * 180, t = ((now + i * 431 + f.seme * 97) % per) / per;
+          const zt = c[Math.max(0, Math.min(c.length - 1, i + ((i * 7) % 5) - 2))], tx = zt[0] - zt[2] * D * sg, ty = zt[1] - zt[3] * D * sg;
+          const mx = bx + Math.cos(ang) * 3.6 * u, my = by + Math.sin(ang) * 3.6 * u;
+          if (t < 0.05) { X.fillStyle = "rgba(255,230,150,0.95)"; X.beginPath(); X.arc(mx, my, 1.6 * u, 0, Math.PI * 2); X.fill(); }
+          if (t < 0.22) {
+            const e = t / 0.22, x = mx + (tx - mx) * e, y = my + (ty - my) * e, x2 = mx + (tx - mx) * Math.max(0, e - 0.25), y2 = my + (ty - my) * Math.max(0, e - 0.25);
+            X.strokeStyle = sg > 0 ? "rgba(255,190,90,0.95)" : "rgba(255,120,90,0.95)"; X.lineWidth = 0.9 * u; X.beginPath(); X.moveTo(x2, y2); X.lineTo(x, y); X.stroke();
+          } else if (t < 0.3) {
+            const e = (t - 0.22) / 0.08; X.fillStyle = `rgba(255,200,120,${(1 - e).toFixed(2)})`; X.beginPath(); X.arc(tx, ty, (1 + e * 2.5) * u, 0, Math.PI * 2); X.fill();
+            X.fillStyle = `rgba(90,80,70,${(0.5 * (1 - e)).toFixed(2)})`; X.beginPath(); X.arc(tx + e * 2 * u, ty - e * 3 * u, (1.5 + e * 2) * u, 0, Math.PI * 2); X.fill();
+          }
+        }
+      }
+    }
     X.restore();
   }
   // stretto chiuso: catena rossa e cerchio con croce, a ogni zoom
@@ -250,6 +326,71 @@
     X.restore();
   }
   // fuochi d'artificio: scoppi che si ripetono, colori diversi
+  // punti sparsi sul territorio di un impero (scelti una volta per partita e confini): più punti nei paesi grandi
+  const puntiCache = new Map();
+  let geoFeat = null;
+  function puntiDi(o) {
+    const own = G.state.owner, ids = Object.keys(own).filter((id) => own[id] === o), key = o + "|" + ids.join(",");
+    const c = puntiCache.get(o);
+    if (c && c.key === key) return c.pts;
+    if (!geoFeat) { const topo = window.GEO_DATA.topology; geoFeat = {}; for (const f of topojson.feature(topo, topo.objects.countries).features) geoFeat[f.id] = f; }
+    let seme = 7; for (let i = 0; i < key.length; i++) seme = (seme * 31 + key.charCodeAt(i)) % 2147483647;
+    const rnd = () => ((seme = (seme * 16807) % 2147483647) / 2147483647);
+    const pts = [];
+    for (const id of ids) {
+      const f = geoFeat[id]; if (!f) continue;
+      const area = d3.geoArea(f), n = Math.max(1, Math.min(18, Math.round(Math.sqrt(area) * 120)));
+      const b = d3.geoBounds(f), span = b[1][0] >= b[0][0] ? b[1][0] - b[0][0] : b[1][0] + 360 - b[0][0];
+      let prova = 0, messi = 0;
+      while (messi < n && prova < n * 12) {
+        prova++;
+        const ll = [b[0][0] + rnd() * span, b[0][1] + rnd() * (b[1][1] - b[0][1])];
+        if (ll[0] > 180) ll[0] -= 360;
+        if (d3.geoContains(f, ll)) { pts.push([ll, rnd()]); messi++; }
+      }
+      if (!messi && CEN[id]) pts.push([CEN[id], rnd()]);
+    }
+    if (pts.length > 90) pts.length = 90;
+    puntiCache.set(o, { key, pts });
+    if (puntiCache.size > 12) puntiCache.delete(puntiCache.keys().next().value);
+    return pts;
+  }
+  // un effetto piccolo per punto, ognuno con la sua fase: fuochi d'artificio, polveri colorate (Holi), petali (Hanami),
+  // flash dei fotografi (Cannes), luci calde (Oktoberfest, Diwali)
+  const FUOCHI_C = ["#ffd36b", "#ff6b6b", "#7fc8ff", "#9cff8a", "#ff9ce6", "#ffffff"];
+  function sparsi(X, o, tipo, k, now, P, z) {
+    const pts = puntiDi(o), g = Math.max(0.55, Math.min(1.4, z / 3));
+    X.save(); X.lineCap = "round";
+    for (const [ll, h] of pts) {
+      const p = P(ll); if (!p) continue;
+      if (tipo === "holi") {
+        const t = ((now / 2600 + h) % 1), r = (3 + t * 9) * g;
+        X.globalAlpha = 0.5 * (1 - t); X.fillStyle = ["#ff4fa3", "#ffd23f", "#3ddc84", "#4fa3ff", "#b05cff"][Math.floor(h * 5)];
+        X.beginPath(); X.arc(p[0], p[1] - t * 6 * g / k, r / k, 0, Math.PI * 2); X.fill();
+      } else if (tipo === "hanami") {
+        const t = ((now / 4200 + h) % 1);
+        X.globalAlpha = 0.85 * Math.sin(Math.PI * t); X.fillStyle = "#ffc0d8";
+        X.beginPath(); X.ellipse(p[0] + Math.sin(t * 6 + h * 9) * 6 * g / k, p[1] + (t * 14 - 7) * g / k, 2.2 * g / k, 1.2 * g / k, t * 4, 0, Math.PI * 2); X.fill();
+      } else if (tipo === "cannes") {
+        const t = ((now / 1300 + h) % 1);
+        if (t < 0.08) { X.globalAlpha = 1 - t / 0.08; X.fillStyle = "#ffffff"; X.beginPath(); X.arc(p[0], p[1], 2.5 * g / k, 0, Math.PI * 2); X.fill(); }
+      } else if (tipo === "oktoberfest") {
+        const t = 0.5 + 0.5 * Math.sin(now / 500 + h * 20);
+        X.globalAlpha = 0.35 + 0.45 * t; X.fillStyle = "#ffcc55"; X.beginPath(); X.arc(p[0], p[1], (1.6 + t) * g / k, 0, Math.PI * 2); X.fill();
+      } else {
+        // fuochi d'artificio: scoppio che si apre e svanisce, poi una pausa; colori diversi per punto
+        const per = 2200 + h * 1400, t = ((now + h * 9000) % per) / per;
+        if (t > 0.55) continue;
+        const e = t / 0.55, R = (3 + e * 10) * g;
+        X.globalAlpha = Math.max(0, 1 - e) * 0.95; X.strokeStyle = FUOCHI_C[Math.floor(h * FUOCHI_C.length)]; X.lineWidth = 1.2 / k;
+        X.beginPath();
+        for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2 + h * 3, x0 = p[0] + (Math.cos(a) * R * 0.5) / k, y0 = p[1] + (Math.sin(a) * R * 0.5 - 6 * g) / k; X.moveTo(x0, y0); X.lineTo(p[0] + (Math.cos(a) * R) / k, p[1] + (Math.sin(a) * R - 6 * g) / k); }
+        X.stroke();
+        if (tipo === "diwali" || tipo === "capodanno") { X.globalAlpha = 0.5; X.fillStyle = "#ffb347"; X.beginPath(); X.arc(p[0], p[1], 1.2 * g / k, 0, Math.PI * 2); X.fill(); }
+      }
+    }
+    X.restore();
+  }
   function fuochi(X, p, k, now, g = 1) {
     const C = ["#ffd36b", "#ff6b6b", "#7fc8ff", "#9cff8a", "#ff9ce6"];
     for (let b = 0; b < 4; b++) {
@@ -294,19 +435,15 @@
       if (z >= 2.5) etichetta(X, P(s.ll), k, L(s.it + " chiuso", s.en + " closed"), 13, "#ff8a80", 1);
     }
     // trincee sui fronti: dal medio zoom
-    if (z >= 1.8) { const a = Math.min(1, (z - 1.8) / 0.8); for (const f of cache.fronti) trincea(X, f, k, a, P); }
-    // Mondiali: stadio e fuochi da medio zoom, stadio da solo anche da lontano come punto dorato
+    if (z >= 1.8) { const a = Math.min(1, (z - 1.8) / 0.8); for (const f of cache.fronti) trincea(X, f, k, a, P, now); }
+    // Andrea 22/11: "il singolo evento meno invadente ma su tutto il paese coinvolto (capodanno cinese: fuochi d'artificio
+    // su tutto il territorio)". Niente simbolo grande né etichetta: piccoli effetti sparsi su tutti i territori
+    // dell'impero, ognuno col suo ritmo. Il nome resta solo da molto vicino, piccolo.
     const mo = cache.mondiali;
-    if (mo) {
-      const p = P(mo[0]);
-      if (p && z >= 2) { const sz = Math.min(64, 26 + (z - 2) * 4); simbolo(X, p, k, sz, "stadio", 1, "stadio"); fuochi(X, p, k, now, sz / 26); if (z >= 3) etichetta(X, p, k, L(`Mondiali in ${mo[3]} · ${mo[2]}`, `World Cup in ${mo[4]} · ${mo[2]}`), 16, COL.oro, 1); }
-      else if (p) { X.beginPath(); X.arc(p[0], p[1], 4 / k, 0, Math.PI * 2); X.fillStyle = COL.oro; X.fill(); }
-    }
-    // feste ed eventi nei paesi: come i Mondiali, disegno da medio zoom e punto dorato da lontano
-    for (const f of cache.feste) {
-      const p = P(f.ll);
-      if (p && z >= 2) { const sz = Math.min(64, 26 + (z - 2) * 4); simbolo(X, p, k, sz, "stadio", 1, f.spr); if (f.fuochi) fuochi(X, p, k, now, sz / 26); if (z >= 3) etichetta(X, p, k, L(f.it, f.en), 16, COL.oro, 1); }
-      else if (p) { X.beginPath(); X.arc(p[0], p[1], 4 / k, 0, Math.PI * 2); X.fillStyle = COL.oro; X.fill(); }
+    if (mo && has(mo[1])) sparsi(X, G.state.owner[mo[1]], "mondiali", k, now, P, z);
+    for (const f of cache.feste) if (f.o != null) {
+      sparsi(X, f.o, f.spr, k, now, P, z);
+      if (z >= 5) { const p = P(f.ll); if (p) etichetta(X, p, k, L(f.it, f.en), 11, COL.oro, 0.85); }
     }
     // monumenti tolti (Andrea 18/11: "occupano troppo posto e incasinano la vista"); restano feste e Mondiali
   }
@@ -321,7 +458,7 @@
   setInterval(() => {
     if (!on || document.hidden || !G.state) return;
     const m = meseMondo(); if (m !== meseVisto) { meseVisto = m; M.render(); return; } // cambia il mese: feste nuove
-    if (cache.chiusi.length || cache.mondiali || mirini.length || cache.feste.some((f) => f.fuochi)) M.render();
+    if (cache.chiusi.length || cache.mondiali || mirini.length || cache.feste.length || cache.fronti.length) M.render();
   }, 50);
 
   window.GD_SIMBOLI = { draw, setMirini(l) { mirini = Array.isArray(l) ? l : []; M.render(); }, set(v) { on = !!v; M.render(); }, get on() { return on; }, MON, STADI, STRETTI, FESTE, OLIMPIADI, stato: () => (aggiorna(), cache) };

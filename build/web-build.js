@@ -27,6 +27,8 @@ cp("web/js/utente.js", "js/utente.js");
 cp("web/js/ui.js", "js/ui.js"); // menu ☰ e pulsante "Agisci" della nuova interfaccia // profilo dello spettatore: badge con nome e punti, scheda personale (Andrea 17/11)
 cp("web/js/adesso.js", "js/adesso.js"); // striscia "Adesso": azioni a tempo in volo (Andrea 16/11)
 cp("web/js/globo.js", "js/globo.js"); // vista globo (Andrea 17/11)
+cp("web/js/tecnologie.js", "js/tecnologie.js"); // tecnologie dei paesi e satelliti (Andrea 22/11)
+cp("web/js/capitali.js", "js/capitali.js"); // capitali e veduta della capitale nella scheda (Andrea 22/11)
 cp("web/img/terra.jpg", "img/terra.jpg"); // cartina fisica del globo: Blue Marble NASA, pubblico dominio (Andrea 22/11)
 cp("web/js/simboli.js", "js/simboli.js");
 cp("web/js/monumenti.js", "js/monumenti.js");

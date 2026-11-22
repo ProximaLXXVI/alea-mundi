@@ -227,7 +227,7 @@
       X.fillStyle = "#8a2f2a"; X.beginPath(); X.moveTo(95.5, 25); X.bezierCurveTo(94, 21, 89, 18.2, 84, 18); X.lineTo(84, 32); X.bezierCurveTo(89, 31.8, 94, 29, 95.5, 25); X.closePath(); X.fill();
       X.fillStyle = "#c9ced6"; for (const [x, y] of [[88, 21.4], [88, 28.6], [92, 25]]) { X.beginPath(); X.arc(x, y, 0.9, 0, Math.PI * 2); X.fill(); }
       // container: baie da 40 piedi, 7 file sulla larghezza, colori delle grandi compagnie; qualche posto vuoto
-      const C = ["#3f7fbf", "#d8c8a8", "#1f3f7f", "#2f7f4f", "#e06f2f", "#b23a32", "#8a9099", "#e6e6e6", "#3f8f8f", "#c9a227", "#5c6b7a"];
+      const C = ["#55728f", "#8f857a", "#2f4560", "#7a4a3c", "#6b7077", "#9a9890", "#3f5a52", "#8a6a4a", "#5d6670", "#a39c92", "#46536a", "#6e3a32"];
       let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
       for (let b = 0; b < 10; b++) {
         const x = 24.5 + b * 5.9;
@@ -252,34 +252,12 @@
       // linea dello scafo in luce
       scafo(); X.strokeStyle = "rgba(255,255,255,0.18)"; X.lineWidth = 0.35; X.stroke();
     },
-    terra(X) {
-      // treno merci: 6 carri (container, cisterna, tramoggia, container doppio, cisterna, container) + locomotiva diesel
-      X.fillStyle = "#24282f"; X.fillRect(1, 24.4, 97, 1.2); // ganci
-      const carro = (x, w) => { rr(X, x, 19.6, w, 10.8, 0.6); X.fillStyle = "#353b45"; X.fill(); X.strokeStyle = LIN; X.lineWidth = 0.35; X.stroke(); };
-      const cont = (x, w, c) => {
-        X.fillStyle = cil(X, 20.2, 29.8, c); X.fillRect(x, 20.2, w, 9.6);
-        X.fillStyle = "rgba(0,0,0,0.2)"; for (let k = 1; k < w / 0.9; k++) X.fillRect(x + k * 0.9, 20.6, 0.15, 8.8);
-        X.strokeStyle = "rgba(0,0,0,0.4)"; X.lineWidth = 0.3; X.strokeRect(x, 20.2, w, 9.6);
-      };
-      const W = 12.4, X0 = 1;
-      const tipi = [
-        (x) => { carro(x, W); cont(x + 0.4, W - 0.8, "#3f7fbf"); },
-        (x) => { carro(x, W); rr(X, x + 0.6, 20.4, W - 1.2, 9.2, 4.4); X.fillStyle = cil(X, 20.4, 29.6, "#2b2f36"); X.fill(); X.fillStyle = "#9aa1ab"; X.beginPath(); X.arc(x + W / 2, 25, 1, 0, Math.PI * 2); X.fill(); X.fillStyle = "rgba(255,255,255,0.12)"; X.fillRect(x + 1.4, 22.4, W - 2.8, 0.6); },
-        (x) => { carro(x, W); X.fillStyle = "#6e4b32"; X.fillRect(x + 0.6, 20.4, W - 1.2, 9.2); X.fillStyle = "#3b2a1e"; for (let k = 0; k < 3; k++) { X.beginPath(); X.ellipse(x + 2.4 + k * 3.8, 25, 1.7, 3.6, 0, 0, Math.PI * 2); X.fill(); } X.fillStyle = "rgba(255,255,255,0.1)"; X.fillRect(x + 0.6, 20.4, W - 1.2, 0.8); },
-        (x) => { carro(x, W); cont(x + 0.4, (W - 1.1) / 2, "#b23a32"); cont(x + 0.7 + (W - 1.1) / 2, (W - 1.1) / 2, "#d8c8a8"); },
-        (x) => { carro(x, W); rr(X, x + 0.6, 20.4, W - 1.2, 9.2, 4.4); X.fillStyle = cil(X, 20.4, 29.6, "#c8ccd2"); X.fill(); X.fillStyle = "#e8b130"; X.fillRect(x + 0.8, 24.6, W - 1.6, 0.8); },
-        (x) => { carro(x, W); cont(x + 0.4, W - 0.8, "#2f7f4f"); },
-      ];
-      tipi.forEach((f, i) => f(X0 + i * (W + 0.4)));
-      // locomotiva: cassa rossa e grigia, tetto con griglie e due ventole, cabina con parabrezza, muso con strisce gialle
-      const lx = X0 + 6 * (W + 0.4) + 0.2, lw = 99 - lx;
-      rr(X, lx, 19.2, lw, 11.6, 1.6); X.fillStyle = cil(X, 19.2, 30.8, "#b8322e"); X.fill(); X.strokeStyle = LIN; X.lineWidth = 0.45; X.stroke();
-      rr(X, lx + 1.4, 20.6, lw - 9, 8.8, 1); X.fillStyle = cil(X, 20.6, 29.4, "#8d959f"); X.fill();
-      X.strokeStyle = "rgba(20,25,32,0.5)"; X.lineWidth = 0.22; X.beginPath(); for (let x = lx + 2; x < lx + lw - 8; x += 0.7) { X.moveTo(x, 21.2); X.lineTo(x, 23.4); X.moveTo(x, 26.6); X.lineTo(x, 28.8); } X.stroke();
-      for (const x of [lx + 5, lx + 11]) { X.beginPath(); X.arc(x, 25, 1.8, 0, Math.PI * 2); X.fillStyle = "#2c323b"; X.fill(); X.strokeStyle = "rgba(255,255,255,0.3)"; X.lineWidth = 0.3; X.stroke(); X.strokeStyle = "rgba(255,255,255,0.18)"; X.beginPath(); X.moveTo(x - 1.5, 25); X.lineTo(x + 1.5, 25); X.moveTo(x, 23.5); X.lineTo(x, 26.5); X.stroke(); }
-      X.fillStyle = "#14223a"; X.beginPath(); X.moveTo(97.2, 20.8); X.quadraticCurveTo(98.6, 25, 97.2, 29.2); X.lineTo(95.8, 29.2); X.quadraticCurveTo(97, 25, 95.8, 20.8); X.closePath(); X.fill();
-      X.strokeStyle = "#ffd34d"; X.lineWidth = 0.6; X.beginPath(); X.moveTo(lx + lw - 1, 19.6); X.lineTo(lx + lw - 1, 30.4); X.stroke();
-    },
+    // treni merci veri (Andrea 22/11: "mai visto un treno di tutti i colori"): carri tutti dello stesso tipo e colore,
+    // sporchi e consumati, locomotiva con livrea sobria. Tre convogli: cisterne nere, carri chiusi color ruggine,
+    // container dai toni spenti; ogni tratta ne usa sempre uno
+    terra0(X) { treno(X, 0); },
+    terra1(X) { treno(X, 1); },
+    terra2(X) { treno(X, 2); },
     nero(X) {
       // motoscafo del contrabbando: scafo scuro a V, telo viola sul carico, parabrezza, due fuoribordo a poppa
       X.beginPath(); X.moveTo(99, 25); X.bezierCurveTo(90, 13, 60, 11, 12, 13); X.lineTo(8, 15); X.lineTo(8, 35); X.lineTo(12, 37); X.bezierCurveTo(60, 39, 90, 37, 99, 25); X.closePath();
@@ -290,6 +268,44 @@
       for (const y of [20, 30]) { rr(X, 2, y - 2.2, 7, 4.4, 1); X.fillStyle = "#1a1a1f"; X.fill(); }
     },
   };
+  function treno(X, v) {
+    X.fillStyle = "#24282f"; X.fillRect(1, 24.4, 97, 1.2); // ganci
+    const carro = (x, w) => { rr(X, x, 19.6, w, 10.8, 0.6); X.fillStyle = "#30343b"; X.fill(); X.strokeStyle = LIN; X.lineWidth = 0.35; X.stroke(); };
+    const sporco = (x, y, w, h) => { const g = X.createLinearGradient(x, 0, x + w, 0); g.addColorStop(0, "rgba(60,45,30,0.25)"); g.addColorStop(0.5, "rgba(60,45,30,0)"); g.addColorStop(1, "rgba(60,45,30,0.3)"); X.fillStyle = g; X.fillRect(x, y, w, h); };
+    const W = 12.4, X0 = 1, CONT = ["#55728f", "#6b7077", "#7a4a3c", "#5d6670", "#8f857a", "#55728f"];
+    for (let i = 0; i < 6; i++) {
+      const x = X0 + i * (W + 0.4);
+      carro(x, W);
+      if (v === 0) {
+        // cisterna: cilindro nero opaco, passerella e boccaporto in cima
+        rr(X, x + 0.6, 20.4, W - 1.2, 9.2, 4.4); X.fillStyle = cil(X, 20.4, 29.6, "#2a2c30"); X.fill();
+        X.fillStyle = "rgba(200,200,190,0.18)"; X.fillRect(x + 1.2, 24.5, W - 2.4, 1);
+        X.fillStyle = "#555a61"; X.beginPath(); X.arc(x + W / 2, 25, 1.1, 0, Math.PI * 2); X.fill();
+        sporco(x + 0.6, 20.4, W - 1.2, 9.2);
+      } else if (v === 1) {
+        // carro chiuso: tetto in lamiera ondulata color ruggine
+        X.fillStyle = cil(X, 20.2, 29.8, "#6e3a2c"); X.fillRect(x + 0.4, 20.2, W - 0.8, 9.6);
+        X.strokeStyle = "rgba(0,0,0,0.22)"; X.lineWidth = 0.2; X.beginPath(); for (let k = 1; k < 12; k++) { X.moveTo(x + 0.4 + k * 1, 20.4); X.lineTo(x + 0.4 + k * 1, 29.6); } X.stroke();
+        sporco(x + 0.4, 20.2, W - 0.8, 9.6);
+      } else {
+        // pianale con container da 40 piedi, toni spenti
+        X.fillStyle = cil(X, 20.2, 29.8, CONT[i]); X.fillRect(x + 0.4, 20.2, W - 0.8, 9.6);
+        X.fillStyle = "rgba(0,0,0,0.18)"; for (let k = 1; k < 12; k++) X.fillRect(x + 0.4 + k * 0.95, 20.6, 0.15, 8.8);
+        X.strokeStyle = "rgba(0,0,0,0.4)"; X.lineWidth = 0.3; X.strokeRect(x + 0.4, 20.2, W - 0.8, 9.6);
+        sporco(x + 0.4, 20.2, W - 0.8, 9.6);
+      }
+    }
+    // locomotiva diesel: livrea sobria (blu scuro, grigio o rosso scuro), tetto grigio con griglie e ventole, muso giallo
+    const LOCO = ["#2b3a55", "#5b6068", "#7c2622"][v];
+    const lx = X0 + 6 * (W + 0.4) + 0.2, lw = 99 - lx;
+    rr(X, lx, 19.2, lw, 11.6, 1.6); X.fillStyle = cil(X, 19.2, 30.8, LOCO); X.fill(); X.strokeStyle = LIN; X.lineWidth = 0.45; X.stroke();
+    rr(X, lx + 1.4, 20.6, lw - 9, 8.8, 1); X.fillStyle = cil(X, 20.6, 29.4, "#7d838b"); X.fill();
+    X.strokeStyle = "rgba(20,25,32,0.5)"; X.lineWidth = 0.22; X.beginPath(); for (let x = lx + 2; x < lx + lw - 8; x += 0.7) { X.moveTo(x, 21.2); X.lineTo(x, 23.4); X.moveTo(x, 26.6); X.lineTo(x, 28.8); } X.stroke();
+    for (const x of [lx + 5, lx + 11]) { X.beginPath(); X.arc(x, 25, 1.8, 0, Math.PI * 2); X.fillStyle = "#2c323b"; X.fill(); X.strokeStyle = "rgba(255,255,255,0.25)"; X.lineWidth = 0.3; X.stroke(); }
+    X.fillStyle = "#14223a"; X.beginPath(); X.moveTo(97.2, 20.8); X.quadraticCurveTo(98.6, 25, 97.2, 29.2); X.lineTo(95.8, 29.2); X.quadraticCurveTo(97, 25, 95.8, 20.8); X.closePath(); X.fill();
+    X.fillStyle = "#d9b23a"; X.beginPath(); X.moveTo(98.2, 20.4); X.quadraticCurveTo(99.6, 25, 98.2, 29.6); X.lineTo(97.6, 29.6); X.quadraticCurveTo(99, 25, 97.6, 20.4); X.closePath(); X.fill();
+    sporco(lx, 19.2, lw, 11.6);
+  }
   function sprite(kind, ombra) {
     const T = ombra ? OMBRA : SPR;
     if (T[kind]) return T[kind];
@@ -345,7 +361,7 @@
   // pos(s) → [x, y] nel sistema di X (o null se non si vede); Ltot = lunghezza del percorso; u = unità del percorso per
   // pixel del disegno; k = scala di vehicle(); alt = quota dell'aereo
   const PEZZI = (() => { const W = 12.4, out = []; for (let i = 0; i < 6; i++) out.push([1 + i * (W + 0.4) - 0.2, 1 + i * (W + 0.4) + W + 0.2]); out.push([out[5][1], 100]); out[0][0] = 0; return out; })();
-  function mezzo(X, kind, pos, s, dir, Ltot, u, k, alt) {
+  function mezzo(X, kind, pos, s, dir, Ltot, u, k, alt, conv) {
     const Lp = LUNG[kind] || 24, lim = (x) => Math.max(0, Math.min(Ltot, x));
     const head = (sc, w) => {
       const a = pos(lim(sc - dir * w)), b = pos(lim(sc + dir * w));
@@ -361,7 +377,7 @@
       return;
     }
     // treno: ogni carro e la locomotiva sul binario al suo posto e girati come il binario lì
-    const H = Lp / 2, spr = sprite("terra");
+    const H = Lp / 2, spr = sprite("terra" + ((conv || 0) % 3));
     for (const [a, b] of PEZZI) {
       const sc = s + dir * (((a + b) / 2 - 50) / 100) * Lp * u, p = pos(lim(sc));
       if (!p) continue;
@@ -425,7 +441,7 @@
             }
             prev = cur;
           }
-          mezzo(X, t.k, (x) => { const q = at(g, x); return q[3] ? null : q; }, v.s, v.dir, g.L, 1 / k, k, v.a);
+          mezzo(X, t.k, (x) => { const q = at(g, x); return q[3] ? null : q; }, v.s, v.dir, g.L, 1 / k, k, v.a, Math.floor(hh(t.id, 0, 9) * 3));
         }
       }
       // notizia sulla tratta: la rotta si illumina e un'onda si allarga dal centro
@@ -621,7 +637,7 @@
             }
             prev = cur;
           }
-          mezzo(X, t.k, (x) => P(atLL(g, x)), v.s, v.dir, g.L, kz / Math.max(0.05, pxU), 1 / kz, v.a);
+          mezzo(X, t.k, (x) => P(atLL(g, x)), v.s, v.dir, g.L, kz / Math.max(0.05, pxU), 1 / kz, v.a, Math.floor(hh(t.id, 0, 9) * 3));
         }
       }
       for (const h of hot) if (h.id === t.id) {

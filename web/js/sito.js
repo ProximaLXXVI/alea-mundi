@@ -758,7 +758,9 @@
   }
   // per la nuova interfaccia (web/js/ui.js): bersagli degli interventi, modalità libera, pannelli del menu
   window.GD_SITO = { bersagli: (t) => bersagli(t), libera: () => libera, openPane: (id) => openPane(id), pane: () => openPaneId, L,
-    openScheda: (o) => openScheda(o), playing: () => playing, stagione: () => ep && ep.stagione, T: (s) => T(s), guarda: () => { $("#intro").classList.add("hidden"); $("#summary").classList.add("hidden"); play(); }, diretta: () => !!dir, mese: () => meseMondo(), mira: (fn) => { mira = fn || null; } };
+    openScheda: (o) => openScheda(o),
+    // bandierina sul globo puntata col mouse: scheda senza girare il globo (non durante la mira o lo scontro)
+    schedaFerma: (id) => { if (mira || (playing && !waiting)) return; const o = id && G.state.owner[id]; if (o != null && o !== schedaO) openScheda(o, id, { fermo: true }); }, playing: () => playing, stagione: () => ep && ep.stagione, T: (s) => T(s), guarda: () => { $("#intro").classList.add("hidden"); $("#summary").classList.add("hidden"); play(); }, diretta: () => !!dir, mese: () => meseMondo(), mira: (fn) => { mira = fn || null; } };
   let mira = null; // Agisci (web/js/ui.js): il prossimo tocco sulla mappa sceglie il bersaglio invece di aprire la scheda
   // ---------- mondo sempre acceso (Andrea 17/11: "non esisteranno più i round… ogni evento dev'essere randomico") ----------
   // Il server calcola mezz'ora di mondo alla volta, ma ogni momento (scontro, notizia) ha il suo orario a caso
@@ -894,7 +896,8 @@
   }
   // sezione chiusa della scheda: si apre con un tocco
   function sezione(titolo, contenuto) { const d = el("details", "scsez"); d.append(el("summary", null, titolo), contenuto); return d; }
-  function openScheda(o, id) {
+  // opz.fermo (Andrea 22/11, bandierine sul globo): la scheda si apre senza girare il globo
+  function openScheda(o, id, opz) {
     if (o == null || !G.ownedBy(o).length) return closeScheda();
     schedaO = o;
     $("#tip").classList.add("hidden");
@@ -913,6 +916,13 @@
     num.append(cell(String(t.count), L("territori", "territories")), cell(fmtPop(t.pop), L("abitanti", "people")), cell("×" + fmtN(G.multiplier(o)), L("forza", "strength")));
     void p;
     kids.push(num);
+    // veduta della capitale oggi (web/js/capitali.js): cambia con anno, regime, tecnologie, guerre
+    const cf = window.GD_CAPITALI && window.GD_CAPITALI.foto(o);
+    if (cf) {
+      const fig = el("figure", "capfig");
+      fig.append(cf.cv, el("figcaption", null, `${cf.nome} · ${meseMondo ? meseMondo() || anno(st.round) : anno(st.round)}`));
+      kids.push(fig);
+    }
     // territorio cliccato
     if (id && st.owner[id] === o && false) {
       kids.push(el("h4", null, L("Territorio", "Territory")));
@@ -948,9 +958,28 @@
     // tratte
     const own = st.owner, rr = ((st.eco && st.eco.r) || []).filter((x) => own[x.a] === o || own[x.b] === o || (x.k === "nero" && own[x.h] === o)).sort((a, b) => b.v - a.v);
     if (rr.length) {
-      const ul = el("ul");
-      for (const x of rr.slice(0, 8)) { const [s0] = routeStatus(x); ul.append(el("li", null, `${KIND[x.k]} · ${G.routeName(x)}${x.k === "nero" ? " via " + G.name(x.hn) : ""} · ${x.v} ${MLD} · ${s0}`)); }
+      // Andrea 22/11: "più rappresentativo, intuitivo e semplice": una riga per tratta con mezzo, bandiera e nome di chi sta
+      // dall'altra parte, barra del valore e pallino verde (attiva) o rosso (ferma, con il motivo sotto)
+      const ul = el("ul", "trl"), vmax = Math.max(...rr.map((x) => x.v), 1), ICOK = { mare: "ancora", aria: "rotta", terra: "mappa", nero: "pacco" };
+      for (const x of rr.slice(0, 8)) {
+        const [s0, cls] = routeStatus(x), altro = own[x.a] === o ? own[x.b] : own[x.a];
+        const li = el("li", "tr " + cls), ic = el("span", "tric"); ic.append(ICO(ICOK[x.k] || "rotta")); ic.title = KIND[x.k];
+        const nm = el("span", "trnm"); nm.append(flagImg(altro, "trfl"), document.createTextNode(G.name(altro)));
+        const bar = el("span", "trbar"), fill = el("i"); fill.style.width = Math.round((x.v / vmax) * 100) + "%"; bar.append(fill);
+        li.append(ic, nm, el("span", "trv mono", `${x.v} ${MLD}`), el("span", "trdot"), bar);
+        if (cls !== "ok") li.append(el("span", "trko", s0));
+        li.title = `${KIND[x.k]} · ${s0}`;
+        ul.append(li);
+      }
       kids.push(sezione(L(`Tratte commerciali (${rr.length})`, `Trade routes (${rr.length})`), ul));
+    }
+    // tecnologie (web/js/tecnologie.js): scoperte in chiaro, la prossima in grigio
+    if (window.GD_TECH) {
+      const tl = window.GD_TECH.di(o), fatte = tl.filter((x) => x.fatto), dopo = tl.find((x) => !x.fatto);
+      const ul = el("ul", "tech");
+      for (const x of fatte) ul.append(el("li", "si", L(x.it, x.en)));
+      if (dopo) ul.append(el("li", "no", L(`Prossima: ${dopo.it}`, `Next: ${dopo.en}`)));
+      kids.push(sezione(L(`Tecnologie (${fatte.length}/${tl.length})`, `Technologies (${fatte.length}/${tl.length})`), ul));
     }
     // storia
     const ch = (st.chron || []).filter((c) => c.o === o).slice(-6).reverse();
@@ -962,6 +991,7 @@
     $("#scheda").classList.remove("hidden");
     $("#scheda").scrollTop = 0;
     if (M.setSpot) M.setSpot(o);
+    if (opz && opz.fermo) return;
     // l'impero resta visibile accanto alla scheda (a destra su computer, sopra su telefono)
     const ph = window.innerWidth <= 700, sc = $("#scheda").getBoundingClientRect();
     M.focus(G.ownedBy(o), REDUCE ? 0 : 700, ph ? { top: 120, bottom: window.innerHeight - sc.top + 10, maxZoom: 14 } : { top: 90, bottom: 90, left: sc.right + 10, maxZoom: 14 });
