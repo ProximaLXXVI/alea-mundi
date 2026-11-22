@@ -4,7 +4,7 @@
 // stretti e canali), mai sopra la terra. La linea si disegna dritta in lon/lat, come è stata controllata.
 // Aerei: rotta ortodromica (la più breve sul globo, la curva dei voli lunghi). Convogli: da centro a centro tra vicini.
 // Più valore = scia più spessa e più mezzi (fino a 3). Bloccate: rosse tratteggiate con una croce; sospese per
-// guerra: rosse puntinate. Disegnate da js/map.js (M.overlay) in coordinate mondo: seguono zoom e spostamenti.
+// guerra: rosse puntinate. Aerei e navi aggirano fronti di guerra e cicloni con rotte improvvisate in ambra (23/11). Disegnate da js/map.js (M.overlay) in coordinate mondo: seguono zoom e spostamenti.
 // Animazione leggera: 25 disegni al secondo, ferma con "riduci movimento", con la scheda nascosta o con le tratte spente.
 (function () {
   "use strict";
@@ -483,14 +483,16 @@
     const out = [];
     for (let j = 0; j < nv; j++) {
       const dir = hh(t.id, j, 1) < 0.5 ? 1 : -1;
-      if (reduce) { out.push({ s: g.L * (0.3 + 0.4 * hh(t.id, j, 4)), dir, a: 1 }); continue; }
+      if (reduce) { out.push({ s: g.L * (0.3 + 0.4 * hh(t.id, j, 4)), dir, a: 1, f: 1 }); continue; }
       const T = base / (0.8 + 0.4 * hh(t.id, j, 2)), dw = 0.25 + 0.9 * hh(t.id, j, 3);
       const p = ((now / (T * (1 + dw)) + hh(t.id, j, 4)) % 1) * (1 + dw);
       if (p > 1) continue; // in sosta: carico e scarico
       // partenza e arrivo dolci (Andrea 22/11: realistici anche nel movimento): accelera e frena agli estremi;
       // l'aereo decolla, sale in quota e scende verso l'aeroporto
       const q = moto(p, t.k === "aria" ? 0.14 : t.k === "mare" ? 0.07 : 0.1);
-      out.push({ s: dir > 0 ? q * g.L : (1 - q) * g.L, dir, a: t.k === "aria" ? quota(p) : 1 });
+      // comparsa e scomparsa (Andrea 23/11): esce dal porto/aeroporto/stazione e ci rientra sfumando e crescendo
+      const fin = t.k === "aria" ? 0.025 : t.k === "mare" ? 0.04 : 0.05, x = Math.min(1, p / fin, (1 - p) / fin);
+      out.push({ s: dir > 0 ? q * g.L : (1 - q) * g.L, dir, a: t.k === "aria" ? quota(p) : 1, f: x * x * (3 - 2 * x) });
     }
     return out;
   }
@@ -585,32 +587,160 @@
     let dl = b[0] - a[0]; if (dl > 180) dl -= 360; else if (dl < -180) dl += 360;
     return [a[0] + dl * f, a[1] + (b[1] - a[1]) * f];
   }
+  // ---------- pericoli e deviazioni (Andrea 23/11: "rotte evitanti guerre o tifoni o temporali, fai vedere le rotte
+  // nuove improvvisate per deviazioni") ----------
+  // Pericoli: i fronti delle guerre in corso (punti tra territori confinanti di imperi in guerra) e i cicloni delle zone
+  // e dei mesi giusti (Pacifico ovest, Caraibi, golfo del Bengala, Pacifico est, oceano Indiano sud), più la tempesta di
+  // ogni tratta interrotta per calamità. Aerei e navi che ci passerebbero dentro prendono una rotta improvvisata che gira
+  // intorno al pericolo (ambra), con la rotta abituale tenue sotto; i convogli via terra non deviano.
+  const rad = Math.PI / 180, TAU = Math.PI * 2;
+  const BACINI = [
+    { c: [138, 17], m: [5, 6, 7, 8, 9, 10], dx: -1.2, dy: 0.7 }, // Pacifico ovest: tifoni
+    { c: [-62, 19], m: [7, 8, 9], dx: -1.4, dy: 0.6 }, // Caraibi e Atlantico: uragani
+    { c: [89, 15], m: [4, 9, 10], dx: -0.4, dy: 0.8 }, // golfo del Bengala: cicloni
+    { c: [-108, 15], m: [6, 7, 8], dx: -1.1, dy: 0.4 }, // Pacifico est
+    { c: [62, -16], m: [0, 1, 2], dx: -1, dy: -0.6 }, // oceano Indiano sud
+  ];
+  let perKey = "", perH = [];
+  function pericoli() {
+    const st = G.state, own = st.owner;
+    let mese = null; try { mese = window.GD_SITO && GD_SITO.mese ? GD_SITO.mese() : null; } catch (e) { /* niente */ }
+    if (mese == null) mese = new Date().getMonth();
+    const key = (st.total || 0) + "|" + st.round + "|" + mese;
+    if (key === perKey) return perH;
+    const h = [], visti = new Set();
+    for (const o of G.owners ? G.owners() : []) for (const q of G.wars ? G.wars(o) : []) {
+      const k = String(o) < String(q) ? o + "|" + q : q + "|" + o;
+      if (visti.has(k)) continue; visti.add(k);
+      let n = 0;
+      for (const a in own) {
+        if (String(own[a]) !== String(o) || !CEN[a]) continue;
+        for (const d of G.adj[a] || []) if (String(own[d]) === String(q) && CEN[d] && n < 8) { h.push({ k: "guerra", c: [(CEN[a][0] + CEN[d][0]) / 2, (CEN[a][1] + CEN[d][1]) / 2], r: 3 }); n++; }
+      }
+    }
+    // cicloni: in stagione quasi sempre, fuori stagione di rado; si spostano piano con i turni
+    BACINI.forEach((B, i) => {
+      const sem = hh(i, st.round || 0, 7), inStag = B.m.includes(mese);
+      if (sem > (inStag ? 0.85 : 0.08)) return;
+      const t = hh(i, st.round || 0, 8) * 6;
+      h.push({ k: "tempesta", c: [B.c[0] + B.dx * t * 2 + (hh(i, st.round || 0, 9) - 0.5) * 8, B.c[1] + B.dy * t * 1.5], r: 4.5 + hh(i, 1, 3) * 2, sud: B.c[1] < 0, seme: i });
+    });
+    perKey = key; perH = h;
+    return h;
+  }
+  // rotta deviata intorno ai pericoli che attraversa (null se non ne attraversa); cache per tratta e stato dei pericoli
+  const cacheDev = new Map();
+  function deviata(t, g, hz, key) {
+    const ck = t.id + "|" + key;
+    if (cacheDev.has(ck)) return cacheDev.get(ck);
+    const n = g.ll.length, pts = g.ll.map((q) => q.slice());
+    let mosso = false;
+    for (const h of hz) {
+      const R = h.r * 1.15, cl = Math.cos(h.c[1] * rad);
+      const loc = (q) => { let dx = q[0] - h.c[0]; if (dx > 180) dx -= 360; else if (dx < -180) dx += 360; return [dx * cl, q[1] - h.c[1]]; };
+      const v0 = loc(pts[0]), v1 = loc(pts[n - 1]);
+      if (Math.hypot(v0[0], v0[1]) < R || Math.hypot(v1[0], v1[1]) < R) continue; // porto dentro al pericolo: niente da fare
+      let ic = -1, dm = 1e9;
+      for (let i = 0; i < n; i++) { const v = loc(pts[i]), d = Math.hypot(v[0], v[1]); if (d < dm) { dm = d; ic = i; } }
+      if (dm >= R) continue;
+      // si gira dal lato dove la rotta già passa (normale alla rotta nel punto più vicino)
+      const A = loc(pts[Math.max(0, ic - 2)]), B = loc(pts[Math.min(n - 1, ic + 2)]), L = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1;
+      const T = [(B[0] - A[0]) / L, (B[1] - A[1]) / L], N = [-T[1], T[0]], vc = loc(pts[ic]);
+      const lato = vc[0] * N[0] + vc[1] * N[1] >= 0 ? 1 : -1;
+      for (let i = 1; i < n - 1; i++) {
+        const v = loc(pts[i]), lu = v[0] * T[0] + v[1] * T[1];
+        if (Math.abs(lu) >= R) continue;
+        const pe = v[0] * N[0] + v[1] * N[1], serve = Math.sqrt(R * R - lu * lu);
+        if (lato * pe >= serve) continue;
+        const nx = lu * T[0] + lato * serve * N[0], ny = lu * T[1] + lato * serve * N[1];
+        pts[i] = [h.c[0] + nx / cl, h.c[1] + ny]; mosso = true;
+      }
+    }
+    let out = null;
+    if (mosso) {
+      // lisciata: curva morbida come una rotta vera, estremi fermi
+      let q = pts;
+      for (let g2 = 0; g2 < 3; g2++) q = q.map((p0, i) => { if (i < 1 || i > q.length - 2) return p0; const a2 = q[i - 1], b2 = q[i + 1]; let x = (a2[0] + p0[0] * 2 + b2[0]) / 4; if (Math.abs(a2[0] - b2[0]) > 180) x = p0[0]; return [x, (a2[1] + p0[1] * 2 + b2[1]) / 4]; });
+      out = densa(q, true);
+      out.dev = true;
+    }
+    cacheDev.set(ck, out);
+    if (cacheDev.size > 500) cacheDev.delete(cacheDev.keys().next().value);
+    return out;
+  }
+  // ciclone visto dall'alto: bracci a spirale di nuvole che ruotano (antiorario a nord, orario a sud), occhio al centro
+  let sbuffo = null;
+  function ciclone(X, q, rpx, now, h) {
+    if (!sbuffo) {
+      sbuffo = document.createElement("canvas"); sbuffo.width = sbuffo.height = 64;
+      const x = sbuffo.getContext("2d"), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+      g.addColorStop(0, "rgba(255,255,255,0.9)"); g.addColorStop(0.5, "rgba(235,240,248,0.45)"); g.addColorStop(1, "rgba(220,228,240,0)");
+      x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+    }
+    const verso = h.sud ? 1 : -1;
+    X.save(); X.translate(q[0], q[1]); X.rotate((verso * now) / 2600 + (h.seme || 0));
+    // alone di nubi largo e massa centrale, poi bracci irregolari (spessore e lunghezza diversi)
+    X.globalAlpha = 0.22; X.drawImage(sbuffo, -rpx * 1.15, -rpx * 1.15, rpx * 2.3, rpx * 2.3);
+    X.globalAlpha = 0.6; X.drawImage(sbuffo, -rpx * 0.5, -rpx * 0.5, rpx, rpx);
+    const sm = (h.seme || 0) * 7.3;
+    for (let b = 0; b < 5; b++) {
+      X.rotate(TAU / 5 + Math.sin(sm + b) * 0.25);
+      const lung = 0.7 + 0.35 * Math.abs(Math.sin(sm + b * 1.7)), sp = 0.75 + 0.4 * Math.abs(Math.cos(sm + b * 2.3));
+      for (let i = 0; i < 16; i++) {
+        const t = i / 15, r = rpx * (0.2 + 0.95 * t * lung), an = -verso * t * 2.8, s = rpx * (0.26 - 0.15 * t) * sp * (0.85 + 0.3 * Math.abs(Math.sin(sm + i * 1.3 + b)));
+        X.globalAlpha = 0.42 * (1 - t * 0.75);
+        X.drawImage(sbuffo, Math.cos(an) * r - s, Math.sin(an) * r - s, s * 2, s * 2);
+      }
+    }
+    X.globalAlpha = 0.5; X.fillStyle = "rgba(20,40,70,0.7)"; X.beginPath(); X.arc(0, 0, Math.max(1.2, rpx * 0.06), 0, TAU); X.fill();
+    X.restore();
+  }
+  // tratte nate da poco: la linea si disegna da un capo all'altro (Andrea 23/11: animazione della rotta)
+  const nate = new Map(); let primoGiro = true;
+
   // ctx: { proj, c: centro della vista [lon, lat], R: raggio in pixel, now, fight }
   function drawGlobe(X, ctx) {
     const st = G.state, e = st && st.eco;
     if (!on || !e || !e.r.length) return;
     budgetLL = 3; tNow = ctx.now;
-    const { proj, now, fight } = ctx, rad = Math.PI / 180;
+    const { proj, now, fight } = ctx;
     const cl = ctx.c[0] * rad, cp = ctx.c[1] * rad, cx = Math.cos(cp) * Math.cos(cl), cy = Math.cos(cp) * Math.sin(cl), cz = Math.sin(cp);
     const vis = (ll) => { const l = ll[0] * rad, p = ll[1] * rad, cP = Math.cos(p); return cP * Math.cos(l) * cx + cP * Math.sin(l) * cy + Math.sin(p) * cz > 0.04; };
     const P = (ll) => (vis(ll) ? proj(ll) : null);
     const pxU = (ctx.R * rad) / UG; // pixel per unità mappa al centro
+    const pxDeg = ctx.R * rad; // pixel per grado al centro
     const kz = Math.max(0.75, Math.min(1.6, 0.6 + ctx.R / 700)); // mezzi un po' più grandi da vicino
     X.save();
     X.lineCap = "round"; X.lineJoin = "round";
     const A0 = fight ? 0.25 : 1;
     X.globalAlpha = A0;
     hot = hot.filter((h) => now - h.t0 < h.dur);
-    const scali = new Map();
+    const scali = new Map(), PER = pericoli();
+    // cicloni sotto le rotte
+    for (const h of PER) if (h.k === "tempesta") { const q = P(h.c); if (q) { X.globalAlpha = A0; ciclone(X, q, h.r * pxDeg, now, h); } }
+    X.globalAlpha = A0;
     for (const t of e.r) {
-      const g = geomLL(t);
-      if (!g) continue;
-      const s = G.routeState(t), ok = s === "ok", lw = 1 + Math.min(2.6, t.v / 35);
-      const linea = () => { X.beginPath(); let su = false; for (const ll of g.ll) { const q = P(ll); if (!q) { su = false; continue; } if (su) X.lineTo(q[0], q[1]); else { X.moveTo(q[0], q[1]); su = true; } } X.stroke(); };
+      const g0 = geomLL(t);
+      if (!g0) continue;
+      const s = G.routeState(t), tempesta = s === "calamita" && (t.k === "mare" || t.k === "aria");
+      let ok = s === "ok" || tempesta, g = g0;
+      // nascita: la linea cresce in 1,8 s; i mezzi partono quando è completa
+      if (!nate.has(t.id)) nate.set(t.id, primoGiro || reduce ? -1e9 : now);
+      const cres = Math.min(1, (now - nate.get(t.id)) / 1800);
+      // pericoli sulla strada: aerei e navi deviano
+      let hz = null, hk = perKey;
+      if (ok && (t.k === "mare" || t.k === "aria")) {
+        hz = PER.slice();
+        if (tempesta) { const m = atLL(g0, g0.L * (0.35 + 0.3 * hh(t.id, 1, 5))), h = { k: "tempesta", c: [m[0] + (hh(t.id, 2, 5) - 0.5) * 2, m[1] + (hh(t.id, 3, 5) - 0.5) * 2], r: 3.2, sud: m[1] < 0, seme: hh(t.id, 4, 5) * 6 }; hz.push(h); hk += "|t"; const q = P(h.c); if (q) ciclone(X, q, h.r * pxDeg, now, h); X.globalAlpha = A0; }
+        const dv = hz.length ? deviata(t, g0, hz, hk) : null;
+        if (dv) g = dv;
+      }
+      const lw = 1 + Math.min(2.6, t.v / 35);
+      const linea = (gg, fino) => { X.beginPath(); let su = false; const nmax = Math.max(2, Math.ceil(gg.ll.length * (fino == null ? 1 : fino))); for (let i = 0; i < nmax; i++) { const q = P(gg.ll[i]); if (!q) { su = false; continue; } if (su) X.lineTo(q[0], q[1]); else { X.moveTo(q[0], q[1]); su = true; } } X.stroke(); };
       if (!ok) {
         X.setLineDash(s === "guerra" ? [1, 4] : [4, 4]);
         X.strokeStyle = s === "calamita" ? "rgba(170,180,190,0.6)" : "rgba(255,95,80,0.75)"; X.lineWidth = Math.max(lw * 0.8, 1.2);
-        linea();
+        linea(g);
         X.setLineDash([]);
         const m = P(atLL(g, g.L / 2));
         if (s !== "guerra" && m) {
@@ -618,26 +748,47 @@
           X.beginPath(); X.moveTo(m[0] - 4, m[1] - 4); X.lineTo(m[0] + 4, m[1] + 4); X.moveTo(m[0] + 4, m[1] - 4); X.lineTo(m[0] - 4, m[1] + 4); X.stroke();
         }
       } else {
-        // la rete si vede sempre (Andrea 17/11: "rete più fitta"): filo sottile e tenue sotto i mezzi
-        X.strokeStyle = `rgba(${COL[t.k]},${debug ? 0.6 : 0.22})`; X.lineWidth = debug ? 1.2 : Math.max(0.8, lw * 0.45);
-        if (t.k === "aria") X.setLineDash([2, 5]);
-        linea(); X.setLineDash([]);
-        const trail = (t.k === "aria" ? 110 : 85) / Math.max(0.05, pxU), N = 14;
-        for (const v of fleet(t, g, now)) {
-          const back = (x) => v.s - v.dir * x;
-          const sc = scia(t.k, v.a);
-          let prev = P(atLL(g, back(trail)));
-          for (let i = 1; i <= (sc ? N : 0); i++) {
-            const sx = back(trail * (1 - i / N)), cur = P(atLL(g, sx));
-            if (cur && prev && sx > 0 && sx < g.L && Math.hypot(cur[0] - prev[0], cur[1] - prev[1]) < 60) {
-              const f = i / N;
-              X.strokeStyle = `rgba(${sc[0]},${(sc[1] * f * f).toFixed(3)})`;
-              X.lineWidth = lw * sc[2] * (0.35 + 0.9 * f);
-              X.beginPath(); X.moveTo(prev[0], prev[1]); X.lineTo(cur[0], cur[1]); X.stroke();
+        if (g.dev) {
+          // rotta abituale tenue e puntinata, sopra la deviazione improvvisata in ambra
+          X.strokeStyle = "rgba(200,205,215,0.18)"; X.lineWidth = 0.9; X.setLineDash([1, 4]); linea(g0); X.setLineDash([]);
+          X.strokeStyle = "rgba(255,190,90,0.55)"; X.lineWidth = Math.max(1, lw * 0.6); linea(g, cres);
+        } else {
+          // la rete si vede sempre (Andrea 17/11: "rete più fitta"): filo sottile e tenue sotto i mezzi
+          X.strokeStyle = `rgba(${COL[t.k]},${debug ? 0.6 : 0.22})`; X.lineWidth = debug ? 1.2 : Math.max(0.8, lw * 0.45);
+          if (t.k === "aria") X.setLineDash([2, 5]);
+          linea(g, cres); X.setLineDash([]);
+        }
+        // flusso del traffico: trattini chiari che scorrono piano lungo la rotta
+        if (!reduce && cres >= 1) {
+          X.setLineDash([2, 16]); X.lineDashOffset = -(now / 55) % 18;
+          X.strokeStyle = g.dev ? "rgba(255,205,120,0.5)" : `rgba(${COL[t.k]},0.32)`; X.lineWidth = Math.max(1, lw * 0.55);
+          linea(g); X.setLineDash([]); X.lineDashOffset = 0;
+        }
+        if (cres < 1) {
+          // testa della linea che avanza
+          const q = P(atLL(g, g.L * cres));
+          if (q) { X.fillStyle = `rgba(${g.dev ? "255,200,110" : COL[t.k]},0.9)`; X.beginPath(); X.arc(q[0], q[1], 2.4, 0, TAU); X.fill(); }
+        } else {
+          const trail = (t.k === "aria" ? 110 : 85) / Math.max(0.05, pxU), N = 14;
+          for (const v of fleet(t, g, now)) {
+            const back = (x) => v.s - v.dir * x;
+            const sc = scia(t.k, v.a), fa = v.f == null ? 1 : v.f;
+            if (fa <= 0.01) continue;
+            X.globalAlpha = A0 * fa;
+            let prev = P(atLL(g, back(trail)));
+            for (let i = 1; i <= (sc ? N : 0); i++) {
+              const sx = back(trail * (1 - i / N)), cur = P(atLL(g, sx));
+              if (cur && prev && sx > 0 && sx < g.L && Math.hypot(cur[0] - prev[0], cur[1] - prev[1]) < 60) {
+                const f = i / N;
+                X.strokeStyle = `rgba(${sc[0]},${(sc[1] * f * f).toFixed(3)})`;
+                X.lineWidth = lw * sc[2] * (0.35 + 0.9 * f);
+                X.beginPath(); X.moveTo(prev[0], prev[1]); X.lineTo(cur[0], cur[1]); X.stroke();
+              }
+              prev = cur;
             }
-            prev = cur;
+            mezzo(X, t.k, (x) => P(atLL(g, x)), v.s, v.dir, g.L, (kz * (0.7 + 0.3 * fa)) / Math.max(0.05, pxU), 1 / kz, v.a, Math.floor(hh(t.id, 0, 9) * 3));
+            X.globalAlpha = A0;
           }
-          mezzo(X, t.k, (x) => P(atLL(g, x)), v.s, v.dir, g.L, kz / Math.max(0.05, pxU), 1 / kz, v.a, Math.floor(hh(t.id, 0, 9) * 3));
         }
       }
       for (const h of hot) if (h.id === t.id) {
@@ -645,7 +796,7 @@
         X.globalAlpha = A0 * (1 - f);
         X.strokeStyle = h.col; X.lineWidth = 2.2;
         if (m) { X.beginPath(); X.arc(m[0], m[1], 6 + 26 * f, 0, Math.PI * 2); X.stroke(); }
-        X.lineWidth = lw * 1.6; linea();
+        X.lineWidth = lw * 1.6; linea(g);
         X.globalAlpha = A0;
       }
       for (const [ll, end] of [[g.ll[0], 0], [g.ll[g.ll.length - 1], 1]]) {
@@ -654,10 +805,11 @@
         const key = t.k + "|" + ll[0].toFixed(1) + "|" + ll[1].toFixed(1);
         const h = scali.get(key) || { x: q[0], y: q[1], k: t.k, ok: false, glow: 0 };
         h.ok = h.ok || ok;
-        if (ok) h.glow = Math.max(h.glow, arrive(t, g, 1, now, end));
+        if (ok && cres >= 1) h.glow = Math.max(h.glow, arrive(t, g, 1, now, end));
         scali.set(key, h);
       }
     }
+    primoGiro = false;
     for (const h of scali.values()) hub(X, h, 1 / kz, ctx.R < 900);
     X.restore();
   }
