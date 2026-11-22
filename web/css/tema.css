@@ -525,3 +525,43 @@ body:has(.fight:not(.hidden)) .cub { display: none; }
 .scheda .tech li { font-size: 12px; padding: 4px 9px; border-radius: 999px; background: rgba(111, 184, 255, 0.14); border: 1px solid rgba(111, 184, 255, 0.35); }
 .scheda .tech li.no { background: none; border-style: dashed; color: var(--muted); }
 @media (prefers-reduced-motion: reduce) { .scheda { animation: none; } }
+
+/* ---------- telefono, riordino (Andrea 23/11: "guarda come si vede da telefono, dobbiamo sistemare la UI") ----------
+   ultima parola su tutte le regole sopra: una sola riga in alto (logo, LIVE, profilo, menu), barra di stato sottile,
+   zoom piccolo che sparisce sotto la scheda, scheda come foglio dal basso, "Adesso" compatto sopra Agisci. */
+@media (max-width: 760px) {
+  .top { flex-wrap: wrap; gap: 6px 8px; padding: calc(8px + env(safe-area-inset-top, 0px)) 12px 6px; }
+  .brand { order: 0; gap: 6px; min-width: 0; }
+  .logo { font-size: 14px; letter-spacing: 0.08em; white-space: nowrap; }
+  .live { padding: 4px 7px; font-size: 9px; }
+  .me { order: 1; margin-left: auto; padding: 3px 9px 3px 3px; gap: 5px; }
+  .meav { width: 28px; height: 28px; font-size: 12px; }
+  .mept { font-size: 15px; }
+  .menub { order: 2; width: 38px; height: 38px; }
+  .hud { order: 3; width: 100%; margin: 0; padding: 4px 2px; border-radius: 14px; }
+  .seg { padding: 0 4px; }
+  .seg small { font-size: 8.5px; letter-spacing: 0.08em; }
+  .seg b { font-size: 15px; }
+  /* zoom: col dito si usa il pizzico; restano pulsanti piccoli a destra, sotto la barra */
+  .zoomb { top: calc(112px + env(safe-area-inset-top, 0px)); right: 10px; border-radius: 12px; }
+  .zoomb button { width: 36px; height: 36px; font-size: 20px; }
+  .zoomb button svg { width: 18px; height: 18px; }
+  /* scheda del paese: foglio che sale dal basso, sopra tutto il resto; il globo resta visibile in alto */
+  .scheda { top: auto !important; left: 0 !important; right: 0; bottom: 0 !important; width: 100% !important; max-height: 62vh !important; max-height: 62dvh !important;
+    border-radius: 20px 20px 0 0; padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px)); z-index: 20; animation-name: schedasu; }
+  .scheda::before { content: ""; display: block; width: 40px; height: 4px; margin: -4px auto 8px; border-radius: 2px; background: rgba(255, 255, 255, 0.25); }
+  body:has(.scheda:not(.hidden)) .zoomb, body:has(.scheda:not(.hidden)) .agisci, body:has(.scheda:not(.hidden)) #adesso, body:has(.scheda:not(.hidden)) .cub { display: none; }
+  /* "Adesso" (missili in volo): riga compatta sopra i pulsanti in basso */
+  #adesso { left: 10px; right: 10px; width: auto; bottom: calc(78px + env(safe-area-inset-bottom, 0px)); font-size: 13px; }
+  #adesso .tit { font-size: 9px; }
+  #adesso ul { margin-top: 4px; gap: 4px; }
+  #adesso li { padding: 8px 10px; gap: 6px; border-radius: 14px; }
+  #adesso .riga { gap: 2px 8px; line-height: 1.3; justify-content: flex-start; text-align: left; }
+  #adesso .cd { font-size: 16px; width: auto; margin-left: auto; }
+  #adesso .bar { height: 3px; }
+  #adesso .bt button { padding: 7px 4px; font-size: 12px; }
+  .agisci, .cub { bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
+  .agisci { padding: 13px 22px; font-size: 15px; }
+  .cub { padding: 12px 14px; font-size: 14px; }
+}
+@keyframes schedasu { from { opacity: 0; transform: translateY(40px); } }
