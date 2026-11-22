@@ -193,11 +193,19 @@
     if (!e) { e = { img: new Image(), ok: false, attesa: [] }; e.img.onload = () => { e.ok = true; for (const fn of e.attesa.splice(0)) fn(); }; e.img.src = "img/capitali/" + f; IMG.set(f, e); }
     return e;
   }
+  const SN = new Map();
+  function senzaNero(img) {
+    if (SN.has(img)) return SN.get(img);
+    const c = document.createElement("canvas"); c.width = img.width; c.height = img.height; const x = c.getContext("2d"); x.drawImage(img, 0, 0);
+    const d = x.getImageData(0, 0, c.width, c.height), p = d.data;
+    for (let i = 0; i < p.length; i += 4) p[i + 3] = Math.min(255, Math.max(0, (Math.max(p[i], p[i + 1], p[i + 2]) - 12) * 5));
+    x.putImageData(d, 0, 0); SN.set(img, c); return c;
+  }
   function baseDi(id) {
     const F = window.GD_FOTO || {};
     if (F[id]) return F[id].f;
     const M0 = (window.GEO_DATA && window.GEO_DATA.meta) || {}, sub = (M0[id] && M0[id].sub) || "", k = sub.replace(/[^A-Za-z]/g, "") || "Polynesia";
-    const n = semeDi(id) % 2, a = F[`a-${k}-${n}`] || F[`a-${k}-${1 - n}`];
+    const n = semeDi(id) % 2, a = F[`a-${k}-${n}`] || F[`a-${k}-${1 - n}`] || F[`a-Polynesia-${n}`];
     return a ? a.f : null;
   }
   const MESI = EN ? ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"] : ["GEN", "FEB", "MAR", "APR", "MAG", "GIU", "LUG", "AGO", "SET", "OTT", "NOV", "DIC"];
@@ -208,41 +216,38 @@
     else if (s.ideo === "isl") { grade("#c99a4a", 0.25, "multiply"); grade("#1f7a4a", 0.06, "overlay"); }
     else if (s.ideo === "mil" || s.ideo === "naz") { grade("#808080", 0.45, "saturation"); grade("#2a2f36", 0.35, "multiply"); }
     else if (s.ideo === "mon") { grade("#e0b040", 0.18, "overlay"); }
-    // futuro: più va avanti l'anno, più tecnologia nel cielo e sulla città
+    // futuro: più va avanti l'anno, qualche drone piccolo nel cielo e una luce appena più fredda (niente sagome sopra la
+    // città: le torri olografiche disegnate sopra la foto sembravano vetri appiccicati, Andrea 22/11)
     const fut = Math.max(0, Math.min(1, (s.anno - 2060) / 180));
-    if (fut > 0.35) {
-      // torri olografiche e megastrutture (sagome slanciate con i bordi azzurri)
-      const n = Math.round(2 + fut * 6);
-      for (let i = 0; i < n; i++) {
-        const x = W * (0.08 + r() * 0.84), w = 10 + r() * 22, h = H * (0.45 + r() * 0.4 * fut), y = H * 0.82 - h;
-        const g = X.createLinearGradient(x, y, x + w, y); g.addColorStop(0, "rgba(160,220,255,0.55)"); g.addColorStop(0.5, "rgba(40,70,110,0.55)"); g.addColorStop(1, "rgba(120,200,255,0.4)");
-        X.fillStyle = g; X.beginPath(); X.moveTo(x, H * 0.82); X.lineTo(x + w * 0.3, y); X.lineTo(x + w * 0.7, y); X.lineTo(x + w, H * 0.82); X.closePath(); X.fill();
-        X.strokeStyle = "rgba(140,230,255,0.8)"; X.lineWidth = 1; X.stroke();
-      }
-    }
-    if (fut > 0.7) { X.strokeStyle = "rgba(200,230,255,0.45)"; X.lineWidth = 3; X.beginPath(); X.ellipse(W * 0.55, H * 0.05, W * 0.75, H * 0.16, -0.08, 0.1 * Math.PI, 0.95 * Math.PI); X.stroke(); }
     if (fut > 0.05) {
-      for (let i = 0; i < 6 + fut * 40; i++) { const x = r() * W, y = H * (0.08 + r() * 0.45), l = 4 + r() * 8; X.strokeStyle = "rgba(255,255,255,0.35)"; X.lineWidth = 1; X.beginPath(); X.moveTo(x - l, y + 1); X.lineTo(x, y); X.stroke(); X.fillStyle = r() < 0.5 ? "#9fe6ff" : "#ffffff"; X.fillRect(x - 1.5, y - 1, 3, 2); }
-      grade("#4fa8ff", 0.08 * fut, "overlay");
+      for (let i = 0; i < 3 + fut * 9; i++) { const x = r() * W, y = H * (0.06 + r() * 0.24), l = 3 + r() * 5; X.strokeStyle = "rgba(255,255,255,0.3)"; X.lineWidth = 1; X.beginPath(); X.moveTo(x - l, y + 0.5); X.lineTo(x, y); X.stroke(); X.fillStyle = "rgba(20,25,35,0.85)"; X.fillRect(x - 1.5, y - 0.8, 3, 1.6); X.fillStyle = r() < 0.5 ? "#9fe6ff" : "#ff5a4a"; X.fillRect(x + 1, y - 0.5, 1, 1); }
+      grade("#4fa8ff", 0.05 * fut, "overlay");
     }
     // ricostruzione: gru sulla città
     if (s.ricostr) for (let i = 0; i < 3; i++) { const x = W * (0.15 + r() * 0.7), y = H * (0.3 + r() * 0.2); X.strokeStyle = "rgba(255,200,40,0.9)"; X.lineWidth = 2; X.beginPath(); X.moveTo(x, H * 0.85); X.lineTo(x, y); X.lineTo(x + 50, y); X.moveTo(x - 14, y); X.lineTo(x, y); X.stroke(); X.lineWidth = 0.8; X.beginPath(); X.moveTo(x + 40, y); X.lineTo(x + 40, y + 24); X.stroke(); }
-    // guerra e attacchi
-    const fumo = (x, y, n, scuro) => { for (let k = 0; k < n; k++) { const rr = 8 + k * 3.2, yy = y - k * 11; X.fillStyle = `rgba(${scuro ? 30 : 70},${scuro ? 28 : 66},${scuro ? 26 : 62},${(0.55 - k * 0.025).toFixed(3)})`; X.beginPath(); X.arc(x + k * k * 0.35, yy, rr, 0, Math.PI * 2); X.fill(); } };
-    const fuoco = (x, y, R) => { const g = X.createRadialGradient(x, y, 1, x, y, R); g.addColorStop(0, "rgba(255,235,150,0.95)"); g.addColorStop(0.4, "rgba(255,120,30,0.7)"); g.addColorStop(1, "rgba(200,40,10,0)"); X.fillStyle = g; X.fillRect(x - R, y - R, R * 2, R * 2); };
+    // guerra e attacchi (rifatti 22/11, Andrea: "sembra una sovrapposizione, effetti scadenti"): elementi dipinti generati
+    // con Codex nello stesso stile delle città (build/capitali-ai.py, fx-*): fumo su bianco fuso in "multiply" (il bianco
+    // sparisce), fuoco su nero in "screen" (il nero sparisce), fungo ritagliato dal nero. Se non sono ancora caricati, si
+    // ridisegna quando arrivano.
+    const fx = (k) => { const F = window.GD_FOTO || {}; if (!F[k]) return null; const e = immagine(F[k].f); if (e.ok) return e.img; if (s.ridisegna) e.attesa.push(s.ridisegna); return null; };
+    const metti = (img, modo, a, cx, base, h, spec) => { if (!img) return; const w = (h * img.width) / img.height; X.save(); X.globalCompositeOperation = modo; X.globalAlpha = a; X.translate(cx, base); if (spec) X.scale(-1, 1); X.drawImage(img, -w / 2, -h, w, h); X.restore(); };
     if (s.colpita === 2) {
-      grade("#a04010", 0.45, "multiply"); grade("#ff8030", 0.18, "overlay");
-      const x = W * (0.3 + r() * 0.4), base = H * 0.7;
-      const g = X.createLinearGradient(0, base - H * 0.6, 0, base); g.addColorStop(0, "rgba(150,110,90,0.9)"); g.addColorStop(1, "rgba(255,150,60,0.9)");
-      X.fillStyle = g; X.fillRect(x - 9, base - H * 0.5, 18, H * 0.5);
-      for (let k = 0; k < 9; k++) { X.fillStyle = `rgba(${170 - k * 6},${120 - k * 5},${90 - k * 4},0.85)`; X.beginPath(); X.ellipse(x + (k - 4) * 12, base - H * 0.55, 34 - Math.abs(k - 4) * 3, 22, 0, 0, Math.PI * 2); X.fill(); }
-      fuoco(x, base - H * 0.55, 40);
-      for (let i = 0; i < 160; i++) { X.fillStyle = "rgba(60,55,50,0.5)"; X.fillRect(r() * W, r() * H, 1.5, 1.5); }
+      grade("#a04010", 0.35, "multiply"); grade("#ff8030", 0.12, "overlay");
+      const x = W * (0.38 + r() * 0.24), base = H * 0.64, f = fx("fx-fungo");
+      if (f) metti(senzaNero(f), "source-over", 0.92, x, base, H * 0.82, r() < 0.5);
+      const g = X.createRadialGradient(x, base, 0, x, base, W * 0.35); g.addColorStop(0, "rgba(255,150,60,0.45)"); g.addColorStop(1, "rgba(255,150,60,0)"); X.save(); X.globalCompositeOperation = "screen"; X.fillStyle = g; X.fillRect(0, 0, W, H); X.restore();
+      for (let i = 0; i < 90; i++) { X.fillStyle = "rgba(70,62,55,0.3)"; X.fillRect(r() * W, r() * H, 1.2, 1.2); }
     } else if (s.colpita === 1 || s.guerra) {
-      grade("#40342a", s.colpita ? 0.35 : 0.22, "multiply");
-      const n = s.colpita ? 4 : 2;
-      for (let i = 0; i < n; i++) { const x = W * (0.12 + r() * 0.76), y = H * (0.62 + r() * 0.15); fumo(x, y, 12, true); if (s.colpita || r() < 0.5) fuoco(x, y + 6, 22); }
-      if (s.guerra) for (let i = 0; i < 5; i++) { X.strokeStyle = "rgba(255,200,120,0.7)"; X.lineWidth = 1; const x = r() * W, y = H * (0.1 + r() * 0.3); X.beginPath(); X.moveTo(x, y); X.lineTo(x + 18, y - 8); X.stroke(); }
+      // colpita: 2 colonne vicine e grandi con il fuoco alla base; solo guerra: 1-2 colonne lontane, cielo appena più cupo
+      const vicino = !!s.colpita;
+      grade("#40342a", vicino ? 0.25 : 0.12, "multiply");
+      const n = vicino ? 2 : 1 + Math.round(r()), usati = [];
+      for (let i = 0; i < n; i++) {
+        let x = W * (0.12 + r() * 0.76); if (usati.some((u) => Math.abs(u - x) < W * 0.2)) x = (x + W * 0.4) % (W * 0.88) + W * 0.06; usati.push(x);
+        const base = vicino ? H * (0.56 + r() * 0.06) : H * (0.48 + r() * 0.06), h = vicino ? H * (0.62 + r() * 0.12) : H * (0.36 + r() * 0.08);
+        metti(fx(r() < 0.5 ? "fx-fumo-0" : "fx-fumo-1"), "multiply", vicino ? 0.85 : 0.6, x, base, h, r() < 0.5);
+        metti(fx("fx-fuoco"), "screen", 0.85, x, base + h * 0.02, h * (vicino ? 0.08 : 0.06), r() < 0.5);
+      }
     }
     if (s.epidemia) { grade("#5aa040", 0.18, "overlay"); const g = X.createLinearGradient(0, H * 0.5, 0, H); g.addColorStop(0, "rgba(140,190,110,0)"); g.addColorStop(1, "rgba(140,190,110,0.35)"); X.fillStyle = g; X.fillRect(0, 0, W, H); }
   }
@@ -285,14 +290,17 @@
       const X = cv.getContext("2d"), W = cv.width, H = cv.height, r = rng(semeDi(id + "|" + Math.floor(anno / 10)));
       const e = base && immagine(base);
       if (e && e.ok) X.drawImage(e.img, 0, 0, W, H);
-      else {
+      else if (e) {
+        // in caricamento (telefono lento): fondo neutro, niente disegno di riserva che sembrava un'altra città (Andrea 22/11)
+        const g = X.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#1c2738"); g.addColorStop(1, "#0d131d"); X.fillStyle = g; X.fillRect(0, 0, W, H);
+        e.attesa.push(disegna); return;
+      } else {
         const m = META[id] || {}, ll = CEN[id] || [0, 0];
         const tmp = document.createElement("canvas"); tmp.width = 360; tmp.height = 200;
         dipingi(tmp, { id, anno, ideo, tech: 0.5, cont: m.cont, lat: ll[1], mare: !!(m.sea && m.sea.length && m.sea[0][1] < 60), guerra, colpita });
         X.drawImage(tmp, 0, 0, W, H);
-        if (e && !e.ok) e.attesa.push(disegna);
       }
-      effetti(X, W, H, s, r);
+      s.ridisegna = disegna; effetti(X, W, H, s, r);
       // bandiere di chi governa: due stendardi appesi e una bandiera in alto a destra
       const ok = bandieraSu(X, s.flag, W - 86, 18, 26, false);
       if (ok && (s.straniero || ideo === "com" || ideo === "mil" || ideo === "naz" || ideo === "isl" || ideo === "mon")) { bandieraSu(X, s.flag, 22, 0, 70, true); bandieraSu(X, s.flag, W - 54, 0, 70, true); }

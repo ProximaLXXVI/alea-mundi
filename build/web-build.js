@@ -33,7 +33,7 @@ cp("web/js/capitali.js", "js/capitali.js"); // capitali e veduta della capitale 
 if (fs.existsSync(path.join(ROOT, "web/js/capitali-foto.js"))) cp("web/js/capitali-foto.js", "js/capitali-foto.js");
 if (fs.existsSync(path.join(ROOT, "web/img/capitali"))) cpDir(path.join(ROOT, "web/img/capitali"), "img/capitali", (f) => f.endsWith(".jpg"));
 for (const L of ["3", "4", "5"]) if (fs.existsSync(path.join(ROOT, "web/img/rilievo", L))) cpDir(path.join(ROOT, "web/img/rilievo", L), "img/rilievo/" + L, (f) => f.endsWith(".jpg"));
-cp("web/img/terra.jpg", "img/terra.jpg"); // cartina fisica del globo: Blue Marble NASA, pubblico dominio (Andrea 22/11)
+cp("web/img/terra-r.jpg", "img/terra-r.jpg"); // base del globo con rilievo (da terra.jpg + Natural Earth, build/rilievo-tasselli.py); // cartina fisica del globo: Blue Marble NASA, pubblico dominio (Andrea 22/11)
 cp("web/js/simboli.js", "js/simboli.js");
 cp("web/js/monumenti.js", "js/monumenti.js");
 cp("web/js/icone.js", "js/icone.js"); // icone disegnate al posto delle emoji (Andrea 17/11)

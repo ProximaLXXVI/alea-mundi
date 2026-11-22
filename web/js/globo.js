@@ -101,7 +101,7 @@
   try { fisica = localStorage.getItem(VISTA) !== "bandiere"; } catch (e) { /* niente */ }
   const terra = new Image();
   terra.onload = () => { terraOk = true; texKey = ""; det = null; render(); };
-  terra.src = "img/terra.jpg";
+  terra.src = "img/terra-r.jpg"; // Blue Marble con il rilievo di Natural Earth (build/rilievo-tasselli.py)
   // stessa immagine nella texture del mare (unità 2), una volta sola
   function caricaFondo() {
     if (!gl || !terraOk || fondoOk) return;

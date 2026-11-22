@@ -73,6 +73,12 @@ def lavori():
         gen = "an imaginary, generic city typical of the region: do NOT depict any real, famous or recognizable landmark or city (it is reused for many countries)"
         out.append((f"a-{k}-0", f"a wide 16:9 illustration of {desc}; {gen}; elevated view over the whole city, present day, {STILE}"))
         out.append((f"a-{k}-1", f"a wide 16:9 illustration of a characteristic central square or main street of {desc}; {gen}; present day, {STILE}"))
+    # effetti da fondere sopra le immagini (web/js/capitali.js): fumo su bianco (multiply), fuoco e fungo su nero (screen)
+    fx = "painterly illustration in the same strategy-game art style, nothing else in the image: no ground, no buildings, no text"
+    out.append(("fx-fumo-0", f"a tall column of thick dark grey-black smoke rising from a fire and bending to the right in the wind, {fx}, isolated on a pure flat white background, vertical composition"))
+    out.append(("fx-fumo-1", f"two tall columns of dense dark smoke from burning buildings drifting slightly to the left, {fx}, isolated on a pure flat white background, vertical composition"))
+    out.append(("fx-fuoco", f"a wide row of bright orange flames and sparks from burning ruins, seen from far away, {fx}, isolated on a pure flat black background, horizontal composition"))
+    out.append(("fx-fungo", f"a huge nuclear mushroom cloud with a glowing orange-lit stem and fiery underside, {fx}, isolated on a pure flat black background, vertical composition"))
     return out
 
 FOTO = {}
@@ -89,14 +95,14 @@ def genera(chiave, descr):
     prompt = "Use your image generation tool to create exactly one image and nothing else (do not write files, do not run commands): " + descr
     for prova in range(2):
         try:
-            p = subprocess.run([CODEX, "exec", "--skip-git-repo-check", prompt], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600)
+            p = subprocess.run([CODEX, "exec", "--skip-git-repo-check", prompt], capture_output=True, stdin=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace", timeout=300)
         except Exception as e:
             continue
         m = re.search(r"session id:\s*([0-9a-f-]{36})", p.stdout + p.stderr)
         files = sorted(glob.glob(os.path.join(GEN, m.group(1), "*.png")), key=os.path.getmtime) if m else []
         if not files: continue
         im = Image.open(files[-1]).convert("RGB")
-        W, H = 640, 360
+        W, H = (640, 360) if not chiave.startswith("fx-") else (round(512 * im.width / max(im.width, im.height)), round(512 * im.height / max(im.width, im.height)))
         r = max(W / im.width, H / im.height)
         im = im.resize((max(W, round(im.width * r)), max(H, round(im.height * r))), Image.LANCZOS)
         x, y = (im.width - W) // 2, (im.height - H) // 2

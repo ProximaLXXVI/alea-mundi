@@ -3,7 +3,7 @@
 # Sorgente: Natural Earth I con rilievo ombreggiato, acque e fiumi (NE1_HR_LC_SR_W_DR, 21600x10800, pubblico dominio,
 # https://www.naturalearthdata.com/downloads/10m-raster-data/10m-natural-earth-1/). Si scarica a parte (~320 MB) e non va
 # su GitHub: qui escono solo i tasselli.
-# Uscita: web/img/rilievo/<L>/<x>-<y>.jpg, tasselli
+# Uscita: web/img/terra-r.jpg (base 4096x2048 con rilievo) e web/img/rilievo/<L>/<x>-<y>.jpg, tasselli
 # equirettangolari da 675x675 px: livello 3 = 8x4 (15 px/grado), 4 = 16x8 (30), 5 = 32x16 (60, risoluzione piena).
 # Uso: python build/rilievo-tasselli.py <percorso del .tif>   (serve Pillow)
 import os, sys
@@ -18,9 +18,10 @@ def unisci(ne, x0, y0, x1, y1, W, H):
     # ne: tassello Natural Earth (RGB) che copre i pixel [x0,x1)x[y0,y1) di un mondo largo W, alto H
     bx0, by0, bx1, by1 = x0 * 4096 / W, y0 * 2048 / H, x1 * 4096 / W, y1 * 2048 / H
     col = BM.transform(ne.size, Image.EXTENT, (bx0, by0, bx1, by1), Image.BICUBIC)
+    # rilievo marcato (Andrea 22/11: "non vedo l'highlight sulle montagne"): esponente 2.6, media locale su 30 px
     g = np.asarray(ne.convert("L"), dtype=np.float32) + 1
-    m = np.asarray(ne.convert("L").filter(ImageFilter.GaussianBlur(max(4, ne.size[0] / 40))), dtype=np.float32) + 1
-    luce = np.clip(g / m, 0.55, 1.6) ** 1.25
+    m = np.asarray(ne.convert("L").filter(ImageFilter.GaussianBlur(30)), dtype=np.float32) + 1
+    luce = np.clip(g / m, 0.35, 2.0) ** 2.6
     out = np.asarray(col, dtype=np.float32) * luce[..., None]
     return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8))
 
@@ -30,6 +31,9 @@ T = 675
 src = Image.open(sys.argv[1]).convert("RGB")
 print("sorgente", src.size, flush=True)
 os.makedirs(OUT, exist_ok=True)
+# mappa base del globo con il rilievo già dentro (web/img/terra-r.jpg, 4096x2048): si vede anche senza zoom
+unisci(src.resize((4096, 2048), Image.LANCZOS), 0, 0, 4096, 2048, 4096, 2048).save(os.path.join(ROOT, "web", "img", "terra-r.jpg"), "JPEG", quality=82, optimize=True)
+print("base terra-r.jpg", flush=True)
 for L in (3, 4, 5):
     nx, ny = 2 ** L, 2 ** (L - 1)
     im = src if (nx * T, ny * T) == src.size else src.resize((nx * T, ny * T), Image.LANCZOS)
