@@ -285,9 +285,10 @@
   const ATTACCHI = {
     // 18/11 (Andrea): si sceglie da dove parte e dove arriva; colpisce entro mezz'ora; chi lancia decide secondo il carattere
     missile: { costo: 40, turni: 1, base: 20, m: 0.8, durata: 3, stab: 10, da: 1, it: "Missile: scegli chi lancia e il bersaglio. Entro mezz'ora il leader decide se lanciare; si può intercettare", en: "Missile: pick the launcher and the target. Within half an hour the leader decides whether to fire; it can be intercepted" },
-    // nucleare (azione bonus): programma finanziato anche a quote (rinforzi), dopo 3 ore il leader di un impero nemico decide
-    // se premere il bottone, secondo il carattere; chi lancia si ritrova il mondo contro
-    nucleare: { costo: 1500, turni: 6, base: 300, m: 0.5, durata: 8, stab: 30, bonus: 1, da: 1, it: "Programma nucleare: scegli chi lancia e il bersaglio. Tra circa 3 ore il leader decide se premere il bottone (un pacifista può rifiutare). Chi lancia si ritrova il mondo contro", en: "Nuclear programme: pick the launcher and the target. In about 3 hours the leader decides whether to press the button (a pacifist may refuse). Whoever launches turns the world against them" },
+    // nucleare (azione bonus): programma finanziato anche a quote (rinforzi); al turno dopo (22/11, Andrea: tolta l'attesa di
+    // 3 ore "così vediamo subito l'animazione") il leader di un impero nemico decide se premere il bottone, secondo il
+    // carattere; chi lancia si ritrova il mondo contro
+    nucleare: { costo: 1500, turni: 1, base: 300, m: 0.5, durata: 8, stab: 30, bonus: 1, da: 1, it: "Programma nucleare: scegli chi lancia e il bersaglio. Entro mezz'ora il leader decide se premere il bottone (un pacifista può rifiutare). Chi lancia si ritrova il mondo contro", en: "Nuclear programme: pick the launcher and the target. Within half an hour the leader decides whether to press the button (a pacifist may refuse). Whoever launches turns the world against them" },
   };
   // probabilità che un leader prema il bottone, per carattere (js/potenze.js)
   const LANCIA = { conq: 0.95, para: 0.85, opp: 0.65, prud: 0.35, paci: 0.08 };

@@ -290,7 +290,7 @@
     else { const [a, b2] = INTV.TIPI[k].due ? String(scelto.v).split("|") : [String(scelto.v), null]; r = await U().api("intervento", { id, tipo: k, a, b: b2 }); }
     if (!r || !r.ok) { msg.textContent = L("Non riuscito: ", "Failed: ") + ((r && r.errore) || ""); ok.disabled = false; return; }
     chiudi();
-    toast(k === "nucleare" ? L(`Programma nucleare avviato contro ${scelto.t}. Tra circa 3 ore il leader deciderà se premere il bottone: chiunque può finanziarlo o difendersi.`, `Nuclear programme launched against ${scelto.t}. In about 3 hours the leader will decide whether to press the button: anyone can fund it or defend.`)
+    toast(k === "nucleare" ? L(`Programma nucleare avviato contro ${scelto.t}. Entro mezz'ora il leader deciderà se premere il bottone: chiunque può finanziarlo o difendersi.`, `Nuclear programme launched against ${scelto.t}. Within half an hour the leader will decide whether to press the button: anyone can fund it or defend.`)
       : k === "missile" ? L(`Missile pronto contro ${scelto.t}! Entro mezz'ora il leader decide se lanciare: intanto chiunque può difendere o rinforzare.`, `Missile ready against ${scelto.t}! Within half an hour the leader decides whether to fire: meanwhile anyone can defend or reinforce.`)
       : L(`Fatto! Lo vedrai in onda entro mezz'ora.`, `Done! You will see it on air within half an hour.`), ICONA[k]);
     U().load();
