@@ -245,13 +245,13 @@
     X.restore();
   }
   // trincea: linea a zig-zag con sacchetti, ruotata lungo il fronte
-  // Fronte in stallo visto dall'alto (Andrea 22/11: "ambedue i paesi coinvolti, delimitando il confine da entrambe le
-  // parti; torrette fisse che si scambiano spari; DMZ, confini militari"): il confine resta al centro di una fascia
-  // smilitarizzata con crateri; ai due lati una trincea a denti per paese (fossato scuro, sacchetti verso il nemico),
-  // davanti a ciascuna il filo spinato; bunker con torretta a intervalli che sparano traccianti verso l'altra trincea,
-  // con lampo alla bocca e piccolo scoppio all'arrivo. u = un pixel sullo schermo (mappa piatta: 1/zoom; globo: 1)
+  // Fronte in stallo visto dall'alto, rifatto (Andrea 23/11: "per niente realistico"; prima: "ambedue i paesi coinvolti,
+  // DMZ, confini militari, torrette che si scambiano spari"). Come nelle foto aeree dei fronti veri: il confine lisciato
+  // (niente linee che si incrociano), terra di nessuno butterata di crateri e bruciature, per parte una trincea sottile e
+  // scura a gradoni (le traverse) con la terra di riporto chiara verso il nemico, filo spinato fine con i paletti,
+  // camminamenti verso le retrovie, piccole casematte di cemento che si sparano traccianti. u = un pixel sullo schermo.
   function trincea(X, f, k, alpha, Pf, now) {
-    const u = 1 / k, D = 7 * u;
+    const u = 1 / k, D = 7 * u, PASSO = 3 * u;
     X.save(); X.globalAlpha = alpha; X.lineCap = "round"; X.lineJoin = "round";
     let r = f.seme + 1; const rnd = () => ((r = (r * 16807) % 2147483647) / 2147483647);
     for (const linea of f.linee) {
@@ -259,56 +259,90 @@
       for (const ll of linea) { const p = Pf(ll); if (p) cur.push(p); else if (cur.length) { pezzi.push(cur); cur = []; } }
       if (cur.length) pezzi.push(cur);
       for (const pts of pezzi) {
-        // campioni lungo il confine ogni 4 px, con la normale
-        const c = [];
+        // ricampiona ogni 3 px e liscia due volte (media mobile): curve dolci, le parallele non si accavallano
+        let c0 = [];
         for (let i = 1; i < pts.length; i++) {
           const a = pts[i - 1], b = pts[i], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy);
           if (L < 1e-6 || L > 120 * u) continue;
-          const nx = -dy / L, ny = dx / L;
-          for (let t = 0; t < L; t += 4 * u) c.push([a[0] + (dx * t) / L, a[1] + (dy * t) / L, nx, ny]);
+          for (let t = 0; t < L; t += PASSO) c0.push([a[0] + (dx * t) / L, a[1] + (dy * t) / L]);
         }
-        if (c.length < 3) continue;
-        // fascia smilitarizzata: terra battuta più chiara e crateri
-        X.beginPath(); for (let i = 0; i < c.length; i++) { const z = c[i]; if (i) X.lineTo(z[0], z[1]); else X.moveTo(z[0], z[1]); }
-        X.strokeStyle = "rgba(120,100,70,0.35)"; X.lineWidth = D * 1.7; X.stroke();
-        for (let i = 0; i < c.length; i += 3) if (rnd() < 0.5) { const z = c[i], o = (rnd() - 0.5) * D * 1.2, rr = (0.7 + rnd() * 1.1) * u; X.fillStyle = "rgba(35,28,20,0.7)"; X.beginPath(); X.arc(z[0] + z[2] * o, z[1] + z[3] * o, rr, 0, Math.PI * 2); X.fill(); }
-        // linea del confine al centro: sottile, chiara, tratteggiata
-        X.setLineDash([3 * u, 2 * u]); X.strokeStyle = "rgba(255,240,200,0.55)"; X.lineWidth = 0.6 * u; X.stroke(); X.setLineDash([]);
+        if (c0.length < 6) continue;
+        for (let g = 0; g < 2; g++) c0 = c0.map((q, i) => { let x = 0, y = 0, n = 0; for (let j = Math.max(0, i - 3); j <= Math.min(c0.length - 1, i + 3); j++) { x += c0[j][0]; y += c0[j][1]; n++; } return [x / n, y / n]; });
+        const c = c0.map((q, i) => { const A = c0[Math.max(0, i - 3)], B = c0[Math.min(c0.length - 1, i + 3)], dx = B[0] - A[0], dy = B[1] - A[1], L = Math.hypot(dx, dy) || 1; return [q[0], q[1], -dy / L, dx / L, dx / L, dy / L]; });
+        // linea parallela al confine a distanza o(i); scarta i punti che tornerebbero indietro (curve strette)
+        const parallela = (o) => {
+          const out = [];
+          for (let i = 0; i < c.length; i++) {
+            const z = c[i], d = o(i), x = z[0] + z[2] * d, y = z[1] + z[3] * d, l = out[out.length - 1];
+            if (l && (x - l[0]) * z[4] + (y - l[1]) * z[5] <= 0) continue;
+            out.push([x, y]);
+          }
+          return out;
+        };
+        const traccia = (P) => { X.beginPath(); P.forEach((q, i) => (i ? X.lineTo(q[0], q[1]) : X.moveTo(q[0], q[1]))); };
+        // terra di nessuno: bruciature larghe e sfumate, poi crateri (fondo scuro, bordo di terra chiara)
+        for (let i = 0; i < c.length; i += 5) {
+          const z = c[i], o = (rnd() - 0.5) * D * 1.4, x = z[0] + z[2] * o, y = z[1] + z[3] * o, rr = (3 + rnd() * 4) * u;
+          const g = X.createRadialGradient(x, y, 0, x, y, rr); g.addColorStop(0, "rgba(40,32,24,0.28)"); g.addColorStop(1, "rgba(40,32,24,0)");
+          X.fillStyle = g; X.fillRect(x - rr, y - rr, rr * 2, rr * 2);
+        }
+        for (let i = 0; i < c.length; i++) {
+          const n = 1 + Math.floor(rnd() * 3);
+          for (let m = 0; m < n; m++) {
+            const z = c[i], o = (rnd() - 0.5) * D * 1.5, x = z[0] + z[2] * o, y = z[1] + z[3] * o, rr = (0.2 + rnd() * rnd() * 0.85) * u;
+            X.fillStyle = "rgba(205,185,145,0.3)"; X.beginPath(); X.arc(x + 0.12 * u, y + 0.12 * u, rr * 1.4, 0, Math.PI * 2); X.fill();
+            X.fillStyle = "rgba(38,31,24,0.6)"; X.beginPath(); X.arc(x, y, rr, 0, Math.PI * 2); X.fill();
+          }
+        }
         for (const sg of [-1, 1]) {
-          // filo spinato davanti alla trincea, verso il nemico
-          X.setLineDash([1.6 * u, 1.2 * u]); X.lineWidth = 0.6 * u; X.strokeStyle = "rgba(185,185,180,0.8)";
-          X.beginPath(); for (let i = 0; i < c.length; i++) { const z = c[i], x = z[0] + z[2] * D * 0.6 * sg, y = z[1] + z[3] * D * 0.6 * sg; if (i) X.lineTo(x, y); else X.moveTo(x, y); } X.stroke();
-          X.setLineDash([]);
-          // trincea a denti
-          X.beginPath();
-          for (let i = 0; i < c.length; i++) { const z = c[i], o = D * sg + (Math.floor(i / 2) % 2 ? 1.5 : -1.5) * u, x = z[0] + z[2] * o, y = z[1] + z[3] * o; if (i) X.lineTo(x, y); else X.moveTo(x, y); }
-          X.strokeStyle = "#4a3a28"; X.lineWidth = 2.4 * u; X.stroke();
-          X.strokeStyle = "#221a12"; X.lineWidth = 1 * u; X.stroke();
-          // sacchetti sul lato verso il confine
-          X.fillStyle = "#b49a6c";
-          for (let i = 0; i < c.length; i += 2) { const z = c[i], o = D * sg - 1.9 * u * sg; X.beginPath(); X.ellipse(z[0] + z[2] * o, z[1] + z[3] * o, 0.9 * u, 0.55 * u, Math.atan2(z[3], z[2]), 0, Math.PI * 2); X.fill(); }
+          // filo spinato davanti alla trincea: due fili sottili e i paletti a croce
+          for (const w of [0.5, 0.6]) { X.strokeStyle = "rgba(55,52,48,0.65)"; X.lineWidth = 0.3 * u; traccia(parallela(() => D * w * sg)); X.stroke(); }
+          X.strokeStyle = "rgba(45,42,38,0.8)"; X.lineWidth = 0.3 * u;
+          for (let i = 1; i < c.length; i += 2) { const z = c[i], x = z[0] + z[2] * D * 0.55 * sg, y = z[1] + z[3] * D * 0.55 * sg, h = 0.5 * u; X.beginPath(); X.moveTo(x - h, y - h); X.lineTo(x + h, y + h); X.moveTo(x + h, y - h); X.lineTo(x - h, y + h); X.stroke(); }
+          // trincea a gradoni: si alterna in avanti e indietro ogni due campioni, con i salti dritti (traverse)
+          const liv = (i) => D * sg + (Math.floor(i / 2) % 2 ? 0.9 : -0.9) * u;
+          const gr = [];
+          for (let i = 0; i < c.length; i++) {
+            const z = c[i];
+            if (i && liv(i) !== liv(i - 1)) gr.push([z[0] + z[2] * liv(i - 1), z[1] + z[3] * liv(i - 1)]);
+            gr.push([z[0] + z[2] * liv(i), z[1] + z[3] * liv(i)]);
+          }
+          // terra di riporto chiara (parapetto) verso il nemico, poi il fossato scuro e sottile
+          X.strokeStyle = "rgba(200,178,134,0.4)"; X.lineWidth = 1.6 * u; traccia(parallela((i) => liv(i) - 1.1 * u * sg)); X.stroke();
+          X.strokeStyle = "rgba(120,100,72,0.4)"; X.lineWidth = 1.5 * u; traccia(gr); X.stroke();
+          X.strokeStyle = "#241c14"; X.lineWidth = 0.75 * u; traccia(gr); X.stroke();
+          // camminamenti verso le retrovie: tratti sottili e storti
+          for (let i = 6 + Math.floor(rnd() * 6); i < c.length - 2; i += 12 + Math.floor(rnd() * 8)) {
+            const z = c[i]; let x = z[0] + z[2] * D * sg, y = z[1] + z[3] * D * sg;
+            X.beginPath(); X.moveTo(x, y);
+            for (let t = 1; t <= 4; t++) { x += z[2] * 1.6 * u * sg + z[4] * (rnd() - 0.5) * 1.6 * u; y += z[3] * 1.6 * u * sg + z[5] * (rnd() - 0.5) * 1.6 * u; X.lineTo(x, y); }
+            X.strokeStyle = "#2a2118"; X.lineWidth = 0.6 * u; X.stroke();
+          }
         }
-        // bunker con torretta, alternati sui due lati; sparano traccianti verso la trincea di fronte
-        const passo = Math.max(6, Math.round(c.length / 6));
+        // casematte di cemento dietro la trincea, alternate sui due lati; feritoia verso il nemico
+        const passo = Math.max(8, Math.round(c.length / 5));
         for (let i = Math.floor(passo / 2), j = 0; i < c.length; i += passo, j++) {
-          const z = c[i], sg = j % 2 ? 1 : -1, bx = z[0] + z[2] * (D + 3 * u) * sg, by = z[1] + z[3] * (D + 3 * u) * sg;
-          const ang = Math.atan2(-z[3] * sg, -z[2] * sg);
-          X.fillStyle = "rgba(0,0,0,0.35)"; X.beginPath(); X.arc(bx + 0.6 * u, by + 0.8 * u, 2.4 * u, 0, Math.PI * 2); X.fill();
-          X.fillStyle = "#6d706b"; X.beginPath(); X.arc(bx, by, 2.2 * u, 0, Math.PI * 2); X.fill(); X.strokeStyle = "#2f312e"; X.lineWidth = 0.5 * u; X.stroke();
-          X.fillStyle = "#8b8e88"; X.beginPath(); X.arc(bx, by, 1.2 * u, 0, Math.PI * 2); X.fill();
-          X.strokeStyle = "#2f312e"; X.lineWidth = 0.9 * u; X.beginPath(); X.moveTo(bx, by); X.lineTo(bx + Math.cos(ang) * 3.6 * u, by + Math.sin(ang) * 3.6 * u); X.stroke();
+          const z = c[i], sg = j % 2 ? 1 : -1, bx = z[0] + z[2] * (D + 1.9 * u) * sg, by = z[1] + z[3] * (D + 1.9 * u) * sg;
+          const ang = Math.atan2(-z[3] * sg, -z[2] * sg), h = 0.9 * u;
+          X.save(); X.translate(bx, by); X.rotate(ang);
+          X.fillStyle = "rgba(0,0,0,0.3)"; X.fillRect(-h + 0.35 * u, -h + 0.45 * u, h * 2, h * 2);
+          X.fillStyle = "#8e8f88"; X.fillRect(-h, -h, h * 2, h * 2);
+          X.fillStyle = "#a9aaa3"; X.fillRect(-h * 0.55, -h * 0.55, h * 1.1, h * 1.1);
+          X.fillStyle = "#1c1c1a"; X.fillRect(h * 0.7, -h * 0.5, h * 0.3, h);
+          X.restore();
           if (now == null) continue;
-          // colpo: ogni bunker col suo ritmo; il bersaglio è la trincea di fronte, un po' spostata
-          const per = 1500 + ((i * 37 + f.seme * 11) % 9) * 180, t = ((now + i * 431 + f.seme * 97) % per) / per;
-          const zt = c[Math.max(0, Math.min(c.length - 1, i + ((i * 7) % 5) - 2))], tx = zt[0] - zt[2] * D * sg, ty = zt[1] - zt[3] * D * sg;
-          const mx = bx + Math.cos(ang) * 3.6 * u, my = by + Math.sin(ang) * 3.6 * u;
-          if (t < 0.05) { X.fillStyle = "rgba(255,230,150,0.95)"; X.beginPath(); X.arc(mx, my, 1.6 * u, 0, Math.PI * 2); X.fill(); }
-          if (t < 0.22) {
-            const e = t / 0.22, x = mx + (tx - mx) * e, y = my + (ty - my) * e, x2 = mx + (tx - mx) * Math.max(0, e - 0.25), y2 = my + (ty - my) * Math.max(0, e - 0.25);
-            X.strokeStyle = sg > 0 ? "rgba(255,190,90,0.95)" : "rgba(255,120,90,0.95)"; X.lineWidth = 0.9 * u; X.beginPath(); X.moveTo(x2, y2); X.lineTo(x, y); X.stroke();
+          // colpo: ognuna col suo ritmo, verso la trincea di fronte (un po' spostata)
+          const per = 1700 + ((i * 37 + f.seme * 11) % 9) * 200, t = ((now + i * 431 + f.seme * 97) % per) / per;
+          const zt = c[Math.max(0, Math.min(c.length - 1, i + ((i * 7) % 7) - 3))], tx = zt[0] - zt[2] * D * sg, ty = zt[1] - zt[3] * D * sg;
+          const mx = bx + Math.cos(ang) * h, my = by + Math.sin(ang) * h;
+          if (t < 0.04) { X.fillStyle = "rgba(255,225,150,0.9)"; X.beginPath(); X.arc(mx, my, 0.9 * u, 0, Math.PI * 2); X.fill(); }
+          if (t < 0.2) {
+            const e = t / 0.2, x = mx + (tx - mx) * e, y = my + (ty - my) * e, e2 = Math.max(0, e - 0.18), x2 = mx + (tx - mx) * e2, y2 = my + (ty - my) * e2;
+            X.strokeStyle = "rgba(255,205,120,0.9)"; X.lineWidth = 0.45 * u; X.beginPath(); X.moveTo(x2, y2); X.lineTo(x, y); X.stroke();
           } else if (t < 0.3) {
-            const e = (t - 0.22) / 0.08; X.fillStyle = `rgba(255,200,120,${(1 - e).toFixed(2)})`; X.beginPath(); X.arc(tx, ty, (1 + e * 2.5) * u, 0, Math.PI * 2); X.fill();
-            X.fillStyle = `rgba(90,80,70,${(0.5 * (1 - e)).toFixed(2)})`; X.beginPath(); X.arc(tx + e * 2 * u, ty - e * 3 * u, (1.5 + e * 2) * u, 0, Math.PI * 2); X.fill();
+            const e = (t - 0.2) / 0.1;
+            X.fillStyle = `rgba(110,98,84,${(0.45 * (1 - e)).toFixed(2)})`; X.beginPath(); X.arc(tx + e * u, ty - e * 1.5 * u, (0.8 + e * 1.4) * u, 0, Math.PI * 2); X.fill();
+            if (e < 0.4) { X.fillStyle = "rgba(255,190,110,0.8)"; X.beginPath(); X.arc(tx, ty, 0.7 * u, 0, Math.PI * 2); X.fill(); }
           }
         }
       }
@@ -435,7 +469,7 @@
       if (z >= 2.5) etichetta(X, P(s.ll), k, L(s.it + " chiuso", s.en + " closed"), 13, "#ff8a80", 1);
     }
     // trincee sui fronti: dal medio zoom
-    if (z >= 1.8) { const a = Math.min(1, (z - 1.8) / 0.8); const sc = Pf ? Math.max(1, Math.min(4, z / 4)) : 1; for (const f of cache.fronti) trincea(X, f, k / sc, a, P, now); } // da vicino le trincee crescono
+    if (z >= 1.8) { const a = Math.min(1, (z - 1.8) / 0.8); const sc = Pf ? Math.max(1, Math.min(2, z / 8)) : 1; for (const f of cache.fronti) trincea(X, f, k / sc, a, P, now); } // da vicino le trincee crescono un poco (non troppo: sembravano disegni)
     // Andrea 22/11: "il singolo evento meno invadente ma su tutto il paese coinvolto (capodanno cinese: fuochi d'artificio
     // su tutto il territorio)". Niente simbolo grande né etichetta: piccoli effetti sparsi su tutti i territori
     // dell'impero, ognuno col suo ritmo. Il nome resta solo da molto vicino, piccolo.
