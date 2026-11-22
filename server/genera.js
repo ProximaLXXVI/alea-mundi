@@ -15,26 +15,17 @@
     const r0 = G.state.round;
     for (let r = 0; r < round && !G.state.over; r++) {
       while (G.state.fight < s.fightsPerRound && !G.state.over) {
-        const prima = P.clone(G.state);
         const f = G.pickFight();
         if (!f && G.calmRound && G.calmRound()) break; // nessuno vuole rompere i trattati: round di pace
         if (!f) { G.state.over = { winner: G.owners()[0], round: G.state.round, total: G.state.total }; break; }
-        const lanci = [];
-        let res;
-        for (;;) {
-          res = G.roll(f);
-          lanci.push(res);
-          if (res.winner !== "tie") break;
-          if (s.tieRule !== "reroll" || lanci.length >= 10) { res.winner = s.tieRule === "attacker" ? "a" : "d"; break; }
+        const out = gioca(f);
+        // secondo attacco (Andrea 22/11: "se un paese attacca, c'è la remota possibilità che faccia subito un secondo
+        // attacco"): raramente chi ha appena attaccato incalza subito lo stesso nemico, se ci confina ancora; scontro in più
+        // che non toglie posto agli altri del turno
+        if (!G.state.over && Math.random() < genera.BIS) {
+          const f2 = secondo(G, f, out);
+          if (f2) { gioca(f2); G.state.fight = Math.max(0, G.state.fight - 1); }
         }
-        const out = G.apply(f, res);
-        passi.push({
-          k: "scontro",
-          f: { a: f.a, d: f.d, ao: f.ao, do: f.do, breach: f.breach || undefined, why: f.why || undefined },
-          lanci, // tutti i lanci (i pareggi si rilanciano): l'ultimo è quello che conta
-          out: { win: out.win, lose: out.lose, taken: out.taken, prev: out.prev, elim: out.elim, asc: out.asc, dip: out.dip, fall: out.fall || undefined, hold: out.hold },
-          patch: P.diff(prima, G.state),
-        });
       }
       if (!G.state.over) {
         const prima = P.clone(G.state);
@@ -42,11 +33,47 @@
         passi.push({ k: "fineRound", round: G.state.round - 1, eventi, patch: P.diff(prima, G.state) });
       }
     }
+    // uno scontro: dadi (i pareggi si rilanciano), esito, passo registrato con le sole differenze
+    function gioca(f) {
+      const prima = P.clone(G.state), lanci = [];
+      let res;
+      for (;;) {
+        res = G.roll(f);
+        lanci.push(res);
+        if (res.winner !== "tie") break;
+        if (s.tieRule !== "reroll" || lanci.length >= 10) { res.winner = s.tieRule === "attacker" ? "a" : "d"; break; }
+      }
+      const out = G.apply(f, res);
+      passi.push({
+        k: "scontro",
+        f: { a: f.a, d: f.d, ao: f.ao, do: f.do, breach: f.breach || undefined, why: f.why || undefined, bis: f.bis || undefined },
+        lanci, // tutti i lanci (i pareggi si rilanciano): l'ultimo è quello che conta
+        out: { win: out.win, lose: out.lose, taken: out.taken, prev: out.prev, elim: out.elim, asc: out.asc, dip: out.dip, fall: out.fall || undefined, hold: out.hold },
+        patch: P.diff(prima, G.state),
+      });
+      return out;
+    }
     const ov = G.state.over;
     // tipo di finale (js/potenze.js): impero universale, pace universale, equilibrio delle potenze (podio)
     const fine = ov ? { vincitore: ov.winner, nome: G.name(ov.winner), round: ov.round, tipo: ov.kind || "impero", podio: ov.podio ? ov.podio.map((o) => ({ o, nome: G.name(o) })) : undefined } : null;
     const r1 = G.state.over && passi.length && passi[passi.length - 1].k === "scontro" ? G.state.round : G.state.round - 1;
     return { inizio, passi, round: [r0, r1], fine };
+  }
+  genera.BIS = 0.08; // probabilità del secondo attacco subito dopo il primo
+  // il secondo attacco: stesso attaccante contro lo stesso nemico, se ancora confinano; prima dal territorio appena preso
+  // (si spinge più a fondo), altrimenti da un altro punto del confine
+  function secondo(G, f, out) {
+    const own = G.state.owner, o = f.ao, q = f.do;
+    if (own[f.a] !== o && !(out.taken && out.taken.some((id) => own[id] === o))) return null;
+    const presi = (out.taken || []).filter((id) => own[id] === o), fronte = [], avanti = [];
+    for (const a in own) {
+      if (own[a] !== o) continue;
+      for (const d of G.adj[a] || []) if (own[d] === q) (presi.includes(a) ? avanti : fronte).push([a, d]);
+    }
+    const scelta = avanti.length ? avanti : fronte;
+    if (!scelta.length) return null;
+    const [a, d] = scelta[Math.floor(Math.random() * scelta.length)];
+    return { a, d, ao: o, do: q, bis: true };
   }
   // regole della partita pubblica (server) e della modalità libera (sito), uguali
   genera.regole = function (G) {
