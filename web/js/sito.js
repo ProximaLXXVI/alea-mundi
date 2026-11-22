@@ -365,7 +365,14 @@
     if (e.kk && giroStop) { n.classList.add("hidden"); return; } // giro delle novità saltato mentre il globo si spostava
     const col = e.type === "mio" || e.type === "viewer" || e.type === "reazione" || e.type === "difesa" || e.type === "end" ? "#ffd36b" : ["attacco", "nucleare", "plan", "coal", "crisis", "epidemia", "war", "breach", "civil", "unrest", "blockade", "hijack", "sabotage", "embargo", "tradeclose"].includes(e.type) ? "#ff6b6b" : ["ally", "peace", "truce", "trade"].includes(e.type) ? "#7fc8ff" : "#ffd36b";
     M.flash(ids, col, 2200 / speed);
-    if (e.type === "nucleare" && window.GD_FX && ids[0]) window.GD_FX.nucleare(ids[0]); // fungo atomico sul globo
+    // missili e testate (Andrea 22/11: "molto più veri"): volo dal paese che lancia, impatto o intercettazione in volo;
+    // la testata finisce col fungo atomico. Episodi vecchi senza "lancio": impatto da fuori campo, fungo subito
+    const la = e.lancio && typeof e.lancio === "object" ? e.lancio : null;
+    if (window.GD_FX && ids[0]) {
+      if (la && (la.k === "missile" || la.k === "nucleare")) window.GD_FX.lancio(typeof la.da === "string" ? la.da : null, ids[0], la.k, !!la.ok);
+      else if (e.type === "attacco") window.GD_FX.lancio(null, ids[0], "missile", true);
+      else if (e.type === "nucleare") window.GD_FX.nucleare(ids[0]);
+    }
     for (const r of e.routes || (e.route ? [e.route] : [])) if (window.GD_ROTTE) window.GD_ROTTE.hot(r, col);
     const ms = readMs($("#newsT").textContent);
     const h = $("#newsH"); h.replaceChildren(el("span", null, TOUCH ? L("tocca per continuare", "tap to continue") : L("Invio per continuare", "Enter to continue")), el("i"));

@@ -307,6 +307,8 @@
       const capoDi = (q) => { const l = st.lead && st.lead[q]; return l ? `${l.n}, ${CARN[l.c] || "il leader"} ${G.pa ? G.pa("di", G.name(q)) : "di " + G.name(q)}` : `il governo ${G.pa ? G.pa("di", G.name(q)) : "di " + G.name(q)}`; };
       // chi lancia l'ha scelto lo spettatore (18/11): se non esiste più o è lo stesso impero del bersaglio, niente lancio (punti restituiti)
       const qs = x.da != null ? own[x.da] : undefined;
+      // territorio da cui parte il lancio, per l'animazione sul sito (Andrea 22/11): quello scelto, altrimenti uno di chi lancia
+      const daQ = (q) => (x.da != null && own[x.da] === q ? x.da : G.ownedBy(q)[0]);
       if (x.da != null && (qs == null || qs === o)) { eventi.push({ type: "difesa", o, ids: [x.a], text: `Lancio annullato: chi doveva lanciare su ${dove} non può più farlo` }); risolti.push({ n: x.n, tipo: x.tipo, esito: "fermo" }); continue; }
       if (x.tipo === "nucleare" && qs != null && st.ispez && st.ispez[qs] >= r) { eventi.push({ type: "difesa", o, ids: [x.a], text: `Programma nucleare fermo: gli ispettori internazionali bloccano ${G.sog ? G.sog(G.name(qs)) : G.name(qs)}` }); risolti.push({ n: x.n, tipo: x.tipo, esito: "fermo" }); continue; }
       if (x.tipo === "missile" && qs != null) {
@@ -318,8 +320,8 @@
           (st.mods[o] = st.mods[o] || []).push({ m: T.m, until: r + T.durata - 1, label: "Colpito da un missile" });
           if (G.pol) G.pol(o).stab = Math.max(0, G.pol(o).stab - T.stab);
           st.press = st.press || {}; (st.press[o] = st.press[o] || []).push({ r, s: -1 });
-          eventi.push({ type: "attacco", o, ids: [x.a], text: `Impatto: ${capo} lancia un missile su ${dove2}, finanziato da ${chi}: forza −20% per ${T.durata} round. È guerra` });
-        } else eventi.push({ type: "difesa", o, ids: [x.a], text: `Intercettato: ${capo} lancia un missile su ${dove2}, ma la contraerea lo abbatte. È guerra` });
+          eventi.push({ type: "attacco", o, ids: [x.a], text: `Impatto: ${capo} lancia un missile su ${dove2}, finanziato da ${chi}: forza −20% per ${T.durata} round. È guerra`, lancio: { da: x.da, k: "missile", ok: 1 } });
+        } else eventi.push({ type: "difesa", o, ids: [x.a], text: `Intercettato: ${capo} lancia un missile su ${dove2}, ma la contraerea lo abbatte. È guerra`, lancio: { da: x.da, k: "missile", ok: 0 } });
         risolti.push({ n: x.n, tipo: x.tipo, esito: colpito ? "colpito" : "intercettato", p: Math.round(p * 100) });
         continue;
       }
@@ -334,12 +336,12 @@
         const capo = capoDi(q);
         if (Math.random() >= (LANCIA[car(q)] || 0.5)) { eventi.push({ type: "difesa", o, ids: [x.a], text: `Il bottone resta intatto: ${capo} si rifiuta di lanciare la testata su ${dove}` }); risolti.push({ n: x.n, tipo: x.tipo, esito: "rifiutato" }); continue; }
         if (G.setRel && !G.atWar(q, o)) G.setRel(q, o, { t: "war", n: 0, s: {} });
-        if (!colpito) { eventi.push({ type: "difesa", o, ids: [x.a], text: `Testata intercettata: ${capo} lancia su ${dove}, ma la difesa ${G.pa ? G.pa("di", G.name(o)) : "di " + G.name(o)} la abbatte in volo` }); risolti.push({ n: x.n, tipo: x.tipo, esito: "intercettato", p: Math.round(p * 100) }); continue; }
+        if (!colpito) { eventi.push({ type: "difesa", o, ids: [x.a], text: `Testata intercettata: ${capo} lancia su ${dove}, ma la difesa ${G.pa ? G.pa("di", G.name(o)) : "di " + G.name(o)} la abbatte in volo`, lancio: { da: daQ(q), k: "nucleare", ok: 0 } }); risolti.push({ n: x.n, tipo: x.tipo, esito: "intercettato", p: Math.round(p * 100) }); continue; }
         st.mods = st.mods || {};
         (st.mods[o] = st.mods[o] || []).push({ m: T.m, until: r + T.durata - 1, label: "Attacco nucleare" });
         if (G.pol) G.pol(o).stab = Math.max(0, G.pol(o).stab - T.stab);
         const testo = `Attacco nucleare: ${capo} colpisce ${G.name(o) === dove ? dove : `${dove} (${G.name(o)})`}. Forza dimezzata per ${T.durata} round`;
-        eventi.push({ type: "nucleare", o, ids: [x.a], text: testo });
+        eventi.push({ type: "nucleare", o, ids: [x.a], text: testo, lancio: { da: daQ(q), k: "nucleare", ok: 1 } });
         if (G.chron) G.chron(q, testo, "nucleare");
         // il mondo si rivolta contro chi ha lanciato
         const extra = [];
@@ -353,8 +355,8 @@
         (st.mods[o] = st.mods[o] || []).push({ m: T.m, until: r + T.durata - 1, label: "Colpito da un missile" });
         if (G.pol) G.pol(o).stab = Math.max(0, G.pol(o).stab - T.stab);
         st.press = st.press || {}; (st.press[o] = st.press[o] || []).push({ r, s: -1 }); // conta per la reazione del mondo
-        eventi.push({ type: "attacco", o, ids: [x.a], text: `Impatto: il missile di ${chi} colpisce ${dove} (${G.name(o)}): forza −20% per ${T.durata} round` });
-      } else eventi.push({ type: "difesa", o, ids: [x.a], text: `Intercettato: la contraerea ${G.pa ? G.pa("di", G.name(o)) : "di " + G.name(o)} abbatte il missile di ${chi} su ${dove}` });
+        eventi.push({ type: "attacco", o, ids: [x.a], text: `Impatto: il missile di ${chi} colpisce ${dove} (${G.name(o)}): forza −20% per ${T.durata} round`, lancio: { k: "missile", ok: 1 } });
+      } else eventi.push({ type: "difesa", o, ids: [x.a], text: `Intercettato: la contraerea ${G.pa ? G.pa("di", G.name(o)) : "di " + G.name(o)} abbatte il missile di ${chi} su ${dove}`, lancio: { k: "missile", ok: 0 } });
       risolti.push({ n: x.n, tipo: x.tipo, esito: colpito ? "colpito" : "intercettato", p: Math.round(p * 100) });
     }
     reazioni(G, eventi);
