@@ -36,7 +36,8 @@
   // voglia di guerra dopo un incidente di confine, per carattere
   const GUERRA = { conq: 0.9, para: 0.75, opp: 0.5, prud: 0.25, paci: 0.05 };
   const NEGATIVI = new Set(["Epidemia", "Carestia", "Crisi economica", "Terremoto", "Scandalo di Stato", "Ammutinamento nell'esercito", "Crollo della valuta", "Siccità", "Blocco navale", "Embargo", "Dirottamento", "Sabotaggio"]);
-  const MAX_EPISODIO = 5; // interventi eseguiti al massimo in un episodio
+  const MAX_EPISODIO = 10; // interventi eseguiti al massimo in un episodio (22/11: da 5 a 10, ognuno ne può fare 3)
+  const MAX_GIOCATORE = 3; // interventi in attesa per ogni spettatore (Andrea 22/11: 3 a episodio; prima 1)
   const MAX_BERSAGLIO = 2; // sullo stesso impero al massimo 2 interventi a episodio
 
   // Reazione del mondo (Andrea 16/11): nei casi estremi, quando tanti spettatori spingono o colpiscono lo stesso impero
@@ -362,7 +363,7 @@
     reazioni(G, eventi);
     return { eventi, risolti };
   }
-  const api = { TIPI, MAX_EPISODIO, MAX_BERSAGLIO, REAZIONE, probReazione, applica, ATTACCHI, MAX_ATTACCHI, MAX_SU_BERSAGLIO, RINFORZO, risolviAttacchi };
+  const api = { TIPI, MAX_EPISODIO, MAX_GIOCATORE, MAX_BERSAGLIO, REAZIONE, probReazione, applica, ATTACCHI, MAX_ATTACCHI, MAX_SU_BERSAGLIO, RINFORZO, risolviAttacchi };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.GD_INTERVENTI = api;
 })(typeof window !== "undefined" ? window : this);

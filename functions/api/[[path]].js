@@ -19,7 +19,8 @@
 //   POST /api/rinforzo           { id, n, lato, punti }     punti alla difesa ("dif") o all'attacco ("att") di un'azione in volo
 import INT from "../../server/interventi.js";
 
-const BENVENUTO = 20; // punti di partenza: basta per un primo sabotaggio
+const BENVENUTO = 5000; // punti di partenza (Andrea 22/11: 5000 a chi entra; prima 20)
+const REGALO = { k: "benvenuto5000", punti: 5000 }; // regalo una tantum ai giocatori già iscritti (Andrea 22/11)
 const NUOVI_PER_IP = 5; // codici nuovi al giorno dallo stesso indirizzo (contro chi ne crea a migliaia)
 const ID_RE = /^[0-9a-f]{32}$/;
 const POSTA_MIN = 10, POSTA_MAX = 500; // punti per scommessa
@@ -124,6 +125,14 @@ async function schema(DB) {
   const { results: colA } = await DB.prepare("PRAGMA table_info(attacchi)").all();
   if (!(colA || []).some((x) => x.name === "da")) await DB.prepare("ALTER TABLE attacchi ADD COLUMN da TEXT").run();
   await DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS giocatori_nome ON giocatori (lower(nome))").run();
+  // regali una tantum: in un'unica transazione si danno i punti a chi era già iscritto e si segna il regalo come fatto,
+  // così non si ripete (né su un'altra istanza) e chi si iscrive dopo (già con BENVENUTO) non lo riceve
+  await DB.prepare("CREATE TABLE IF NOT EXISTS regali (k TEXT PRIMARY KEY, creato TEXT NOT NULL)").run();
+  const ora = new Date().toISOString();
+  await DB.batch([
+    DB.prepare("UPDATE giocatori SET punti = punti + ? WHERE creato < ? AND NOT EXISTS (SELECT 1 FROM regali WHERE k = ?)").bind(REGALO.punti, ora, REGALO.k),
+    DB.prepare("INSERT OR IGNORE INTO regali (k, creato) VALUES (?, ?)").bind(REGALO.k, ora),
+  ]);
   pronto = true;
 }
 
@@ -412,7 +421,7 @@ export async function onRequest(ctx) {
       if (!T || !terr.test(String(b.a || "")) || (T.due && !terr.test(String(b.b || "")))) return json({ errore: "intervento non valido" }, 400);
       if (g.punti < T.costo) return json({ errore: "punti insufficienti" }, 400);
       const mio = await DB.prepare("SELECT COUNT(*) AS c FROM interventi WHERE id = ? AND stato = 'coda'").bind(b.id).first();
-      if (mio.c >= 1) return json({ errore: "hai già un intervento in attesa per il prossimo episodio" }, 400);
+      if (mio.c >= INT.MAX_GIOCATORE) return json({ errore: `hai già ${INT.MAX_GIOCATORE} interventi in attesa per il prossimo episodio` }, 400);
       const tot = await DB.prepare("SELECT COUNT(*) AS c FROM interventi WHERE stato = 'coda'").first();
       if (tot.c >= INT.MAX_EPISODIO * 2) return json({ errore: "coda piena: riprova dopo il prossimo episodio" }, 400);
       // punti scalati solo se bastano (anche con due richieste insieme)
