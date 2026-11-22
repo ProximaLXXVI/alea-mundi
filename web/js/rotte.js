@@ -161,133 +161,191 @@
   }
 
   // ---------- mezzi ----------
-  // Modelli "3D semplificati e colorati" (Andrea 17/11, come i monumenti): visti dall'alto con luce da sinistra, disegnati
-  // una volta su una tela (unità 0–100 × 0–50, muso verso destra) e poi solo ruotati. L'aereo vola: ombra staccata a terra.
-  const LIN = "rgba(10,16,30,0.75)";
+  // Modelli realistici visti dall'alto (Andrea 22/11: "ultra realistici ma leggeri, anche nel movimento"): luce da
+  // sinistra-alto, disegnati UNA volta su una tela a 4x (unità 0–100 × 0–50, muso verso destra) e poi solo ruotati:
+  // ogni fotogramma costa un drawImage per mezzo. Per fotogramma si aggiungono solo luci di navigazione e scie.
+  // Aereo di linea bimotore, portacontainer, treno merci (locomotiva + 6 carri misti), motoscafo del contrabbando.
+  const LIN = "rgba(10,16,30,0.7)";
   // f > 0 schiarisce verso il bianco, f < 0 scurisce verso il nero
   const tone = (h, f) => "rgb(" + [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)).map((v) => Math.round(f >= 0 ? v + (255 - v) * f : v * (1 + f))).join(",") + ")";
-  const SPR = {}, OMBRA = {};
-  const LUNG = { aria: 28, mare: 25, terra: 30, nero: 16 }; // lunghezza sullo schermo in pixel
+  const SPR = {}, OMBRA = {}, SC = 4;
+  const LUNG = { aria: 30, mare: 30, terra: 46, nero: 16 }; // lunghezza sullo schermo in pixel
+  let tNow = 0; // tempo del fotogramma (luci che lampeggiano)
   function grad(X, y0, y1, c0, c1) { const g = X.createLinearGradient(0, y0, 0, y1); g.addColorStop(0, c0); g.addColorStop(1, c1); return g; }
+  // pezzo "cilindrico" visto dall'alto: bordi scuri, riflesso verso l'alto (luce da sinistra-alto)
+  function cil(X, y0, y1, c) { const g = X.createLinearGradient(0, y0, 0, y1); g.addColorStop(0, tone(c, -0.35)); g.addColorStop(0.3, tone(c, 0.35)); g.addColorStop(0.6, c); g.addColorStop(1, tone(c, -0.5)); return g; }
+  function rr(X, x, y, w, h, r) { X.beginPath(); X.moveTo(x + r, y); X.lineTo(x + w - r, y); X.quadraticCurveTo(x + w, y, x + w, y + r); X.lineTo(x + w, y + h - r); X.quadraticCurveTo(x + w, y + h, x + w - r, y + h); X.lineTo(x + r, y + h); X.quadraticCurveTo(x, y + h, x, y + h - r); X.lineTo(x, y + r); X.quadraticCurveTo(x, y, x + r, y); X.closePath(); }
+  // sagoma dell'aereo (serve anche per l'ombra): fusoliera, ali a freccia con piega, piani di coda
   function pathAereo(X) {
     X.beginPath();
-    // fusoliera
-    X.moveTo(97, 25); X.bezierCurveTo(96, 21.5, 90, 21, 84, 21); X.lineTo(14, 21.5); X.lineTo(5, 23.5); X.lineTo(5, 26.5); X.lineTo(14, 28.5); X.lineTo(84, 29); X.bezierCurveTo(90, 29, 96, 28.5, 97, 25); X.closePath();
-    // ali a freccia
-    X.moveTo(64, 21.5); X.lineTo(36, 2); X.lineTo(29, 2); X.lineTo(44, 21.5); X.closePath();
-    X.moveTo(64, 28.5); X.lineTo(36, 48); X.lineTo(29, 48); X.lineTo(44, 28.5); X.closePath();
-    // piani di coda
-    X.moveTo(20, 21.8); X.lineTo(9, 12); X.lineTo(5, 12); X.lineTo(11, 22.5); X.closePath();
-    X.moveTo(20, 28.2); X.lineTo(9, 38); X.lineTo(5, 38); X.lineTo(11, 27.5); X.closePath();
+    X.moveTo(99, 25); X.bezierCurveTo(98.6, 22.6, 95, 22, 90, 22); X.lineTo(20, 22); X.bezierCurveTo(12, 22, 6, 23.6, 3, 24.4); X.lineTo(3, 25.6); X.bezierCurveTo(6, 26.4, 12, 28, 20, 28); X.lineTo(90, 28); X.bezierCurveTo(95, 28, 98.6, 27.4, 99, 25); X.closePath();
+    for (const s of [-1, 1]) {
+      const y = (v) => 25 + s * v;
+      X.moveTo(63, y(2.9)); X.lineTo(41, y(22.3)); X.lineTo(37.6, y(22.6)); X.lineTo(41.5, y(10.5)); X.lineTo(47, y(2.9)); X.closePath();
+      X.moveTo(19, y(2.6)); X.lineTo(10, y(11.5)); X.lineTo(6.4, y(11.6)); X.lineTo(9, y(2.4)); X.closePath();
+    }
   }
   const DIS = {
     aria(X) {
-      pathAereo(X);
-      X.fillStyle = grad(X, 2, 48, "#ffffff", "#c9d2e0"); X.fill(); X.strokeStyle = LIN; X.lineWidth = 1.1; X.stroke();
-      // luce sulla fusoliera e striscia della compagnia
-      X.fillStyle = grad(X, 21, 29, "rgba(255,255,255,0.9)", "rgba(150,165,190,0.6)"); X.fillRect(16, 22.2, 68, 2.6);
-      X.fillStyle = "#2f6fe0"; X.fillRect(14, 24.6, 72, 1.6);
-      // motori sotto le ali
-      for (const y of [12, 38]) { X.beginPath(); X.ellipse(52, y, 6, 2.6, 0, 0, Math.PI * 2); X.fillStyle = "#8a96a8"; X.fill(); X.strokeStyle = LIN; X.lineWidth = 0.8; X.stroke(); }
-      // cabina
-      X.beginPath(); X.ellipse(90, 25, 3.6, 2.4, 0, -1.3, 1.3); X.fillStyle = "#1d3557"; X.fill();
-      // deriva
-      X.fillStyle = "#2f6fe0"; X.beginPath(); X.moveTo(18, 25); X.lineTo(6, 25); X.lineTo(4, 24); X.lineTo(14, 24); X.closePath(); X.fill();
+      // ali e piani di coda grigio chiaro con flap più scuri sul bordo d'uscita
+      X.save(); pathAereo(X); X.clip();
+      X.fillStyle = "#d7dde6"; X.fillRect(0, 0, 100, 50);
+      X.fillStyle = "rgba(60,70,90,0.18)";
+      for (const s of [-1, 1]) { X.beginPath(); X.moveTo(47, 25 + s * 2.9); X.lineTo(41.5, 25 + s * 10.5); X.lineTo(38.6, 25 + s * 20); X.lineTo(40.8, 25 + s * 20); X.lineTo(43.8, 25 + s * 10.5); X.lineTo(49.4, 25 + s * 2.9); X.closePath(); X.fill(); }
+      X.restore();
+      pathAereo(X); X.strokeStyle = LIN; X.lineWidth = 0.55; X.stroke();
+      // winglet
+      X.strokeStyle = "#1f4fa8"; X.lineWidth = 0.9; for (const s of [-1, 1]) { X.beginPath(); X.moveTo(41, 25 + s * 22.3); X.lineTo(37.6, 25 + s * 22.6); X.stroke(); }
+      // motori sotto le ali: gondola cilindrica che sporge davanti al bordo d'attacco, presa d'aria scura
+      for (const s of [-1, 1]) {
+        const y = 25 + s * 10.6;
+        rr(X, 49, y - 2, 13, 4, 1.8); X.fillStyle = cil(X, y - 2, y + 2, "#b9c1cc"); X.fill(); X.strokeStyle = LIN; X.lineWidth = 0.45; X.stroke();
+        X.fillStyle = "#2a3140"; X.fillRect(61, y - 1.5, 1, 3);
+        X.fillStyle = "rgba(0,0,0,0.25)"; X.fillRect(49, y - 1.4, 1.6, 2.8);
+      }
+      // fusoliera bianca cilindrica, finestrini, linea della compagnia
+      X.beginPath(); X.moveTo(99, 25); X.bezierCurveTo(98.6, 22.6, 95, 22, 90, 22); X.lineTo(20, 22); X.bezierCurveTo(12, 22, 6, 23.6, 3, 24.4); X.lineTo(3, 25.6); X.bezierCurveTo(6, 26.4, 12, 28, 20, 28); X.lineTo(90, 28); X.bezierCurveTo(95, 28, 98.6, 27.4, 99, 25); X.closePath();
+      X.fillStyle = cil(X, 22, 28, "#f4f6fa"); X.fill(); X.strokeStyle = LIN; X.lineWidth = 0.5; X.stroke();
+      X.fillStyle = "#1f4fa8"; X.fillRect(22, 24.75, 64, 0.5);
+      X.fillStyle = "rgba(40,50,70,0.55)"; for (let x = 24; x < 86; x += 2.2) { X.fillRect(x, 22.35, 0.9, 0.45); X.fillRect(x, 27.2, 0.9, 0.45); }
+      // cabina di pilotaggio
+      X.fillStyle = "#16233a"; X.beginPath(); X.moveTo(95.4, 23.2); X.quadraticCurveTo(97.6, 25, 95.4, 26.8); X.lineTo(94.4, 26.6); X.quadraticCurveTo(96, 25, 94.4, 23.4); X.closePath(); X.fill();
+      // deriva vista dall'alto (lama sottile colorata) e cono di coda
+      X.fillStyle = "#1f4fa8"; X.beginPath(); X.moveTo(19, 24.4); X.lineTo(4, 24.6); X.lineTo(3.4, 25); X.lineTo(4, 25.4); X.lineTo(19, 25.6); X.closePath(); X.fill();
+      X.fillStyle = "#e8b130"; X.fillRect(5, 24.8, 8, 0.4);
+      // pannelli e porte (appena accennati)
+      X.strokeStyle = "rgba(60,70,90,0.22)"; X.lineWidth = 0.25; X.beginPath(); for (const x of [32, 56, 70, 88]) { X.moveTo(x, 22.4); X.lineTo(x, 27.6); } X.stroke();
     },
     mare(X) {
-      // scafo
-      X.beginPath(); X.moveTo(98, 25); X.bezierCurveTo(94, 15, 84, 12, 74, 12); X.lineTo(6, 12); X.lineTo(3, 15); X.lineTo(3, 35); X.lineTo(6, 38); X.lineTo(74, 38); X.bezierCurveTo(84, 38, 94, 35, 98, 25); X.closePath();
-      X.fillStyle = "#b8322e"; X.fill(); X.strokeStyle = LIN; X.lineWidth = 1.2; X.stroke();
-      X.beginPath(); X.moveTo(94, 25); X.bezierCurveTo(90, 17, 82, 15, 74, 15); X.lineTo(8, 15); X.lineTo(6, 17); X.lineTo(6, 33); X.lineTo(8, 35); X.lineTo(74, 35); X.bezierCurveTo(82, 35, 90, 33, 94, 25); X.closePath();
-      X.fillStyle = "#3d4a5c"; X.fill();
-      // container a file, ognuno con luce in alto
-      const C = ["#e2533c", "#2f7de0", "#f2b134", "#3aa76d", "#e07b2f", "#7b5cd6", "#d9dde4"];
-      for (let i = 0; i < 6; i++) for (let j = 0; j < 3; j++) {
-        const x = 22 + i * 10, y = 16.5 + j * 6, c = C[(i * 3 + j * 5) % C.length];
-        X.fillStyle = c; X.fillRect(x, y, 9, 5.4);
-        X.fillStyle = "rgba(255,255,255,0.35)"; X.fillRect(x, y, 9, 1.3);
-        X.fillStyle = "rgba(0,0,0,0.25)"; X.fillRect(x, y + 4.4, 9, 1);
+      // portacontainer: scafo affusolato a prua, poppa a specchio; ponte grigio, container a baie, castello e fumaiolo a poppa
+      const scafo = () => { X.beginPath(); X.moveTo(99.5, 25); X.bezierCurveTo(98, 18.5, 90, 13.6, 78, 13.4); X.lineTo(5, 13.6); X.quadraticCurveTo(1.6, 13.8, 1.4, 17); X.lineTo(1.4, 33); X.quadraticCurveTo(1.6, 36.2, 5, 36.4); X.lineTo(78, 36.6); X.bezierCurveTo(90, 36.4, 98, 31.5, 99.5, 25); X.closePath(); };
+      scafo(); X.fillStyle = "#26324a"; X.fill(); X.strokeStyle = LIN; X.lineWidth = 0.7; X.stroke();
+      // falchetta (bordo superiore dello scafo) e ponte
+      X.beginPath(); X.moveTo(97.6, 25); X.bezierCurveTo(96, 19.6, 89, 15, 78, 14.8); X.lineTo(5.6, 15); X.quadraticCurveTo(3, 15.2, 2.9, 17.6); X.lineTo(2.9, 32.4); X.quadraticCurveTo(3, 34.8, 5.6, 35); X.lineTo(78, 35.2); X.bezierCurveTo(89, 35, 96, 30.4, 97.6, 25); X.closePath();
+      X.fillStyle = "#6b7480"; X.fill();
+      // castello di prua: verricelli e albero
+      X.fillStyle = "#8a2f2a"; X.beginPath(); X.moveTo(95.5, 25); X.bezierCurveTo(94, 21, 89, 18.2, 84, 18); X.lineTo(84, 32); X.bezierCurveTo(89, 31.8, 94, 29, 95.5, 25); X.closePath(); X.fill();
+      X.fillStyle = "#c9ced6"; for (const [x, y] of [[88, 21.4], [88, 28.6], [92, 25]]) { X.beginPath(); X.arc(x, y, 0.9, 0, Math.PI * 2); X.fill(); }
+      // container: baie da 40 piedi, 7 file sulla larghezza, colori delle grandi compagnie; qualche posto vuoto
+      const C = ["#3f7fbf", "#d8c8a8", "#1f3f7f", "#2f7f4f", "#e06f2f", "#b23a32", "#8a9099", "#e6e6e6", "#3f8f8f", "#c9a227", "#5c6b7a"];
+      let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+      for (let b = 0; b < 10; b++) {
+        const x = 24.5 + b * 5.9;
+        X.fillStyle = "#4a525d"; X.fillRect(x - 0.4, 15.6, 0.4, 18.8); // copertura della stiva tra le baie
+        for (let r = 0; r < 7; r++) {
+          if (rnd() < 0.07) continue;
+          const y = 15.8 + r * 2.63, c = C[Math.floor(rnd() * C.length)];
+          X.fillStyle = c; X.fillRect(x, y, 5.4, 2.45);
+          X.fillStyle = "rgba(255,255,255,0.28)"; X.fillRect(x, y, 5.4, 0.45);
+          X.fillStyle = "rgba(0,0,0,0.28)"; X.fillRect(x, y + 2.05, 5.4, 0.4); X.fillRect(x + 5.05, y, 0.35, 2.45);
+          X.fillStyle = "rgba(0,0,0,0.12)"; for (let k = 1; k < 6; k++) X.fillRect(x + k * 0.9, y + 0.5, 0.15, 1.5); // nervature
+        }
       }
-      // ponte di comando a poppa
-      X.fillStyle = grad(X, 15, 35, "#ffffff", "#cfd6e0"); X.fillRect(9, 16, 10, 18); X.strokeStyle = LIN; X.lineWidth = 0.8; X.strokeRect(9, 16, 10, 18);
-      X.fillStyle = "#1d3557"; X.fillRect(17, 17.5, 1.6, 15);
-      X.fillStyle = "#222"; X.beginPath(); X.arc(12, 25, 2, 0, Math.PI * 2); X.fill();
+      // sovrastruttura a poppa: blocco alloggi bianco con ali di plancia più larghe e finestre del ponte di comando
+      X.fillStyle = cil(X, 14.2, 35.8, "#eef1f5"); X.fillRect(16.5, 14.2, 3.4, 21.6); X.strokeStyle = LIN; X.lineWidth = 0.4; X.strokeRect(16.5, 14.2, 3.4, 21.6);
+      X.fillStyle = cil(X, 16.5, 33.5, "#f6f8fb"); X.fillRect(10.5, 16.5, 7, 17); X.strokeRect(10.5, 16.5, 7, 17);
+      X.fillStyle = "#16233a"; X.fillRect(19.4, 15, 0.5, 20);
+      // fumaiolo con la fascia della compagnia
+      rr(X, 6.4, 21.6, 4, 6.8, 1.2); X.fillStyle = cil(X, 21.6, 28.4, "#2c4f86"); X.fill(); X.stroke();
+      X.fillStyle = "#e8b130"; X.fillRect(7.4, 21.6, 0.7, 6.8);
+      X.fillStyle = "#1a1d22"; X.beginPath(); X.ellipse(8, 25, 1, 1.9, 0, 0, Math.PI * 2); X.fill();
+      // linea dello scafo in luce
+      scafo(); X.strokeStyle = "rgba(255,255,255,0.18)"; X.lineWidth = 0.35; X.stroke();
     },
     terra(X) {
-      // treno merci visto dall'alto: locomotiva diesel con tetto bombato, griglie e cabina, poi tre carri con container.
-      // Luce da sinistra-alto: ogni pezzo ha il tetto più chiaro al centro e i bordi scuri (forma cilindrica)
-      const tetto = (y0, y1, c) => { const g = X.createLinearGradient(0, y0, 0, y1); g.addColorStop(0, tone(c, -0.35)); g.addColorStop(0.35, tone(c, 0.3)); g.addColorStop(0.65, c); g.addColorStop(1, tone(c, -0.45)); return g; };
-      const rr = (x, y, w, h, r) => { X.beginPath(); X.moveTo(x + r, y); X.lineTo(x + w - r, y); X.quadraticCurveTo(x + w, y, x + w, y + r); X.lineTo(x + w, y + h - r); X.quadraticCurveTo(x + w, y + h, x + w - r, y + h); X.lineTo(x + r, y + h); X.quadraticCurveTo(x, y + h, x, y + h - r); X.lineTo(x, y + r); X.quadraticCurveTo(x, y, x + r, y); X.closePath(); };
-      // ganci tra i carri
-      X.fillStyle = "#2a2f38"; X.fillRect(2, 24, 94, 2);
-      // carri pianale con container (come sulla nave)
-      const C = ["#2f7de0", "#e2533c", "#3aa76d"];
-      for (let i = 0; i < 3; i++) {
-        const x = 2 + i * 21;
-        rr(x, 18.5, 19, 13, 1); X.fillStyle = "#3d4450"; X.fill(); X.strokeStyle = LIN; X.lineWidth = 0.8; X.stroke();
-        rr(x + 0.8, 19.3, 17.4, 11.4, 0.8); X.fillStyle = tetto(19.3, 30.7, C[i]); X.fill(); X.strokeStyle = "rgba(0,0,0,0.35)"; X.lineWidth = 0.5; X.stroke();
-        X.strokeStyle = "rgba(0,0,0,0.22)"; X.lineWidth = 0.4; X.beginPath(); for (let k = 1; k < 8; k++) { X.moveTo(x + 0.8 + k * 2.2, 19.6); X.lineTo(x + 0.8 + k * 2.2, 30.4); } X.stroke();
-      }
-      // locomotiva
-      X.beginPath(); X.moveTo(66, 18); X.lineTo(91, 18); X.bezierCurveTo(96.5, 18, 98, 21, 98, 25); X.bezierCurveTo(98, 29, 96.5, 32, 91, 32); X.lineTo(66, 32); X.closePath();
-      X.fillStyle = tetto(18, 32, "#c9302c"); X.fill(); X.strokeStyle = LIN; X.lineWidth = 0.9; X.stroke();
-      // cofano grigio con griglie di raffreddamento e due ventole
-      rr(68, 20, 17, 10, 1.2); X.fillStyle = tetto(20, 30, "#9aa3ad"); X.fill(); X.strokeStyle = "rgba(0,0,0,0.4)"; X.lineWidth = 0.5; X.stroke();
-      X.strokeStyle = "rgba(30,35,45,0.55)"; X.lineWidth = 0.45; X.beginPath(); for (let k = 0; k < 6; k++) { X.moveTo(69.5 + k * 1.3, 21); X.lineTo(69.5 + k * 1.3, 29); } X.stroke();
-      for (const x of [80, 84]) { X.beginPath(); X.arc(x - 0.5, 25, 1.9, 0, Math.PI * 2); X.fillStyle = "#3a414c"; X.fill(); X.strokeStyle = "rgba(255,255,255,0.35)"; X.lineWidth = 0.4; X.stroke(); }
-      // cabina con parabrezza e striscia gialla sul muso
-      X.fillStyle = "#1d3557"; X.beginPath(); X.moveTo(89, 20.2); X.quadraticCurveTo(93.5, 25, 89, 29.8); X.lineTo(87.6, 29.8); X.quadraticCurveTo(91.5, 25, 87.6, 20.2); X.closePath(); X.fill();
-      X.strokeStyle = "#ffd34d"; X.lineWidth = 1.1; X.beginPath(); X.moveTo(95.6, 20.5); X.quadraticCurveTo(98.6, 25, 95.6, 29.5); X.stroke();
-      // fari
-      X.fillStyle = "#fff6c8"; X.beginPath(); X.arc(97, 22.2, 0.7, 0, Math.PI * 2); X.arc(97, 27.8, 0.7, 0, Math.PI * 2); X.fill();
+      // treno merci: 6 carri (container, cisterna, tramoggia, container doppio, cisterna, container) + locomotiva diesel
+      X.fillStyle = "#24282f"; X.fillRect(1, 24.4, 97, 1.2); // ganci
+      const carro = (x, w) => { rr(X, x, 19.6, w, 10.8, 0.6); X.fillStyle = "#353b45"; X.fill(); X.strokeStyle = LIN; X.lineWidth = 0.35; X.stroke(); };
+      const cont = (x, w, c) => {
+        X.fillStyle = cil(X, 20.2, 29.8, c); X.fillRect(x, 20.2, w, 9.6);
+        X.fillStyle = "rgba(0,0,0,0.2)"; for (let k = 1; k < w / 0.9; k++) X.fillRect(x + k * 0.9, 20.6, 0.15, 8.8);
+        X.strokeStyle = "rgba(0,0,0,0.4)"; X.lineWidth = 0.3; X.strokeRect(x, 20.2, w, 9.6);
+      };
+      const W = 12.4, X0 = 1;
+      const tipi = [
+        (x) => { carro(x, W); cont(x + 0.4, W - 0.8, "#3f7fbf"); },
+        (x) => { carro(x, W); rr(X, x + 0.6, 20.4, W - 1.2, 9.2, 4.4); X.fillStyle = cil(X, 20.4, 29.6, "#2b2f36"); X.fill(); X.fillStyle = "#9aa1ab"; X.beginPath(); X.arc(x + W / 2, 25, 1, 0, Math.PI * 2); X.fill(); X.fillStyle = "rgba(255,255,255,0.12)"; X.fillRect(x + 1.4, 22.4, W - 2.8, 0.6); },
+        (x) => { carro(x, W); X.fillStyle = "#6e4b32"; X.fillRect(x + 0.6, 20.4, W - 1.2, 9.2); X.fillStyle = "#3b2a1e"; for (let k = 0; k < 3; k++) { X.beginPath(); X.ellipse(x + 2.4 + k * 3.8, 25, 1.7, 3.6, 0, 0, Math.PI * 2); X.fill(); } X.fillStyle = "rgba(255,255,255,0.1)"; X.fillRect(x + 0.6, 20.4, W - 1.2, 0.8); },
+        (x) => { carro(x, W); cont(x + 0.4, (W - 1.1) / 2, "#b23a32"); cont(x + 0.7 + (W - 1.1) / 2, (W - 1.1) / 2, "#d8c8a8"); },
+        (x) => { carro(x, W); rr(X, x + 0.6, 20.4, W - 1.2, 9.2, 4.4); X.fillStyle = cil(X, 20.4, 29.6, "#c8ccd2"); X.fill(); X.fillStyle = "#e8b130"; X.fillRect(x + 0.8, 24.6, W - 1.6, 0.8); },
+        (x) => { carro(x, W); cont(x + 0.4, W - 0.8, "#2f7f4f"); },
+      ];
+      tipi.forEach((f, i) => f(X0 + i * (W + 0.4)));
+      // locomotiva: cassa rossa e grigia, tetto con griglie e due ventole, cabina con parabrezza, muso con strisce gialle
+      const lx = X0 + 6 * (W + 0.4) + 0.2, lw = 99 - lx;
+      rr(X, lx, 19.2, lw, 11.6, 1.6); X.fillStyle = cil(X, 19.2, 30.8, "#b8322e"); X.fill(); X.strokeStyle = LIN; X.lineWidth = 0.45; X.stroke();
+      rr(X, lx + 1.4, 20.6, lw - 9, 8.8, 1); X.fillStyle = cil(X, 20.6, 29.4, "#8d959f"); X.fill();
+      X.strokeStyle = "rgba(20,25,32,0.5)"; X.lineWidth = 0.22; X.beginPath(); for (let x = lx + 2; x < lx + lw - 8; x += 0.7) { X.moveTo(x, 21.2); X.lineTo(x, 23.4); X.moveTo(x, 26.6); X.lineTo(x, 28.8); } X.stroke();
+      for (const x of [lx + 5, lx + 11]) { X.beginPath(); X.arc(x, 25, 1.8, 0, Math.PI * 2); X.fillStyle = "#2c323b"; X.fill(); X.strokeStyle = "rgba(255,255,255,0.3)"; X.lineWidth = 0.3; X.stroke(); X.strokeStyle = "rgba(255,255,255,0.18)"; X.beginPath(); X.moveTo(x - 1.5, 25); X.lineTo(x + 1.5, 25); X.moveTo(x, 23.5); X.lineTo(x, 26.5); X.stroke(); }
+      X.fillStyle = "#14223a"; X.beginPath(); X.moveTo(97.2, 20.8); X.quadraticCurveTo(98.6, 25, 97.2, 29.2); X.lineTo(95.8, 29.2); X.quadraticCurveTo(97, 25, 95.8, 20.8); X.closePath(); X.fill();
+      X.strokeStyle = "#ffd34d"; X.lineWidth = 0.6; X.beginPath(); X.moveTo(lx + lw - 1, 19.6); X.lineTo(lx + lw - 1, 30.4); X.stroke();
     },
     nero(X) {
-      // motoscafo del contrabbando: scafo scuro, telo viola sul carico, scia di schiuma a poppa
-      X.beginPath(); X.moveTo(98, 25); X.bezierCurveTo(88, 12, 60, 10, 10, 13); X.lineTo(6, 16); X.lineTo(6, 34); X.lineTo(10, 37); X.bezierCurveTo(60, 40, 88, 38, 98, 25); X.closePath();
-      X.fillStyle = "#2b2438"; X.fill(); X.strokeStyle = "rgba(190,120,255,0.9)"; X.lineWidth = 1.6; X.stroke();
-      X.fillStyle = grad(X, 16, 34, "#a66bff", "#5b2fa0"); X.beginPath(); X.ellipse(42, 25, 24, 9, 0, 0, Math.PI * 2); X.fill();
-      X.strokeStyle = "rgba(255,255,255,0.35)"; X.lineWidth = 0.8; for (const x of [30, 42, 54]) { X.beginPath(); X.moveTo(x, 17); X.lineTo(x, 33); X.stroke(); }
-      X.fillStyle = "#9fd8ff"; X.beginPath(); X.moveTo(76, 18); X.lineTo(82, 25); X.lineTo(76, 32); X.closePath(); X.fill();
+      // motoscafo del contrabbando: scafo scuro a V, telo viola sul carico, parabrezza, due fuoribordo a poppa
+      X.beginPath(); X.moveTo(99, 25); X.bezierCurveTo(90, 13, 60, 11, 12, 13); X.lineTo(8, 15); X.lineTo(8, 35); X.lineTo(12, 37); X.bezierCurveTo(60, 39, 90, 37, 99, 25); X.closePath();
+      X.fillStyle = cil(X, 12, 38, "#2b2438"); X.fill(); X.strokeStyle = "rgba(190,120,255,0.9)"; X.lineWidth = 1.4; X.stroke();
+      X.fillStyle = cil(X, 17, 33, "#8a55d8"); rr(X, 22, 17, 40, 16, 4); X.fill();
+      X.strokeStyle = "rgba(255,255,255,0.3)"; X.lineWidth = 0.6; X.beginPath(); for (const x of [32, 42, 52]) { X.moveTo(x, 17.5); X.lineTo(x, 32.5); } X.stroke();
+      X.fillStyle = "rgba(160,215,255,0.85)"; X.beginPath(); X.moveTo(68, 17); X.quadraticCurveTo(76, 25, 68, 33); X.lineTo(66, 33); X.quadraticCurveTo(73, 25, 66, 17); X.closePath(); X.fill();
+      for (const y of [20, 30]) { rr(X, 2, y - 2.2, 7, 4.4, 1); X.fillStyle = "#1a1a1f"; X.fill(); }
     },
   };
   function sprite(kind, ombra) {
     const T = ombra ? OMBRA : SPR;
     if (T[kind]) return T[kind];
-    const c = document.createElement("canvas"); c.width = 200; c.height = 100;
-    const X = c.getContext("2d"); X.scale(2, 2); X.lineJoin = "round"; X.lineCap = "round";
-    if (ombra) { pathAereo(X); X.fillStyle = "rgba(0,0,0,0.38)"; X.fill(); }
+    const c = document.createElement("canvas"); c.width = 100 * SC; c.height = 50 * SC;
+    const X = c.getContext("2d"); X.scale(SC, SC); X.lineJoin = "round"; X.lineCap = "round";
+    if (ombra) { pathAereo(X); X.fillStyle = "rgba(0,0,0,0.45)"; X.fill(); }
     else DIS[kind](X);
     return (T[kind] = c);
   }
   // k: scala del disegno (mappa piatta = zoom; globo = 1 / ingrandimento dei mezzi). nero = contrabbando
-  function vehicle(X, kind, x, y, ang, k) {
-    const L = LUNG[kind] || 24, H = L / 2;
+  // alt (solo aerei, 0–1): quota. A terra l'ombra è sotto l'aereo, in crociera si stacca e si allontana.
+  function vehicle(X, kind, x, y, ang, k, alt) {
+    let L = LUNG[kind] || 24;
+    if (kind === "aria") L *= 0.86 + 0.14 * (alt == null ? 1 : alt);
+    const H = L / 2;
     X.save(); X.translate(x, y); X.scale(1 / k, 1 / k);
     if (kind === "aria") {
-      // ombra a terra, spostata in basso a destra: l'aereo sembra in volo
-      X.save(); X.translate(5, 7); X.rotate(ang); X.globalAlpha *= 0.8; X.drawImage(sprite("aria", true), -L / 2, -H / 2, L * 0.92, H * 0.92); X.restore();
+      const a = alt == null ? 1 : alt;
+      X.save(); X.translate(1.5 + 6 * a, 2 + 8 * a); X.rotate(ang); X.globalAlpha *= 0.75 - 0.3 * a;
+      const so = 0.94 - 0.08 * a; X.drawImage(sprite("aria", true), (-L / 2) * so, (-H / 2) * so, L * so, H * so); X.restore();
     } else if (kind === "mare" || kind === "nero") {
-      // scia vera (Andrea 17/11: il cono bianco sembrava due fari a poppa): striscia di schiuma stretta
-      // al centro e due onde sottili a V che si aprono e svaniscono; niente punto luminoso attaccato allo scafo
+      // scia di Kelvin: schiuma stretta dietro la poppa e due onde a V (≈ 20° per lato) che si aprono e svaniscono;
+      // onda di prua bianca ai lati del dritto
       X.save(); X.rotate(ang);
-      const x0 = -L * 0.48, x1 = -L * 1.05, xv = -L * 0.9; // corta (Andrea 18/11: in curva la scia finiva sulla terraferma)
-      const g = X.createLinearGradient(x1, 0, x0, 0); g.addColorStop(0, "rgba(235,245,255,0)"); g.addColorStop(0.75, "rgba(235,245,255,0.22)"); g.addColorStop(1, "rgba(235,245,255,0.12)");
-      X.fillStyle = g; X.beginPath(); X.moveTo(x0, -H * 0.22); X.quadraticCurveTo(x1 * 0.6, -H * 0.3, x1, -H * 0.12); X.lineTo(x1, H * 0.12); X.quadraticCurveTo(x1 * 0.6, H * 0.3, x0, H * 0.22); X.closePath(); X.fill();
-      const v = X.createLinearGradient(xv, 0, x0, 0); v.addColorStop(0, "rgba(235,245,255,0)"); v.addColorStop(1, "rgba(235,245,255,0.3)");
-      X.strokeStyle = v; X.lineWidth = 0.9; X.lineCap = "round";
-      X.beginPath(); X.moveTo(x0 + 1, -H * 0.36); X.quadraticCurveTo(xv * 0.75, -H * 0.55, xv, -H * 0.8); X.moveTo(x0 + 1, H * 0.36); X.quadraticCurveTo(xv * 0.75, H * 0.55, xv, H * 0.8); X.stroke();
+      const x0 = -L * 0.5, x1 = -L * 1.15, xv = -L * 1.0;
+      const g = X.createLinearGradient(x1, 0, x0, 0); g.addColorStop(0, "rgba(235,245,255,0)"); g.addColorStop(0.7, "rgba(235,245,255,0.28)"); g.addColorStop(1, "rgba(245,250,255,0.5)");
+      X.fillStyle = g; X.beginPath(); X.moveTo(x0, -H * 0.26); X.quadraticCurveTo(x1 * 0.6, -H * 0.32, x1, -H * 0.1); X.lineTo(x1, H * 0.1); X.quadraticCurveTo(x1 * 0.6, H * 0.32, x0, H * 0.26); X.closePath(); X.fill();
+      const v = X.createLinearGradient(xv, 0, x0, 0); v.addColorStop(0, "rgba(235,245,255,0)"); v.addColorStop(1, "rgba(235,245,255,0.35)");
+      X.strokeStyle = v; X.lineWidth = 0.8; X.lineCap = "round";
+      X.beginPath(); X.moveTo(x0 + 1, -H * 0.4); X.quadraticCurveTo(xv * 0.75, -H * 0.6, xv, -H * 0.85); X.moveTo(x0 + 1, H * 0.4); X.quadraticCurveTo(xv * 0.75, H * 0.6, xv, H * 0.85); X.stroke();
+      X.strokeStyle = "rgba(245,250,255,0.45)"; X.lineWidth = 0.7;
+      X.beginPath(); X.moveTo(L * 0.5, 0); X.quadraticCurveTo(L * 0.4, -H * 0.3, L * 0.3, -H * 0.42); X.moveTo(L * 0.5, 0); X.quadraticCurveTo(L * 0.4, H * 0.3, L * 0.3, H * 0.42); X.stroke();
       X.restore();
     }
     X.rotate(ang);
     X.drawImage(sprite(kind), -L / 2, -H / 2, L, H);
+    if (kind === "aria") {
+      // luci di navigazione: rossa a sinistra, verde a destra; lampeggiatori bianchi (estremità e coda) ogni 1,2 s
+      const u = L / 100, wy = 22.6 * u, wx = (38 - 50) * u, r = Math.max(0.55, 0.035 * L);
+      X.fillStyle = "rgba(255,60,60,0.95)"; X.beginPath(); X.arc(wx, -wy, r, 0, Math.PI * 2); X.fill();
+      X.fillStyle = "rgba(70,255,120,0.95)"; X.beginPath(); X.arc(wx, wy, r, 0, Math.PI * 2); X.fill();
+      const ph = (tNow + (x * 7 + y * 13) * 3) % 1200;
+      if (ph < 70 || (ph > 160 && ph < 220)) {
+        X.fillStyle = "rgba(255,255,255,1)"; X.beginPath(); X.arc(wx, -wy, r * 1.3, 0, Math.PI * 2); X.arc(wx, wy, r * 1.3, 0, Math.PI * 2); X.arc(-L / 2 + 2 * u, 0, r * 1.1, 0, Math.PI * 2); X.fill();
+      }
+      if (ph > 600 && ph < 680) { X.fillStyle = "rgba(255,70,70,1)"; X.beginPath(); X.arc(10 * u, 0, r * 1.2, 0, Math.PI * 2); X.fill(); } // faro anticollisione sul dorso
+    }
     X.restore();
   }
 
   // un mezzo sul suo percorso (Andrea 18/11: "sterzata più smooth, sembrano un blocco unico"): la direzione è la corda
   // tra un punto dietro e uno davanti al mezzo, così in curva gira poco alla volta; il treno si piega carro per carro.
   // pos(s) → [x, y] nel sistema di X (o null se non si vede); Ltot = lunghezza del percorso; u = unità del percorso per
-  // pixel del disegno; k = scala di vehicle()
-  function mezzo(X, kind, pos, s, dir, Ltot, u, k) {
+  // pixel del disegno; k = scala di vehicle(); alt = quota dell'aereo
+  const PEZZI = (() => { const W = 12.4, out = []; for (let i = 0; i < 6; i++) out.push([1 + i * (W + 0.4) - 0.2, 1 + i * (W + 0.4) + W + 0.2]); out.push([out[5][1], 100]); out[0][0] = 0; return out; })();
+  function mezzo(X, kind, pos, s, dir, Ltot, u, k, alt) {
     const Lp = LUNG[kind] || 24, lim = (x) => Math.max(0, Math.min(Ltot, x));
     const head = (sc, w) => {
       const a = pos(lim(sc - dir * w)), b = pos(lim(sc + dir * w));
@@ -299,27 +357,34 @@
       const p = pos(lim(s));
       if (!p) return;
       const ang = head(s, Lp * 0.7 * u);
-      if (ang != null) vehicle(X, kind, p[0], p[1], ang, k);
+      if (ang != null) vehicle(X, kind, p[0], p[1], ang, k, alt);
       return;
     }
-    // treno: tre carri e la locomotiva, ognuno sul binario al suo posto e girato come il binario lì
+    // treno: ogni carro e la locomotiva sul binario al suo posto e girati come il binario lì
     const H = Lp / 2, spr = sprite("terra");
-    for (const [a, b] of [[0, 23.5], [23.5, 44.5], [44.5, 65.5], [65.5, 100]]) {
+    for (const [a, b] of PEZZI) {
       const sc = s + dir * (((a + b) / 2 - 50) / 100) * Lp * u, p = pos(lim(sc));
       if (!p) continue;
-      const ang = head(sc, Lp * 0.18 * u);
+      const ang = head(sc, Lp * 0.1 * u);
       if (ang == null) continue;
       const w = ((b - a) / 100) * Lp;
       X.save(); X.translate(p[0], p[1]); X.scale(1 / k, 1 / k); X.rotate(ang);
-      X.drawImage(spr, a * 2, 0, (b - a) * 2, 100, -w / 2, -H / 2, w, H);
+      X.drawImage(spr, a * SC, 0, (b - a) * SC, 50 * SC, -w / 2, -H / 2, w, H);
       X.restore();
     }
   }
-
+  // scia dietro al mezzo: [colore, opacità, spessore]. Aerei: scia di condensazione bianca sottile solo in quota;
+  // navi: schiuma chiara; treni: nessuna scia (un treno non lascia tracce)
+  function scia(kind, alt) {
+    if (kind === "aria") return alt > 0.55 ? ["255,255,255", 0.55 * (alt - 0.55) / 0.45, 0.45] : null;
+    if (kind === "mare") return ["225,240,255", 0.4, 0.6];
+    if (kind === "nero") return [COL.nero, 0.7, 0.7];
+    return null;
+  }
   function draw(X, k, now, fight) {
     const st = G.state, e = st && st.eco;
     if (!on || !e || !e.r.length) return;
-    budget = 3;
+    budget = 3; tNow = now;
     X.save();
     X.lineCap = "round";
     const A0 = fight ? 0.22 : 1;
@@ -346,20 +411,21 @@
         const trail = (t.k === "aria" ? 110 : 85) / k, N = 14;
         for (const v of fleet(t, g, now)) {
           const back = (x) => v.s - v.dir * x; // la scia sta dietro al mezzo, nel verso da cui arriva
+          const sc = scia(t.k, v.a);
           let prev = at(g, back(trail));
-          for (let i = 1; i <= N; i++) {
+          for (let i = 1; i <= (sc ? N : 0); i++) {
             const sx = back(trail * (1 - i / N)), cur = at(g, sx);
             // un pezzo di scia molto più lungo del normale è il salto da un bordo all'altro della mappa (Pacifico): non si disegna
             const jump = Math.hypot(cur[0] - prev[0], cur[1] - prev[1]) > (3 * trail) / N + 2 / k;
             if (!cur[3] && !prev[3] && !jump && sx > 0 && sx < g.L) {
               const f = i / N;
-              X.strokeStyle = `rgba(${COL[t.k]},${(0.7 * f * f).toFixed(3)})`;
-              X.lineWidth = lw * (0.35 + 0.9 * f);
+              X.strokeStyle = `rgba(${sc[0]},${(sc[1] * f * f).toFixed(3)})`;
+              X.lineWidth = lw * sc[2] * (0.35 + 0.9 * f);
               X.beginPath(); X.moveTo(prev[0], prev[1]); X.lineTo(cur[0], cur[1]); X.stroke();
             }
             prev = cur;
           }
-          mezzo(X, t.k, (x) => { const q = at(g, x); return q[3] ? null : q; }, v.s, v.dir, g.L, 1 / k, k);
+          mezzo(X, t.k, (x) => { const q = at(g, x); return q[3] ? null : q; }, v.s, v.dir, g.L, 1 / k, k, v.a);
         }
       }
       // notizia sulla tratta: la rotta si illumina e un'onda si allarga dal centro
@@ -391,17 +457,24 @@
   // Aerei: 1 (2 sulle tratte ricche); navi: fino a 3; convogli: fino a 2. Ogni mezzo ha verso, velocità (±20%),
   // partenza e sosta in porto sue (25-115% del viaggio): niente file ordinate, a volte la tratta resta vuota.
   // Tempi legati alla lunghezza vera della rotta, non allo zoom: ingrandendo i mezzi non saltano.
+  // p (0-1, tempo del viaggio) → frazione di strada: accelerazione costante nella prima parte a, poi velocità di
+  // crociera, frenata uguale nell'ultima parte a
+  function moto(p, a) { const v = 1 / (1 - a); return p < a ? (v * p * p) / (2 * a) : p > 1 - a ? 1 - (v * (1 - p) * (1 - p)) / (2 * a) : v * (p - a / 2); }
+  function quota(p) { const x = Math.min(1, p / 0.2, (1 - p) / 0.2); return x * x * (3 - 2 * x); }
   function fleet(t, g, now) {
     const nv = t.k === "aria" ? (t.v >= 60 ? 2 : 1) : t.k === "mare" ? Math.min(3, 1 + Math.floor(t.v / 35)) : Math.min(2, 1 + Math.floor(t.v / 45));
     const base = Math.max(8000, g.L * 55) / (t.k === "aria" ? 2.2 : 1);
     const out = [];
     for (let j = 0; j < nv; j++) {
       const dir = hh(t.id, j, 1) < 0.5 ? 1 : -1;
-      if (reduce) { out.push({ s: g.L * (0.3 + 0.4 * hh(t.id, j, 4)), dir }); continue; }
+      if (reduce) { out.push({ s: g.L * (0.3 + 0.4 * hh(t.id, j, 4)), dir, a: 1 }); continue; }
       const T = base / (0.8 + 0.4 * hh(t.id, j, 2)), dw = 0.25 + 0.9 * hh(t.id, j, 3);
       const p = ((now / (T * (1 + dw)) + hh(t.id, j, 4)) % 1) * (1 + dw);
       if (p > 1) continue; // in sosta: carico e scarico
-      out.push({ s: dir > 0 ? p * g.L : (1 - p) * g.L, dir });
+      // partenza e arrivo dolci (Andrea 22/11: realistici anche nel movimento): accelera e frena agli estremi;
+      // l'aereo decolla, sale in quota e scende verso l'aeroporto
+      const q = moto(p, t.k === "aria" ? 0.14 : t.k === "mare" ? 0.07 : 0.1);
+      out.push({ s: dir > 0 ? q * g.L : (1 - q) * g.L, dir, a: t.k === "aria" ? quota(p) : 1 });
     }
     return out;
   }
@@ -500,7 +573,7 @@
   function drawGlobe(X, ctx) {
     const st = G.state, e = st && st.eco;
     if (!on || !e || !e.r.length) return;
-    budgetLL = 3;
+    budgetLL = 3; tNow = ctx.now;
     const { proj, now, fight } = ctx, rad = Math.PI / 180;
     const cl = ctx.c[0] * rad, cp = ctx.c[1] * rad, cx = Math.cos(cp) * Math.cos(cl), cy = Math.cos(cp) * Math.sin(cl), cz = Math.sin(cp);
     const vis = (ll) => { const l = ll[0] * rad, p = ll[1] * rad, cP = Math.cos(p); return cP * Math.cos(l) * cx + cP * Math.sin(l) * cy + Math.sin(p) * cz > 0.04; };
@@ -536,18 +609,19 @@
         const trail = (t.k === "aria" ? 110 : 85) / Math.max(0.05, pxU), N = 14;
         for (const v of fleet(t, g, now)) {
           const back = (x) => v.s - v.dir * x;
+          const sc = scia(t.k, v.a);
           let prev = P(atLL(g, back(trail)));
-          for (let i = 1; i <= N; i++) {
+          for (let i = 1; i <= (sc ? N : 0); i++) {
             const sx = back(trail * (1 - i / N)), cur = P(atLL(g, sx));
             if (cur && prev && sx > 0 && sx < g.L && Math.hypot(cur[0] - prev[0], cur[1] - prev[1]) < 60) {
               const f = i / N;
-              X.strokeStyle = `rgba(${COL[t.k]},${(0.75 * f * f).toFixed(3)})`;
-              X.lineWidth = lw * (0.35 + 0.9 * f);
+              X.strokeStyle = `rgba(${sc[0]},${(sc[1] * f * f).toFixed(3)})`;
+              X.lineWidth = lw * sc[2] * (0.35 + 0.9 * f);
               X.beginPath(); X.moveTo(prev[0], prev[1]); X.lineTo(cur[0], cur[1]); X.stroke();
             }
             prev = cur;
           }
-          mezzo(X, t.k, (x) => P(atLL(g, x)), v.s, v.dir, g.L, kz / Math.max(0.05, pxU), 1 / kz);
+          mezzo(X, t.k, (x) => P(atLL(g, x)), v.s, v.dir, g.L, kz / Math.max(0.05, pxU), 1 / kz, v.a);
         }
       }
       for (const h of hot) if (h.id === t.id) {
@@ -583,6 +657,7 @@
     hot(id, col) { hot.push({ id, t0: performance.now(), dur: 2600, col: col || "rgba(255,95,80,1)" }); M.render(); },
     set(v) { on = !!v; M.render(); },
     drawGlobe,
+    sprite, // per le prove (build/shot-mezzi): i modelli dei mezzi
     get on() { return on; },
   };
 })();
