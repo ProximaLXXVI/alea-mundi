@@ -417,8 +417,17 @@ void main(){
       X.setTransform(dpr, 0, 0, dpr, 0, 0);
       // sopra la sfera: bordo dell'impero scelto e del fronte
       const bordo = (o, col, lw) => { for (const e of imperi()) if (e.o === o) { X.beginPath(); path(e.geo); X.strokeStyle = col; X.lineWidth = lw; X.lineJoin = "round"; X.stroke(); } };
-      if (spot != null) bordo(spot, "#ffd36b", 2.4);
+      // impero sotto il mouse (bianco) e impero scelto col clic (giallo): velo leggero + bordo con alone (Andrea 22/11)
+      const evidenzia = (o, col, velo, lw) => {
+        X.beginPath(); for (const e of imperi()) if (e.o === o) path(e.geo);
+        X.fillStyle = velo; X.fill();
+        X.save(); X.shadowColor = col; X.shadowBlur = 10; X.strokeStyle = col; X.lineWidth = lw; X.lineJoin = "round"; X.stroke(); X.restore();
+      };
+      const inFw = (o) => fw && (o === fw[0] || o === fw[1]);
+      if (hovO != null && hovO !== spot && !inFw(hovO)) evidenzia(hovO, "rgba(255,255,255,0.95)", "rgba(255,255,255,0.12)", 2);
+      if (spot != null && !inFw(spot)) evidenzia(spot, "#ffd36b", "rgba(255,211,107,0.16)", 3);
       if (fw) { bordo(fw[0], "#ff9466", 2.4); bordo(fw[1], "#62d9e0", 2.4); }
+      if (fisica && terraOk) bandierine(proj, R);
     } else disegna2d(now, R, proj, path, fw);
     // tratte commerciali sul globo (web/js/rotte.js): navi, aerei, convogli; quelli dietro la Terra non si vedono
     if (window.GD_ROTTE && window.GD_ROTTE.drawGlobe) { const c = proj.invert([CX, CY]); if (c) window.GD_ROTTE.drawGlobe(X, { proj, c, R, now, fight: !!fw }); }
@@ -487,7 +496,7 @@ void main(){
     };
     cv.addEventListener("pointerup", fine);
     cv.addEventListener("pointercancel", fine);
-    cv.addEventListener("pointerleave", () => onHover && onHover(null));
+    cv.addEventListener("pointerleave", () => { if (hovO != null) { hovO = null; render(); } if (onHover) onHover(null); });
     // trackpad (Andrea 17/11: "lo zoom dal trackpad è difficile"): due dita = gira il globo, pizzico = zoom;
     // rotella del mouse (scatti grossi o a righe) = zoom a passi morbidi
     cv.addEventListener("wheel", (e) => {
@@ -532,10 +541,56 @@ void main(){
     for (const id in feats) if (G.state.owner[id] != null && d3.geoContains(feats[id], ll)) return id;
     return null;
   }
-  let hv = 0;
+  let hv = 0, hovO = null;
   function hover(e) {
-    if (hv || !onHover) return;
-    hv = requestAnimationFrame(() => { hv = 0; onHover(trova(e.clientX, e.clientY), e); });
+    if (hv) return;
+    hv = requestAnimationFrame(() => {
+      hv = 0;
+      const id = trova(e.clientX, e.clientY), o = id != null ? G.state.owner[id] : null;
+      if (o !== hovO) { hovO = o; render(); }
+      if (onHover) onHover(id, e);
+    });
+  }
+
+  // bandierine (Andrea 22/11): sopra ogni territorio la sua bandiera vera, piccola; con la cartina fisica.
+  // Prima i territori più grandi; quelle che si sovrappongono a una già messa si saltano (avvicinando ne compaiono di più).
+  let ordine = null, miniTimer = 0;
+  const META = (window.GEO_DATA && window.GEO_DATA.meta) || {};
+  const mini = new Map();
+  function bandieraVera(id) { const m = META[id]; return (m && window.FLAG_DATA && window.FLAG_DATA[m.f]) || GD.fallbackFlag(id); }
+  function miniImg(src) {
+    let c = mini.get(src);
+    if (c) return c;
+    const fe = M.flagEntry(src);
+    if (!fe.ready) return null;
+    c = document.createElement("canvas"); c.height = 48; c.width = Math.max(24, Math.round(48 * fe.ar));
+    const x = c.getContext("2d"); x.imageSmoothingQuality = "high"; x.drawImage(fe.lods[256] || fe.img, 0, 0, c.width, c.height);
+    mini.set(src, c);
+    return c;
+  }
+  function bandierine(proj, R) {
+    geo();
+    if (!ordine) ordine = Object.keys(feats).filter((id) => CEN[id]).sort((a, b) => d3.geoArea(feats[b]) - d3.geoArea(feats[a]));
+    const fh = Math.max(7, Math.min(16, R * 0.022)), presi = [];
+    let manca = false;
+    const own = G.state.owner;
+    for (const id of ordine) {
+      // regioni indipendentiste ancora dentro il paese madre (Scozia, Padania…): niente bandierina finché non si staccano
+      const m = META[id];
+      if (m && m.cat === "ind" && m.parent && own[id] === own[m.parent]) continue;
+      const p = punto(proj, CEN[id]);
+      if (!p) continue;
+      const img = miniImg(bandieraVera(id));
+      if (!img) { manca = true; continue; }
+      const fw2 = fh * (img.width / img.height), x = p[0] - fw2 / 2, y = p[1] - fh / 2;
+      if (presi.some((r) => x < r[2] + 3 && x + fw2 > r[0] - 3 && y < r[3] + 3 && y + fh > r[1] - 3)) continue;
+      presi.push([x, y, x + fw2, y + fh]);
+      X.fillStyle = "rgba(0,0,0,0.35)"; X.fillRect(x + 1, y + 1.5, fw2, fh);
+      X.drawImage(img, x, y, fw2, fh);
+      X.strokeStyle = "rgba(255,255,255,0.7)"; X.lineWidth = 0.8; X.strokeRect(x, y, fw2, fh);
+    }
+    // bandiere ancora in arrivo: un nuovo disegno tra poco (una volta sola)
+    if (manca && !miniTimer) miniTimer = setTimeout(() => { miniTimer = 0; render(); }, 600);
   }
 
   // gira il globo verso dei territori (battaglie, notizie, scheda dell'impero)
