@@ -607,7 +607,11 @@
     if (!ep || ep.fine || !G.state.hist) return null;
     const k = Math.floor(ep.round[1] / SETT);
     if (k < 1 || ep.round[0] > k * SETT) return null;
-    const r0 = (k - 1) * SETT, r1 = k * SETT, H = G.state.hist;
+    return calcBo(k, (k - 1) * SETT, k * SETT);
+  }
+  function calcBo(k, r0, r1) {
+    const H = G.state.hist;
+    if (!H || !H.length) return null;
     const at = (r) => { let x = H[0]; for (const h of H) if (h[0] <= r) x = h; return x ? x[1] : {}; };
     const a = at(r0 || 1), b = at(r1);
     const ids = new Set([...Object.keys(a), ...Object.keys(b)]), d = [];
@@ -623,21 +627,101 @@
     return { k, r0, r1, sale, crolla, lead, coal: n("coal", /^(Grande|Nasce)/), piani: n("plan"), fredde: n("eq") };
   }
   async function showBollettino(bo) {
-    $("#boK").textContent = L(`SETTIMANA ${bo.k} · ANNI ${anno(bo.r0 + 1)}–${anno(bo.r1)}`, `WEEK ${bo.k} · YEARS ${anno(bo.r0 + 1)}–${anno(bo.r1)}`);
-    $("#boH").textContent = L("Bollettino di guerra", "War bulletin");
+    $("#boK").textContent = bo.giorno ? L(`GIORNO ${bo.k} DELLA STAGIONE · ANNI ${anno(bo.r0 + 1)}–${anno(bo.r1)}`, `DAY ${bo.k} OF THE SEASON · YEARS ${anno(bo.r0 + 1)}–${anno(bo.r1)}`) : L(`SETTIMANA ${bo.k} · ANNI ${anno(bo.r0 + 1)}–${anno(bo.r1)}`, `WEEK ${bo.k} · YEARS ${anno(bo.r0 + 1)}–${anno(bo.r1)}`);
+    $("#boH").textContent = bo.giorno ? L("Bollettino del giorno", "Daily bulletin") : L("Bollettino di guerra", "War bulletin");
     $("#boA").textContent = L("Chi sale", "Rising"); $("#boB").textContent = L("Chi crolla", "Falling"); $("#boC").textContent = L("I leader più pericolosi", "The most dangerous leaders");
     const row = (x, plus) => { const li = el("li"); li.append(B(G.name(x[0])), ` ${plus ? "+" : "−"}${Math.abs(x[1])}`, el("small", null, x[2] ? `${x[2]} → ${terr(x[3])}` : L(`nasce e arriva a ${terr(x[3])}`, `born, now ${terr(x[3])}`))); return li; };
     $("#boSale").replaceChildren(...(bo.sale.length ? bo.sale.map((x) => row(x, true)) : [el("li", null, "—")]));
     $("#boCrolla").replaceChildren(...(bo.crolla.length ? bo.crolla.map((x) => row(x, false)) : [el("li", null, "—")]));
     $("#boLead").replaceChildren(...(bo.lead.length ? bo.lead.map((x) => { const li = el("li"); li.append(B(x.n), ` (${carTxt(x.c, x.g)})`, el("small", null, G.name(x.o) + " · " + terr(G.ownedBy(x.o).length) + (x.pl ? " · " + L(`vuole dominare ${PIANO[x.pl][0]}`, `wants to dominate ${PIANO[x.pl][1]}`) : ""))); return li; }) : [el("li", null, "—")]));
     $("#boNum").textContent = L(`Coalizioni nate: ${bo.coal} · piani di conquista annunciati: ${bo.piani} · guerre fredde: ${bo.fredde}`, `Coalitions formed: ${bo.coal} · conquest plans announced: ${bo.piani} · cold wars: ${bo.fredde}`);
+    const top = bo.sale[0], giu = bo.crolla[0];
+    return mostraBo(L(`Alea Mundi, ${bo.giorno ? `giorno ${bo.k}` : `settimana ${bo.k}`}: ${top ? `sale ${G.name(top[0])} (+${top[1]})` : "mondo fermo"}${giu ? `, crolla ${G.name(giu[0])} (${giu[1]})` : ""}.`, `Alea Mundi, ${bo.giorno ? `day ${bo.k}` : `week ${bo.k}`}: ${top ? `${NP(top[0])} rises (+${top[1]})` : "a quiet world"}${giu ? `, ${NP(giu[0])} falls (${giu[1]})` : ""}.`));
+  }
+  // il riquadro del bollettino (anche fine stagione e albo d'oro): tasto Condividi, si chiude con un tocco o da solo
+  async function mostraBo(testo) {
     $("#boN").textContent = TOUCH ? L("tocca per continuare", "tap to continue") : L("clic o Invio per continuare", "click or Enter to continue");
+    let sh = $("#boShare");
+    if (!sh) { sh = el("button", "boshare"); sh.id = "boShare"; sh.type = "button"; $("#boN").before(sh); }
+    sh.replaceChildren(ICO("freccia"), L("Condividi", "Share"));
+    sh.onclick = async (ev) => {
+      ev.stopPropagation();
+      const url = location.origin + location.pathname, t = testo + " " + url;
+      try { if (navigator.share) await navigator.share({ title: "Alea Mundi", text: testo, url }); else { await navigator.clipboard.writeText(t); sh.replaceChildren(ICO("ok"), L("Copiato", "Copied")); } } catch (e) { /* annullato */ }
+    };
     const box = $("#bollettino");
     box.classList.remove("hidden");
     let stop;
     await new Promise((res) => { box.onclick = res; stop = (e) => { if ([" ", "Enter", "Escape"].includes(e.key)) { e.preventDefault(); res(); } }; window.addEventListener("keydown", stop); if (!stepMode) setTimeout(res, 20000); });
     window.removeEventListener("keydown", stop); box.onclick = null;
     box.classList.add("hidden");
+  }
+  // ---------- nel mondo live (Andrea 23/11, analisi: "il riepilogo esiste ma nel live non si vede mai") ----------
+  // Bollettino del giorno: ogni 48 turni (un giorno vero) chi sale, chi crolla, i leader più pericolosi; compare una volta
+  // appena guardi il mondo (alea.bo), si rivede dal menu. Fine stagione: titolo, podio, spettatori più influenti e albo
+  // d'oro, una volta per stagione (alea.fine), anche se la stagione è finita mentre eri via. Albo d'oro dal menu.
+  const GIORNO = 48;
+  const lsG = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  const lsS = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* niente */ } };
+  function bollettinoGiorno(k) {
+    const kk = k == null ? Math.floor(G.state.round / GIORNO) : k;
+    if (kk < 1) return null;
+    const bo = calcBo(kk, (kk - 1) * GIORNO, kk * GIORNO);
+    if (bo) bo.giorno = true;
+    return bo;
+  }
+  let albo = null;
+  async function leggiAlbo() { try { albo = await (await fetch("dati/albo.json", { cache: "no-store" })).json(); } catch (e) { albo = albo || []; } return Array.isArray(albo) ? albo : []; }
+  async function showFinale(x) {
+    const nm = (n) => (EN ? EN.P(n) : n);
+    const fi = { tipo: x.tipo, nome: x.vincitore || x.nome, podio: (x.podio || []).map((n) => ({ nome: typeof n === "string" ? n : n.nome })) };
+    $("#boK").textContent = L(`FINE DELLA STAGIONE ${x.stagione}`, `END OF SEASON ${x.stagione}`) + (x.round ? L(` · ${x.round} ANNI`, ` · ${x.round} YEARS`) : "");
+    $("#boH").textContent = fineTitolo(fi);
+    $("#boA").textContent = L("Podio", "Podium"); $("#boB").textContent = L("Spettatori più influenti", "Most influential viewers"); $("#boC").textContent = L("Albo d'oro", "Hall of fame");
+    const li = (a, b) => { const x0 = el("li"); x0.append(B(a)); if (b) x0.append(el("small", null, b)); return x0; };
+    const pod = fi.podio.length ? fi.podio : [{ nome: fi.nome }];
+    $("#boSale").replaceChildren(...pod.slice(0, 3).map((p) => li(nm(p.nome))));
+    $("#boCrolla").replaceChildren(li("…"));
+    const lista = (await leggiAlbo()).slice(-5).reverse();
+    $("#boLead").replaceChildren(...(lista.length ? lista.map((a) => li(L(`Stagione ${a.stagione}`, `Season ${a.stagione}`), nm(a.vincitore) + (a.tipo === "pace" ? L(" · pace", " · peace") : a.tipo === "equilibrio" ? L(" · equilibrio", " · balance") : ""))) : [li("—")]));
+    $("#boNum").textContent = L("Le scommesse sul vincitore sono pagate. Il mondo riparte da capo con la stagione nuova.", "Bets on the winner are paid out. The world starts over with the new season.");
+    api("classifica").then((cl) => { const c = (cl && cl.classifica) || []; $("#boCrolla").replaceChildren(...(c.length ? c.slice(0, 3).map((r) => li(r.nome, `${r.influenza || 0} ✦`)) : [li("—")])); });
+    return mostraBo(L(`Alea Mundi, fine della stagione ${x.stagione}: ${fineTitolo(fi)}.`, `Alea Mundi, end of season ${x.stagione}: ${fineTitolo(fi)}.`));
+  }
+  let boOcc = false;
+  setInterval(async () => {
+    if (boOcc || libera || !inDiretta() || !guardando() || !G.state || lsG("alea.guida") !== "1" || document.querySelector(".gcard")) return;
+    // fine stagione: appena è andato in onda l'ultimo momento, oppure al ritorno se la stagione è finita mentre eri via
+    const vista = +(lsG("alea.fine") || 0);
+    if (ep && ep.fine && dir.k >= dir.mom.length && vista < ep.stagione) {
+      boOcc = true; lsS("alea.fine", String(ep.stagione));
+      await showFinale(Object.assign({ stagione: ep.stagione, round: ep.fine.round || G.state.round }, ep.fine)); boOcc = false; return;
+    }
+    const st0 = +(lsG("alea.stag") || 0);
+    if (ep && st0 && st0 < ep.stagione && vista < ep.stagione - 1) {
+      const a = (await leggiAlbo()).find((x) => x.stagione === ep.stagione - 1);
+      lsS("alea.fine", String(ep.stagione - 1));
+      if (a) { boOcc = true; await showFinale(a); boOcc = false; return; }
+    }
+    if (ep) lsS("alea.stag", String(ep.stagione));
+    // bollettino del giorno (una volta per giorno della stagione)
+    const k = Math.floor(G.state.round / GIORNO), key = `${ep && ep.stagione}|${k}`;
+    if (k >= 1 && lsG("alea.bo") !== key) {
+      const primo = lsG("alea.bo") == null; // prima visita: la guida basta, il bollettino arriva dal giorno dopo
+      lsS("alea.bo", key);
+      if (primo) return;
+      const bo = bollettinoGiorno(k);
+      if (bo && (bo.sale.length || bo.crolla.length)) { boOcc = true; await showBollettino(bo); boOcc = false; }
+    }
+  }, 4000);
+  // dal menu: il bollettino del giorno e l'albo d'oro
+  {
+    const menu = $("#menuX");
+    const voce = (ico, it, en, fn) => { const b = el("button", null, L(it, en)); b.type = "button"; b.prepend(ICO(ico)); b.onclick = () => { const x = $("#bMenu"); if (x && x.getAttribute("aria-expanded") === "true") x.click(); setTimeout(fn, 250); }; menu.append(b); };
+    if (menu) {
+      voce("giornale", "Bollettino del giorno", "Daily bulletin", async () => { const bo = bollettinoGiorno(); if (!bo) return toastMio(L("Il primo bollettino arriva dopo il primo giorno della stagione.", "The first bulletin comes after the first day of the season.")); boOcc = true; await showBollettino(bo); boOcc = false; });
+      voce("coppa", "Albo d'oro", "Hall of fame", async () => { const a = await leggiAlbo(); if (!a.length) return toastMio(L("Nessuna stagione ancora finita: il primo nome dell'albo è ancora da scrivere.", "No season has ended yet: the first name is still to be written.")); boOcc = true; await showFinale(a[a.length - 1]); boOcc = false; });
+    }
   }
   async function finish() {
     playing = false; skipping = false; waiting = false; stepGo = null; stepHide();
