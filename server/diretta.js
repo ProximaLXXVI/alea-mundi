@@ -98,7 +98,8 @@
   }
   // tiro: 3 dadi a testa, a coppie dal più alto; ogni sostegno aggiunge un dado (si tengono i 3 migliori).
   // I dadi del sostegno si tirano dopo quelli base: lo stesso scontro senza sostegni ha gli stessi dadi base.
-  function tira(R, f, sa, sd) {
+  function tira(R, f, sa, sd, ma, md) {
+    ma = ma == null ? f.ma : ma; md = md == null ? f.md : md;
     const A = [dado(R), dado(R), dado(R)], D = [dado(R), dado(R), dado(R)];
     const xa = [], xd = [];
     for (let i = 0; i < 2; i++) { xa.push(dado(R)); xd.push(dado(R)); }
@@ -107,7 +108,7 @@
       const a = conta(A, xa, na), d = conta(D, xd, nd);
       let pa = 0, pd = 0;
       for (let i = 0; i < 3; i++) { if (a[i] > d[i]) pa++; else if (d[i] > a[i]) pd++; }
-      const ta = +(pa * f.ma).toFixed(2), td = +(pd * f.md).toFixed(2);
+      const ta = +(pa * ma).toFixed(2), td = +(pd * md).toFixed(2);
       return { A: a, D: d, pa, pd, ta, td, vince: ta > td ? "a" : td > ta ? "d" : null };
     };
     const con = esito(Math.min(2, sa), Math.min(2, sd));
@@ -117,7 +118,9 @@
   // prev = riga dello scontro k-1 (o null), voti = { chiaveFronte: n } arrivati prima dell'inizio di k,
   // sostegni = [{ n, k: chiaveFronte, lato: "a"|"d" }] in attesa (creati prima dell'inizio di k)
   // → riga { k, turno, f (chiave), t: [ta, td], tiro, esito, press (dopo), presi (del turno), sfondamento?, prossimi, usati }
-  function risolvi({ turno, F, prev, k, voti, sostegni }) {
+  // effetti = { m: { impero: moltiplicatore } (missili/testate a segno dall'ultimo turno), alleati: [[imperi]] (coalizioni e
+  //   patti appena nati) } — entrano subito negli scontri della diretta; il motore li registra al turno (Andrea 23/11, punto 5)
+  function risolvi({ turno, F, prev, k, voti, sostegni, effetti }) {
     const stesso = prev && prev.turno === turno;
     const press = {}, presi = stesso ? { ...(prev.presi || {}) } : {};
     const nSf = stesso ? prev.nSf || 0 : 0;
@@ -139,9 +142,14 @@
     if (!f) { riga.vuoto = true; riga.prossimi = []; return riga; }
     const [ta, td] = coppiaViva(f, presi, k);
     const usati = (sostegni || []).filter((s) => s.k === f.k);
-    const sa = Math.min(P.SOSTEGNO_MAX, usati.filter((s) => s.lato === "a").length);
-    const sd = Math.min(P.SOSTEGNO_MAX, usati.filter((s) => s.lato === "d").length);
-    const tiro = tira(rng(turno + "/d/" + k), f, sa, sd);
+    const E = effetti || {}, mA = (E.m && E.m[f.a]) || 1, mD = (E.m && E.m[f.d]) || 1;
+    // alleato appena entrato al fianco di uno dei due (e non dell'altro): un dado in più
+    const alleato = (x, y) => (E.alleati || []).some((g) => g.includes(x) && !g.includes(y));
+    const aA = alleato(f.a, f.d) ? 1 : 0, aD = alleato(f.d, f.a) ? 1 : 0;
+    const sa = Math.min(P.SOSTEGNO_MAX, usati.filter((s) => s.lato === "a").length + aA);
+    const sd = Math.min(P.SOSTEGNO_MAX, usati.filter((s) => s.lato === "d").length + aD);
+    const tiro = tira(rng(turno + "/d/" + k), f, sa, sd, +(f.ma * mA).toFixed(2), +(f.md * mD).toFixed(2));
+    const eff = (mA !== 1 || mD !== 1 || aA || aD) ? { mA: mA !== 1 ? mA : undefined, mD: mD !== 1 ? mD : undefined, aA: aA || undefined, aD: aD || undefined } : undefined;
     let p = press[f.k] || 0, sfondamento = null;
     if (tiro.vince === "a") p += P.VINCE_A + (tiro.ta >= 2 * Math.max(0.01, tiro.td) ? P.NETTA : 0);
     else if (tiro.vince === "d") p -= P.VINCE_D + (tiro.td >= 2 * Math.max(0.01, tiro.ta) ? P.NETTA : 0);
@@ -154,7 +162,7 @@
       else p = -0.99;
     }
     press[f.k] = +p.toFixed(3);
-    Object.assign(riga, { f: f.k, a: ta, d: td, voto: perVoto || undefined, tiro, press, sfondamento: sfondamento || undefined, usati: usati.map((s) => s.n) });
+    Object.assign(riga, { f: f.k, a: ta, d: td, voto: perVoto || undefined, tiro, eff, press, sfondamento: sfondamento || undefined, usati: usati.map((s) => s.n) });
     const restano = {};
     for (const s of sostegni || []) if (s.k !== f.k) restano[s.k] = (restano[s.k] || 0) + 1;
     riga.prossimi = proponi(F, k, turno, press, presi, restano, f.k);
@@ -198,7 +206,7 @@
     return {
       k: riga.k, at: inizio(riga.k), vuoto: riga.vuoto || undefined,
       f: f ? { ...fr(f.k), ma: f.ma, md: f.md, why: f.why, ta: riga.a, td: riga.d } : null,
-      tiro: riga.tiro, voto: riga.voto, sfondamento: riga.sfondamento, p: f ? riga.press[f.k] : undefined,
+      tiro: riga.tiro, eff: riga.eff, voto: riga.voto, sfondamento: riga.sfondamento, p: f ? riga.press[f.k] : undefined,
       prossimi: (riga.prossimi || []).map(fr).filter(Boolean),
       presi: riga.presi,
     };

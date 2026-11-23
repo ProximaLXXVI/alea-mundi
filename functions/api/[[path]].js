@@ -483,6 +483,17 @@ async function direttaAvanza(DB, u, ora) {
     prev = { ...prev, turno: u.id, presi, nSf };
     if (prev.k >= kOra) return prev;
   }
+  // effetti immediati dall'ultimo turno: missili e testate a segno (lanci brevi), coalizioni e patti appena nati
+  const da0 = Date.parse(u.at) || 0, mult = { missile: 0.8, nucleare: 0.5 };
+  let colpi = [], nuovi = [];
+  try { colpi = (await DB.prepare("SELECT tipo, a, arriva FROM lanci_live WHERE stato = 'colpito' AND arriva >= ?").bind(da0).all()).results || []; } catch (e) { colpi = []; }
+  try { nuovi = (await DB.prepare("SELECT tipo, da, invitati, creato FROM proposte WHERE stato = 'partita' AND tipo IN ('coalizione', 'patto') AND creato >= ?").bind(new Date(da0 - 30 * 60e3).toISOString()).all()).results || []; } catch (e) { nuovi = []; }
+  const effettiA = (t0) => {
+    const m = {}, alleati = [];
+    for (const c of colpi) { if (c.arriva >= t0) continue; const o = (prev && prev.presi && prev.presi[c.a]) || (u.mappa || {})[c.a]; if (o != null) m[o] = Math.min(m[o] || 1, mult[c.tipo] || 0.8); }
+    for (const x of nuovi) { if (Date.parse(x.creato) + DIR.SLOT >= t0) continue; alleati.push([x.da, ...JSON.parse(x.invitati).filter((y) => y.stato === "si").map((y) => y.o)]); }
+    return { m, alleati };
+  };
   // a pezzi: al massimo 20 scontri per richiesta (piano gratuito di Cloudflare: poca CPU per richiesta); il resto alla prossima
   const kFine = Math.min(kOra, k0 + 19);
   for (let k = k0; k <= kFine; k++) {
@@ -491,7 +502,7 @@ async function direttaAvanza(DB, u, ora) {
     const voti = {};
     for (const v of vv || []) voti[v.f] = v.n;
     const { results: ss } = await DB.prepare("SELECT n, f AS k, lato FROM diretta_sostegni WHERE k IS NULL AND creato < ? ORDER BY n").bind(t0).all();
-    let riga = DIR.risolvi({ turno: u.id, F, prev, k, voti, sostegni: ss || [] });
+    let riga = DIR.risolvi({ turno: u.id, F, prev, k, voti, sostegni: ss || [], effetti: effettiA(t0) });
     const ins = await DB.prepare("INSERT OR IGNORE INTO diretta (k, turno, riga, creato) VALUES (?, ?, ?, ?)").bind(k, u.id, JSON.stringify(riga), ora).run();
     if (ins.meta && ins.meta.changes) {
       for (const n of riga.usati || []) await DB.prepare("UPDATE diretta_sostegni SET k = ? WHERE n = ? AND k IS NULL").bind(k, n).run();

@@ -1130,7 +1130,7 @@
   function lancioLampo(s) {
     const x = s.tiro, res = [], val = [];
     for (let i = 0; i < 3; i++) { const a = x.A[i], d = x.D[i]; res.push(a > d ? "a" : d > a ? "d" : "="); val.push(Math.abs(a - d)); }
-    return { A: x.A, D: x.D, ax: [], dx: [], ka: null, kd: null, ahelp: [], help: [], res, val, apts: x.ta, dpts: x.td, ap: x.pa, dp: x.pd, ma: s.f.ma, md: s.f.md };
+    return { A: x.A, D: x.D, ax: [], dx: [], ka: null, kd: null, ahelp: [], help: [], res, val, apts: x.ta, dpts: x.td, ap: x.pa, dp: x.pd, ma: +(s.f.ma * ((s.eff && s.eff.mA) || 1)).toFixed(2), md: +(s.f.md * ((s.eff && s.eff.mD) || 1)).toFixed(2) };
   }
   const nomeT = (id) => G.origName(id);
   const pctP = (p) => Math.round((p || 0) * 100) + "%";
@@ -1242,8 +1242,15 @@
     const [vh, vs] = lampoTesto(s);
     $("#vHead").textContent = vh; $("#vSub").textContent = vs;
     // il sostegno degli spettatori: si legge se ha inciso
-    const extra = (s.tiro.extra.A.length || s.tiro.extra.D.length);
+    // effetti immediati: paese colpito da un missile, alleato appena entrato in guerra (punto 5)
+    const ef = s.eff || {}, note = [];
+    const extra = (s.tiro.extra.A.length - (ef.aA || 0)) + (s.tiro.extra.D.length - (ef.aD || 0)); // dadi degli spettatori (senza quelli degli alleati)
+    if (ef.mA) note.push(L(`${cap(f.na)} indebolito dai colpi subiti (×${fmtN(ef.mA)})`, `${cap(f.na)} weakened by strikes (×${fmtN(ef.mA)})`));
+    if (ef.mD) note.push(L(`${cap(f.nd)} indebolito dai colpi subiti (×${fmtN(ef.mD)})`, `${cap(f.nd)} weakened by strikes (×${fmtN(ef.mD)})`));
+    if (ef.aA) note.push(L(`Gli alleati appena entrati danno un dado a ${f.na}`, `New allies give ${f.na} an extra die`));
+    if (ef.aD) note.push(L(`Gli alleati appena entrati danno un dado a ${f.nd}`, `New allies give ${f.nd} an extra die`));
     const sost = el("div", "lampo-azioni");
+    for (const n of note) sost.append(el("p", "lampo-inciso", n));
     if (extra) sost.append(el("p", "lampo-inciso", s.tiro.inciso ? L("Il sostegno degli spettatori ha deciso lo scontro", "Viewer support decided this battle") : L("Sostegno degli spettatori in campo: questa volta non ha cambiato l'esito", "Viewer support was in play: this time it did not change the outcome")));
     const bA = el("button", null, L(`Sostieni ${cap(f.na)} · 20`, `Back ${f.na} · 20`)), bD = el("button", null, L(`Rinforza ${cap(f.nd)} · 20`, `Reinforce ${f.nd} · 20`));
     bA.type = bD.type = "button"; bA.onclick = () => lampoSostieni(f, "a"); bD.onclick = () => lampoSostieni(f, "d");
