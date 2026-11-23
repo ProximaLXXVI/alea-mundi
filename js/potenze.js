@@ -163,7 +163,137 @@
 
   K.corsaVittoria = () => controlloRegionale(G).map(({ membri, ...corsa }) => corsa);
 
+
+  const potenzaAttiva = (o) => typeof o === "string" && G.ownedBy(o).length > 0;
+  const ideologia = (o) => {
+    const gov = G.gov(o), nota = G.state.pol?.[o]?.ideo;
+    return ({ C: "com", I: "isl", E: "isl", G: "mil", A: "mon" }[gov]) ||
+      (gov === "D" ? (["naz", "con", "mil", "mon"].includes(nota) ? nota : "naz") : (nota || "lib"));
+  };
+  const alleabili = (a, b) => !G.atWar(a, b) && G.compat(ideologia(a), ideologia(b));
+  const inCoppia = (membri, fn) => membri.every((a, i) => membri.slice(i + 1).every((b) => fn(a, b)));
+  const alleatiPresenti = (ids) => Array.isArray(ids) ? [...new Set(ids)].filter(potenzaAttiva) : [];
+  const viciniAttivi = (o, d) => G.frontier(o).some(([, a]) => G.state.owner[a] === d);
+  const eventoDiplomatico = (text, membri, tipo = "ally") => ({
+    type: tipo, o: membri[0], ids: membri.flatMap((o) => G.ownedBy(o)), text, minor: false,
+  });
+
+  Object.assign(K, {
+    rispostaInvito(da, invitato, altri = []) {
+      if (da === invitato || !potenzaAttiva(da) || !potenzaAttiva(invitato)) return { si: false, motivo: "Paese indisponibile" };
+      if (G.atWar(da, invitato)) return { si: false, motivo: "Guerra con il proponente" };
+      if (!alleabili(da, invitato)) return { si: false, motivo: "Governi incompatibili" };
+      const invitati = alleatiPresenti(altri).filter((o) => o !== da && o !== invitato);
+      if (invitati.length && invitati.every((o) => G.atWar(invitato, o))) return { si: false, motivo: "In guerra con gli altri invitati" };
+      const comuni = G.wars(da).filter((o) => G.atWar(invitato, o)).length;
+      const rapporti = invitati.reduce((n, o) => n + (G.atWar(invitato, o) ? -2 : G.rel(invitato, o)?.t === "ally" ? 1 : 0), 0);
+      const carattere = { conq: 0.08, para: -0.16, opp: 0.04, prud: -0.04, paci: -0.12 }[G.state.lead?.[invitato]?.c] || 0;
+      const p = Math.max(0.12, Math.min(0.92, 0.5 + 0.12 * comuni + 0.06 * rapporti + carattere +
+        (viciniAttivi(da, invitato) ? 0.1 : 0) + (G.rel(da, invitato)?.t === "ally" ? 0.16 : 0)));
+      const si = Math.random() < p;
+      return { si, motivo: si ? (comuni ? "Nemici in comune" : "Interessi compatibili") :
+        rapporti < 0 ? "Tensioni con gli invitati" : "Il governo preferisce restare fuori" };
+    },
+
+    formaCoalizione(da, membri) {
+      const scartati = [], scelti = potenzaAttiva(da) ? [da] : [];
+      for (const o of Array.isArray(membri) ? new Set(membri) : []) {
+        if (o === da) continue;
+        if (!potenzaAttiva(o)) scartati.push({ o, motivo: "Paese indisponibile" });
+        else if (!scelti.length || !scelti.every((m) => alleabili(m, o))) scartati.push({ o, motivo: "Accordi incompatibili" });
+        else scelti.push(o);
+      }
+      if (scelti.length < 2) return { ok: false, membri: scelti, scartati, evento: null };
+      const fino = G.state.round + G.ts(30);
+      inCoppia(scelti, (a, b) => {
+        const patto = G.rel(a, b);
+        if (patto?.t === "ally") patto.until = Math.max(patto.until ?? fino, fino);
+        else G.setRel(a, b, { t: "ally", until: fino });
+        return true;
+      });
+      return { ok: true, membri: scelti, scartati, evento: eventoDiplomatico(`Coalizione tra ${listIt(scelti.map((o) => G.name(o)))}`, scelti, "coal") };
+    },
+
+    pattoDifensivo(membri, turni) {
+      const scelti = alleatiPresenti(membri).sort();
+      if (scelti.length < 2 || scelti.length !== new Set(membri).size || !inCoppia(scelti, alleabili) ||
+          !Number.isSafeInteger(turni) || turni <= 0) return { ok: false, evento: null };
+      const patti = (G.state.pattiDifesa ||= {}), chiave = scelti.join("|");
+      patti[chiave] = { membri: scelti, fino: Math.max(patti[chiave]?.fino || 0, G.state.round + turni - 1) };
+      return { ok: true, evento: eventoDiplomatico(`Patto difensivo tra ${listIt(scelti.map((o) => G.name(o)))}`, scelti) };
+    },
+
+    idoneaUnione(membri) {
+      const piano = pianoUnione(membri);
+      if (!piano.ok) return { ok: false, motivo: piano.motivo, nome: null, territori: [], bandiera: null };
+      const { nome, territori, flag, lead } = piano;
+      return { ok: true, motivo: "", nome, territori, bandiera: window.FLAG_DATA?.[flag || META[G.home(lead)]?.f] || window.GD.fallbackFlag(lead) };
+    },
+
+    proponiUnione(membri) {
+      const piano = pianoUnione(membri);
+      if (!piano.ok) return { ok: false, o: null, nome: null, evento: null, motivo: piano.motivo };
+      const consensi = piano.membri.every((o) => {
+        const c = G.state.lead?.[o]?.c;
+        return Math.random() < ({ conq: 0.56, para: 0.58, opp: 0.78, prud: 0.83, paci: 0.9 }[c] || 0.8);
+      });
+      if (!consensi) return { ok: false, o: null, nome: piano.nome, evento: null, motivo: "Almeno un governo ha rifiutato la fusione" };
+      const evento = G.applicaFederazione(piano, piano.aggregati, new Set());
+      return { ok: true, o: evento.o, nome: piano.nome, evento };
+    },
+
+    rinforzaVicino(o, minacciato) {
+      if (o === minacciato || !potenzaAttiva(o) || !potenzaAttiva(minacciato) ||
+          !viciniAttivi(o, minacciato) || G.atWar(o, minacciato)) return { ok: false, evento: null };
+      const st = G.state, r = st.round;
+      if (!G.wars(minacciato).length && !(st.crisi || []).some((c) => c.until >= r && (c.a === minacciato || c.b === minacciato))) {
+        return { ok: false, evento: null };
+      }
+      const mappa = (st.rinforziVicini ||= {}), precedente = mappa[minacciato];
+      const forze = precedente?.fino >= r ? precedente : { fino: r + 1, da: [] };
+      if (forze.usato === r || forze.da.includes(o) || forze.da.length >= 2) return { ok: false, evento: null };
+      forze.da.push(o);
+      mappa[minacciato] = forze;
+      const evento = eventoDiplomatico(`${G.name(o)} invia rinforzi a ${G.name(minacciato)}`, [minacciato, o], "viewer");
+      return { ok: true, evento };
+    },
+  });
+
+  function pianoUnione(membri) {
+    const scelti = alleatiPresenti(membri);
+    if (scelti.length < 3 || scelti.length !== new Set(membri).size) return { ok: false, motivo: "Servono almeno tre paesi attivi" };
+    if (!inCoppia(scelti, alleabili)) return { ok: false, motivo: "I governi non sono compatibili" };
+    const maturi = new Set([scelti[0]]);
+    for (const a of maturi) for (const b of scelti) {
+      const patto = a !== b && G.rel(a, b);
+      if (patto?.t === "ally" && G.state.round - patto.since >= G.ts(20)) maturi.add(b);
+    }
+    if (maturi.size !== scelti.length) return { ok: false, motivo: "Serve un’alleanza consolidata tra tutti i membri" };
+    const aggregati = {};
+    for (const id in G.state.owner) (aggregati[G.state.owner[id]] ||= []).push(id);
+    if (scelti.some((o) => aggregati[o].length > 12) || scelti.reduce((n, o) => n + aggregati[o].length, 0) > 30) {
+      return { ok: false, motivo: "Il blocco supera le dimensioni di una federazione" };
+    }
+    const popolazione = (o) => aggregati[o].reduce((t, id) => t + META[id].pop, 0);
+    scelti.sort((a, b) => popolazione(b) - popolazione(a) || a.localeCompare(b));
+    return { ...G.descriviFederazione(scelti, aggregati, ideologia(scelti[0])), aggregati, ok: true };
+  }
+
   Object.assign(G, {
+    alleatiDifesa(o) {
+      const st = this.state, alleati = new Set();
+      for (const patto of Object.values(st.pattiDifesa || {})) {
+        if (patto.fino < st.round || !patto.membri.includes(o)) continue;
+        for (const a of patto.membri) if (a !== o && potenzaAttiva(a) && !this.atWar(a, o)) alleati.add(a);
+      }
+      return [...alleati];
+    },
+
+    bonusVicini(o) {
+      const r = this.state.rinforziVicini?.[o];
+      return r && r.fino >= this.state.round && r.usato == null ? 1 + 0.1 * r.da.filter(potenzaAttiva).length : 1;
+    },
+
     // ---------- leader ----------
     lead(o) {
       const st = this.state;
@@ -374,11 +504,24 @@
       const f = this.fronts(ao), g = this.fronts(d0), st = this.state;
       const ca = st.coal && st.coal[d0] && st.coal[d0].m.includes(ao), cd = st.coal && st.coal[ao] && st.coal[ao].m.includes(d0);
       const mc = (o) => (st.merc && st.merc[o] >= st.round ? 1.25 : 1); // mercenari degli spettatori: un solo scontro
-      const a = (1 - f) * (ca ? K.COAL_B : 1) * mc(ao), d = (1 - g) * (cd ? K.COAL_B : 1) * mc(d0);
+      const a = (1 - f) * (ca ? K.COAL_B : 1) * mc(ao), d = (1 - g) * (cd ? K.COAL_B : 1) * mc(d0) * this.bonusVicini(d0);
       return a === 1 && d === 1 ? null : { a, d };
     },
     // dopo ogni scontro: i mercenari hanno combattuto e se ne vanno
-    afterFight(f) { const st = this.state; if (st.merc) { delete st.merc[f.ao]; delete st.merc[f.do]; for (const o in st.merc) if (st.merc[o] < st.round) delete st.merc[o]; if (!Object.keys(st.merc).length) delete st.merc; } },
+    afterFight(f) {
+      const st = this.state, r = st.rinforziVicini?.[f.do];
+      if (r && r.fino >= st.round && r.usato == null) {
+        r.usato = st.round;
+        r.fino = st.round;
+      }
+      for (const [o, x] of Object.entries(st.rinforziVicini || {})) if (x.fino < st.round) delete st.rinforziVicini[o];
+      for (const [k, patto] of Object.entries(st.pattiDifesa || {})) if (patto.fino < st.round) delete st.pattiDifesa[k];
+      if (st.merc) {
+        delete st.merc[f.ao]; delete st.merc[f.do];
+        for (const o in st.merc) if (st.merc[o] < st.round) delete st.merc[o];
+        if (!Object.keys(st.merc).length) delete st.merc;
+      }
+    },
     fronts(o) { const n = this.wars(o).length; return n > K.FR_N ? K.FR_P * Math.min(4, n - K.FR_N) : 0; },
     // etichette per la scheda della battaglia nel sito
     pairModInfo(o, other) {
