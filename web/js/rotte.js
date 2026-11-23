@@ -826,6 +826,7 @@
     set(v) { on = !!v; M.render(); },
     drawGlobe,
     sprite, // per le prove (build/shot-mezzi): i modelli dei mezzi
+    pericoli: () => pericoli().slice(), // cicloni e fronti aggirati dalle rotte (anche per il TG: meteo)
     get on() { return on; },
   };
 })();

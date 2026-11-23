@@ -444,7 +444,7 @@
     $("#why").append(front(f));
     say(f.bis ? L(`${G.name(f.ao)} attacca di nuovo ${G.name(f.do)}`, `${NP(f.ao)} strikes ${NP(f.do)} again`) : L(`${G.name(f.ao)} attacca ${G.name(f.do)}`, `${NP(f.ao)} attacks ${NP(f.do)}`));
     M.setFight({ a: f.a, d: f.d });
-    if (window.GD_FX) window.GD_FX.inizio(f.a, f.d); // artiglieria, fumo e truppe sul fronte (web/js/battaglia.js)
+    if (window.GD_FX) window.GD_FX.inizio(f.a, f.d, { vinceA: p.out && p.out.win === f.ao }); // artiglieria, armata e fumo sul fronte (web/js/battaglia.js): l'esito è già noto e la scena lo racconta
     await fuoco([...G.takeBlock(f.a, f.ao), ...G.takeBlock(f.d, f.do)], REDUCE ? 0 : 1100 / speed, { top: 80, bottom: window.innerWidth < 760 ? 300 : 280, maxZoom: 14 });
     await W(2800); // tempo per leggere bandiere e casus belli
     // II · battaglia

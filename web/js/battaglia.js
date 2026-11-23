@@ -43,6 +43,7 @@
       scafoA: scafo("#5a6338", "#3c4224"), torrettaA: torretta("#626b3e", "#3c4224"),
       scafoD: scafo("#8a7f62", "#5c5340"), torrettaD: torretta("#968b6c", "#5c5340"),
       jet: jet(false), jetOmbra: jet(true),
+      relitto: scafo("#2a2823", "#121110"), relittoT: torretta("#33302a", "#121110"),
     };
     return IMG;
   }
@@ -133,119 +134,155 @@
   // pochi carri della difesa fermi davanti al territorio che rispondono al fuoco; caccia che passano in quota con l'ombra
   // a terra e ogni tanto colpiscono. Respinti: i carri fanno dietrofront. Territorio preso: saltano i carri della difesa.
   let armata = null;
+  // Rifatta il 23/11 (Andrea: "animazione dei carri e jet pessima; il vincitore sembra che perda perché esplode di più e
+  // il perdente avanza"). L'esito dello scontro è già noto quando parte (sito.js lo passa a inizio): la scena lo racconta.
+  // Chi vince domina il fuoco e distrugge i mezzi dell'altro uno alla volta (relitti che bruciano); chi perde avanza
+  // a fatica, si ferma prima e perde carri; all'esito chi attacca e vince sfonda, chi attacca e perde ripiega e la difesa
+  // contrattacca. I caccia sono di chi vince e fanno picchiate di bombardamento sul nemico (file di esplosioni).
   const bez = (u, t) => { const k = 1 - t; return [k * k * u.S[0] + 2 * k * t * u.M[0] + t * t * u.E[0], k * k * u.S[1] + 2 * k * t * u.M[1] + t * t * u.E[1]]; };
   const angVerso = (a, b, f) => { let d = b - a; while (d > Math.PI) d -= TAU; while (d < -Math.PI) d += TAU; return a + d * f; };
-  function creaArmata(a, d, r, now) {
+  function creaArmata(a, d, r, now, vinceA) {
     const dx = d[0] - a[0], dy = d[1] - a[1], L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L, px = -uy, py = ux;
     const lar = Math.max(0.3, Math.min(1.8, r * 1.1)), pt = (b, f, l) => [b[0] + ux * f + px * l, b[1] + uy * f + py * l];
-    const nT = [3, 5, 7][Q], nD = [2, 3, 4][Q], nJ = [1, 2, 3][Q], carri = [], difesa = [], jet = [];
+    const nT = [3, 5, 6][Q], nD = [2, 3, 4][Q], nJ = [1, 2, 2][Q], carri = [], difesa = [], jet = [];
     for (let i = 0; i < nT; i++) {
-      const l = ((i + 0.5) / nT - 0.5) * 2 * lar + rnd(-0.15, 0.15) * lar;
-      const S = pt(a, -rnd(0, 0.3) * lar, l), E = pt(d, rnd(-0.45, 0) * lar, l * 0.55 + rnd(-0.2, 0.2) * lar);
-      const M = [(S[0] + E[0]) / 2 + px * rnd(-0.9, 0.9) * lar, (S[1] + E[1]) / 2 + py * rnd(-0.9, 0.9) * lar];
-      carri.push({ S, M, E, p: -rnd(0, 0.18), v: 1 / rnd(9000, 15000), per: rnd(900, 1800), fase: rnd(0, TAU), ang: null, tor: null, prossimo: now + rnd(800, 2600), sosta: 0, lampo: 0, lim: rnd(0.78, 0.9) });
+      // in linea, distanziati, ognuno con la sua strada leggermente curva
+      const l = ((i + 0.5) / nT - 0.5) * 2 * lar + rnd(-0.08, 0.08) * lar;
+      const S = pt(a, -rnd(0, 0.25) * lar, l), E = pt(d, rnd(-0.4, -0.05) * lar, l * 0.7 + rnd(-0.12, 0.12) * lar);
+      const M = [(S[0] + E[0]) / 2 + px * rnd(-0.35, 0.35) * lar, (S[1] + E[1]) / 2 + py * rnd(-0.35, 0.35) * lar];
+      const lim = vinceA === false ? rnd(0.4, 0.58) : rnd(0.7, 0.85);
+      carri.push({ S, M, E, p: -rnd(0, 0.12), v: 1 / rnd(10000, 14000), per: rnd(1400, 2400), fase: rnd(0, TAU), ang: null, tor: null, prossimo: now + rnd(1200, 3000), sosta: 0, lampo: 0, rinc: 0, lim, morto: 0 });
     }
     for (let i = 0; i < nD; i++) {
-      const l = ((i + 0.5) / nD - 0.5) * 1.6 * lar + rnd(-0.1, 0.1) * lar, ll = pt(d, -rnd(0.05, 0.3) * lar, l);
-      difesa.push({ ll, base: ll, ang: null, tor: null, prossimo: now + rnd(1200, 3200), lampo: 0, fase: rnd(0, TAU), morto: 0 });
+      const l = ((i + 0.5) / nD - 0.5) * 1.6 * lar + rnd(-0.08, 0.08) * lar, ll = pt(d, -rnd(0.05, 0.25) * lar, l);
+      difesa.push({ ll, base: ll, ang: null, tor: null, prossimo: now + rnd(1400, 3200), lampo: 0, rinc: 0, fase: rnd(0, TAU), morto: 0 });
     }
-    for (let i = 0; i < nJ; i++) jet.push({ t0: now + 600 + i * rnd(500, 1400), dur: 0 });
-    return { a, d, lar, ux, uy, px, py, pt, carri, difesa, jet, t0: now, ult: now };
+    // perdite durante lo scontro: le subisce chi perderà (una alla volta, tra il 4° e il 9° secondo)
+    const vittime = vinceA === true ? difesa.slice(0, Math.max(1, nD - 1)) : vinceA === false ? carri.slice().sort(() => Math.random() - 0.5).slice(0, Math.min(2, nT - 1)) : [];
+    vittime.forEach((u, k) => { u.morto = now + 3800 + k * rnd(1200, 2200) + rnd(0, 800); });
+    for (let i = 0; i < nJ; i++) jet.push({ t0: now + 1500 + i * rnd(1800, 2800), dur: 0 });
+    return { a, d, lar, ux, uy, px, py, pt, carri, difesa, jet, t0: now, ult: now, vinceA };
   }
   function passaggio(j, A, now) {
-    // nuova passata: entra da dietro chi attacca, passa sopra il fronte ed esce oltre, con una curva diversa ogni volta
-    const l = rnd(-1, 1) * A.lar, S = A.pt(A.a, -rnd(1.2, 2.2) * A.lar, l), E = A.pt(A.d, rnd(1.2, 2.2) * A.lar, -l * rnd(0.3, 1.2));
-    j.S = S; j.E = E; j.M = [(S[0] + E[0]) / 2 + A.px * rnd(-1, 1) * A.lar, (S[1] + E[1]) / 2 + A.py * rnd(-1, 1) * A.lar];
-    j.t0 = now; j.dur = rnd(2600, 3800); j.colpo = Math.random() < 0.55 ? rnd(0.45, 0.62) : 2; j.fatto = false;
+    // picchiata: i caccia di chi vince entrano dalle proprie retrovie, scendono sul nemico, sganciano e risalgono
+    const daA = A.vinceA !== false, base = daA ? A.a : A.d, bers = daA ? A.d : A.a, s = daA ? 1 : -1;
+    const l = rnd(-0.7, 0.7) * A.lar, S = A.pt(base, -s * rnd(1.4, 2.2) * A.lar, l), E = A.pt(bers, s * rnd(1.4, 2.2) * A.lar, l * rnd(-0.5, 0.5));
+    j.S = S; j.E = E; j.M = [(S[0] + E[0]) / 2 + A.px * rnd(-0.6, 0.6) * A.lar, (S[1] + E[1]) / 2 + A.py * rnd(-0.6, 0.6) * A.lar];
+    j.t0 = now; j.dur = rnd(4200, 5600); j.bombe = 0; j.bers = bers;
   }
   function spara(da, a, now) { aggiungi({ k: "traccia", da, a, t0: now, vita: rnd(180, 260) }); }
   function carro(X, IM, q, u, Lc, sc, difesa, now) {
     X.save(); X.translate(q[0], q[1]);
-    X.fillStyle = "rgba(0,0,0,0.3)"; X.beginPath(); X.ellipse(0.8 * sc, 1.2 * sc, Lc * 0.5, Lc * 0.3, u.ang, 0, TAU); X.fill();
-    X.rotate(u.ang); X.drawImage(difesa ? IM.scafoD : IM.scafoA, -Lc / 2, -Lc * 0.3125, Lc, Lc * 0.625);
-    X.rotate(u.tor - u.ang); X.drawImage(difesa ? IM.torrettaD : IM.torrettaA, -Lc / 2, -Lc * 0.3125, Lc, Lc * 0.625);
-    if (now - u.lampo < 90) { X.globalCompositeOperation = "lighter"; const s = 5 * sc; X.drawImage(IM.lampo, Lc * 0.5 - s, -s, s * 2, s * 2); }
+    X.fillStyle = "rgba(0,0,0,0.28)"; X.beginPath(); X.ellipse(0.6 * sc, 0.9 * sc, Lc * 0.48, Lc * 0.28, u.ang, 0, TAU); X.fill();
+    const rinc = now - u.rinc < 160 ? (1 - (now - u.rinc) / 160) * Lc * 0.06 : 0; // rinculo allo sparo
+    X.rotate(u.ang); X.translate(-rinc * 0.4, 0); X.drawImage(difesa ? IM.scafoD : IM.scafoA, -Lc / 2, -Lc * 0.3125, Lc, Lc * 0.625);
+    X.rotate(u.tor - u.ang); X.translate(-rinc, 0); X.drawImage(difesa ? IM.torrettaD : IM.torrettaA, -Lc / 2, -Lc * 0.3125, Lc, Lc * 0.625);
+    if (now - u.lampo < 80) { X.globalCompositeOperation = "lighter"; const s = 3.5 * sc; X.drawImage(IM.lampo, Lc * 0.5 - s, -s, s * 2, s * 2); }
     X.restore();
+  }
+  // relitto: scafo annerito, torretta di traverso, fuoco che tremola e fumo
+  function relitto(X, IM, q, u, Lc, sc, now) {
+    X.save(); X.translate(q[0], q[1]); X.rotate(u.ang || 0);
+    X.drawImage(IM.relitto, -Lc / 2, -Lc * 0.3125, Lc, Lc * 0.625);
+    X.rotate(0.9); X.globalAlpha *= 0.85; X.drawImage(IM.relittoT, -Lc / 2 + Lc * 0.15, -Lc * 0.3125 + Lc * 0.1, Lc, Lc * 0.625);
+    X.restore();
+    const f = 0.6 + 0.4 * Math.sin(now / 90 + (u.fase || 0) * 5);
+    X.save(); X.globalCompositeOperation = "lighter"; X.globalAlpha *= 0.8 * f; const s = 3.2 * sc; X.drawImage(IM.fuoco, q[0] - s, q[1] - s * 1.6, s * 2, s * 2.4); X.restore();
+    if (Math.random() < 0.04 * (Q + 1)) aggiungi({ k: "fumo", ll: u.llMorto, ox: rnd(-1, 1), oy: 0, t0: now, vita: rnd(2200, 3200), s: rnd(5, 8), chiaro: false });
   }
   function disegnaArmata(X, Pf, now, sc, IM) {
     const A = armata, dt = Math.min(80, now - A.ult); A.ult = now;
     const svanisce = fine ? Math.max(0, Math.min(1, (fine - now) / 1400)) : 1, alpha = Math.min(1, (now - A.t0) / 600) * svanisce;
     if (alpha <= 0) return;
     const respinti = esitoT && dirTruppe < 0, presi = esitoT && dirTruppe > 0;
-    const vivi = A.difesa.filter((u) => !u.morto), Lc = 12 * sc;
+    const vivo = (u) => !u.morto || now < u.morto;
+    const vivi = A.difesa.filter(vivo), Lc = 9 * sc;
+    // morte di un mezzo all'ora stabilita: esplosione, poi relitto
+    const muore = (u, ll) => { if (u.morto && now >= u.morto && !u.esploso) { u.esploso = true; u.llMorto = ll; impatto(ll, now, 1.15); aggiungi({ k: "onda", ll, t0: now, vita: 700, r: 16 }); } };
     X.save(); X.globalAlpha = alpha;
     // carri di chi attacca
     A.carri.forEach((u, i) => {
-      const mossa = Math.max(0, Math.min(1, 0.45 + Math.sin(now / u.per + u.fase) * 0.9)) * (now < u.sosta ? 0 : 1);
-      if (respinti) u.p = Math.max(-0.2, u.p - u.v * dt * 1.3);
+      if (u.esploso) { const q = Pf(u.llMorto); if (q) relitto(X, IM, q, u, Lc, sc, now); return; }
+      const fermo = now < u.sosta;
+      const mossa = fermo ? 0 : Math.max(0, Math.min(1, 0.55 + Math.sin(now / u.per + u.fase) * 0.6));
+      if (respinti) u.p = Math.max(-0.2, u.p - u.v * dt * 1.4);
       else u.p = Math.min(presi ? 1 : u.lim, u.p + u.v * dt * mossa);
       if (u.p < 0) return;
       const ll = bez(u, u.p), q = Pf(ll), q2 = Pf(bez(u, Math.min(1, u.p + 0.01)));
       if (!q || !q2) return;
+      if (u.morto && now >= u.morto) { u.ang = u.ang == null ? 0 : u.ang; muore(u, ll); return; }
       let ang = Math.atan2(q2[1] - q[1], q2[0] - q[0]); if (respinti) ang += Math.PI;
-      u.ang = u.ang == null ? ang : angVerso(u.ang, ang, 0.08);
-      // bersaglio: un carro della difesa ancora vivo (cambia ogni tanto), altrimenti il territorio
+      u.ang = u.ang == null ? ang : angVerso(u.ang, ang, 0.05);
       const b = vivi.length ? vivi[(i + Math.floor(now / 4000)) % vivi.length].ll : A.d, qb = Pf(b);
       const at = qb ? Math.atan2(qb[1] - q[1], qb[0] - q[0]) : u.ang;
-      u.tor = u.tor == null ? at : angVerso(u.tor, respinti ? u.ang : at, 0.06);
-      // polvere dietro quando si muove
-      if (mossa > 0.25 || respinti) for (let k = 1; k <= 3; k++) { const qd = Pf(bez(u, Math.max(0, u.p - (respinti ? -0.012 : 0.012) * k))); if (!qd) continue; const s = (3 + k * 1.6) * sc; X.globalAlpha = alpha * (0.32 - k * 0.08); X.drawImage(IM.fumoChiaro, qd[0] - s, qd[1] - s, s * 2, s * 2); }
+      u.tor = u.tor == null ? at : angVerso(u.tor, respinti ? u.ang : at, 0.05);
+      // polvere solo quando si muove davvero
+      if (mossa > 0.35 || respinti) for (let k = 1; k <= 3; k++) { const qd = Pf(bez(u, Math.max(0, u.p - (respinti ? -0.01 : 0.01) * k))); if (!qd) continue; const s = (2.2 + k * 1.2) * sc; X.globalAlpha = alpha * (0.26 - k * 0.07); X.drawImage(IM.fumoChiaro, qd[0] - s, qd[1] - s, s * 2, s * 2); }
       X.globalAlpha = alpha;
       carro(X, IM, q, u, Lc, sc, false, now);
-      // sparo: si ferma un attimo, lampo alla bocca, tracciante verso il bersaglio
-      if (!respinti && !presi && now > u.prossimo && u.p > 0.12) { u.prossimo = now + rnd(1600, 3400); u.sosta = now + rnd(400, 900); u.lampo = now; spara(ll, vicino(b, 0.06), now); }
+      // sparo da fermo: sosta breve, lampo, rinculo, tracciante (chi perde spara meno)
+      const ritmo = A.vinceA === false ? [2600, 4600] : [1500, 3000];
+      if (!respinti && !presi && now > u.prossimo && u.p > 0.1) { u.prossimo = now + rnd(ritmo[0], ritmo[1]); u.sosta = now + rnd(500, 1000); u.lampo = u.rinc = now; spara(ll, vicino(b, 0.05), now); }
     });
-    // difesa: ferma, si sposta poco, ruota verso i carri e risponde
-    const visti = A.carri.filter((c) => c.p > 0.05);
+    // difesa: ferma (piccoli spostamenti), ruota verso i carri e risponde; contrattacca se respinge l'attacco
+    const visti = A.carri.filter((c) => c.p > 0.05 && !c.esploso);
     for (const u of A.difesa) {
-      if (presi && !u.morto) u.morto = now + rnd(0, 900);
-      if (u.morto && now >= u.morto) { if (!u.esploso) { u.esploso = true; impatto(u.ll, now, 1.1); fuochi.push({ ll: u.ll, t0: now, vita: 2400 }); } continue; }
-      const o = Math.sin(now / 2600 + u.fase) * 0.04 * A.lar, ll = [u.base[0] + A.px * o, u.base[1] + A.py * o]; u.ll = ll;
+      if (u.esploso) { const q = Pf(u.llMorto); if (q) relitto(X, IM, q, u, Lc, sc, now); continue; }
+      if (presi && !u.morto) u.morto = now + rnd(0, 1100);
+      const avanti = respinti ? Math.min(0.35, (now - esitoT) / 9000) * A.lar : 0;
+      const o = Math.sin(now / 2600 + u.fase) * 0.035 * A.lar, ll = [u.base[0] + A.px * o - A.ux * avanti, u.base[1] + A.py * o - A.uy * avanti]; u.ll = ll;
       const q = Pf(ll); if (!q) continue;
+      if (u.morto && now >= u.morto) { muore(u, ll); continue; }
       const c = visti.length ? visti[Math.floor(now / 3000 + u.fase * 3) % visti.length] : null, bersaglio = c ? bez(c, c.p) : A.a, qb = Pf(bersaglio);
       const at = qb ? Math.atan2(qb[1] - q[1], qb[0] - q[0]) : 0;
       if (u.ang == null) u.ang = at;
+      if (respinti) u.ang = angVerso(u.ang, at, 0.03);
       u.tor = u.tor == null ? at : angVerso(u.tor, at, 0.05);
       carro(X, IM, q, u, Lc, sc, true, now);
-      if (!esitoT && c && now > u.prossimo) { u.prossimo = now + rnd(2000, 4000); u.lampo = now; spara(ll, vicino(bersaglio, 0.05), now); }
+      const ritmo = A.vinceA === true ? [3200, 5200] : [1600, 3000];
+      if (c && !presi && now > u.prossimo) { u.prossimo = now + rnd(ritmo[0], ritmo[1]); u.lampo = u.rinc = now; spara(ll, vicino(bersaglio, 0.05), now); }
     }
-    // caccia: passate in quota con l'ombra a terra; a metà passata a volte colpiscono il fronte
-    const Lj = 17 * sc, H = 28 * sc;
+    // caccia di chi vince: picchiata sul nemico con una fila di bombe, poi risalgono
+    const Lj = 12 * sc;
     for (const j of A.jet) {
       if (now < j.t0) continue;
-      if (!j.dur || now > j.t0 + j.dur) { if (!esitoT) passaggio(j, A, now + rnd(0, 1800)); continue; }
+      if (!j.dur || now > j.t0 + j.dur) { if (!esitoT) passaggio(j, A, now + rnd(600, 2400)); continue; }
       const e = (now - j.t0) / j.dur, ll = bez(j, e), q = Pf(ll), q2 = Pf(bez(j, Math.min(1, e + 0.01)));
       if (!q || !q2) continue;
-      const ang = Math.atan2(q2[1] - q[1], q2[0] - q[0]), fa = Math.min(1, e * 6, (1 - e) * 6);
-      X.globalAlpha = alpha * fa * 0.28; X.save(); X.translate(q[0] + 3 * sc, q[1] + 4 * sc); X.rotate(ang); X.drawImage(IM.jetOmbra, -Lj / 2, -Lj * 0.4, Lj, Lj * 0.8); X.restore();
-      X.globalAlpha = alpha * fa; X.save(); X.translate(q[0], q[1] - H); X.rotate(ang);
-      X.globalCompositeOperation = "lighter"; const fl = Lj * rnd(0.25, 0.4); X.drawImage(IM.fiamma, -Lj / 2 - fl * 0.8, -fl * 0.3, fl, fl * 0.6); X.globalCompositeOperation = "source-over";
+      // quota: alta all'ingresso, bassa sul bersaglio (picchiata), di nuovo alta all'uscita
+      const giu = Math.exp(-Math.pow((e - 0.5) / 0.16, 2)), H = (26 - 16 * giu) * sc, fa = Math.min(1, e * 8, (1 - e) * 8);
+      const ang = Math.atan2(q2[1] - q[1], q2[0] - q[0]);
+      X.globalAlpha = alpha * fa * (0.18 + 0.2 * giu); X.save(); X.translate(q[0] + H * 0.25, q[1] + H * 0.35); X.rotate(ang); X.drawImage(IM.jetOmbra, -Lj / 2, -Lj * 0.4, Lj, Lj * 0.8); X.restore();
+      X.globalAlpha = alpha * fa; X.save(); X.translate(q[0], q[1] - H * 0.5); X.rotate(ang);
+      X.globalCompositeOperation = "lighter"; const fl = Lj * rnd(0.22, 0.34); X.drawImage(IM.fiamma, -Lj / 2 - fl * 0.8, -fl * 0.3, fl, fl * 0.6); X.globalCompositeOperation = "source-over";
       X.drawImage(IM.jet, -Lj / 2, -Lj * 0.4, Lj, Lj * 0.8); X.restore();
-      if (!j.fatto && e >= j.colpo) { j.fatto = true; const t = vivi.length && Math.random() < 0.6 ? vicino(vivi[0].ll, 0.08) : vicino(A.d, A.lar * 0.4); impatto(t, now + 250, 1.2); }
+      // sgancio: 4 bombe nel tratto più basso, esplosioni in fila sotto la rotta
+      if (!esitoT && j.bombe < 4 && e > 0.44 + j.bombe * 0.035) { j.bombe++; const g = bez(j, Math.min(1, e + 0.03)); impatto(vicino(g, 0.04), now + 350, 0.75); }
     }
     X.restore();
   }
 
   const FX = {
     attivo: () => !!(fronte || P.length || fuochi.length || scossa),
-    inizio(a, d) {
+    inizio(a, d, opz) {
       const la = llDi(a), ld = llDi(d);
       if (!la || !ld) { fronte = null; return; }
       const dist = Math.hypot(la[0] - ld[0], la[1] - ld[1]);
       fronte = { a: la, d: ld, r: Math.max(0.35, Math.min(2.2, dist * 0.35)), t0: performance.now() };
       fuochi = []; dirTruppe = 1; esitoT = 0; ultimoColpo = 0; fine = 0; // fine = 0: lo spegnimento dello scontro prima non vale più
-      armata = reduce ? null : creaArmata(la, ld, fronte.r, performance.now());
+      fronte.vinceA = opz && typeof opz.vinceA === "boolean" ? opz.vinceA : null;
+      armata = reduce ? null : creaArmata(la, ld, fronte.r, performance.now(), fronte.vinceA);
       FX.colpi = 0;
     },
     esito(o) {
       if (!fronte) return;
       const now = performance.now();
       esitoT = now;
-      if (o.taken && o.taken.length) {
-        // fuoco sui territori presi (al massimo 10 punti), poi si spegne mentre arriva la nuova bandiera
-        for (const id of o.taken.slice(0, 10)) { const ll = llDi(id); if (ll) fuochi.push({ ll, t0: now, vita: 2600 }); }
-        dirTruppe = 1;
-      } else dirTruppe = -1; // respinti: le truppe ripiegano
+      // fuoco sui territori passati di mano (sono sempre di chi perde), poi si spegne mentre arriva la nuova bandiera
+      for (const id of (o.taken || []).slice(0, 10)) { const ll = llDi(id); if (ll) fuochi.push({ ll, t0: now, vita: 2600 }); }
+      // chi ha vinto lo dice "vinto" (il difensore che respinge l'attacco può prendere il territorio da cui partiva: prima
+      // l'animazione lo scambiava per una vittoria di chi attaccava, Andrea 23/11)
+      dirTruppe = typeof o.vinto === "boolean" ? (o.vinto ? 1 : -1) : o.taken && o.taken.length ? 1 : -1;
       if (o.elim) {
         const c = llDi(o.taken && o.taken[0]) || fronte.d;
         impatto(c, now, 2.4); impatto(vicino(c, 0.6), now + 120, 1.6);
@@ -301,13 +338,13 @@
         if (!reduce && pa && pd && !esitoT) {
           // il ritmo dei colpi segue la qualità; ogni tanto risponde la difesa
           // salve di 1–3 colpi (più fitte con più qualità); ogni tanto risponde la difesa
-          if (now - ultimoColpo > RITMO[Q] * rnd(0.6, 1.4)) { ultimoColpo = now; const n = Q === 2 && Math.random() < 0.3 ? 2 : 1; for (let i = 0; i < n; i++) { colpo(now + i * 90, Math.random() < 0.3); FX.colpi++; } }
+          if (now - ultimoColpo > RITMO[Q] * rnd(0.6, 1.4)) { ultimoColpo = now; const n = Q === 2 && Math.random() < 0.3 ? 2 : 1; for (let i = 0; i < n; i++) { colpo(now + i * 90, Math.random() < (fronte.vinceA === true ? 0.18 : fronte.vinceA === false ? 0.62 : 0.3)); FX.colpi++; } }
           if (Math.random() < 0.025 * (Q + 1)) aggiungi({ k: "fumo", ll: vicino(fronte.d, fronte.r), ox: 0, oy: 0, t0: now, vita: rnd(2600, 3800), s: rnd(10, 16), chiaro: Math.random() < 0.4 });
         }
       }
       if (reduce) { P = []; fuochi = []; return; }
       if (!fronte) armata = null;
-      if (armata) disegnaArmata(X, Pf, now, Math.max(1, Math.min(3.2, R / 500)), IM); // i mezzi crescono con lo zoom (da vicino si devono vedere)
+      if (armata) disegnaArmata(X, Pf, now, Math.max(1, Math.min(2.2, R / 600)), IM); // i mezzi crescono un poco con lo zoom
       // fuoco sui territori conquistati
       fuochi = fuochi.filter((f) => now - f.t0 < f.vita);
       for (const f of fuochi) if (Math.random() < 0.25 * (Q + 1)) aggiungi({ k: "fiamma", ll: vicino(f.ll, 0.35), ox: 0, oy: 0, t0: now, vita: rnd(500, 900), s: rnd(10, 18) });

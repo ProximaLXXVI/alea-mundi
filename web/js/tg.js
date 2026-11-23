@@ -2,8 +2,9 @@
 // sigla, il conduttore in studio (illustrazioni generate con Codex, build/capitali-ai.py: tg-0, tg-1), i servizi sulle
 // notizie più importanti degli ultimi turni (cronaca del mondo, G.state.chron) con la città in finestra com'è adesso
 // (GD_CAPITALI.foto: regime, guerra, missili…), l'esclusiva sulla fuga di notizie se c'è un volo presidenziale
-// (GD_MILITARI.voli), sottopancia, notizie che scorrono, "in diretta". La voce è quella del dispositivo (sintesi
-// vocale del browser, italiano o inglese) e si può spegnere. Pulsante "TG" sopra le ultime notizie.
+// (GD_MILITARI.voli), cronaca generale (scienza, medicina, meteo, economia, cultura, sport), sottopancia, notizie che
+// scorrono, "in diretta". La voce è quella del dispositivo (la più naturale disponibile, del genere del conduttore) e si
+// può spegnere. Pulsante "TG" sopra le ultime notizie.
 (function () {
   "use strict";
   const GD = window.GD, G = GD && GD.game;
@@ -26,8 +27,77 @@
     peace: L("PACE", "PEACE"), truce: L("ARMISTIZIO", "ARMISTICE"), ally: L("DIPLOMAZIA", "DIPLOMACY"), coal: L("COALIZIONE", "COALITION"), epidemia: L("EPIDEMIA", "EPIDEMIC"),
     rise: L("NUOVO STATO", "NEW STATE"), secession: L("INDIPENDENZA", "INDEPENDENCE"), election: L("ELEZIONI", "ELECTIONS"), leader: L("AL POTERE", "IN POWER"), crisis: L("CALAMITÀ", "DISASTER"),
     plan: L("PIANO DI CONQUISTA", "CONQUEST PLAN"), rival: L("RIVALITÀ", "RIVALRY"), trade: L("ECONOMIA", "ECONOMY"), embargo: L("EMBARGO", "EMBARGO"), blockade: L("BLOCCO NAVALE", "NAVAL BLOCKADE"),
+    scienza: L("SCIENZA", "SCIENCE"), spazio: L("SPAZIO", "SPACE"), medicina: L("MEDICINA", "MEDICINE"), salute: L("SALUTE", "HEALTH"), meteo: L("METEO", "WEATHER"), economia: L("ECONOMIA", "ECONOMY"),
+    cultura: L("CULTURA", "CULTURE"), sport: L("SPORT", "SPORT"), ambiente: L("AMBIENTE", "ENVIRONMENT"), archeo: L("SCOPERTE", "DISCOVERIES"),
   };
   const PESO = { attentato: 10, leak: 9, nucleare: 9, elim: 8, coup: 7, civil: 7, war: 6, attacco: 6, fall: 6, rise: 5, peace: 5, epidemia: 5, coal: 5, truce: 4, ally: 4, secession: 4, election: 3, leader: 3, crisis: 3, plan: 3 };
+
+  // ---------- cronaca generale (Andrea 23/11: "notizie più realistiche, anche scoperte mondiali, malattie o altro,
+  // cronaca generale oltre alla guerra") ----------
+  // Dal mondo vero del gioco quando c'è: tecnologie dei paesi (GD_TECH), epidemie in corso, cicloni che deviano le rotte
+  // (GD_ROTTE.pericoli), commercio, feste, Olimpiadi e Mondiali (GD_SIMBOLI). Il resto (medicina, archeologia, ambiente,
+  // sport) è inventato ma uguale per tutti nello stesso turno (numeri casuali col turno come seme).
+  function rngDi(seme) { let x = (seme * 2654435761) >>> 0 || 1; return () => ((x = (x * 1664525 + 1013904223) >>> 0) / 4294967296); }
+  const TECNO = {
+    radio: L("inaugura una nuova rete radio che copre tutto il paese", "launches a new radio network covering the whole country"),
+    aereo: L("apre il nuovo aeroporto internazionale della capitale", "opens the capital's new international airport"),
+    satelliti: L("mette in orbita un nuovo satellite per le comunicazioni", "puts a new communications satellite into orbit"),
+    nucleare: L("accende una centrale nucleare di nuova generazione", "switches on a new-generation nuclear power plant"),
+    internet: L("porta la banda ultralarga in ogni città", "brings ultra-fast broadband to every city"),
+    gps: L("completa il suo sistema di navigazione satellitare", "completes its satellite navigation system"),
+    stazione: L("manda un nuovo equipaggio sulla sua stazione orbitale", "sends a new crew to its orbital station"),
+    luna: L("fa atterrare astronauti sulla Luna", "lands astronauts on the Moon"),
+    fusione: L("collega alla rete il primo reattore a fusione", "connects its first fusion reactor to the grid"),
+  };
+  const MALATTIE = EN ? ["malaria", "tuberculosis", "Alzheimer's disease", "dengue fever", "a rare childhood cancer", "cystic fibrosis", "HIV", "yellow fever", "drug-resistant flu"] : ["la malaria", "la tubercolosi", "l'Alzheimer", "la dengue", "un raro tumore infantile", "la fibrosi cistica", "l'HIV", "la febbre gialla", "l'influenza resistente ai farmaci"];
+  const CURE = EN ? ["an experimental vaccine", "a gene therapy", "a new drug", "a one-dose cure"] : ["un vaccino sperimentale", "una terapia genica", "un nuovo farmaco", "una cura in una sola dose"];
+  const ARCHEO = EN ? ["the ruins of an ancient city", "a royal tomb intact for three thousand years", "a sunken ship full of treasures", "a lost library of manuscripts"] : ["le rovine di una città antica", "una tomba reale intatta da tremila anni", "una nave affondata piena di tesori", "una biblioteca perduta di manoscritti"];
+  const AMB = EN ? ["record solar power output", "a new national park larger than a region", "the reopening of its rivers to fishing after the clean-up", "a reforestation plan with a billion trees"] : ["un record di energia solare prodotta", "un nuovo parco nazionale grande come una regione", "la riapertura dei fiumi alla pesca dopo la bonifica", "un piano da un miliardo di alberi"];
+  const SPORT = EN ? ["the world football championship", "the world basketball cup", "the cycling world tour", "the sailing world cup", "the athletics world championship"] : ["il campionato mondiale di calcio a squadre", "la coppa del mondo di pallacanestro", "il giro del mondo in bicicletta", "la coppa del mondo di vela", "il mondiale di atletica"];
+  function bacino(c) {
+    const [lo, la] = c;
+    if (la < 0) return L("un ciclone nell'oceano Indiano", "a cyclone in the Indian Ocean");
+    if (lo > 100) return L("un tifone nel Pacifico occidentale", "a typhoon in the western Pacific");
+    if (lo > 70) return L("un ciclone nel golfo del Bengala", "a cyclone in the Bay of Bengal");
+    if (lo < -100) return L("un uragano nel Pacifico orientale", "a hurricane in the eastern Pacific");
+    return L("un uragano nei Caraibi", "a hurricane in the Caribbean");
+  }
+  function cronacaGenerale() {
+    const st = G.state; if (!st || !st.owner) return [];
+    const r = st.round || 0, rnd = rngDi(r * 7919 + (st.season || 0) * 104729 + 17), pick = (a) => a[Math.floor(rnd() * a.length)];
+    const imperi = [...new Set(Object.values(st.owner).filter((o) => o != null))];
+    const grandi = imperi.map((o) => ({ o, n: G.ownedBy(o).length, pop: G.totals ? G.totals(o).pop : 0 })).sort((a, b) => b.pop - a.pop).slice(0, 25).map((x) => x.o);
+    if (!grandi.length) return [];
+    const out = [], TE = window.GD_TECH;
+    // scienza e spazio: la tecnologia più avanzata di uno dei paesi più avanzati
+    if (TE) {
+      const av = grandi.map((o) => ({ o, l: TE.livello(o) })).sort((a, b) => b.l - a.l).slice(0, 6);
+      const x = pick(av), fatte = TE.di(x.o).filter((t) => t.fatto && TECNO[t.k]), t = fatte[fatte.length - 1];
+      if (t) out.push({ k: ["stazione", "luna", "satelliti", "gps"].includes(t.k) ? "spazio" : "scienza", o: x.o, t: `${cap(nomeO(x.o))} ${TECNO[t.k]}.` });
+    }
+    // salute: un'epidemia vera in corso, altrimenti una scoperta medica
+    const malati = imperi.filter((o) => ((st.mods && st.mods[o]) || []).some((m) => m.until >= r && /epidemia/i.test(m.label || "")));
+    if (malati.length) { const o = pick(malati); out.push({ k: "salute", o, t: L(`L'epidemia non si ferma: ${G.pa ? G.pa("in", G.name(o)) : "in " + G.name(o)} ospedali sotto pressione, controlli alle frontiere e voli ridotti.`, `The epidemic is not slowing down: hospitals under pressure in ${nomeO(o)}, border checks and fewer flights.`) }); }
+    else { const o = TE ? grandi.slice().sort((a, b) => TE.livello(b) - TE.livello(a))[Math.floor(rnd() * 5)] : pick(grandi); out.push({ k: "medicina", o, t: L(`Svolta nella medicina: i ricercatori ${G.pa ? G.pa("di", G.name(o)) : "di " + G.name(o)} annunciano ${pick(CURE)} contro ${pick(MALATTIE)}.`, `Medical breakthrough: researchers in ${nomeO(o)} announce ${pick(CURE)} against ${pick(MALATTIE)}.`) }); }
+    // meteo: i cicloni veri che deviano le rotte
+    const tempeste = window.GD_ROTTE && window.GD_ROTTE.pericoli ? window.GD_ROTTE.pericoli().filter((h) => h.k === "tempesta") : [];
+    if (tempeste.length) { const h = tempeste[0], n = tempeste.length; out.push({ k: "meteo", t: L(`Allerta meteo: ${bacino(h.c)} costringe navi e aerei a cambiare rotta${n > 1 ? `; ${n - 1 === 1 ? "un'altra tempesta" : `altre ${n - 1} tempeste`} sugli oceani` : ""}.`, `Weather alert: ${bacino(h.c)} forces ships and planes to change course${n > 1 ? `; ${n - 1} more storm${n > 2 ? "s" : ""} at sea` : ""}.`) }); }
+    // economia: prima potenza commerciale e rotte interrotte
+    if (G.tradeOf && st.eco && st.eco.r) {
+      const top = grandi.map((o) => ({ o, v: G.tradeOf(o) })).sort((a, b) => b.v - a.v)[0];
+      const chiuse = st.eco.r.filter((t) => G.routeState && G.routeState(t) !== "ok").length, su = rnd() < 0.55;
+      if (top && top.v > 0) out.push({ k: "economia", o: top.o, t: L(`Mercati ${su ? "in rialzo" : "in calo"}: ${G.name(top.o)} resta la prima potenza commerciale del mondo${chiuse ? `, mentre ${chiuse} rotte sono ferme per guerre e tempeste` : ""}.`, `Markets ${su ? "up" : "down"}: ${nomeO(top.o)} remains the world's leading trading power${chiuse ? `, while ${chiuse} routes are halted by wars and storms` : ""}.`) });
+    }
+    // cultura e sport: feste, Olimpiadi, Mondiali veri; altrimenti una scoperta o un trofeo inventati
+    const SI = window.GD_SIMBOLI && window.GD_SIMBOLI.stato ? window.GD_SIMBOLI.stato() : null;
+    const festa = SI && SI.feste && SI.feste.find((f) => f.o != null);
+    if (festa) out.push({ k: /olimp/i.test(festa.it) ? "sport" : "cultura", o: festa.o, t: L(`${festa.it}: festa grande ${G.pa ? G.pa("in", G.name(festa.o)) : "in " + G.name(festa.o)}, migliaia di persone in piazza.`, `${festa.en}: big celebrations in ${nomeO(festa.o)}, thousands in the streets.`) });
+    else if (rnd() < 0.5) { const o = pick(grandi); out.push({ k: "archeo", o, t: L(`Scoperta ${G.pa ? G.pa("in", G.name(o)) : "in " + G.name(o)}: gli archeologi riportano alla luce ${pick(ARCHEO)}.`, `Discovery in ${nomeO(o)}: archaeologists unearth ${pick(ARCHEO)}.`) }); }
+    else { const o = pick(grandi); out.push({ k: "sport", o, t: L(`Sport: ${G.name(o)} vince ${pick(SPORT)}.`, `Sport: ${nomeO(o)} wins ${pick(SPORT)}.`) }); }
+    if (rnd() < 0.6) { const o = pick(grandi); out.push({ k: "ambiente", o, t: L(`Ambiente: ${G.name(o)} annuncia ${pick(AMB)}.`, `Environment: ${nomeO(o)} announces ${pick(AMB)}.`) }); }
+    return out;
+  }
+  const cap = (x) => (x ? x.charAt(0).toUpperCase() + x.slice(1) : x);
 
   // ---------- notizie dell'edizione ----------
   function servizi() {
@@ -45,28 +115,68 @@
     const chron = (st.chron || []).filter((c) => c.r >= r - 4 && c.k !== "leak");
     const scelte = chron.map((c, i) => ({ c, p: (PESO[c.k] || 1) * 10 + i / chron.length })).sort((a, b) => b.p - a.p).slice(0, 6).map((x) => x.c);
     scelte.sort((a, b) => (PESO[b.k] || 1) - (PESO[a.k] || 1) || b.r - a.r);
-    for (const c of scelte) out.push({ k: c.k, o: c.o, t: T(c.t), r: c.r });
-    return out.slice(0, 7);
+    const forti = scelte.slice(0, 3).map((c) => ({ k: c.k, o: c.o, t: T(c.t), r: c.r })), resto = scelte.slice(3).map((c) => ({ k: c.k, o: c.o, t: T(c.t), r: c.r }));
+    let gen = []; try { gen = cronacaGenerale(); } catch (e) { /* niente */ }
+    out.push(...forti, ...gen.slice(0, 4), ...resto.slice(0, 1));
+    return out.slice(0, 9);
   }
   function anno() { return 2025 + ((G.state && G.state.round) || 0); }
   function mese() { const x = SITO(); let m = null; try { m = x && x.mese ? x.mese() : null; } catch (e) { /* niente */ } return m == null ? new Date().getMonth() : m; }
 
-  // ---------- voce ----------
+  // ---------- voce (Andrea 23/11: "migliora la voce") ----------
+  // Voce del dispositivo (sintesi vocale del browser): si aspetta l'elenco delle voci (su Chrome arriva dopo), si sceglie
+  // la più naturale disponibile (Natural/Online/Neural/Enhanced/Premium/Google) della lingua giusta e, se c'è, dello
+  // stesso genere del conduttore in studio; il testo si pulisce (simboli → parole) e si legge una frase alla volta (pause
+  // naturali; niente blocchi delle frasi lunghe su Chrome). Velocità e tono da telegiornale.
   let voce = true;
   try { voce = localStorage.getItem("alea.tg.voce") !== "0"; } catch (e) { /* niente */ }
   const SS = window.speechSynthesis;
+  let VOCI = [];
+  function caricaVoci() { return new Promise((ok) => { if (!SS) return ok([]); const v = SS.getVoices(); if (v && v.length) return ok((VOCI = v)); const t = setTimeout(() => ok((VOCI = SS.getVoices() || [])), 1500); SS.addEventListener("voiceschanged", () => { clearTimeout(t); ok((VOCI = SS.getVoices() || [])); }, { once: true }); }); }
+  const DONNE = /elsa|isabella|federica|alice|paola|elisa|silvia|giulia|chiara|francesca|carla|bianca|serena|sonia|female|donna|libby|sonia|jenny|aria|emma|sara|samantha|karen|serena|moira|tessa/i;
+  const UOMINI = /diego|luca|cosimo|giuseppe|calogero|benigno|giorgio|marco|rinaldi|male|uomo|ryan|guy|davis|daniel|thomas|oliver|george|arthur|eric|andrew/i;
+  let genere = "f";
+  function sceltaVoce() {
+    const lingua = EN ? "en" : "it";
+    const punti = (v) => {
+      const n = v.name || "", l = (v.lang || "").toLowerCase().replace("_", "-");
+      if (!l.startsWith(lingua)) return -1;
+      let p = 100;
+      if (/natural|neural|online/i.test(n)) p += 60;
+      if (/enhanced|premium|siri/i.test(n)) p += 45;
+      if (/google/i.test(n)) p += 35;
+      if (EN ? /en-gb/.test(l) : /it-it/.test(l)) p += 10;
+      if (genere === "f" ? DONNE.test(n) : UOMINI.test(n)) p += 25;
+      if (genere === "f" ? UOMINI.test(n) : DONNE.test(n)) p -= 15;
+      if (/compact|eloquence|espeak|robot/i.test(n)) p -= 50;
+      return p;
+    };
+    return VOCI.map((v) => [v, punti(v)]).filter((x) => x[1] >= 0).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
+  }
+  function pulisci(t) {
+    return String(t)
+      .replace(/→/g, EN ? " to " : " verso ").replace(/[·•|]/g, ", ").replace(/−/g, EN ? "minus " : "meno ")
+      .replace(/(\d+)\s*%/g, EN ? "$1 percent" : "$1 per cento").replace(/×\s*(\d)/g, EN ? "times $1" : "per $1")
+      .replace(/\(([^)]*)\)/g, ", $1,").replace(/\s+,/g, ",").replace(/,\s*,/g, ",").replace(/\s{2,}/g, " ").trim();
+  }
+  function frasi(t) { return pulisci(t).split(/(?<=[.!?;:])\s+/).map((x) => x.trim()).filter(Boolean); }
+  let lettura = 0;
   function parla(testo, fatto) {
-    const ms = Math.max(4200, testo.length * 62);
-    if (!voce || !SS || !window.SpeechSynthesisUtterance) { return setTimeout(fatto, ms); }
+    const ms = Math.max(4200, testo.length * 62), mia = ++lettura;
+    if (!voce || !SS || !window.SpeechSynthesisUtterance || !testo) return setTimeout(fatto, testo ? ms : 2600);
     try {
       SS.cancel();
-      const u = new SpeechSynthesisUtterance(testo), vs = SS.getVoices(), lingua = EN ? "en" : "it";
-      u.voice = vs.find((v) => v.lang && v.lang.toLowerCase().startsWith(lingua) && /natural|google|neural/i.test(v.name)) || vs.find((v) => v.lang && v.lang.toLowerCase().startsWith(lingua)) || null;
-      u.lang = EN ? "en-GB" : "it-IT"; u.rate = 1.04; u.pitch = 1;
-      let finito = false; const fine = () => { if (finito) return; finito = true; clearTimeout(sic); setTimeout(fatto, 700); };
-      const sic = setTimeout(fine, ms + 6000); // se la voce non risponde
-      u.onend = fine; u.onerror = fine;
-      SS.speak(u);
+      const v = sceltaVoce(), pezzi = frasi(testo);
+      let finito = false; const fine = () => { if (finito || mia !== lettura) return; finito = true; clearTimeout(sic); setTimeout(fatto, 650); };
+      const sic = setTimeout(fine, ms + 8000); // se la voce non risponde
+      pezzi.forEach((f, j) => {
+        const u = new SpeechSynthesisUtterance(f);
+        if (v) u.voice = v;
+        u.lang = v ? v.lang : EN ? "en-GB" : "it-IT";
+        u.rate = genere === "f" ? 1.0 : 0.96; u.pitch = genere === "f" ? 1.02 : 0.92; u.volume = 1;
+        if (j === pezzi.length - 1) { u.onend = fine; u.onerror = fine; }
+        SS.speak(u);
+      });
       return sic;
     } catch (e) { return setTimeout(fatto, ms); }
   }
@@ -144,11 +254,14 @@
     const ed = `${String(ora.getHours()).padStart(2, "0")}:${ora.getMinutes() < 30 ? "00" : "30"}`;
     Q.ed.textContent = L(`Edizione delle ${ed} · ${m} ${y}`, `${ed} edition · ${m} ${y}`);
     const F = window.GD_FOTO || {}, k = (G.state && G.state.round) % 2 ? "tg-1" : "tg-0";
+    genere = k === "tg-1" ? "m" : "f";
+    // iPhone: la voce parte solo se la prima frase nasce dal tocco: una frase vuota subito, poi le voci
+    if (voce && SS && window.SpeechSynthesisUtterance) { try { const u = new SpeechSynthesisUtterance(" "); u.volume = 0; SS.speak(u); } catch (e) { /* niente */ } }
     Q.studio.src = F[k] ? "img/capitali/" + F[k].f : F["tg-0"] ? "img/capitali/" + F["tg-0"].f : "";
     voci = [{ tipo: "sigla", cat: "", titolo: "", voce: "" }];
     voci.push({ tipo: "apertura", cat: L("IN STUDIO", "IN THE STUDIO"), titolo: L(`Buonasera. Ecco le notizie dal mondo, ${m} ${y}.`, `Good evening. Here is the world news, ${m} ${y}.`), voce: L(`Buonasera, questo è il TG di Alea Mundi. Ecco le notizie dal mondo, ${m} ${y}.`, `Good evening, this is Alea Mundi News. Here is the world news, ${m} ${y}.`) });
     if (!s.length) voci.push({ tipo: "apertura", cat: L("IN STUDIO", "IN THE STUDIO"), titolo: L("Una giornata tranquilla: nessuna notizia importante nel mondo.", "A quiet day: no major news around the world.") });
-    for (const n of s) voci.push({ tipo: "servizio", o: n.o, id: n.id, cat: CAT[n.k] || L("DAL MONDO", "WORLD"), rosso: ["attentato", "leak", "nucleare", "attacco", "war", "elim", "coup", "civil"].includes(n.k), titolo: n.t, voce: n.t.replace(/·/g, ",") });
+    for (const n of s) voci.push({ tipo: "servizio", o: n.o, id: n.id, cat: CAT[n.k] || L("DAL MONDO", "WORLD"), rosso: ["attentato", "leak", "nucleare", "attacco", "war", "elim", "coup", "civil"].includes(n.k), titolo: n.t, voce: n.t });
     voci.push({ tipo: "chiusura", cat: L("IN STUDIO", "IN THE STUDIO"), titolo: L("È tutto. Grazie per averci seguito, alla prossima edizione.", "That's all. Thank you for watching, see you at the next edition."), voce: L("È tutto. Grazie per averci seguito, alla prossima edizione.", "That's all. Thank you for watching, see you at the next edition.") });
     // notizie che scorrono: tutte le altre della cronaca recente
     const r = (G.state && G.state.round) || 0, altre = (G.state.chron || []).filter((c) => c.r >= r - 6).slice(-14).reverse().map((c) => T(c.t));
@@ -156,7 +269,7 @@
     Q.tickIn.style.animationDuration = Math.max(25, Q.tickIn.textContent.length / 6) + "s";
     pausa = false; Q.bp.replaceChildren(ICO("pausa"));
     ov.classList.remove("hidden");
-    vai(0);
+    caricaVoci().then(() => vai(0));
   }
   function chiudi() { clearTimeout(timer); if (SS) SS.cancel(); if (ov) ov.classList.add("hidden"); }
 
