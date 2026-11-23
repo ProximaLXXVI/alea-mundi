@@ -57,7 +57,7 @@
   }
   function disegna() {
     if (!box) return;
-    const volo = (dati && dati.volo) || [];
+    const volo = voliAdesso();
     box.hidden = (!attivo && !sospeso) || !!window.GD_SITO?.libera();
     if (box.hidden) return;
     lista.replaceChildren();
@@ -97,8 +97,8 @@
       i.style.width = `${Math.round((x.att / Math.max(1, tot)) * 100)}%`; bar.append(i);
       bar.title = L(`Attacco ${x.att} · Difesa ${x.dif}: probabilità di colpire ${Math.round((x.att / Math.max(1, tot)) * 100)}%`, `Attack ${x.att} · Defence ${x.dif}: chance to hit ${Math.round((x.att / Math.max(1, tot)) * 100)}%`);
       const bt = el("div", "bt");
-      const d = el("button", "dif"); d.append(ICO("scudo"), L(`Difendi +10 (${x.dif})`, `Defend +10 (${x.dif})`)); d.type = "button"; d.onclick = () => rinforza(x.n, "dif");
-      const a = el("button", "att"); a.append(ICO("spade"), L(`Rinforza +10 (${x.att})`, `Reinforce +10 (${x.att})`)); a.type = "button"; a.onclick = () => rinforza(x.n, "att");
+      const d = el("button", "dif"); d.append(ICO("scudo"), L(`Difendi +10 (${x.dif})`, `Defend +10 (${x.dif})`)); d.type = "button"; d.onclick = () => rinforza(x.n, "dif", !!x.rapido);
+      const a = el("button", "att"); a.append(ICO("spade"), L(`Rinforza +10 (${x.att})`, `Reinforce +10 (${x.att})`)); a.type = "button"; a.onclick = () => rinforza(x.n, "att", !!x.rapido);
       bt.append(d, a);
       li.append(r, bar, bt);
       lista.append(li);
@@ -137,7 +137,7 @@
   let proposte = [], proponenti = new Set(), sequenzaReplay = 0, esitoMostrato = null;
   const orarioAzione = (v) => typeof v === "number" ? v : Date.parse(v);
   const esitoLancio = (x) => [x.esito, x.stato].find((e) => ["colpito", "intercettato"].includes(e));
-  const idLancio = (x) => "lancio:" + x.n;
+  const idLancio = (x) => (x.rapido ? "lancio-breve:" : "lancio:") + x.n;
   const TERRITORIO = (id) => G.state?.owner[id] != null;
   const TITOLI_DIP = {
     coalizione: L("Coalizione", "Coalition"), patto: L("Patto difensivo", "Defence pact"), unione: L("Unione", "Union"),
@@ -226,10 +226,41 @@
     } else fx.vista(G.state?.owner[x.a] ?? x.a);
   }
 
+
+  let lanciRapidi = null, richiestaLanci = null, scudiRapidi = new Set(), ultimiEsitiRapidi = new Set();
+  const voliAdesso = () => [...(dati?.volo || []), ...(lanciRapidi?.lanci || []).filter((x) => x.stato === "in volo")];
+
+  function aggiornaLanciRapidi() {
+    if (richiestaLanci) return richiestaLanci;
+    const id = window.AM_UTENTE?.id || myId;
+    richiestaLanci = api("lanci" + (id ? "?id=" + encodeURIComponent(id) : "")).then((r) => {
+      if (!Array.isArray(r?.lanci)) return;
+      const delta = Date.now() - r.ora, compensato = Number.isFinite(delta) ? delta : 0;
+      lanciRapidi = { lanci: r.lanci.map((x) => ({
+        ...x, rapido: true, quando: new Date(x.arriva + compensato).toISOString(), parte: x.parte + compensato,
+        arriva: x.arriva + compensato, nome: NOMI_IMPATTI[x.tipo],
+      })) };
+      const attivi = new Set((r.scudi || []).map((s) => s.o));
+      for (const o of scudiRapidi) if (!attivi.has(o)) window.GD_FX?.scudo(o, G.state?.scudo?.[o] >= G.state?.round);
+      for (const o of attivi) window.GD_FX?.scudo(o, true);
+      scudiRapidi = attivi;
+      for (const x of lanciRapidi.lanci) {
+        if (x.stato === "in volo") window.GD_FX?.lancio({ id: idLancio(x), da: x.da, a: x.a, tipo: x.tipo, parte: x.parte, arriva: x.arriva });
+        else if (esitoLancio(x)) window.GD_FX?.esitoLancio(idLancio(x), esitoLancio(x));
+      }
+      const miei = new Set(lanciRapidi.lanci.filter((x) => x.mio && x.stato !== "in volo").map((x) => x.n));
+      if ([...miei].some((n) => !ultimiEsitiRapidi.has(n))) window.AM_UTENTE?.load();
+      ultimiEsitiRapidi = miei;
+      aggiornaPulsanteLancio();
+      disegna();
+    }).finally(() => { richiestaLanci = null; });
+    return richiestaLanci;
+  }
+
   function aggiornaPulsanteLancio() {
     const scontro = document.getElementById("fight");
     if (!scontro) return;
-    const v = (dati?.volo || []).find((x) => ["missile", "nucleare"].includes(x.tipo) &&
+    const v = voliAdesso().find((x) => ["missile", "nucleare"].includes(x.tipo) &&
       orarioAzione(x.parte) <= Date.now() && orarioAzione(x.arriva ?? x.quando) > Date.now());
     let b = scontro.querySelector("#seguiLancioLive");
     if (!v || scontro.classList.contains("hidden")) { b?.remove(); return; }
@@ -246,6 +277,7 @@
     const io = window.AM_UTENTE?.io;
     const risolti = [...(io?.interventi || []).filter((x) => x.stato !== "coda"),
       ...(io?.attacchi || io?.azioni || []).filter((x) => !["attivo", "in volo"].includes(x.stato)),
+      ...(lanciRapidi?.lanci || []).filter((x) => x.mio && x.stato !== "in volo"),
       ...proposte.filter((x) => x.stato !== "attesa").map((x) => ({ ...x, a: x.da, proposta: true }))];
     const [x] = risolti.sort((a, b) => (orarioAzione(b.creato ?? b.parte) || 0) - (orarioAzione(a.creato ?? a.parte) || 0));
     if (!x) return;
@@ -618,8 +650,9 @@
     }
   }
   async function aggiorna() {
+    const id = window.AM_UTENTE?.id || myId;
     const [j, pj, aj, dip] = await Promise.all([api("attacchi"), api("piani"), api("accelera"),
-      myId ? api("proposte?id=" + encodeURIComponent(myId)) : Promise.resolve(null)]);
+      id ? api("proposte?id=" + encodeURIComponent(id)) : Promise.resolve(null)]);
     if (Array.isArray(dip?.proposte)) proposte = dip.proposte.filter((p) => p && Array.isArray(p.invitati) && Object.hasOwn(TITOLI_DIP, p.tipo));
     aggiornaInviti();
     acc = aj && !aj.errore ? aj : null;
@@ -628,6 +661,7 @@
     try { const u = await (await fetch("dati/ultimo.json", { cache: "no-store" })).json(); ultimo = u; live = !!(u && u.live && !u.stagioneFinita); prossimo = u && u.prossimo; if (epId && u && u.id !== epId && window.AM_UTENTE) window.AM_UTENTE.load(); epId = u && u.id; escalation = Array.isArray(u?.escalation) ? u.escalation : []; /* turno nuovo: esito del pronostico */ viaggi = Array.isArray(u && u.viaggi) ? u.viaggi.filter((v) => v && v.da && v.a && v.parte && v.arriva) : []; } catch (e) { /* niente */ }
     sospeso = live && (!j || !!j.errore);
     attivo = !!(live && !sospeso);
+    if (live) aggiornaLanciRapidi();
     dati = attivo ? j : null;
     for (const v of dati?.volo || []) {
       if (["missile", "nucleare"].includes(v.tipo) && v.parte != null) {
@@ -639,8 +673,8 @@
     disegna();
   }
   function avviso(t) { if (msg) { msg.textContent = t; clearTimeout(avviso.t); avviso.t = setTimeout(() => (msg.textContent = ""), 5000); } }
-  function rinforza(n, lato) {
-    const volo = (dati?.volo || []).find((x) => x.n === n), stato = G.state;
+  function rinforza(n, lato, rapido) {
+    const volo = voliAdesso().find((x) => x.n === n && !!x.rapido === rapido), stato = G.state;
     const o = volo && stato?.owner[volo.a], d = volo && stato?.owner[volo.da];
     if (o != null && window.AM_AZIONI?.apri({ o, d, volo, stato }, "rinforzo-" + lato)) return;
     return confermaSpesa(L("Modifica forze in volo", "Change forces in flight"), 10, async () => {
@@ -652,6 +686,7 @@
   }
   function scegli() {
     const U = window.AM_UTENTE;
+    if (lanciRapidi && window.AM_AZIONI?.mira) { window.AM_AZIONI.mira("missile"); return; }
     if (!U.pronto()) { U.richiedi(scegli); return; }
     const old = box.querySelector(".scegli");
     if (old) { old.remove(); return; }
@@ -682,10 +717,11 @@
     crea();
     aggiorna();
     setInterval(tic, 1000);
+    setInterval(() => { if (!document.hidden && attivo) aggiornaLanciRapidi(); }, 5000);
     if (window.AM_UTENTE) window.AM_UTENTE.on(() => disegna()); // profilo caricato: pronostico ed esito
     setInterval(() => { if (!document.hidden) aggiorna(); }, 30000);
     document.addEventListener("visibilitychange", () => { if (!document.hidden) aggiorna(); });
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", avvia); else avvia();
-  window.GD_ADESSO = { aggiorna, ridisegna: disegna, apriVolo };
+  window.GD_ADESSO = { aggiorna, ridisegna: disegna, apriVolo, aggiornaLanciRapidi, lanciRapidi: () => !!lanciRapidi };
 })();

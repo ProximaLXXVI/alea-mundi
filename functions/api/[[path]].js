@@ -27,6 +27,7 @@
 // Accelerare (Andrea 23/11: "tramite monete velocizzo il tempo") avvia il workflow di GitHub: serve il segreto GH_TOKEN
 // nelle impostazioni di Pages (token fine-grained SOLO per alea-mundi, permesso Actions: read and write). Senza, è spento.
 import INT from "../../server/interventi.js";
+import LANCI from "../../server/lanci.js";
 
 const BENVENUTO = 1000; // punti di partenza (Andrea 23/11: 1000; il 22/11 erano 5000, prima 20). I saldi già fatti restano
 const REGALO = { k: "benvenuto5000", punti: 5000 }; // regalo una tantum ai giocatori già iscritti (Andrea 22/11)
@@ -444,6 +445,7 @@ export async function onRequest(ctx) {
   const via = (params.path || []).join("/"), url = new URL(request.url), DB = env.DB;
   try {
     await schema(DB);
+    if (via === "lanci" || via.startsWith("lanci/")) return await LANCI.http(ctx, via, { ultimo, corpo, json, giocatore, INT, PREMIO_RINFORZO, INFL });
     if (request.method === "GET" && via === "coda") {
       const u = await ultimo(ctx);
       await segnaEseguiti(DB, u);
