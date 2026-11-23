@@ -11,7 +11,7 @@
 //   POST /api/pronostico         { id, o, n }        pronostico per il prossimo episodio (si può cambiare fino all'episodio)
 //   POST /api/intervento         { id, tipo, a, b }  intervento per il prossimo episodio (costa punti)
 //   GET  /api/coda               interventi in attesa (li legge il server che gioca l'episodio)
-//   GET  /api/classifica         primi 20 per punti
+//   GET  /api/classifica         primi 20 per influenza (quanto hanno cambiato il mondo), poi per punti
 //   POST /api/scommessa          { id, o, posta }    scommessa sul vincitore della stagione (una a stagione, punti bloccati fino alla fine)
 //   GET  /api/attacchi           azioni a tempo in volo (missili…) con l'orario d'impatto e gli ultimi esiti
 //   GET  /api/attacchi?impatto=R quelle che colpiscono entro il round R (le legge il server che gioca il turno)
@@ -39,6 +39,12 @@ const GIORNALIERO = 50; // punti per ogni giorno in cui si torna sul sito (giorn
 const PRON = { GIUSTO: 100, CRESCIUTO: 25, SERIE: 25, SERIE_MAX: 4 };
 // azioni a tempo (missili, testate, attentati): chi ha rinforzato o difeso dalla parte giusta riceve il doppio dei punti messi
 const PREMIO_RINFORZO = 2;
+// influenza (Andrea 23/11, analisi: "la classifica premia chi spende meno"): la classifica non conta i punti messi da
+// parte ma quanto si è cambiato il mondo. Non si spende mai.
+//   intervento andato in onda +5 · missile o testata a segno +8 · rinforzo dalla parte giusta +2 · quota di un piano
+//   partito +4 · quota di un turno accelerato +3 · pronostico giusto +10 (cresciuto +2) · missione del paese adottato +3
+const INFL = { ESEGUITO: 5, COLPITO: 8, RINFORZO: 2, PIANO: 4, ACCELERA: 3, GIUSTO: 10, CRESCIUTO: 2, MISSIONE: 3 };
+const influenza = (DB, id, n) => (n > 0 && id ? DB.prepare("UPDATE giocatori SET influenza = influenza + ? WHERE id = ?").bind(n, id).run() : null);
 // acceleratore del tempo: 300 punti (anche da più spettatori) fanno partire subito il turno dopo; non prima di 8 minuti
 // dall'ultimo turno e al massimo uno ogni 10 minuti; se il turno normale arriva prima, i punti tornano a chi li ha messi
 // paese adottato (Andrea 23/11, feedback di Manuel: "ogni paese selezionato deve dare un senso al live del giocatore"):
@@ -70,6 +76,7 @@ async function adozione(DB, g, u) {
   const tot = div + premio;
   const ok = await DB.prepare("UPDATE giocatori SET punti = punti + ?, incassato = ?, missioni = ? WHERE id = ? AND (incassato IS ? OR incassato = ?)").bind(tot, u.id, JSON.stringify(m), g.id, g.incassato, g.incassato).run();
   const fatto = ok.meta && ok.meta.changes;
+  if (fatto && nuove.length) await influenza(DB, g.id, nuove.length * INFL.MISSIONE);
   const sost = await DB.prepare("SELECT COUNT(*) AS c FROM giocatori WHERE paese = ?").bind(g.paese).first();
   return { paese: g.paese, o, dividendo: fatto ? div : 0, premio: fatto ? premio : 0, nuove: fatto ? nuove : [], sostenitori: sost.c,
     missioni: ADOZ.MISSIONI.map((x) => ({ k: x.k, it: x.it, en: x.en, premio: x.premio, fatta: m.f.includes(x.k), prog: stato[x.k] })) };
@@ -180,6 +187,7 @@ async function schema(DB) {
   if (!ha("incassato")) await DB.prepare("ALTER TABLE giocatori ADD COLUMN incassato TEXT").run();
   if (!ha("missioni")) await DB.prepare("ALTER TABLE giocatori ADD COLUMN missioni TEXT").run();
   if (!ha("paeseDa")) await DB.prepare("ALTER TABLE giocatori ADD COLUMN paeseDa INTEGER").run();
+  if (!ha("influenza")) await DB.prepare("ALTER TABLE giocatori ADD COLUMN influenza INTEGER NOT NULL DEFAULT 0").run(); // 23/11
   await DB.prepare("CREATE TABLE IF NOT EXISTS accessi (ip TEXT NOT NULL, giorno TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (ip, giorno))").run();
   if (!ha("google")) await DB.prepare("ALTER TABLE giocatori ADD COLUMN google TEXT").run(); // 18/11: impronta dell'account Google
   await DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS giocatori_google ON giocatori (google)").run();
@@ -227,7 +235,9 @@ async function segnaEseguiti(DB, u) {
         const pt = vince ? (q.lato === vince ? q.punti * PREMIO_RINFORZO : 0) : q.punti;
         const ok = await DB.prepare("UPDATE rinforzi SET pagato = 1 WHERE rowid = ? AND pagato = 0").bind(q.r).run();
         if (pt && ok.meta && ok.meta.changes) await DB.prepare("UPDATE giocatori SET punti = punti + ? WHERE id = ?").bind(pt, q.id).run();
+        if (vince && q.lato === vince && ok.meta && ok.meta.changes) await influenza(DB, q.id, INFL.RINFORZO);
       }
+      if (x.esito === "colpito") { const v = await DB.prepare("SELECT id FROM attacchi WHERE n = ?").bind(x.n).first(); if (v) await influenza(DB, v.id, INFL.COLPITO); }
     }
     // lancio che non è partito (nessuno poteva lanciare, o il leader scelto ha rifiutato): i punti tornano a chi l'aveva pagato
     if ((x.esito === "fermo" || x.esito === "rifiutato") && fatto.meta && fatto.meta.changes) {
@@ -251,7 +261,11 @@ async function segnaEseguiti(DB, u) {
     }
   }
   const ns = (Array.isArray(u.interventi) ? u.interventi : []).filter((x) => Number.isInteger(x)).slice(0, 40);
-  if (ns.length) await DB.prepare(`UPDATE interventi SET stato = 'eseguito' WHERE stato = 'coda' AND ep <> ? AND n IN (${ns.map(() => "?").join(",")})`).bind(u.id, ...ns).run();
+  if (ns.length) {
+    const { results: chi } = await DB.prepare(`SELECT id, COUNT(*) AS c FROM interventi WHERE stato = 'coda' AND piano IS NULL AND ep <> ? AND n IN (${ns.map(() => "?").join(",")}) GROUP BY id`).bind(u.id, ...ns).all();
+    const ch = await DB.prepare(`UPDATE interventi SET stato = 'eseguito' WHERE stato = 'coda' AND ep <> ? AND n IN (${ns.map(() => "?").join(",")})`).bind(u.id, ...ns).run();
+    if (ch.meta && ch.meta.changes) for (const c of chi || []) await influenza(DB, c.id, c.c * INFL.ESEGUITO);
+  }
   // scartati (bersaglio non più valido): i punti tornano a chi li aveva spesi, una volta sola
   for (const n of (Array.isArray(u.scartati) ? u.scartati : []).filter((x) => Number.isInteger(x)).slice(0, 20)) {
     const iv = await DB.prepare("SELECT id, tipo, piano FROM interventi WHERE n = ? AND stato = 'coda' AND ep <> ?").bind(n, u.id).first();
@@ -295,7 +309,10 @@ async function acceleratore(env, DB, u) {
   const pronto = eta >= ACC.MIN_TURNO && dopoPausa;
   if (a && a.stato === "aperto" && a.raccolti >= ACC.COSTO && pronto && env.GH_TOKEN) {
     const ch = await DB.prepare("UPDATE acceleratore SET stato = 'avviato', avviato = ? WHERE giro = ? AND stato = 'aperto'").bind(Date.now(), u.id).run();
-    if (ch.meta && ch.meta.changes && !(await avviaTurno(env))) await DB.prepare("UPDATE acceleratore SET stato = 'aperto', avviato = NULL WHERE giro = ?").bind(u.id).run();
+    if (ch.meta && ch.meta.changes) {
+      if (!(await avviaTurno(env))) await DB.prepare("UPDATE acceleratore SET stato = 'aperto', avviato = NULL WHERE giro = ?").bind(u.id).run();
+      else { const { results: qs } = await DB.prepare("SELECT DISTINCT id FROM quote_acc WHERE giro = ?").bind(u.id).all(); for (const q of qs || []) await influenza(DB, q.id, INFL.ACCELERA); }
+    }
     a = await DB.prepare("SELECT * FROM acceleratore WHERE giro = ?").bind(u.id).first();
   }
   const daQuando = Math.max(new Date(u.at).getTime() + ACC.MIN_TURNO, ult && ult.t ? ult.t + ACC.PAUSA : 0);
@@ -308,6 +325,8 @@ async function parti(DB, n, u) {
   if (!(ch.meta && ch.meta.changes)) return false;
   const p = await DB.prepare("SELECT id, a, tipi FROM piani WHERE n = ?").bind(n).first();
   for (const t of JSON.parse(p.tipi)) await DB.prepare("INSERT INTO interventi (id, ep, tipo, a, b, stato, creato, piano) VALUES (?, ?, ?, ?, NULL, 'coda', ?, ?)").bind(p.id, u.id, t, p.a, new Date().toISOString(), n).run();
+  const { results: qs } = await DB.prepare("SELECT DISTINCT id FROM quote_piani WHERE piano = ?").bind(n).all();
+  for (const q of qs || []) await influenza(DB, q.id, INFL.PIANO);
   return true;
 }
 
@@ -335,7 +354,7 @@ async function valuta(ctx, g, u) {
   const giusto = gn > 0 && gn === best, pt = giusto ? PRON.GIUSTO + PRON.SERIE * Math.min(PRON.SERIE_MAX, g.serie || 0) : gn > 0 ? PRON.CRESCIUTO : 0;
   const ok = await DB.prepare("UPDATE pronostici SET esito = ? WHERE id = ? AND ep = ? AND esito IS NULL").bind(pt, g.id, p.ep).run();
   if (!ok.meta || !ok.meta.changes) return null; // già valutato da un'altra richiesta
-  await DB.prepare("UPDATE giocatori SET punti = punti + ?, giuste = giuste + ?, serie = CASE WHEN ? THEN serie + 1 ELSE 0 END WHERE id = ?").bind(pt, giusto ? 1 : 0, giusto ? 1 : 0, g.id).run();
+  await DB.prepare("UPDATE giocatori SET punti = punti + ?, giuste = giuste + ?, serie = CASE WHEN ? THEN serie + 1 ELSE 0 END, influenza = influenza + ? WHERE id = ?").bind(pt, giusto ? 1 : 0, giusto ? 1 : 0, giusto ? INFL.GIUSTO : gn > 0 ? INFL.CRESCIUTO : 0, g.id).run();
   return { ep: p.ep, o: p.o, n: p.n, crescita: gn, punti: pt, giusto };
 }
 
@@ -378,8 +397,8 @@ export async function onRequest(ctx) {
       return json({ coda: results.map((x) => (x.piano == null ? { n: x.n, tipo: x.tipo, a: x.a, b: x.b } : x)) });
     }
     if (request.method === "GET" && via === "classifica") {
-      const { results } = await DB.prepare("SELECT id, nome, punti, giuste FROM giocatori ORDER BY punti DESC, giuste DESC LIMIT 20").all();
-      return json({ classifica: results.map((r) => ({ nome: nomeDi(r.id, r.nome), punti: r.punti, giuste: r.giuste })) });
+      const { results } = await DB.prepare("SELECT id, nome, punti, giuste, influenza FROM giocatori ORDER BY influenza DESC, punti DESC LIMIT 20").all();
+      return json({ classifica: results.map((r) => ({ nome: nomeDi(r.id, r.nome), punti: r.punti, giuste: r.giuste, influenza: r.influenza || 0 })) });
     }
     if (request.method === "GET" && via === "io") {
       const id = url.searchParams.get("id") || "";
@@ -405,11 +424,11 @@ export async function onRequest(ctx) {
       const { results: miei } = await DB.prepare("SELECT tipo, a, b, stato FROM interventi WHERE id = ? ORDER BY n DESC LIMIT 5").bind(id).all();
       const coda = await DB.prepare("SELECT COUNT(*) AS c FROM interventi WHERE stato = 'coda'").first();
       const sc = u ? await DB.prepare("SELECT o, n, posta, quota, stagione FROM scommesse WHERE id = ? AND stagione = ? AND esito IS NULL").bind(id, u.stagione).first() : null;
-      const sopra = await DB.prepare("SELECT COUNT(*) AS c FROM giocatori WHERE punti > ?").bind(me.punti).first();
+      const sopra = await DB.prepare("SELECT COUNT(*) AS c FROM giocatori WHERE influenza > ? OR (influenza = ? AND punti > ?)").bind(me.influenza || 0, me.influenza || 0, me.punti).first();
       const tutti = await DB.prepare("SELECT COUNT(*) AS c FROM giocatori").first();
       const quando = quandoDi(u);
       const { results: azioni } = await DB.prepare("SELECT n, tipo, a, impatto, att, dif, stato FROM attacchi WHERE id = ? ORDER BY n DESC LIMIT 5").bind(id).all();
-      return json({ nome: nomeDi(id, me.nome), scelto: !!me.nome, punti: me.punti, bonus: presi, giornaliero: GIORNALIERO, posto: sopra.c + 1, giocatori: tutti.c,
+      return json({ nome: nomeDi(id, me.nome), scelto: !!me.nome, punti: me.punti, influenza: me.influenza || 0, bonus: presi, giornaliero: GIORNALIERO, posto: sopra.c + 1, giocatori: tutti.c,
         giuste: me.giuste, serie: me.serie, ep: u && u.id, attesa: att, esito, interventi: miei, coda: coda.c, max: INT.MAX_EPISODIO, tipi: INT.TIPI,
         azioni: azioni.map((x) => ({ n: x.n, tipo: x.tipo, a: x.a, stato: x.stato, quando: x.stato === "attivo" ? quando(x.impatto) : null, att: x.att, dif: x.dif + (INT.ATTACCHI[x.tipo] ? INT.ATTACCHI[x.tipo].base : 0) })),
         adozione: adoz, scommessa: sc, scommessaEsito: scEsito, posta: [POSTA_MIN, POSTA_MAX], visto: leggiVisto(me.visto), pin: !!me.pin, google: !!me.google, googleAttivo: googleAttivo(env) });

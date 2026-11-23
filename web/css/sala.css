@@ -418,7 +418,7 @@ button { font: inherit; color: inherit; }
 .menome .spok { width: auto; padding: 8px 16px; }
 .medado { flex: none; width: 42px; border-radius: 8px; border: 1px solid var(--panel-line); background: rgba(255, 255, 255, 0.04); font-size: 18px; cursor: pointer; }
 .medado:hover { background: rgba(255, 211, 107, 0.12); }
-.menum { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 14px 0 6px; }
+.menum { display: grid; grid-template-columns: repeat(auto-fit, minmax(68px, 1fr)); gap: 8px; margin: 14px 0 6px; }
 .menum div { padding: 10px 8px; border-radius: 10px; background: rgba(255, 255, 255, 0.04); border: 1px solid var(--panel-line); text-align: center; }
 .menum b { display: block; font-size: 22px; color: #ffd36b; }
 .menum span { font-size: 11px; color: var(--muted); }

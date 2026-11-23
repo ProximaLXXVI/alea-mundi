@@ -1333,9 +1333,9 @@
       kids.push(...scommessaBox());
       const cl = await api("classifica");
       if (cl && cl.classifica && cl.classifica.length) {
-        kids.push(el("h4", null, L("Classifica", "Leaderboard")));
+        kids.push(el("h4", null, L("Classifica di influenza", "Influence leaderboard")), el("p", "muted", L("Chi ha cambiato di più il mondo: azioni a segno, piani, pronostici giusti, missioni. I punti spesi non si perdono qui.", "Who changed the world the most: hits, plans, correct picks, missions. Spending points never lowers it.")));
         const ol = el("ul", "splist");
-        cl.classifica.slice(0, 10).forEach((r, i) => { const li = el("li"); li.append(el("span", null, `${i + 1}. ${r.nome}${r.nome === io.nome ? L(" (tu)", " (you)") : ""}`), el("span", null, String(r.punti))); ol.append(li); });
+        cl.classifica.slice(0, 10).forEach((r, i) => { const li = el("li"); li.append(el("span", null, `${i + 1}. ${r.nome}${r.nome === io.nome ? L(" (tu)", " (you)") : ""}`), el("span", null, `${r.influenza || 0} ✦`)); ol.append(li); });
         kids.push(ol);
       }
     }
