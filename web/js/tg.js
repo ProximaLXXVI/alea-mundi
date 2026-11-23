@@ -25,12 +25,12 @@
     attentato: L("ATTENTATO", "ASSASSINATION"), leak: L("ESCLUSIVA · FUGA DI NOTIZIE", "EXCLUSIVE · LEAK"), nucleare: L("ATTACCO NUCLEARE", "NUCLEAR STRIKE"), attacco: L("MISSILI", "MISSILES"),
     war: L("GUERRA", "WAR"), elim: L("CADE UN IMPERO", "AN EMPIRE FALLS"), fall: L("COLLASSO", "COLLAPSE"), coup: L("COLPO DI STATO", "COUP"), civil: L("GUERRA CIVILE", "CIVIL WAR"),
     peace: L("PACE", "PEACE"), truce: L("ARMISTIZIO", "ARMISTICE"), ally: L("DIPLOMAZIA", "DIPLOMACY"), coal: L("COALIZIONE", "COALITION"), epidemia: L("EPIDEMIA", "EPIDEMIC"),
-    rise: L("NUOVO STATO", "NEW STATE"), secession: L("INDIPENDENZA", "INDEPENDENCE"), election: L("ELEZIONI", "ELECTIONS"), leader: L("AL POTERE", "IN POWER"), crisis: L("CALAMITÀ", "DISASTER"),
+    rise: L("NUOVO STATO", "NEW STATE"), secession: L("INDIPENDENZA", "INDEPENDENCE"), election: L("ELEZIONI", "ELECTIONS"), leader: L("AL POTERE", "IN POWER"), crisis: L("CALAMITÀ", "DISASTER"), crisi: L("CRISI", "CRISIS"),
     plan: L("PIANO DI CONQUISTA", "CONQUEST PLAN"), rival: L("RIVALITÀ", "RIVALRY"), trade: L("ECONOMIA", "ECONOMY"), embargo: L("EMBARGO", "EMBARGO"), blockade: L("BLOCCO NAVALE", "NAVAL BLOCKADE"),
     scienza: L("SCIENZA", "SCIENCE"), spazio: L("SPAZIO", "SPACE"), medicina: L("MEDICINA", "MEDICINE"), salute: L("SALUTE", "HEALTH"), meteo: L("METEO", "WEATHER"), economia: L("ECONOMIA", "ECONOMY"),
     stretto: L("STRETTI · ECONOMIA", "STRAITS · ECONOMY"), prezzo: L("MERCATI", "MARKETS"), scoperta: L("SCOPERTE", "DISCOVERIES"), cultura: L("CULTURA", "CULTURE"), sport: L("SPORT", "SPORT"), ambiente: L("AMBIENTE", "ENVIRONMENT"), archeo: L("SCOPERTE", "DISCOVERIES"),
   };
-  const PESO = { stretto: 6, prezzo: 4, attentato: 10, leak: 9, nucleare: 9, elim: 8, coup: 7, civil: 7, war: 6, attacco: 6, fall: 6, rise: 5, peace: 5, epidemia: 5, coal: 5, truce: 4, ally: 4, secession: 4, election: 3, leader: 3, crisis: 3, plan: 3 };
+  const PESO = { stretto: 6, prezzo: 4, attentato: 10, leak: 9, nucleare: 9, elim: 8, coup: 7, civil: 7, war: 6, attacco: 6, fall: 6, rise: 5, peace: 5, epidemia: 5, coal: 5, truce: 4, ally: 4, secession: 4, election: 3, leader: 3, crisis: 3, crisi: 4, plan: 3 };
 
   // ---------- cronaca generale (Andrea 23/11: "notizie più realistiche, anche scoperte mondiali, malattie o altro,
   // cronaca generale oltre alla guerra") ----------
@@ -126,7 +126,7 @@
     const picco = (o) => Math.max((st.peak && st.peak[o]) || 0, G.ownedBy ? G.ownedBy(o).length : 0);
     const grande = (c) => top.has(c.o) || picco(c.o) >= 10;
     const SEMPRE = new Set(["nucleare", "attentato", "stretto", "prezzo"]);
-    const DURE = new Set(["nucleare", "attentato", "attacco", "war", "elim", "fall", "coup", "civil", "epidemia", "stretto"]);
+    const DURE = new Set(["nucleare", "attentato", "attacco", "war", "crisi", "elim", "fall", "coup", "civil", "epidemia", "stretto"]);
     const BUONE = new Set(["peace", "truce", "ally", "coal", "rise", "secession", "election", "reborn", "scoperta", "scienza"]);
     const ok = (c) => {
       if (c.k === "leak" || c.k === "nome" || c.k === "unrest") return false;

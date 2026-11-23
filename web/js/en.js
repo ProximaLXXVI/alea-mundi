@@ -329,6 +329,31 @@
   rule(`Intervento degli spettatori: mercenari al soldo ${DI}(.+): forza \\+25% nel prossimo scontro`, (m) => `Viewers' intervention: mercenaries hired by ${P(m[1])}: strength +25% in the next battle`);
   rule(`Intervento degli spettatori: mediazione riuscita, pace tra (.+)`, (m) => `Viewers' intervention: mediation succeeds, peace between ${list(m[1])}`);
   rule(`Intervento degli spettatori: mediazione fallita, (.+?) rifiuta la pace con (.+)`, (m) => `Viewers' intervention: mediation fails, ${P(m[1])} rejects peace with ${P(m[2])}`);
+  // Andrea 23/11: traduci la reazione senza tradurre il nome scelto dallo spettatore.
+  rule(`Reazione all'azione di (.+?): (.+)`, (m) => {
+    const esito = frase(m[2]);
+    return esito ? `Reaction to ${m[1] === "uno spettatore" ? "a viewer" : m[1]}'s action: ${esito}` : null;
+  });
+  rule(`(.+?) accusa ${ART}(.+?) e dichiara guerra`, (m) => `${capoEN(m[1])} accuses ${P(m[2])} and declares war`);
+  rule(`(.+?) accusa ${ART}(.+?): alta tensione al confine`, (m) => `${capoEN(m[1])} accuses ${P(m[2])}: tensions run high at the border`);
+  rule(`(.+?) cerca protezione: alleanza con ${ART}(.+)`, (m) => `${capoEN(m[1])} seeks protection: an alliance with ${P(m[2])}`);
+  rule(`(.+?) lancia un appello al mondo: arrivano aiuti, forza \\+10% per 3 round`, (m) => `${capoEN(m[1])} appeals to the world: aid arrives, strength +10% for 3 rounds`);
+  rule(`(.+?) proclama lo stato d'emergenza: stabilità \\+10, forza −5% per 2 round`, (m) => `${capoEN(m[1])} declares a state of emergency: stability +10, strength −5% for 2 rounds`);
+  rule(`forte del sostegno, (.+?) attacca ${ART}(.+)`, (m) => `Bolstered by the support, ${capoEN(m[1])} attacks ${P(m[2])}`);
+  rule(`forte del sostegno, (.+?) minaccia ${ART}(.+)`, (m) => `Bolstered by the support, ${capoEN(m[1])} threatens ${P(m[2])}`);
+  rule(`${ART}(.+?) si (riarma|riarmano) in risposta al rafforzamento ${DI}(.+)`, (m) => `${P(m[1])} ${m[2] === "riarmano" ? "rearm" : "rearms"} in response to ${P(m[3])}'s growing strength`);
+  rule(`(.+?) ringrazia: stabilità \\+5`, (m) => `${capoEN(m[1])} expresses thanks: stability +5`);
+  rule(`La tensione tra (.+?) e (.+) degenera: è guerra`, (m) => `Tensions between ${P(m[1])} and ${P(m[2])} escalate into war`);
+  rule(`Si sgonfia la crisi tra (.+?) e (.+)`, (m) => `The crisis between ${P(m[1])} and ${P(m[2])} subsides`);
+  rule(`Intervento degli spettatori: la crisi tra (.+?) e (.+) rientra: firmano un patto di non aggressione`, (m) => `Viewers' intervention: the crisis between ${P(m[1])} and ${P(m[2])} eases as they sign a non-aggression pact`);
+  rule(`Spedizione degli spettatori\\. (.+)`, (m) => { const scoperta = frase(m[1]); return scoperta ? `Viewers' expedition. ${scoperta}` : null; });
+  rule(`Spedizione degli spettatori ${IN}(.+?): niente di utile, si torna a mani vuote`, (m) => `Viewers' expedition in ${P(m[1])}: nothing useful found, the explorers return empty-handed`);
+  rule(`Intervento degli spettatori: arriva il vaccino ${IN}(.+?): epidemia finita`, (m) => `Viewers' intervention: the vaccine arrives in ${P(m[1])}, ending the epidemic`);
+  rule(`Intervento degli spettatori: piano di ricostruzione per ${ART}(.+?): forza \\+30% per (\\d+) round`, (m) => `Viewers' intervention: reconstruction plan for ${P(m[1])}: strength +30% for ${m[2]} rounds`);
+  rule(`Intervento degli spettatori: blocco totale ${DI}(.+?): chiuse (\\d+) tratte per (\\d+) round`, (m) => `Viewers' intervention: total blockade of ${P(m[1])}: ${m[2]} routes closed for ${m[3]} rounds`);
+  rule(`Intervento degli spettatori: scudo antimissile a protezione ${DI}(.+?) per (\\d+) round`, (m) => `Viewers' intervention: a missile shield protects ${P(m[1])} for ${m[2]} rounds`);
+  rule(`Intervento degli spettatori: ispettori internazionali ${IN}(.+?): niente testate nucleari per (\\d+) round`, (m) => `Viewers' intervention: international inspectors in ${P(m[1])}: no nuclear warheads for ${m[2]} rounds`);
+  rule(`Intervento degli spettatori: (colpo di stato .+|guerra civile .+)`, (m) => { const esito = frase(cap(m[1])); return esito ? `Viewers' intervention: ${esito}` : null; });
   // rivalità storiche
   rule(`Nasce una rivalità storica: (.+) contro (.+)`, (m) => `A historic rivalry is born: ${P(m[1])} vs ${P(m[2])}`);
   rule(`Nemici giurati: (.+) contro (.+) \\((\\d+) scontri dal round (\\d+)\\)`, (m) => `Sworn enemies: ${P(m[1])} vs ${P(m[2])} (${m[3]} clashes since round ${m[4]})`);
@@ -361,6 +386,7 @@
   const MKC = "(" + Object.keys(MAL).map((k) => esc(k.charAt(0).toUpperCase() + k.slice(1))).join("|") + ")"; // a inizio frase
   const EK = { "la rotta navale": "the sea route", "il corridoio": "the corridor", "la tratta aerea": "the air route", "la rotta del contrabbando": "the smuggling route", "la tratta": "the route" };
   rule(`Nuova epidemia ${IN}(.+?): ${MK}`, (m) => `New epidemic in ${P(m[1])}: ${mk(m[2])}`);
+  rule(`Intervento degli spettatori: ${MK} esplode ${IN}(.+)`, (m) => `Viewers' intervention: ${mk(m[1])} breaks out in ${P(m[2])}`);
   rule(`${MKC} arriva ${IN}(.+?) lungo (la rotta navale|il corridoio|la tratta aerea|la rotta del contrabbando|la tratta) (.+)`, (m) => `${mk(m[1])} reaches ${P(m[2])} along ${EK[m[3]]} ${route(m[4])}`);
   rule(`${MKC} si allarga ${IN}(.+)`, (m) => `${mk(m[1])} spreads to ${P(m[2])}`);
   rule(`Fine dell'epidemia: ${MK} ha colpito (\\d+) paesi`, (m) => `The epidemic is over: ${mk(m[1])} struck ${m[2]} countries`);
@@ -473,6 +499,6 @@
     gov: (s) => GOV[s] || s,
     ideo, known: (s) => !!parse(s),
     // etichette dei fattori di forza (fortuna, sventura, eventi sulle tratte)
-    label: (s) => FORT[s] || { "Blocco navale": "Naval blockade", Dirottamento: "Hijacking", Sabotaggio: "Sabotage", Embargo: "Embargo" }[s] || s,
+    label: (s) => FORT[s] || { "Aiuti internazionali": "International aid", "Stato d'emergenza": "State of emergency", Riarmo: "Rearmament", "Blocco navale": "Naval blockade", Dirottamento: "Hijacking", Sabotaggio: "Sabotage", Embargo: "Embargo" }[s] || s,
   };
 })();

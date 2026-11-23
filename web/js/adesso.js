@@ -62,6 +62,7 @@
     pronostico();
     accelera();
     pianiDaFinanziare();
+    crisiAperte();
     // voli presidenziali trapelati (Andrea 23/11): si seguono sul globo e si può organizzare un attentato
     const ora = Date.now();
     for (const v of viaggi) {
@@ -223,6 +224,40 @@
       lista.append(li);
     }
   }
+  // Andrea 23/11: i due interventi usano le capitali delle potenze in crisi.
+  function crisiAperte() {
+    const stato = G.state;
+    if (!stato || (window.GD_SITO && window.GD_SITO.libera())) return;
+    for (const c of stato.crisi || []) {
+      const turni = c.until - stato.round, a = G.capital(c.a), b = G.capital(c.b);
+      if (turni <= 0 || !a || !b || stato.owner[a] !== c.a || stato.owner[b] !== c.b || G.rel(c.a, c.b)) continue;
+      const li = el("li", "piano"), r = el("div", "riga"), titolo = el("b");
+      const x = nomeO(c.a), y = nomeO(c.b);
+      titolo.append(ICO("fuoco"), L(`Tensione tra ${x} e ${y}`, `Tension between ${x} and ${y}`));
+      r.append(titolo, document.createTextNode(L(` · ${turni} ${turni === 1 ? "turno" : "turni"}`, ` · ${turni} ${turni === 1 ? "turn" : "turns"}`)));
+      const bt = el("div", "bt");
+      const azioni = [
+        ["incidente", "att", "spade", L("Spingi alla guerra (45)", "Push for war (45)")],
+        ["mediazione", "dif", "stretta", L("Calma le acque (35)", "Ease tensions (35)")],
+      ];
+      for (const [tipo, classe, icona, testo] of azioni) {
+        const tasto = el("button", classe);
+        tasto.type = "button";
+        tasto.append(ICO(icona), testo);
+        tasto.onclick = async () => {
+          for (const t of bt.children) t.disabled = true;
+          const id = window.AM_UTENTE ? window.AM_UTENTE.id : myId;
+          const res = await api("intervento", { id, tipo, a, b });
+          if (res && res.ok && window.AM_UTENTE) await window.AM_UTENTE.load();
+          if (!res || !res.ok) for (const t of bt.children) t.disabled = false;
+          avviso(res && res.ok ? L("Intervento in coda.", "Intervention queued.") : L("Intervento non riuscito. ", "Intervention failed. ") + ((res && res.errore) || L("Rete non raggiungibile.", "Network unreachable.")));
+        };
+        bt.append(tasto);
+      }
+      li.append(r, bt);
+      lista.append(li);
+    }
+  }
   function tic() {
     if (!box || box.hidden) return;
     for (const c of box.querySelectorAll(".cd")) {
@@ -280,5 +315,5 @@
     document.addEventListener("visibilitychange", () => { if (!document.hidden) aggiorna(); });
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", avvia); else avvia();
-  window.GD_ADESSO = { aggiorna };
+  window.GD_ADESSO = { aggiorna, ridisegna: disegna };
 })();

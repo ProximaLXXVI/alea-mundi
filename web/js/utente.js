@@ -261,6 +261,50 @@
     setTimeout(() => x.remove(), 4000);
   }
 
+  // Andrea 23/11: alla prima apertura conserva gli esiti già presenti senza mostrare avvisi.
+  const ESITI_VISTI = "alea.esiti.visti";
+  const testoEsito = (s) => (EN && window.GD_EN ? window.GD_EN.frase(s) || s : s);
+  const attesaEsiti = new Map();
+  let avvisiEsiti = null, esitiVisti = null;
+  function mostraEsiti() {
+    if (!attesaEsiti.size) return;
+    if (!avvisiEsiti) {
+      avvisiEsiti = el("div", "meesiti");
+      document.body.append(avvisiEsiti);
+    }
+    while (attesaEsiti.size && avvisiEsiti.children.length < 2) {
+      const [n, esito] = attesaEsiti.entries().next().value;
+      attesaEsiti.delete(n);
+      esitiVisti.add(n);
+      salvaEsiti();
+      const t = testoEsito(esito);
+      const avviso = el("div", "metoast", L(`La tua azione: ${t}`, `Your action: ${t}`));
+      avviso.setAttribute("role", "status");
+      avvisiEsiti.append(avviso);
+      setTimeout(() => avviso.classList.add("via"), 5400);
+      setTimeout(() => { avviso.remove(); mostraEsiti(); }, 6000);
+    }
+  }
+  function leggiEsiti() {
+    try { return JSON.parse(localStorage.getItem(ESITI_VISTI)) || {}; } catch (e) { return {}; }
+  }
+  function salvaEsiti() {
+    try { localStorage.setItem(ESITI_VISTI, JSON.stringify({ ...leggiEsiti(), [id]: [...esitiVisti].slice(-100) })); } catch (e) { /* senza memoria */ }
+  }
+  U.on((io) => {
+    if (!io) return;
+    const esiti = (io.interventi || []).filter((x) => Number.isInteger(x.n) && x.esito).reverse();
+    const salvati = leggiEsiti()[id];
+    if (!esitiVisti && !Array.isArray(salvati)) {
+      esitiVisti = new Set(esiti.map((x) => x.n));
+      salvaEsiti();
+      return;
+    }
+    esitiVisti = new Set([...(esitiVisti || []), ...(Array.isArray(salvati) ? salvati : [])].slice(-100));
+    for (const x of esiti) if (!esitiVisti.has(x.n)) attesaEsiti.set(x.n, x.esito);
+    mostraEsiti();
+  });
+
   // ---------- scheda personale ----------
   let box = null, corpo = null, timer = null;
   function creaBox() {
@@ -351,7 +395,12 @@
       kids.push(el("h3", null, L("Ultime azioni", "Recent actions")));
       const ul = el("ul", "melist");
       for (const x of passate) { const li = el("li", x.stato === "colpito" ? "ok" : ""); li.append(el("span", null, `${NOMI_AZ[x.tipo] || x.tipo} → ${nomeT(x.a)}`), el("b", "mono", STATI_AZ[x.stato] || x.stato)); ul.append(li); }
-      for (const x of fatti) { const li = el("li"); li.append(el("span", null, nomeIv(x)), el("b", "mono", STATI_IV[x.stato] || x.stato)); ul.append(li); }
+      for (const x of fatti) {
+        const li = el("li");
+        li.append(el("span", null, nomeIv(x)), el("b", "mono", STATI_IV[x.stato] || x.stato));
+        if (x.esito) li.append(el("small", "esito-azione", testoEsito(x.esito)));
+        ul.append(li);
+      }
       kids.push(ul);
     }
     // come si fanno punti

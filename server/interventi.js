@@ -84,10 +84,113 @@
     }
   }
 
+  // ---------- reazioni dei paesi coinvolti (Andrea 23/11: "reazioni da parte dei paesi coinvolti negli eventi
+  // dell'utente, così da tenerlo attaccato e permettergli di modificare il mondo attivamente") ----------
+  // Dopo ogni azione su un impero, spesso (65%) il suo leader risponde secondo il carattere:
+  //   contro di lui · conquistatore / paranoico: accusa un vicino e gli dichiara guerra o apre una crisi di confine;
+  //     opportunista: cerca un alleato; prudente: stato d'emergenza (stabilità +10, forza −5%); pacifista: appello al mondo
+  //     (forza +10%)
+  //   a suo favore · conquistatore: forte del sostegno minaccia il vicino più debole (crisi o guerra); paranoico: i vicini
+  //     si riarmano (crisi); gli altri ringraziano (stabilità +5)
+  // Una crisi (state.crisi: due imperi, 3 turni) è una scelta nuova per gli spettatori: "Spingi alla guerra" (incidente:
+  // guerra sicura) o "Calma le acque" (negoziati: pace sicura). Se nessuno interviene, alla scadenza metà delle volte
+  // degenera in guerra. L'esito torna a chi ha agito (esiti → functions/api → avviso sul sito).
+  const CRISI = { TURNI: 3, MAX: 4, REAZIONE: 0.65 };
+  function vicini(G, o) {
+    const own = G.state.owner, out = new Set();
+    for (const id of G.ownedBy(o)) for (const d of G.adj[id] || []) {
+      const q = own[d];
+      if (q != null && q !== o) out.add(q);
+    }
+    return [...out];
+  }
+  function apriCrisi(G, a, b) {
+    const st = G.state, r = st.round;
+    if (crisiTra(G, a, b)) return;
+    st.crisi = st.crisi || [];
+    st.crisi.push({ a, b, da: r, until: r + CRISI.TURNI });
+    if (st.crisi.length > CRISI.MAX) st.crisi.shift();
+  }
+  function crisiTra(G, x, y) { return (G.state.crisi || []).find((c) => (c.a === x && c.b === y) || (c.a === y && c.b === x)); }
+  function chiudiCrisi(G, c) {
+    G.state.crisi = G.state.crisi.filter((z) => z !== c);
+    if (!G.state.crisi.length) delete G.state.crisi;
+  }
+  // Reazione del leader di o (verso -1 contro, +1 a favore).
+  function reagisci(G, o, verso, chi) {
+    const st = G.state, r = st.round;
+    if (o == null || !G.ownedBy(o).length || Math.random() >= CRISI.REAZIONE) return null;
+    const l = st.lead && st.lead[o], c = l ? l.c : "opp", n = G.name(o), N = (q) => G.name(q);
+    const capo = l ? `${l.n}, ${CARN[c] || "il leader"} ${G.pa ? G.pa("di", n) : "di " + n}` : `il governo ${G.pa ? G.pa("di", n) : "di " + n}`;
+    const pre = `Reazione all'azione di ${chi}: `, ids = G.ownedBy(o);
+    // Andrea 23/11: le reazioni spontanee rispettano i trattati e le crisi già aperte.
+    const vic = vicini(G, o).filter((q) => !G.rel(o, q) && !crisiTra(G, o, q));
+    const ostile = vic.slice().sort((a, b) => (G.rival && G.rival(o, b) ? 1 : 0) - (G.rival && G.rival(o, a) ? 1 : 0) || G.ownedBy(b).length - G.ownedBy(a).length)[0];
+    st.mods = st.mods || {};
+    if (verso < 0) {
+      if ((c === "conq" || c === "para") && ostile != null) {
+        if (Math.random() < (c === "conq" ? 0.45 : 0.3)) {
+          G.setRel(o, ostile, { t: "war", n: 0, s: {} });
+          return { type: "war", o, ids: [...ids, ...G.ownedBy(ostile)], text: `${pre}${capo} accusa ${G.sog(N(ostile))} e dichiara guerra` };
+        }
+        apriCrisi(G, o, ostile);
+        return { type: "crisi", o, ids: [...ids, ...G.ownedBy(ostile)], crisi: [o, ostile], text: `${pre}${capo} accusa ${G.sog(N(ostile))}: alta tensione al confine` };
+      }
+      if (c === "opp") {
+        const amico = vic.filter((q) => G.compat(G.ideo(o), G.ideo(q))).sort((a, b) => G.ownedBy(b).length - G.ownedBy(a).length)[0];
+        if (amico != null) {
+          G.setRel(o, amico, { t: "ally", until: r + (G.ts ? G.ts(30) : 30) });
+          return { type: "ally", o, ids: [...ids, ...G.ownedBy(amico)], text: `${pre}${capo} cerca protezione: alleanza con ${G.sog(N(amico))}` };
+        }
+      }
+      if (c === "paci") {
+        (st.mods[o] = st.mods[o] || []).push({ m: 1.1, until: r + 2, label: "Aiuti internazionali" });
+        return { type: "reazione", o, ids, text: `${pre}${capo} lancia un appello al mondo: arrivano aiuti, forza +10% per 3 round` };
+      }
+      if (G.pol) G.pol(o).stab = Math.min(100, G.pol(o).stab + 10);
+      (st.mods[o] = st.mods[o] || []).push({ m: 0.95, until: r + 1, label: "Stato d'emergenza" });
+      return { type: "reazione", o, ids, text: `${pre}${capo} proclama lo stato d'emergenza: stabilità +10, forza −5% per 2 round` };
+    }
+    // a favore
+    if (c === "conq" && vic.length) {
+      const debole = vic.slice().sort((a, b) => G.ownedBy(a).length - G.ownedBy(b).length)[0];
+      if (debole != null) {
+        if (Math.random() < 0.35) {
+          G.setRel(o, debole, { t: "war", n: 0, s: {} });
+          return { type: "war", o, ids: [...ids, ...G.ownedBy(debole)], text: `${pre}forte del sostegno, ${capo} attacca ${G.sog(N(debole))}` };
+        }
+        apriCrisi(G, o, debole);
+        return { type: "crisi", o, ids: [...ids, ...G.ownedBy(debole)], crisi: [o, debole], text: `${pre}forte del sostegno, ${capo} minaccia ${G.sog(N(debole))}` };
+      }
+    }
+    if ((c === "para" || G.ownedBy(o).length >= 8) && ostile != null) {
+      (st.mods[ostile] = st.mods[ostile] || []).push({ m: 1.08, until: r + 2, label: "Riarmo" });
+      apriCrisi(G, ostile, o);
+      return { type: "crisi", o: ostile, ids: [...G.ownedBy(ostile), ...ids], crisi: [ostile, o], text: `${pre}${G.sog(N(ostile))} ${G.plur(N(ostile)) ? "si riarmano" : "si riarma"} in risposta al rafforzamento ${G.pa ? G.pa("di", n) : "di " + n}` };
+    }
+    if (G.pol) G.pol(o).stab = Math.min(100, G.pol(o).stab + 5);
+    return { type: "reazione", o, ids, minor: true, text: `${pre}${capo} ringrazia: stabilità +5` };
+  }
+  // crisi scadute: metà delle volte degenerano in guerra
+  function scadenzeCrisi(G, eventi) {
+    const st = G.state, r = st.round;
+    if (!st.crisi) return;
+    for (const c of st.crisi.slice()) {
+      if (!G.ownedBy(c.a).length || !G.ownedBy(c.b).length || G.rel(c.a, c.b) || !vicini(G, c.a).includes(c.b)) { chiudiCrisi(G, c); continue; }
+      if (c.until > r) continue;
+      chiudiCrisi(G, c);
+      if (Math.random() < 0.5) {
+        G.setRel(c.a, c.b, { t: "war", n: 0, s: {} });
+        eventi.push({ type: "war", o: c.a, ids: [...G.ownedBy(c.a), ...G.ownedBy(c.b)], text: `La tensione tra ${G.name(c.a)} e ${G.name(c.b)} degenera: è guerra` });
+      } else eventi.push({ type: "reazione", o: c.a, ids: [], minor: true, text: `Si sgonfia la crisi tra ${G.name(c.a)} e ${G.name(c.b)}` });
+    }
+  }
+
   // applica la coda (in ordine di arrivo) allo stato del motore. Restituisce gli eventi da mandare in onda, gli interventi
   // eseguiti e quelli scartati (bersaglio non più valido: i punti tornano). Quelli oltre i limiti restano in coda.
   function applica(G, coda) {
-    const st = G.state, own = st.owner, r = st.round, eventi = [], eseguiti = [], scartati = [], colpiti = {}, premi = [];
+    const st = G.state, own = st.owner, r = st.round, eventi = [], eseguiti = [], scartati = [], colpiti = {}, premi = [], esiti = [];
+    scadenzeCrisi(G, eventi);
     const pre = "Intervento degli spettatori: ";
     let inPiano = false; // azione di un piano coordinato: niente limite per impero
     const pieno = (o) => !inPiano && (colpiti[o] || 0) >= MAX_BERSAGLIO;
@@ -213,7 +316,12 @@
             const acc = (q) => (st.lead && st.lead[q] ? ACCETTA[st.lead[q].c] || 0.5 : 0.5);
             const ax = acc(x), ay = acc(y), ids = [...G.ownedBy(x), ...G.ownedBy(y)], no = ax <= ay ? x : y, si = no === x ? y : x;
             const rl = G.rel ? G.rel(x, y) : null;
-            if (G.atWar(x, y)) {
+            const cr = crisiTra(G, x, y);
+            if (cr && !G.atWar(x, y)) {
+              chiudiCrisi(G, cr);
+              G.setRel(x, y, { t: "peace", until: r + (G.ts ? G.ts(20) : 20) });
+              ev = { type: "peace", o, ids, text: `${pre}la crisi tra ${G.name(x)} e ${G.name(y)} rientra: firmano un patto di non aggressione` };
+            } else if (G.atWar(x, y)) {
               if (Math.random() < Math.sqrt(ax * ay)) {
                 G.setRel(x, y, { t: "peace", until: r + (G.ts ? G.ts(30) : 30) });
                 ev = { type: "viewer", o, ids, text: `${pre}negoziati riusciti, pace tra ${G.name(x)} e ${G.name(y)}` };
@@ -235,8 +343,10 @@
             const car = (q) => (st.lead && st.lead[q] ? st.lead[q].c : "opp"), gx = GUERRA[car(x)] || 0.5, gy = GUERRA[car(y)] || 0.5;
             const chi = gx >= gy ? x : y, altro = chi === x ? y : x, ids = [...G.ownedBy(x), ...G.ownedBy(y)];
             const l = st.lead && st.lead[chi], capo = l ? `${l.n}, ${CARN[l.c] || "il leader"} ${G.pa ? G.pa("di", G.name(chi)) : "di " + G.name(chi)}` : `il governo ${G.pa ? G.pa("di", G.name(chi)) : "di " + G.name(chi)}`;
+            const cr = crisiTra(G, x, y);
             if (G.atWar(x, y)) ev = { type: "war", o, ids, text: `${pre}incidente di confine tra ${G.name(x)} e ${G.name(y)}: la guerra si inasprisce` };
-            else if (Math.random() < Math.max(gx, gy)) {
+            else if (cr || Math.random() < Math.max(gx, gy)) {
+              if (cr) chiudiCrisi(G, cr);
               G.setRel(chi, altro, { t: "war", n: 0, s: {} });
               ev = { type: "war", o, ids, text: `${pre}incidente di confine tra ${G.name(x)} e ${G.name(y)}: ${capo} dichiara guerra` };
             } else {
@@ -290,6 +400,17 @@
       eseguiti.push(iv.n);
       if (iv.piano && o != null) { const p = (piani[iv.piano] = piani[iv.piano] || { o, tipi: [] }); p.tipi.push(iv.tipo); }
       segna(o, iv.tipo);
+      const verso = FAVORE.has(iv.tipo) ? 1 : CONTRO.has(iv.tipo) && iv.tipo !== "incidente" ? -1 : 0;
+      const rz = verso && !iv.piano ? reagisci(G, o, verso, String(iv.nome || "uno spettatore").slice(0, 40)) : null;
+      if (rz) {
+        eventi.push(rz);
+        // Andrea 23/11: il TG legge la cronaca e valuta la potenza più popolosa della coppia.
+        if (rz.crisi) {
+          const [a, b] = rz.crisi;
+          G.chron(G.totals(a).pop >= G.totals(b).pop ? a : b, rz.text, rz.type);
+        }
+      }
+      if (!iv.piano) esiti.push({ n: iv.n, it: (rz || ev).text });
     }
     reazioni(G, eventi);
     // effetto in più dei piani coordinati
@@ -302,7 +423,7 @@
       const nomi = p.tipi.map((t) => BREVE[t] || t).join(", ");
       eventi.push({ type: "viewer", o: p.o, ids: G.ownedBy(p.o), text: fav ? `Piano coordinato degli spettatori a favore ${G.pa ? G.pa("di", G.name(p.o)) : "di " + G.name(p.o)} (${nomi}): stabilità +${d}` : `Piano coordinato degli spettatori contro ${G.sog ? G.sog(G.name(p.o)) : G.name(p.o)} (${nomi}): il governo vacilla, stabilità −${d}` });
     }
-    return { eventi, eseguiti, scartati, premi };
+    return { eventi, eseguiti, scartati, premi, esiti };
   }
   // ---- azioni a tempo (Andrea 16/11): partono subito, colpiscono dopo alcuni turni; nel frattempo chiunque spende punti
   // per la difesa o per rinforzare l'attacco. All'impatto: probabilità = attacco / (attacco + difesa), poi la fortuna.

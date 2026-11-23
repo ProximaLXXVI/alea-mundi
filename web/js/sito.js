@@ -348,8 +348,8 @@
     if (!last) { await W(900); $("#why").replaceChildren(B(L("Parità", "Stalemate")), L("Le forze si equivalgono: lo scontro riprende", "The forces are evenly matched: fighting resumes")); await W(900); }
   }
 
-  const KIT = { scienza: "Scienza", stretto: "Stretti", prezzo: "Mercati", secession: "Indipendenza", revolt: "Insurrezione", civil: "Guerra civile", merge: "Unione", coup: "Cambio di regime", boom: "Congiuntura favorevole", crisis: "Calamità", rise: "Proclamazione", fall: "Collasso", election: "Elezioni", govcrisis: "Crisi di governo", war: "Guerra", ally: "Diplomazia", peace: "Pace", truce: "Armistizio", breach: "Violazione dei trattati", fed: "Unificazione", exit: "Secessione", unrest: "Disordini", reborn: "Restaurazione", trade: "Commercio", blockade: "Blocco navale", hijack: "Dirottamento", sabotage: "Sabotaggio", embargo: "Embargo", storm: "Rotte interrotte", tradeclose: "Commercio interrotto", mio: "★ Il tuo paese", nome: "Nuovo nome", viewer: "Intervento degli spettatori", reazione: "Il mondo reagisce", attacco: "Impatto", difesa: "Intercettato", rival: "Rivalità storica", nero: "Mercato nero", plan: "Piano di conquista", coal: "Coalizione", leader: "Al potere", eq: "Guerra fredda", end: "Fine della stagione", epidemia: "Epidemia", nucleare: "Attacco nucleare", leak: "Fuga di notizie", attentato: "Attentato", scoperta: "Scoperta" };
-  const KEN = { scienza: "Science", stretto: "Straits", prezzo: "Markets", secession: "Independence", revolt: "Uprising", civil: "Civil war", merge: "Union", coup: "Regime change", boom: "Windfall", crisis: "Calamity", rise: "Proclamation", fall: "Collapse", election: "Elections", govcrisis: "Government crisis", war: "War", ally: "Diplomacy", peace: "Peace", truce: "Armistice", breach: "Treaty violation", fed: "Unification", exit: "Secession", unrest: "Unrest", reborn: "Restoration", trade: "Trade", blockade: "Naval blockade", hijack: "Hijacking", sabotage: "Sabotage", embargo: "Embargo", storm: "Routes disrupted", tradeclose: "Trade halted", mio: "★ Your country", nome: "New name", viewer: "Viewers' intervention", reazione: "The world reacts", attacco: "Impact", difesa: "Intercepted", rival: "Historic rivalry", nero: "Black market", plan: "Conquest plan", coal: "Coalition", leader: "In power", eq: "Cold war", end: "End of the season", epidemia: "Epidemic", nucleare: "Nuclear strike", leak: "Leak", attentato: "Assassination", scoperta: "Discovery" };
+  const KIT = { scienza: "Scienza", stretto: "Stretti", prezzo: "Mercati", secession: "Indipendenza", revolt: "Insurrezione", civil: "Guerra civile", merge: "Unione", coup: "Cambio di regime", boom: "Congiuntura favorevole", crisis: "Calamità", crisi: "Crisi di confine", rise: "Proclamazione", fall: "Collasso", election: "Elezioni", govcrisis: "Crisi di governo", war: "Guerra", ally: "Diplomazia", peace: "Pace", truce: "Armistizio", breach: "Violazione dei trattati", fed: "Unificazione", exit: "Secessione", unrest: "Disordini", reborn: "Restaurazione", trade: "Commercio", blockade: "Blocco navale", hijack: "Dirottamento", sabotage: "Sabotaggio", embargo: "Embargo", storm: "Rotte interrotte", tradeclose: "Commercio interrotto", mio: "★ Il tuo paese", nome: "Nuovo nome", viewer: "Intervento degli spettatori", reazione: "Il mondo reagisce", attacco: "Impatto", difesa: "Intercettato", rival: "Rivalità storica", nero: "Mercato nero", plan: "Piano di conquista", coal: "Coalizione", leader: "Al potere", eq: "Guerra fredda", end: "Fine della stagione", epidemia: "Epidemia", nucleare: "Attacco nucleare", leak: "Fuga di notizie", attentato: "Attentato", scoperta: "Scoperta" };
+  const KEN = { scienza: "Science", stretto: "Straits", prezzo: "Markets", secession: "Independence", revolt: "Uprising", civil: "Civil war", merge: "Union", coup: "Regime change", boom: "Windfall", crisis: "Calamity", crisi: "Border crisis", rise: "Proclamation", fall: "Collapse", election: "Elections", govcrisis: "Government crisis", war: "War", ally: "Diplomacy", peace: "Peace", truce: "Armistice", breach: "Treaty violation", fed: "Unification", exit: "Secession", unrest: "Unrest", reborn: "Restoration", trade: "Trade", blockade: "Naval blockade", hijack: "Hijacking", sabotage: "Sabotage", embargo: "Embargo", storm: "Routes disrupted", tradeclose: "Trade halted", mio: "★ Your country", nome: "New name", viewer: "Viewers' intervention", reazione: "The world reacts", attacco: "Impact", difesa: "Intercepted", rival: "Historic rivalry", nero: "Black market", plan: "Conquest plan", coal: "Coalition", leader: "In power", eq: "Cold war", end: "End of the season", epidemia: "Epidemic", nucleare: "Nuclear strike", leak: "Leak", attentato: "Assassination", scoperta: "Discovery" };
   // tempo di lettura: più lungo per i testi lunghi; Invio, → o un clic passano subito alla notizia dopo
   const readMs = (s) => Math.max(4500, Math.min(9000, 3000 + 45 * String(s || "").length));
   let newsNext = null;
@@ -363,7 +363,7 @@
     const n = $("#news"); n.classList.remove("hidden"); n.style.animation = "none"; void n.offsetWidth; n.style.animation = "";
     await z;
     if (e.kk && giroStop) { n.classList.add("hidden"); return; } // giro delle novità saltato mentre il globo si spostava
-    const col = e.type === "mio" || e.type === "viewer" || e.type === "reazione" || e.type === "difesa" || e.type === "end" ? "#ffd36b" : ["attacco", "nucleare", "attentato", "plan", "coal", "crisis", "epidemia", "war", "breach", "civil", "unrest", "blockade", "hijack", "sabotage", "embargo", "tradeclose"].includes(e.type) ? "#ff6b6b" : ["ally", "peace", "truce", "trade"].includes(e.type) ? "#7fc8ff" : "#ffd36b";
+    const col = e.type === "mio" || e.type === "viewer" || e.type === "reazione" || e.type === "difesa" || e.type === "end" ? "#ffd36b" : ["attacco", "nucleare", "attentato", "plan", "coal", "crisis", "crisi", "epidemia", "war", "breach", "civil", "unrest", "blockade", "hijack", "sabotage", "embargo", "tradeclose"].includes(e.type) ? "#ff6b6b" : ["ally", "peace", "truce", "trade"].includes(e.type) ? "#7fc8ff" : "#ffd36b";
     M.flash(ids, col, 2200 / speed);
     // missili e testate (Andrea 22/11: "molto più veri"): volo dal paese che lancia, impatto o intercettazione in volo;
     // la testata finisce col fungo atomico. Episodi vecchi senza "lancio": impatto da fuori campo, fungo subito
@@ -396,8 +396,10 @@
   // applica le differenze di un passo; se cambia l'elenco dei territori in gioco ricalcola i confinanti
   function applyPatch(patch) {
     const n0 = Object.keys(G.state.owner).length;
+    const crisi = G.state.crisi, round = G.state.round;
     P.apply(G.state, patch);
     if (Object.keys(G.state.owner).length !== n0) G.buildAdj();
+    if (window.GD_ADESSO && (crisi !== G.state.crisi || (crisi && round !== G.state.round))) window.GD_ADESSO.ridisegna();
   }
 
   // ---------- riproduzione ----------
@@ -1418,7 +1420,13 @@
         kids.push(el("h4", null, L("I tuoi interventi", "Your interventions")));
         const ul = el("ul", "splist");
         const ST = { coda: L("in attesa", "queued"), eseguito: L("in onda", "aired"), scartato: L("rimborsato", "refunded") };
-        for (const x of io.interventi) { const li = el("li"), T0 = INTV.TIPI[x.tipo]; li.append(el("span", null, T0 ? (EN ? T0.en : T0.it).split(":")[0] : x.tipo), el("span", null, ST[x.stato] || x.stato)); ul.append(li); }
+        // Andrea 23/11: l'esito resta sotto l'intervento anche dopo l'avviso.
+        for (const x of io.interventi) {
+          const li = el("li"), T0 = INTV.TIPI[x.tipo];
+          li.append(el("span", null, T0 ? (EN ? T0.en : T0.it).split(":")[0] : x.tipo), el("span", null, ST[x.stato] || x.stato));
+          if (x.esito) li.append(el("small", "esito-azione", T(x.esito)));
+          ul.append(li);
+        }
         kids.push(ul);
       }
       kids.push(...scommessaBox());

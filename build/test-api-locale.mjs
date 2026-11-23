@@ -82,13 +82,19 @@ ok(s === 400 && r.attesa, "cambio di paese troppo presto rifiutato");
 
 // turno dopo: FRA +3, eseguiti gli interventi della coda
 const ns = coda.coda.map((x) => x.n);
-U = Object.assign({}, U, { id: "S1E011", round: 11, at: new Date().toISOString(), crescita: { FRA: 3, DEU: -1 }, crescite: { S1E011: { FRA: 3, DEU: -1 } }, interventi: ns, premi: [{ n: coda.coda.find((x) => x.tipo === "spedizione").n, punti: 250 }] });
+// Andrea 23/11: il nome arriva al motore e l'esito ritorna al profilo.
+const sostegno = coda.coda.find((x) => x.tipo === "sostegno");
+ok(typeof sostegno.nome === "string" && sostegno.nome.length > 0, "nome dello spettatore in coda");
+const esitoSpettatore = "Reazione all'azione di Prova: il governo della Francia ringrazia: stabilità +5";
+U = Object.assign({}, U, { id: "S1E011", round: 11, at: new Date().toISOString(), crescita: { FRA: 3, DEU: -1 }, crescite: { S1E011: { FRA: 3, DEU: -1 } }, interventi: ns, esiti: [{ n: sostegno.n, it: esitoSpettatore }], premi: [{ n: coda.coda.find((x) => x.tipo === "spedizione").n, punti: 250 }] });
 const pA0 = (await api("io?id=" + A))[1]; // prima lettura: paga pronostico, interventi e premio
 ok(pA0.punti >= 250 + 100, "spedizione trovata: +250 (punti " + pA0.punti + ")");
 ok(pA0.esito && pA0.esito.giusto, "pronostico giusto: " + JSON.stringify(pA0.esito));
 [s, io] = await api("io?id=" + A);
 ok(io.punti === pA0.punti, "premi pagati una volta sola");
 const [, ioB] = await api("io?id=" + Bb), [, ioC] = await api("io?id=" + C);
+const iv = ioB.interventi.find((x) => x.n === sostegno.n);
+ok(iv && iv.stato === "eseguito" && iv.esito === esitoSpettatore, "esito salvato e restituito da /io");
 ok(ioB.adozione && ioB.adozione.dividendo === 45, "dividendo del paese adottato (ITA nell'impero FRA, +3): " + (ioB.adozione && ioB.adozione.dividendo));
 ok(ioB.adozione && ioB.adozione.nuove.includes("conquiste"), "missione conquiste fatta: " + (ioB.adozione && ioB.adozione.nuove));
 console.log(`     influenza: A ${io.influenza} · B ${ioB.influenza} · C ${ioC.influenza}`);
