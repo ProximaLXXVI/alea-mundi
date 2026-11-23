@@ -77,11 +77,18 @@
     nucleare: L("Nucleare", "Nuclear"), epidemia: L("Epidemia", "Epidemic"), golpe: L("Colpo di stato", "Coup"), guerracivile: L("Guerra civile", "Civil war"), blocco: L("Blocco totale", "Total blockade"),
     scudo: L("Scudo antimissile", "Missile shield"), ispettori: L("Ispettori", "Inspectors"), vaccino: L("Vaccino", "Vaccine"), ricostruzione: L("Ricostruzione", "Reconstruction"), alleanza: L("Alleanza imposta", "Forced alliance"),
   };
-  // azioni bonus (Andrea 17/11): seconda scheda, costano molto di più e fanno molto di più
+  // azioni raggruppate (Andrea 23/11, analisi del gioco: "24 azioni che si sovrappongono"): 4 gruppi su una pagina, dalla
+  // più economica alla più forte. Tolte dalla scelta quelle doppie (mercenari ≈ sostegno, opposizione ≈ disordini,
+  // tregua ≈ negoziati, fuga di notizie, denuncia): il server le sa ancora eseguire se erano già in coda
   const MALE_B = ["nucleare", "epidemia", "golpe", "guerracivile", "blocco"];
   const BENE_B = ["scudo", "ispettori", "vaccino", "ricostruzione", "alleanza"];
   const ATT = (k) => !!(INTV.ATTACCHI && INTV.ATTACCHI[k]); // azioni a tempo (missile, nucleare)
-  let scheda = "base";
+  const GRUPPI = [
+    { t: L("Rafforza", "Strengthen"), s: L("aiuta un paese a crescere e a difendersi", "help a country grow and defend itself"), c: "bene", k: ["aiuti", "sostegno", "vaccino", "scudo", "ricostruzione"] },
+    { t: L("Destabilizza", "Destabilise"), s: L("indebolisci un governo da dentro", "weaken a government from within"), c: "male", k: ["crisi", "epidemia", "golpe", "guerracivile"] },
+    { t: L("Guerra e pace", "War and peace"), s: L("accendi o spegni un conflitto: decidono i leader", "start or stop a conflict: the leaders decide"), c: "male", k: ["mediazione", "missile", "incidente", "ispettori", "alleanza", "nucleare"] },
+    { t: L("Commercio", "Trade"), s: L("rotte, contrabbando e blocchi", "routes, smuggling and blockades"), c: "male", k: ["sabotaggio", "contrabbando", "blocco"] },
+  ];
   const MALE = ["missile", "incidente", "crisi", "sabotaggio", "contrabbando", "fuga", "opposizione"];
   const BENE = ["sostegno", "aiuti", "tregua", "mediazione", "mercenari", "denuncia"];
   const bA = $("#bAgisci");
@@ -121,22 +128,14 @@
     const h = el("div", "aghead");
     h.append(el("h2", null, L("Cosa vuoi fare?", "What will you do?")), moneta(punti()));
     kids.push(h, el("p", "agsub", L("Scegli un'azione: il mondo reagirà a modo suo.", "Pick an action: the world will react in its own way.")));
-    // due schede: azioni normali e azioni bonus (più care, più forti)
-    const tabs = el("div", "agtabs"); tabs.setAttribute("role", "tablist");
-    for (const [k, t] of [["base", L("Azioni", "Actions")], ["bonus", "Bonus"]]) {
-      const b = el("button", "agtab" + (k === "bonus" ? " oro" : "")); if (k === "bonus") conIco(b, "stella", t); else b.textContent = t; b.type = "button"; b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(scheda === k));
-      b.onclick = () => { scheda = k; passo1(); };
-      tabs.append(b);
-    }
-    kids.push(tabs);
-    if (scheda === "bonus") kids.push(el("p", "agsub", L("Azioni pesanti: costano molto di più e cambiano la partita. Il mondo se le ricorda.", "Heavy actions: they cost much more and change the game. The world remembers them.")));
-    const gruppo = (tit, cls, lista) => {
-      kids.push(el("h3", "aggr " + cls, tit));
+    for (const gr of GRUPPI) {
+      const lista = gr.k.filter((k) => (ATT(k) ? live : !!INTV.TIPI[k])).sort((a, b) => costo(a) - costo(b));
+      if (!lista.length) continue;
+      const h3 = el("h3", "aggr " + gr.c); h3.append(document.createTextNode(gr.t + " "), el("small", null, gr.s));
+      kids.push(h3);
       const g = el("div", "aggrid");
       for (const k of lista) {
-        if (!ATT(k) && !INTV.TIPI[k]) continue;
-        if (ATT(k) && !live) continue;
-        const c = costo(k), b = el("button", "agcard " + cls); b.type = "button";
+        const c = costo(k), forte = MALE_B.includes(k) || BENE_B.includes(k), b = el("button", "agcard " + gr.c + (forte ? " forte" : "")); b.type = "button";
         b.append(icona(k, "agic"), el("b", null, NOME[k] || k), el("small", null, desc(k)), moneta(c));
         b.disabled = punti() < c;
         if (b.disabled) b.title = L(`Servono ${c} punti`, `You need ${c} points`);
@@ -144,9 +143,7 @@
         g.append(b);
       }
       kids.push(g);
-    };
-    if (scheda === "bonus") { gruppo(L("Colpisci", "Strike"), "male", MALE_B); gruppo(L("Aiuta", "Help"), "bene", BENE_B); }
-    else { gruppo(L("Colpisci", "Strike"), "male", MALE); gruppo(L("Aiuta", "Help"), "bene", BENE); }
+    }
     corpo.replaceChildren(...kids);
   }
 

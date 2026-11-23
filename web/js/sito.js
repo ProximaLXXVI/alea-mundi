@@ -1269,8 +1269,15 @@
     if (libera) kids.push(el("p", null, L("Modalità libera: gli interventi sono gratis e vanno in onda all'inizio dei prossimi round.", "Free play: interventions are free and air at the start of your next rounds.")));
     else if (!io) { kids.push(el("p", null, L("Presto potrai spendere i punti dei pronostici per cambiare la partita: sostenere un impero, fomentare disordini, sabotare una tratta, imporre una tregua.", "Soon you will spend your prediction points to change the game: back an empire, stir unrest, sabotage a route, impose a truce."))); body.replaceChildren(...kids); return; }
     else kids.push(el("p", null, L(`Sei ${io.nome}. Spendi i punti per cambiare la partita: l'intervento va in onda entro mezz'ora (al massimo ${io.max} ogni mezz'ora).`, `You are ${io.nome}. Spend points to change the game: your intervention airs within half an hour (max ${io.max} every half hour).`)));
+    // un solo posto per agire (Andrea 23/11): nel mondo live si agisce da "Agisci"; qui restano punti, interventi e
+    // classifica. Il modulo resta solo per la modalità libera ("Gioca tu")
+    if (!libera) {
+      const ag = el("button", "spok", L("Apri Agisci", "Open Act")); ag.type = "button";
+      ag.onclick = () => { const b = document.getElementById("bAgisci"); if (b) b.click(); };
+      if (io) kids.push(ag);
+    }
     const tipi = el("div", "sptipi");
-    for (const k in INTV.TIPI) {
+    if (libera) for (const k in INTV.TIPI) {
       const T = INTV.TIPI[k], b = el("button");
       b.type = "button"; b.append(EN ? T.en : T.it);
       if (!libera) b.append(B(String(T.costo)));
@@ -1279,8 +1286,8 @@
       b.onclick = () => { spTipo = k; spRender(false); };
       tipi.append(b);
     }
-    kids.push(tipi);
-    if (spTipo) {
+    if (libera) kids.push(tipi);
+    if (libera && spTipo) {
       const opts = bersagli(spTipo), sel = el("select");
       sel.setAttribute("aria-label", L("Bersaglio", "Target"));
       if (!opts.length) kids.push(el("p", "spmsg", INTV.TIPI[spTipo].due ? L("Nessuna guerra in corso adesso.", "No wars right now.") : L("Nessun bersaglio disponibile.", "No target available.")));

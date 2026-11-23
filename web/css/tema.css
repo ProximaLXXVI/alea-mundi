@@ -643,3 +643,7 @@ body:has(.fight:not(.hidden)) #adesso { bottom: 280px; max-height: calc(100vh - 
   #adesso .pscelta span { max-width: 90px; }
   body:has(.fight:not(.hidden)) #adesso { display: none; }
 }
+/* Agisci in 4 gruppi (23/11): sottotitolo del gruppo e azioni forti con il bordo d'oro */
+.aggr small { text-transform: none; letter-spacing: 0; font-weight: 400; opacity: 0.75; font-size: 11px; }
+.agcard.forte { border-color: rgba(255, 211, 107, 0.55); }
+@media (max-width: 760px) { .aggr small { display: none; } }
