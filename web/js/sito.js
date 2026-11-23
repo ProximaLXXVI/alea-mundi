@@ -291,14 +291,28 @@
     const ld = leaderLine(o);
     if (ld) c.append(el("div", "st ld", ld));
   }
-  function stage(n) {
+  function stage(n, compatto = false) {
     $("#fight").dataset.stage = String(n);
-    $("#stage").textContent = (EN ? ["", "I · Declaration of war", "II · Battle", "III · Outcome"] : ["", "I · Dichiarazione di guerra", "II · Battaglia", "III · Esito"])[n];
+    $("#stage").textContent = compatto ? (n === 1 ? L("Battaglia", "Battle") : L("Esito", "Outcome")) : (EN ? ["", "I · Declaration of war", "II · Battle", "III · Outcome"] : ["", "I · Dichiarazione di guerra", "II · Battaglia", "III · Esito"])[n];
   }
   // i dadi si confrontano a coppie (il più alto con il più alto): chi vince la coppia guadagna la differenza
   // righe di dadi: prima i 3 di ogni parte, poi quelli degli alleati (bordo tratteggiato, bandiera dell'alleato);
   // con la somma contano i 3 migliori: gli altri restano spenti
   const diceRows = (l) => Math.max(l.A.length + ((l.ax && l.ax.length) || 0), l.D.length + ((l.dx && l.dx.length) || 0));
+  // Nella diretta mostriamo soltanto i dadi dell'ultimo lancio che entrano nel punteggio.
+  function lancioDecisivo(l) {
+    const dadi = (base, extra = [], keep, alleati = []) => {
+      if (l.res.length) return { base: base.slice(0, l.res.length), extra: [], alleati: [] };
+      return {
+        base: base.filter((_, i) => !keep || keep[i]),
+        extra: extra.filter((_, i) => !keep || keep[base.length + i]),
+        alleati: alleati.filter((_, i) => i < extra.length && (!keep || keep[base.length + i])),
+      };
+    };
+    const a = dadi(l.A, l.ax, l.ka, l.ahelp), d = dadi(l.D, l.dx, l.kd, l.help);
+    const res = l.res.map((r, i) => r === "=" && l.val[i] ? "d" : r);
+    return { ...l, A: a.base, D: d.base, ax: a.extra, dx: d.extra, ahelp: a.alleati, help: d.alleati, ka: null, kd: null, res };
+  }
   function duelRows(l, upto, rolling, appena) {
     const box = $("#duels"); box.replaceChildren();
     const AA = [...l.A, ...(l.ax || [])], DD = [...l.D, ...(l.dx || [])];
@@ -404,8 +418,11 @@
 
   // ---------- riproduzione ----------
   // verdetto in tono formale, con i nomi di prima dell'esito
-  function verdict(o, wA, nA, nD) {
+  function verdict(o, wA, nA, nD, compatto = false) {
     const nWin = wA ? nA : nD, nLose = wA ? nD : nA, n = o.taken.length;
+    if (compatto && n && o.elim && !wA) {
+      return [L("Controffensiva", "Counteroffensive"), L("L’intero territorio dell’attaccante passa al difensore", "The defender takes all the attacker’s territory")];
+    }
     if (EN) {
       const what = n > 1 ? `${n} territories of ${nLose}` : n ? G.origName(o.taken[0]) : "";
       if (!n && o.hold) return ["Stalemate on the front", `${cap(nA)} wins the battle but the front holds`];
@@ -433,19 +450,20 @@
     return d;
   }
   // Andrea 23/11: entrambi i fronti hanno lanci e verdetto consultabili. La scelta cambia solo l'inquadratura.
-  const dadiFronte = (p) => {
-    const l = p.lanci.at(-1);
+  const dadiFronte = (p, compatto) => {
+    const ultimoLancio = p.lanci.at(-1);
+    const l = compatto ? lancioDecisivo(ultimoLancio) : ultimoLancio;
     const dx = [...l.D, ...(l.dx || [])], ax = [...l.A, ...(l.ax || [])];
     return L(`Dadi ${ax.join(" · ")} contro ${dx.join(" · ")}`, `Dice ${ax.join(" · ")} vs ${dx.join(" · ")}`);
   };
-  const voceFronte = (p) => {
+  const voceFronte = (p, compatto) => {
     const [a, d] = [NP(p.f.ao), NP(p.f.do)];
     const titolo = `${G.origName(p.f.a)} → ${G.origName(p.f.d)}`;
-    const [esito, testo] = verdict(p.out, p.out.win === p.f.ao, a, d);
-    return { a, d, titolo, esito, testo, dadi: dadiFronte(p) };
+    const [esito, testo] = verdict(p.out, p.out.win === p.f.ao, a, d, compatto);
+    return { a, d, titolo, esito, testo, dadi: dadiFronte(p, compatto) };
   };
-  function scegliFronte(passo) {
-    const fronti = [passo, passo.altroFronte], voci = fronti.map(voceFronte);
+  function scegliFronte(passo, compatto) {
+    const fronti = [passo, passo.altroFronte], voci = fronti.map((p) => voceFronte(p, compatto));
     const box = $("#frontiLive"), fight = $("#fight"), opzioni = el("div", "opzioni");
     const h = el("strong", null, L("Due fronti simultanei", "Two simultaneous fronts"));
     const dettaglio = el("p", null, L("Scegli il fronte da seguire.", "Choose a front to follow."));
@@ -471,7 +489,7 @@
     fight.classList.remove("hidden"); fight.classList.add("fronti-scelta");
     return {
       async avvia() {
-        await Promise.race([click, W(3200)]);
+        await Promise.race([click, W(compatto ? 1500 : 3200)]);
         fase = "dadi"; fight.classList.remove("fronti-scelta"); seleziona(indice);
         pulsanti.forEach((b, i) => {
           b.disabled = true;
@@ -491,12 +509,13 @@
     };
   }
   async function playFight(passo) {
-    const doppio = passo.altroFronte ? scegliFronte(passo) : null;
+    const compatto = inDiretta();
+    const doppio = passo.altroFronte ? scegliFronte(passo, compatto) : null;
     const { p, altro, voci } = doppio ? await doppio.avvia() : { p: passo };
     const f = p.f, l = p.lanci[p.lanci.length - 1];
     const help = (l.help && l.help.length) || 0;
     // I · dichiarazione di guerra
-    stage(1);
+    stage(1, compatto);
     $("#fight").classList.remove("hidden");
     fightOther = { a: f.ao, d: f.do };
     card("#cardA", f.ao, true, l.ma, (l.ahelp && l.ahelp.length) || 0); card("#cardD", f.do, false, l.md, help);
@@ -508,12 +527,18 @@
     M.setFight({ a: f.a, d: f.d });
     if (window.GD_FX) window.GD_FX.inizio(f.a, f.d, { vinceA: p.out && p.out.win === f.ao }); // artiglieria, armata e fumo sul fronte (web/js/battaglia.js): l'esito è già noto e la scena lo racconta
     const inquadratura = f.locale ? [f.a, f.d] : [...G.takeBlock(f.a, f.ao), ...G.takeBlock(f.d, f.do)];
-    await fuoco(inquadratura, REDUCE ? 0 : 1100 / speed, { top: 80, bottom: window.innerWidth < 760 ? 300 : 280, maxZoom: 14 });
-    await W(2800); // tempo per leggere bandiere e casus belli
-    // II · battaglia
-    stage(2);
-    for (let i = 0; i < p.lanci.length; i++) await battle(p.lanci[i], i === p.lanci.length - 1);
-    await W(1800); // tempo per leggere il punteggio
+    await fuoco(inquadratura, REDUCE ? 0 : (compatto ? 650 : 1100) / speed, { top: 80, bottom: window.innerWidth < 760 ? 300 : 280, maxZoom: 14 });
+    if (compatto) {
+      if (!REDUCE) await W(300);
+      const decisivo = lancioDecisivo(l);
+      duelRows(decisivo, diceRows(decisivo), false);
+      tally(decisivo, true);
+    } else {
+      await W(2800);
+      stage(2);
+      for (let i = 0; i < p.lanci.length; i++) await battle(p.lanci[i], i === p.lanci.length - 1);
+      await W(1800);
+    }
     // III · esito (nomi presi prima: chi vince può ereditare il nome dell'impero sconfitto)
     const nA = NP(f.ao), nD = NP(f.do);
     const o = p.out, wA = o.win === f.ao, nLose = wA ? nD : nA;
@@ -525,24 +550,29 @@
     if (window.GD_FX) window.GD_FX.esito({ taken: o.taken, vinto: wA, elim: o.elim });
     const fb = $("#fight"); fb.classList.remove("colpo"); void fb.offsetWidth; fb.classList.add("colpo"); // il verdetto arriva con un colpo secco
     $("#cardA").classList.add(wA ? "win" : "lose"); $("#cardD").classList.add(wA ? "lose" : "win");
-    const [vh, vs] = verdict(o, wA, nA, nD);
-    $("#vHead").textContent = vh; $("#vSub").textContent = vs;
-    lastInfo = vh + " — " + vs;
-    say(vh + ". " + vs);
-    stage(3);
+    const [vh, vs] = verdict(o, wA, nA, nD, compatto);
+    const vincitore = wA ? nA : nD;
+    const intestazione = compatto
+      ? L(`Vittoria per ${vincitore}`, `${cap(vincitore)} wins`)
+      : vh;
+    $("#vHead").textContent = intestazione; $("#vSub").textContent = vs;
+    lastInfo = intestazione + " — " + vs;
+    say(intestazione + ". " + vs);
+    stage(3, compatto);
     if (doppio) {
       doppio.esiti();
       for (const v of voci) {
         roundLog.f.push([cap(v.a), cap(v.d), `${v.titolo}. ${v.dadi}. ${v.testo}`]);
-        feed(G.state.round, [B(v.titolo), ` · ${v.esito} · ${v.dadi}`]);
+        feed(G.state.round, [B(v.titolo), ` · ${compatto ? v.testo : v.esito} · ${v.dadi}`]);
       }
     } else {
       roundLog.f.push([cap(nA), cap(nD), vs]);
-      feed(G.state.round, [B(cap(nA)), SPADE(), B(cap(nD)), o.taken.length ? (wA ? L(" · annessione", " · annexation") : L(" · controffensiva", " · counteroffensive")) : o.hold ? L(" · stallo al fronte", " · stalemate") : L(" · offensiva respinta", " · offensive repelled")]);
+      if (compatto) feed(G.state.round, [B(cap(nA)), SPADE(), B(cap(nD)), ` · ${vs}`]);
+      else feed(G.state.round, [B(cap(nA)), SPADE(), B(cap(nD)), o.taken.length ? (wA ? L(" · annessione", " · annexation") : L(" · controffensiva", " · counteroffensive")) : o.hold ? L(" · stallo al fronte", " · stalemate") : L(" · offensiva respinta", " · offensive repelled")]);
     }
     if (o.elim) feed(G.state.round, [B(cap(EN ? nLose : G.sog(nLose))), EN ? " capitulates" : G.plur(nLose) ? " capitolano" : " capitola"], "ev");
     updateBoard(); setMeta();
-    await W(doppio ? 5100 : 3500);
+    await W(compatto ? (doppio ? 3600 : 2300) : (doppio ? 5100 : 3500));
     for (const x of esiti) {
       await mioDopo(x);
       for (const e of (x.dip || []).filter((d) => !d.minor)) { roundLog.e.push(T(e.text)); feed(G.state.round, [T(e.text)], "ev"); await news(e, 3000); }
@@ -553,7 +583,7 @@
     $("#fight").classList.add("hidden");
     M.setFight(null);
     if (window.GD_FX) window.GD_FX.stop();
-    await W(500);
+    await W(compatto ? 150 : 500);
   }
   // interventi degli spettatori: in onda prima dei round
   async function playSpettatori(p) {
@@ -953,14 +983,15 @@
     if (!m.patch) return;
     if (p.k === "scontro") {
       if (p.altroFronte) {
-        const voci = [p, p.altroFronte].map(voceFronte);
+        const voci = [p, p.altroFronte].map((f) => voceFronte(f, true));
         applyPatch(p.patch);
-        for (const v of voci) feed(G.state.round, [B(v.titolo), ` · ${v.esito} · ${v.dadi}`]);
+        for (const v of voci) feed(G.state.round, [B(v.titolo), ` · ${v.testo} · ${v.dadi}`]);
         return;
       }
-      const nA = cap(NP(p.f.ao)), nD = cap(NP(p.f.do)), o = p.out;
+      const nA = NP(p.f.ao), nD = NP(p.f.do), o = p.out;
+      const [, esito] = verdict(o, o.win === p.f.ao, nA, nD, true);
       applyPatch(p.patch);
-      feed(G.state.round, [B(nA), SPADE(), B(nD), o.taken.length ? (o.win === p.f.ao ? L(" · annessione", " · annexation") : L(" · controffensiva", " · counteroffensive")) : o.hold ? L(" · stallo al fronte", " · stalemate") : L(" · offensiva respinta", " · offensive repelled")]);
+      feed(G.state.round, [B(cap(nA)), SPADE(), B(cap(nD)), ` · ${esito}`]);
       return;
     }
     applyPatch(p.patch);
