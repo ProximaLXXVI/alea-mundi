@@ -71,7 +71,8 @@
     if (!grandi.length) return [];
     const out = [], TE = window.GD_TECH;
     // scienza e spazio: la tecnologia più avanzata di uno dei paesi più avanzati
-    if (TE) {
+    // se nel turno c'è una scoperta vera del motore (js/tecnica.js) la racconta la cronaca; qui niente doppioni
+    if (TE && !(st.chron || []).some((c) => c.k === "scienza" && c.r >= r - 4)) {
       const av = grandi.map((o) => ({ o, l: TE.livello(o) })).sort((a, b) => b.l - a.l).slice(0, 6);
       const x = pick(av), fatte = TE.di(x.o).filter((t) => t.fatto && TECNO[t.k]), t = fatte[fatte.length - 1];
       if (t) out.push({ k: ["stazione", "luna", "satelliti", "gps"].includes(t.k) ? "spazio" : "scienza", o: x.o, t: `${cap(SOG(x.o))} ${EN ? TECNO[t.k] : VB(x.o, TECNO[t.k], TECNO[t.k].replace(/^(\S+)/, (w) => PLUR[w] || w))}.` });

@@ -151,7 +151,7 @@
   const IDEO1 = { liberale: "liberal", conservatore: "conservative", socialdemocratico: "social democratic", nazionalista: "nationalist", comunista: "communist", islamista: "Islamist", militare: "military", monarchico: "monarchist" };
   const GOV = { "Repubblica democratica": "Democratic republic", "Repubblica federale": "Federal republic", "Monarchia costituzionale": "Constitutional monarchy", "Monarchia assoluta": "Absolute monarchy", "Repubblica islamica": "Islamic republic", "Emirato islamico": "Islamic emirate", "Partito unico comunista": "Communist one-party state", "Regime autoritario": "Authoritarian regime", "Giunta militare": "Military junta" };
   const FORT = {
-    "Età dell'oro": "Golden age", "Sostegno degli spettatori": "Viewers' support", "Disordini fomentati": "Stirred unrest", "Boom economico": "Economic boom", "Riforma militare": "Military reform", "Scoperta del petrolio": "Oil discovered",
+    "Età dell'oro": "Golden age", "Sostegno degli spettatori": "Viewers' support", "Rifornimenti lontani": "Distant supply lines", "Ciclone": "Cyclone", "Epidemia": "Epidemic", "Disordini fomentati": "Stirred unrest", "Boom economico": "Economic boom", "Riforma militare": "Military reform", "Scoperta del petrolio": "Oil discovered",
     "Mobilitazione generale": "General mobilisation", "Svolta tecnologica": "Technological breakthrough", "Aiuti internazionali": "International aid",
     Epidemia: "Epidemic", Carestia: "Famine", "Crisi economica": "Economic crisis", Terremoto: "Earthquake", "Scandalo di Stato": "State scandal",
     "Ammutinamento nell'esercito": "Army mutiny", "Crollo della valuta": "Currency collapse", "Siccità": "Drought", "Nuova dinastia": "New dynasty", "Scandalo a corte": "Court scandal",

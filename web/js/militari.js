@@ -92,6 +92,18 @@
     const key = (st.total || 0) + "|" + st.round;
     if (key === milKey) return mil;
     const out = [], visti = new Set();
+    if (Array.isArray(st.rif)) {
+      for (const x of st.rif) {
+        if (out.length >= 6) break;
+        if (G.isSig && !G.isSig(x.o) && !G.isSig(x.q)) continue;
+        if (!G.ownedBy(x.o).length || !G.ownedBy(x.q).length || !CEN[x.da]) continue;
+        const cc = CEN[x.da], gradi = d3.geoDistance(cc, x.a) / rad;
+        if (gradi < 0.5) continue;
+        out.push({ id: x.o + "|" + x.q, s: x.o, da: cc, a: x.a, gradi, terra: gradi < 14, lontano: x.km >= 3500, gi: d3.geoInterpolate(cc, x.a) });
+      }
+      milKey = key; mil = out;
+      return out;
+    }
     for (const o of G.owners ? G.owners() : []) for (const q of G.wars ? G.wars(o) : []) {
       const k = String(o) < String(q) ? o + "|" + q : q + "|" + o;
       if (visti.has(k)) continue; visti.add(k);
@@ -138,7 +150,7 @@
       X.globalAlpha = A0;
       X.strokeStyle = "rgba(18,22,10,0.25)"; X.lineWidth = 2.2; linea(m.gi, n, 0, 1); // bordo scuro: si legge su ogni terreno
       X.setLineDash([3, 7]); X.lineDashOffset = reduce ? 0 : -(now / 70) % 10;
-      X.strokeStyle = "rgba(196,210,128,0.5)"; X.lineWidth = 1.1; linea(m.gi, n, 0, 1);
+      X.strokeStyle = m.lontano ? "rgba(255,170,90,0.6)" : "rgba(196,210,128,0.5)"; X.lineWidth = 1.1; linea(m.gi, n, 0, 1);
       X.setLineDash([]); X.lineDashOffset = 0;
       if (reduce) continue;
       const sem = semeDi(m.id);

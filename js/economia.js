@@ -175,6 +175,45 @@
       }
     },
 
+    // ---------- rifornimenti delle guerre (Andrea 23/11, analisi: "le rotte militari sono solo grafica") ----------
+    // Per ogni guerra: dalla capitale al punto del fronte più vicino. Fronte lontano = rifornimenti lunghi: oltre 3.500 km
+    // forza −4%, oltre 6.000 km −8% (con l'aviazione civile la metà: ponte aereo). Il globo disegna queste linee
+    // (state.rif, le più importanti) e la scheda mostra il malus. Una guerra senza fronte di terra non ha linea.
+    rollRifornimenti() {
+      const st = this.state, own = st.owner, r = st.round, LAB = "Rifornimenti lontani";
+      st.mods = st.mods || {};
+      if (!st.dip) { delete st.rif; return; }
+      const out = [], peggio = {};
+      for (const k in st.dip) {
+        if (st.dip[k].t !== "war") continue;
+        const i = k.indexOf("|"), a = k.slice(0, i), b = k.slice(i + 1);
+        if (!this.ownedBy(a).length || !this.ownedBy(b).length) continue;
+        for (const [s, n] of [[a, b], [b, a]]) {
+          const cap = this.capital(s), cc = cap && CEN[cap];
+          if (!cc) continue;
+          let best = null, bd = Infinity;
+          for (const x of this.ownedBy(s)) {
+            if (!CEN[x]) continue;
+            for (const d of this.adj[x] || []) if (own[d] === n && CEN[d]) { const m = [(CEN[x][0] + CEN[d][0]) / 2, (CEN[x][1] + CEN[d][1]) / 2], dd = kmLL(cc, m); if (dd < bd) { bd = dd; best = m; } }
+          }
+          if (!best) continue;
+          const km0 = Math.round(bd);
+          out.push({ o: s, q: n, da: cap, a: [Math.round(best[0] * 100) / 100, Math.round(best[1] * 100) / 100], km: km0 });
+          peggio[s] = Math.max(peggio[s] || 0, km0);
+        }
+      }
+      // malus: si toglie quello vecchio e si rimette se la guerra lontana continua
+      for (const o of Object.keys(st.mods)) if (st.mods[o].some((x) => x.label === LAB)) { st.mods[o] = st.mods[o].filter((x) => x.label !== LAB); if (!st.mods[o].length) delete st.mods[o]; }
+      for (const o in peggio) {
+        const km0 = peggio[o];
+        if (km0 < 3500) continue;
+        let m = km0 > 6000 ? 0.92 : 0.96;
+        if (this.tecHa && this.tecHa(o, "aereo")) m = 1 - (1 - m) / 2;
+        (st.mods[o] = st.mods[o] || []).push({ m, until: r, label: LAB });
+      }
+      // per il globo: prima le guerre delle grandi potenze, al massimo 24 linee
+      st.rif = out.sort((x, y) => (this.isSig(y.o) ? 1 : 0) + (this.isSig(y.q) ? 1 : 0) - (this.isSig(x.o) ? 1 : 0) - (this.isSig(x.q) ? 1 : 0)).slice(0, 24);
+    },
     ecoOn() { const E = this.ev(); return !!(E.on && E.economy); },
     eco() { const st = this.state; return st.eco || (st.eco = { r: [], seq: 1, of: {} }); },
     // stato di una tratta in questo round: "ok" | "guerra" (capi in guerra) | tipo del blocco ("blocco", "embargo"…)
@@ -475,6 +514,7 @@
     },
     rollTrade(ev) {
       this.rollCicloni(ev);
+      this.rollRifornimenti();
       const st = this.state, own = st.owner, r = st.round, e = this.eco();
       e.of = e.of || {};
       for (const k of Object.keys(e.of)) if (e.of[k].until < r) delete e.of[k];
