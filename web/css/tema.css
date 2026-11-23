@@ -705,3 +705,10 @@ body:has(.fight:not(.hidden)) #adesso { bottom: 280px; max-height: calc(100vh - 
 .boshare { display: inline-flex; align-items: center; gap: 6px; margin: 10px auto 0; padding: 7px 14px; border-radius: 999px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.07); color: var(--text); font: 600 13px var(--sans); cursor: pointer; }
 .boshare svg { width: 15px; height: 15px; }
 #bollettino .box { display: flex; flex-direction: column; }
+
+/* "Altri giochi" nel menu: Gioca tu e La tua potenza in una voce sola (23/11) */
+.menux .altri > button, .menux .altri > a { width: 100%; box-sizing: border-box; margin-top: 10px; }
+.menux .altri > summary { list-style: none; cursor: pointer; text-align: center; padding: 10px; border-radius: 12px; border: 1px dashed var(--line); color: var(--muted); font: 600 14px var(--sans); }
+.menux .altri > summary::-webkit-details-marker { display: none; }
+.menux .altri > summary::after { content: " ▾"; }
+.menux .altri[open] > summary::after { content: " ▴"; }

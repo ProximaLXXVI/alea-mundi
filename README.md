@@ -65,7 +65,7 @@ node armoria-bundle.js && node armoria-bbox.js    # Armoria (serve build/armoria
 node anteprima-db.js 16    # bandiere degli stati nati in una partita simulata → build/shots/bandiere-db.png
 ```
 Regioni e stati non riconosciuti: `build/regioni.js` (una riga per regione).
-Test automatici: `node test.js`, `node test2.js` (screenshot in `build/shots`), `node prof.js` (fluidità), `node sim.js 3 1` (partite simulate).
+Prove: `node build/test-live.js` (mondo live: stagioni intere, reazione del mondo), `node build/test-episodio.js 60` (gli episodi si ricostruiscono dalle differenze, anche a fine stagione), `node build/test-api-locale.mjs` (funzioni degli spettatori con un D1 finto su SQLite), `node build/sim.js 3 1` (partite simulate).
 
 ## Struttura
 - `index.html` — interfaccia e stile

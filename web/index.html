@@ -46,8 +46,11 @@
     <button type="button" role="tab" class="tab spt" data-pane="spect" id="tabSpect" data-ico="coppa" aria-controls="spect" aria-selected="false">Spettatori</button>
   </div>
   <div class="menux" id="menuX">
-    <button type="button" id="mFree" data-ico="dado">Gioca tu</button>
-    <a href="potenza.html" id="mPot" data-ico="spade">La tua potenza</a>
+    <!-- altri modi di giocare, fuori dal mondo live (analisi 23/11): una voce sola che si apre -->
+    <details class="altri" id="mAltri"><summary id="mAltriS">Altri giochi</summary>
+      <button type="button" id="mFree" data-ico="dado">Gioca tu</button>
+      <a href="potenza.html" id="mPot" data-ico="spade">La tua potenza</a>
+    </details>
     <button type="button" class="lang" id="bLang" aria-label="Switch to English">EN</button>
   </div>
   <div class="panes">

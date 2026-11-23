@@ -8,9 +8,14 @@
     const s = G.settings;
     const inizio = P.clone(G.state);
     const passi = [];
+    // ogni differenza parte dallo stato dopo il passo registrato prima (non da una copia fatta all'inizio del passo):
+    // così entra anche quello che il motore cambia tra un passo e l'altro (scelta dello scontro, dati creati al primo uso
+    // come state.pol). Prima la prima mezz'ora di una partita nuova non si ricostruiva (build/test-episodio.js, 23/11)
+    let base = P.clone(G.state), base0 = base;
+    const differenza = () => { const d = P.diff(base, G.state); base0 = base; base = P.clone(G.state); return d; };
     if (opt && opt.pre) {
-      const prima = P.clone(G.state), eventi = opt.pre() || [];
-      if (eventi.length) passi.push({ k: "spettatori", eventi, patch: P.diff(prima, G.state) });
+      const eventi = opt.pre() || [];
+      if (eventi.length) passi.push({ k: "spettatori", eventi, patch: differenza() });
     }
     const r0 = G.state.round;
     for (let r = 0; r < round && !G.state.over; r++) {
@@ -31,14 +36,13 @@
         }
       }
       if (!G.state.over) {
-        const prima = P.clone(G.state);
         const eventi = G.endRound();
-        passi.push({ k: "fineRound", round: G.state.round - 1, eventi, patch: P.diff(prima, G.state) });
+        passi.push({ k: "fineRound", round: G.state.round - 1, eventi, patch: differenza() });
       }
     }
     // uno scontro: dadi (i pareggi si rilanciano), esito, passo registrato con le sole differenze
     function gioca(f) {
-      const prima = P.clone(G.state), lanci = [];
+      const lanci = [];
       let res;
       for (;;) {
         res = G.roll(f);
@@ -52,10 +56,12 @@
         f: { a: f.a, d: f.d, ao: f.ao, do: f.do, breach: f.breach || undefined, why: f.why || undefined, bis: f.bis || undefined, altro: f.altro || undefined },
         lanci, // tutti i lanci (i pareggi si rilanciano): l'ultimo è quello che conta
         out: { win: out.win, lose: out.lose, taken: out.taken, prev: out.prev, elim: out.elim, asc: out.asc, dip: out.dip, fall: out.fall || undefined, hold: out.hold },
-        patch: P.diff(prima, G.state),
+        patch: differenza(),
       });
       return out;
     }
+    // cambi dopo l'ultimo passo (fine della partita: contatori) dentro l'ultimo passo, così lo stato finale si ricostruisce
+    if (passi.length && Object.keys(P.diff(base, G.state)).length) passi[passi.length - 1].patch = P.diff(base0, G.state);
     const ov = G.state.over;
     // tipo di finale (js/potenze.js): impero universale, pace universale, equilibrio delle potenze (podio)
     const fine = ov ? { vincitore: ov.winner, nome: G.name(ov.winner), round: ov.round, tipo: ov.kind || "impero", podio: ov.podio ? ov.podio.map((o) => ({ o, nome: G.name(o) })) : undefined } : null;

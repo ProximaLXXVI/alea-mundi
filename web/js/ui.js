@@ -61,6 +61,7 @@
   new MutationObserver(() => { titolo(); if (document.querySelector(".tab[aria-selected='true']") && !aperto()) apri(true); })
     .observe($("#side .tabs"), { subtree: true, attributes: true, attributeFilter: ["aria-selected"] });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && aperto()) { e.stopPropagation(); apri(false); } }, true);
+  if (EN) $("#mAltriS").textContent = "More games";
   if (EN) { conIco($("#mFree"), "dado", "Play yourself"); conIco($("#mPot"), "spade", "Your power"); $("#sideBack").setAttribute("aria-label", "Back"); $("#sideX").setAttribute("aria-label", "Close the menu"); }
   titolo();
 
