@@ -572,6 +572,8 @@
     if (diretta && !diretta.bersagli) { confermaContesto(ctx, diretta, []); return true; }
     if (!box) crea();
     corpo.dataset.passo = "contesto";
+    const dettagli = dettagliMappa.get(ctx);
+    if (dettagli) delete dettagli.scelti;
     const h = el("div", "aghead");
     h.append(el("h2", null, G.name(ctx.o)), moneta(punti()));
     const figli = [h];
@@ -646,7 +648,10 @@
   function confermaContesto(ctx, azione, scelti) {
     if (!box) crea();
     corpo.dataset.passo = "contesto-conferma";
-    const { coinvolti, effetto } = azione.anteprima(ctx);
+    let dettagli = dettagliMappa.get(ctx);
+    if (!dettagli) { dettagli = {}; dettagliMappa.set(ctx, dettagli); }
+    dettagli.scelti = scelti.slice();
+    const { coinvolti, effetto, bandiera } = azione.anteprima(ctx);
     const paesi = [...new Set([...(coinvolti || []), ...scelti])].filter((o) => o != null);
     const costoAzione = azione.costo(ctx), titolo = azione.titolo(ctx);
     const h = el("div", "aghead");
@@ -687,9 +692,68 @@
       if (u.pronto()) invia();
       else u.richiedi(invia);
     };
-    corpo.replaceChildren(h, el("p", "agsub", paesi.map((o) => G.name(o)).join(" · ")), el("p", "agsub", effetto), messaggio, ok, modifica);
+    const dettagliAnteprima = [el("p", "agsub", paesi.map((o) => G.name(o)).join(" · ")), el("p", "agsub", effetto)];
+    if (bandiera) {
+      const img = el("img", "flag");
+      img.alt = L("Anteprima bandiera comune", "Common flag preview"); img.src = bandiera; img.width = 40; img.height = 27;
+      dettagliAnteprima.push(img);
+    }
+    corpo.replaceChildren(h, ...dettagliAnteprima, messaggio, ok, modifica);
     box.classList.remove("hidden");
     ok.focus();
+  }
+
+
+  // Costi del contratto server/proposte.js. Usa il modulo condiviso quando presente.
+  const tariffeProposte = { coalizione: [60, 15, 6], patto: [40, 10, 6], unione: [150, 30, 5] };
+  const nomiProposte = {
+    coalizione: L("Proponi coalizione", "Propose coalition"),
+    patto: L("Proponi patto difensivo", "Propose defence pact"),
+    unione: L("Proponi unione", "Propose union"),
+  };
+  function datiProposta(ctx) {
+    let dati = dettagliMappa.get(ctx);
+    if (!dati) { dati = {}; dettagliMappa.set(ctx, dati); }
+    return dati;
+  }
+
+  for (const [tipo, [base, perPaese, max]] of Object.entries(tariffeProposte)) {
+    const unione = tipo === "unione";
+    registra({
+      id: "proposta-" + tipo, gruppo: "diplomazia",
+      quando: (c) => !c.volo && !sullaRotta(c) && (!unione || G.allies(c.o).length >= 2),
+      titolo: () => nomiProposte[tipo],
+      costo(c) {
+        const n = Math.max(unione ? 2 : 1, datiProposta(c).scelti?.length || 0);
+        return window.GD_PROPOSTE?.costo?.(tipo, n) ?? base + perPaese * n;
+      },
+      anteprima(c) {
+        const scelti = datiProposta(c).scelti || [];
+        if (unione && scelti.length) {
+          const p = G.POT?.idoneaUnione?.([c.o, ...scelti]);
+          return { coinvolti: [c.o, ...scelti], effetto: p?.ok ? p.nome + " · " + p.territori.length + L(" territori", " territories") :
+            p?.motivo || L("I governi valuteranno la fusione", "The governments will consider merging"), bandiera: p?.bandiera };
+        }
+        return { coinvolti: [c.o], effetto: tipo === "coalizione" ?
+          L("Gli inviti partono insieme. Ogni governo risponde al prossimo turno utile.", "All invitations go out together. Each government replies on the next available turn.") :
+          L("Se accettano, i governi si difendono a vicenda quando un membro viene attaccato.", "If they agree, the governments defend one another when a member is attacked.") };
+      },
+      bersagli: { multipli: true, max },
+      async conferma(ctx, scelti) {
+        if (unione) {
+          const p = G.POT?.idoneaUnione?.([ctx.o, ...scelti]);
+          if (p && !p.ok) throw new Error(p.motivo);
+        }
+        const dati = datiProposta(ctx), u = U(), da = capOf(ctx.o);
+        const invitati = scelti.map((o) => capOf(o));
+        if (!da || invitati.some((i) => !i)) throw new Error(L("Un paese non è più disponibile", "A country is no longer available"));
+        const chiavi = (dati.chiaviProposte ||= new Map()), k = [tipo, da, ...invitati.slice().sort()].join("|");
+        if (!chiavi.has(k)) chiavi.set(k, crypto.randomUUID());
+        const res = await u.api("proposta", { id: u.id, chiave: chiavi.get(k), tipo, da, invitati });
+        if (!res?.ok) throw new Error(res?.errore || L("Proposta non inviata", "Proposal not sent"));
+        return { ...res, stato: res.proposta?.stato === "partita" ? "accettato" : "inviata" };
+      },
+    });
   }
 
   window.AM_AZIONI = Object.assign(window.AM_AZIONI || {}, { registra, apri: apriContesto });

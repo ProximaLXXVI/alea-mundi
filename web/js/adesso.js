@@ -39,6 +39,7 @@
     const metti = () => { box.classList.toggle("chiuso", chiuso); apri.textContent = chiuso ? L(`mostra (${lista ? lista.children.length : 0})`, `show (${lista ? lista.children.length : 0})`) : L("nascondi", "hide"); apri.setAttribute("aria-expanded", String(!chiuso)); };
     head.onclick = () => { chiuso = !chiuso; try { localStorage.setItem("alea.adesso", chiuso ? "chiuso" : "aperto"); } catch (e) { /* niente */ } metti(); };
     box.metti = metti;
+    box.apriEsito = () => { chiuso = false; metti(); };
     const b = el("button", "lancia"); b.append(ICO("missile"), L("Lancia un missile", "Launch a missile")); b.type = "button"; b.onclick = scegli;
     head.append(b);
     lista = el("ul"); msg = el("div", "msg");
@@ -65,8 +66,9 @@
       li.append(tastoVolo(L("Riprova", "Retry"), async () => { await window.AM_UTENTE.load(); aggiorna(); }, "dif"));
       lista.append(li); box.metti(); return;
     }
-    crisiAperte();
     esitoPersonale();
+    crisiAperte();
+    mostraProposte();
     missioneDifesa();
     pronostico();
     accelera();
@@ -128,16 +130,136 @@
     colpito: L("bersaglio colpito", "target hit"), intercettato: L("intercettato", "intercepted"),
     fermo: L("lancio annullato", "launch cancelled"), rifiutato: L("intervento rifiutato", "action refused"),
   };
+
+  const STATI_INVITO = {
+    attesa: L("In attesa", "Pending"), si: L("Ha accettato", "Accepted"), no: L("Ha rifiutato", "Declined"),
+  };
+  let proposte = [], proponenti = new Set(), sequenzaReplay = 0, esitoMostrato = null;
+  const orarioAzione = (v) => typeof v === "number" ? v : Date.parse(v);
+  const esitoLancio = (x) => [x.esito, x.stato].find((e) => ["colpito", "intercettato"].includes(e));
+  const idLancio = (x) => "lancio:" + x.n;
+  const TERRITORIO = (id) => G.state?.owner[id] != null;
+  const TITOLI_DIP = {
+    coalizione: L("Coalizione", "Coalition"), patto: L("Patto difensivo", "Defence pact"), unione: L("Unione", "Union"),
+  };
+
+  function aggiornaInviti() {
+    const da = new Map();
+    for (const p of proposte) {
+      if (p.da == null || p.tipo === "unione" || p.stato === "fallita") continue;
+      if (!da.has(p.da)) da.set(p.da, new Map());
+      for (const x of p.invitati) if (!da.get(p.da).has(x.o)) da.get(p.da).set(x.o, x);
+    }
+    for (const o of proponenti) if (!da.has(o)) window.GD_FX?.inviti(o, []);
+    for (const [o, inv] of da) window.GD_FX?.inviti(o, [...inv.values()]);
+    proponenti = new Set(da.keys());
+  }
+
+  function rivediProposta(p) {
+    const fx = window.GD_FX;
+    if (!fx || p.da == null) return;
+    if (p.tipo === "unione" && p.stato === "partita") {
+      const membri = [p.da, ...p.invitati.filter((i) => i.stato === "si").map((i) => i.o)];
+      const nuovo = Object.entries(G.state?.nations || {}).find(([o, n]) => G.ownedBy(o).length &&
+        membri.every((m) => (n.parts || []).some(({ o: a }) => a === m)));
+      if (nuovo) {
+        const [o] = nuovo;
+        fx.vista(o);
+        fx.unione({ membri, nome: G.name(o), bandiera: G.flagSrc(o) });
+        return;
+      }
+    }
+    fx.vista(p.da);
+    fx.inviti(p.da, p.invitati);
+    setTimeout(aggiornaInviti, 4500);
+  }
+
+  function mostraProposte() {
+    for (const p of proposte.slice(0, 4)) {
+      const li = el("li", "piano"), riga = el("div", "riga");
+      const stato = p.stato === "partita" ? L("Partita", "Formed") : p.stato === "fallita" ? L("Rifiutata", "Declined") : L("Inviti in attesa", "Invites pending");
+      riga.append(el("b", null, TITOLI_DIP[p.tipo]), document.createTextNode(` · ${nomeO(p.da)} · ${stato}`));
+      li.append(riga);
+      for (const i of p.invitati) {
+        const r = el("div", "esito", `${nomeO(i.o)} · ${STATI_INVITO[i.stato] || STATI_INVITO.attesa}`);
+        if (i.motivo) r.append(document.createTextNode(" · " + i.motivo));
+        li.append(r);
+      }
+      const b = tastoVolo(L("Rivedi sul globo", "Replay on the globe"), () => rivediProposta(p), "dif");
+      li.append(b); lista.append(li);
+    }
+  }
+
+  function rivediAzione(x) {
+    const fx = window.GD_FX, esito = esitoLancio(x);
+    if (!fx) return;
+    const destinazione = x.a && (G.state?.owner[x.a] ?? x.a);
+    if (esito && ["missile", "nucleare"].includes(x.tipo)) {
+      fx.vista(destinazione);
+      if (!x.da) { fx.lancio(null, x.a, x.tipo, esito === "colpito"); return; }
+      const id = "replay:" + (++sequenzaReplay), parte = Date.now(), durata = esito === "intercettato" ? 1600 : 2200;
+      fx.lancio({ id, da: x.da, a: x.a, parte, arriva: parte + 2200, tipo: x.tipo });
+      setTimeout(() => fx.esitoLancio(id, esito), durata);
+      return;
+    }
+    if (x.tipo === "deviazione" && x.volo && x.b && x.stato === "eseguito") {
+      fx.vista(G.state.owner[x.b] ?? x.b);
+      fx.deviaVolo(x.volo, x.b);
+      return;
+    }
+    if (x.tipo === "scudo" && destinazione != null && x.stato === "eseguito" && G.state.scudo?.[destinazione] >= G.state.round) {
+      fx.scudo(destinazione, true);
+    }
+    if (x.tipo === "sostegno" && TERRITORIO(x.a) && TERRITORIO(x.b)) fx.sostegno(x.a, x.b, "a");
+    if (TERRITORIO(x.a)) window.GD_SITO?.inquadra([x.da, x.a, x.b, x.c].filter(TERRITORIO));
+    else if (destinazione != null) fx.vista(destinazione);
+  }
+
+  function seguiLancio(x) {
+    const fx = window.GD_FX, centri = window.GD_CENTRI || {};
+    if (!fx) return;
+    const parte = orarioAzione(x.parte), arriva = orarioAzione(x.arriva ?? x.quando);
+    if (centri[x.da] && centri[x.a] && arriva > parte && window.d3) {
+      const f = Math.max(0, Math.min(1, (Date.now() - parte) / (arriva - parte)));
+      const [lon, lat] = window.d3.geoInterpolate(centri[x.da], centri[x.a])(f);
+      fx.vista({ lat, lon });
+    } else fx.vista(G.state?.owner[x.a] ?? x.a);
+  }
+
+  function aggiornaPulsanteLancio() {
+    const scontro = document.getElementById("fight");
+    if (!scontro) return;
+    const v = (dati?.volo || []).find((x) => ["missile", "nucleare"].includes(x.tipo) &&
+      orarioAzione(x.parte) <= Date.now() && orarioAzione(x.arriva ?? x.quando) > Date.now());
+    let b = scontro.querySelector("#seguiLancioLive");
+    if (!v || scontro.classList.contains("hidden")) { b?.remove(); return; }
+    if (!b) {
+      b = tastoVolo(L("Segui il lancio", "Follow the launch"), () => {}, "agmb");
+      b.id = "seguiLancioLive";
+      const r = scontro.querySelector("#frontiLive");
+      if (r) r.after(b); else scontro.prepend(b);
+    }
+    b.onclick = () => seguiLancio(v);
+  }
+
   function esitoPersonale() {
     const io = window.AM_UTENTE?.io;
-    const iv = io?.interventi?.find((x) => x.stato !== "coda"), az = io?.azioni?.find((x) => x.stato !== "attivo");
-    const x = az && (!iv || az.creato > iv.creato) ? az : iv;
+    const risolti = [...(io?.interventi || []).filter((x) => x.stato !== "coda"),
+      ...(io?.attacchi || io?.azioni || []).filter((x) => !["attivo", "in volo"].includes(x.stato)),
+      ...proposte.filter((x) => x.stato !== "attesa").map((x) => ({ ...x, a: x.da, proposta: true }))];
+    const [x] = risolti.sort((a, b) => (orarioAzione(b.creato ?? b.parte) || 0) - (orarioAzione(a.creato ?? a.parte) || 0));
     if (!x) return;
+    const chiave = [x.tipo, x.n, x.stato, x.creato ?? x.parte].join("|");
+    if (esitoMostrato !== chiave) {
+      esitoMostrato = chiave;
+      box.apriEsito?.();
+    }
     const r = el("li", "esito"), bt = el("div", "bt");
-    const azione = NOMI_AZ[x.tipo] || NOMI_IMPATTI[x.tipo] || window.GD_INTERVENTI?.TIPI[x.tipo]?.[EN ? "en" : "it"] || x.tipo;
-    const esito = x.esito ? (window.GD_SITO?.T(x.esito) || x.esito) : ESITI_PERSONALI[x.stato] || x.stato;
+    const azione = TITOLI_DIP[x.tipo] || NOMI_AZ[x.tipo] || NOMI_IMPATTI[x.tipo] || window.GD_INTERVENTI?.TIPI[x.tipo]?.[EN ? "en" : "it"] || x.tipo;
+    const esito = x.proposta ? (x.stato === "partita" ? L("accordo avviato", "agreement formed") : L("proposta rifiutata", "proposal declined")) :
+      x.esito ? (ESITI_PERSONALI[x.esito] || window.GD_SITO?.T(x.esito) || x.esito) : ESITI_PERSONALI[x.stato] || x.stato;
     r.append(el("b", null, L("La tua ultima azione", "Your last action")), document.createTextNode(` · ${azione} · ${nomeT(x.a)} · ${esito}`));
-    bt.append(tastoVolo(L("Vai sulla mappa", "Show on map"), () => window.GD_SITO?.inquadra([x.da, x.a, x.b, x.c].filter(Boolean)), "dif"),
+    bt.append(tastoVolo(L("Rivedi sul globo", "Replay on the globe"), () => x.proposta ? rivediProposta(x) : rivediAzione(x), "dif"),
       tastoVolo(L("Apri il diario", "Open log"), () => window.GD_SITO?.openPane("feedBox"), "dif"));
     r.append(bt); lista.append(r);
   }
@@ -487,6 +609,7 @@
   }
   function tic() {
     schedaVolo?.aggiornaTempo();
+    aggiornaPulsanteLancio();
     if (!box || box.hidden) return;
     for (const c of box.querySelectorAll(".cd")) {
       if (!c.dataset.q) continue;
@@ -495,8 +618,10 @@
     }
   }
   async function aggiorna() {
-    const j = await api("attacchi");
-    const [pj, aj] = await Promise.all([api("piani"), api("accelera")]);
+    const [j, pj, aj, dip] = await Promise.all([api("attacchi"), api("piani"), api("accelera"),
+      myId ? api("proposte?id=" + encodeURIComponent(myId)) : Promise.resolve(null)]);
+    if (Array.isArray(dip?.proposte)) proposte = dip.proposte.filter((p) => p && Array.isArray(p.invitati) && Object.hasOwn(TITOLI_DIP, p.tipo));
+    aggiornaInviti();
     acc = aj && !aj.errore ? aj : null;
     piani = pj && Array.isArray(pj.piani) ? pj.piani : [];
     let live = !!(ultimo?.live && !ultimo.stagioneFinita);
@@ -504,6 +629,13 @@
     sospeso = live && (!j || !!j.errore);
     attivo = !!(live && !sospeso);
     dati = attivo ? j : null;
+    for (const v of dati?.volo || []) {
+      if (["missile", "nucleare"].includes(v.tipo) && v.parte != null) {
+        window.GD_FX?.lancio({ id: idLancio(v), da: v.da, a: v.a, tipo: v.tipo, parte: v.parte, arriva: v.arriva ?? v.quando });
+      }
+    }
+    for (const x of dati?.esiti || []) if (esitoLancio(x)) window.GD_FX?.esitoLancio(idLancio(x), esitoLancio(x));
+    aggiornaPulsanteLancio();
     disegna();
   }
   function avviso(t) { if (msg) { msg.textContent = t; clearTimeout(avviso.t); avviso.t = setTimeout(() => (msg.textContent = ""), 5000); } }
