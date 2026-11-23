@@ -196,6 +196,7 @@ async function schema(DB) {
   // 18/11: chi lancia (territorio scelto dallo spettatore) per missili e testate
   const { results: colI } = await DB.prepare("PRAGMA table_info(interventi)").all();
   if (!(colI || []).some((x) => x.name === "piano")) await DB.prepare("ALTER TABLE interventi ADD COLUMN piano INTEGER").run(); // 23/11: azioni di un piano
+  if (!(colI || []).some((x) => x.name === "esito")) await DB.prepare("ALTER TABLE interventi ADD COLUMN esito TEXT").run(); // 23/11: com'è andata (reazione del paese)
   const { results: colA } = await DB.prepare("PRAGMA table_info(attacchi)").all();
   if (!(colA || []).some((x) => x.name === "da")) await DB.prepare("ALTER TABLE attacchi ADD COLUMN da TEXT").run();
   await DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS giocatori_nome ON giocatori (lower(nome))").run();
@@ -263,11 +264,12 @@ async function segnaEseguiti(DB, u) {
   const ns = (Array.isArray(u.interventi) ? u.interventi : []).filter((x) => Number.isInteger(x)).slice(0, 40);
   // eseguiti uno per uno (una volta sola): influenza a chi l'ha messo in coda (non ai pezzi dei piani, contano alla
   // partenza del piano); spedizione andata a segno: premio (u.premi) e influenza in più
+  const esiti = new Map((Array.isArray(u.esiti) ? u.esiti : []).filter((e) => e && Number.isInteger(e.n) && typeof e.it === "string").map((e) => [e.n, e.it.slice(0, 300)]));
   const premi = new Map((Array.isArray(u.premi) ? u.premi : []).filter((p) => p && Number.isInteger(p.n) && Number.isInteger(p.punti) && p.punti > 0 && p.punti <= 1000).map((p) => [p.n, p.punti]));
   for (const n of ns) {
     const iv = await DB.prepare("SELECT id, piano FROM interventi WHERE n = ? AND stato = 'coda' AND ep <> ?").bind(n, u.id).first();
     if (!iv) continue;
-    const ch = await DB.prepare("UPDATE interventi SET stato = 'eseguito' WHERE n = ? AND stato = 'coda'").bind(n).run();
+    const ch = await DB.prepare("UPDATE interventi SET stato = 'eseguito', esito = ? WHERE n = ? AND stato = 'coda'").bind(esiti.get(n) || null, n).run();
     if (!(ch.meta && ch.meta.changes)) continue;
     if (!iv.piano) await influenza(DB, iv.id, INFL.ESEGUITO);
     if (premi.has(n)) { await DB.prepare("UPDATE giocatori SET punti = punti + ? WHERE id = ?").bind(premi.get(n), iv.id).run(); await influenza(DB, iv.id, INFL.COLPITO); }
@@ -399,8 +401,9 @@ export async function onRequest(ctx) {
     await schema(DB);
     if (request.method === "GET" && via === "coda") {
       await segnaEseguiti(DB, await ultimo(ctx));
-      const { results } = await DB.prepare("SELECT n, tipo, a, b, piano FROM interventi WHERE stato = 'coda' ORDER BY (piano IS NULL), n LIMIT 40").all();
-      return json({ coda: results.map((x) => (x.piano == null ? { n: x.n, tipo: x.tipo, a: x.a, b: x.b } : x)) });
+      // con il nome di chi agisce: le reazioni dei paesi lo citano (Andrea 23/11)
+      const { results } = await DB.prepare("SELECT i.n, i.tipo, i.a, i.b, i.piano, i.id, g.nome FROM interventi i LEFT JOIN giocatori g ON g.id = i.id WHERE i.stato = 'coda' ORDER BY (i.piano IS NULL), i.n LIMIT 40").all();
+      return json({ coda: results.map((x) => (x.piano == null ? { n: x.n, tipo: x.tipo, a: x.a, b: x.b, nome: nomeDi(x.id, x.nome) } : { n: x.n, tipo: x.tipo, a: x.a, b: x.b, piano: x.piano })) });
     }
     if (request.method === "GET" && via === "classifica") {
       const { results } = await DB.prepare("SELECT id, nome, punti, giuste, influenza FROM giocatori ORDER BY influenza DESC, punti DESC LIMIT 20").all();
@@ -427,7 +430,7 @@ export async function onRequest(ctx) {
       const adoz = await adozione(DB, await giocatore(ctx, id, false), u);
       const me = await giocatore(ctx, id, false);
       const att = u ? await DB.prepare("SELECT o, n FROM pronostici WHERE id = ? AND ep = ?").bind(id, u.id).first() : null;
-      const { results: miei } = await DB.prepare("SELECT tipo, a, b, stato FROM interventi WHERE id = ? ORDER BY n DESC LIMIT 5").bind(id).all();
+      const { results: miei } = await DB.prepare("SELECT n, tipo, a, b, stato, esito FROM interventi WHERE id = ? ORDER BY n DESC LIMIT 5").bind(id).all();
       const coda = await DB.prepare("SELECT COUNT(*) AS c FROM interventi WHERE stato = 'coda'").first();
       const sc = u ? await DB.prepare("SELECT o, n, posta, quota, stagione FROM scommesse WHERE id = ? AND stagione = ? AND esito IS NULL").bind(id, u.stagione).first() : null;
       const sopra = await DB.prepare("SELECT COUNT(*) AS c FROM giocatori WHERE influenza > ? OR (influenza = ? AND punti > ?)").bind(me.influenza || 0, me.influenza || 0, me.punti).first();

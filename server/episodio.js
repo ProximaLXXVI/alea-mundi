@@ -171,7 +171,7 @@ async function main() {
   const fine = fineG;
   const episodio = {
     v: VERSIONE, id, stagione: partita.stagione, episodio: partita.episodio, at: ora.toISOString(), live: LIVE || undefined,
-    round, inizio, passi, classifica: classifica(G), fine, interventi: fatti.eseguiti, scartati: fatti.scartati, premi: fatti.premi || [], attacchi: impatti.risolti,
+    round, inizio, passi, classifica: classifica(G), fine, interventi: fatti.eseguiti, scartati: fatti.scartati, premi: fatti.premi || [], esiti: (fatti.esiti || []).slice(0, 40), attacchi: impatti.risolti,
     viaggi: viaggi.length ? viaggi : undefined,
   };
   if (LIVE) orari(passi);
@@ -197,7 +197,7 @@ async function main() {
   crescite[id] = crescita;
   crescite = Object.fromEntries(Object.entries(crescite).filter(([k]) => k.startsWith(id.slice(0, 4))).slice(-48));
   scrivi("stato.json", partita);
-  scrivi("ultimo.json", { id, file: `episodi/${id}.json`, at: ora.toISOString(), prossimo: LIVE ? prossimoTurno(ora) : prossimoOrario(ora), stagione: partita.stagione, episodio: partita.episodio, live: LIVE || undefined, round: G.state.round, attacchi: impatti.risolti, viaggi, stagioneFinita: !!fine, vincitore, quote, crescita, crescite, mappa: G.state.owner, interventi: fatti.eseguiti, scartati: fatti.scartati });
+  scrivi("ultimo.json", { id, file: `episodi/${id}.json`, at: ora.toISOString(), prossimo: LIVE ? prossimoTurno(ora) : prossimoOrario(ora), stagione: partita.stagione, episodio: partita.episodio, live: LIVE || undefined, round: G.state.round, attacchi: impatti.risolti, viaggi, stagioneFinita: !!fine, vincitore, quote, crescita, crescite, mappa: G.state.owner, interventi: fatti.eseguiti, scartati: fatti.scartati, premi: fatti.premi || [], esiti: (fatti.esiti || []).slice(0, 40) });
 
   const scontri = passi.filter((p) => p.k === "scontro").length;
   if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, "fatto=1\n");
