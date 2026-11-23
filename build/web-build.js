@@ -31,6 +31,7 @@ cp("web/js/tecnologie.js", "js/tecnologie.js"); // tecnologie dei paesi e satell
 cp("web/js/capitali.js", "js/capitali.js"); // capitali e veduta della capitale nella scheda (Andrea 22/11)
 cp("web/js/militari.js", "js/militari.js"); // rotte militari e voli presidenziali (Andrea 23/11)
 cp("web/js/tg.js", "js/tg.js"); // TG di Alea Mundi (Andrea 23/11)
+cp("web/js/guida.js", "js/guida.js"); // guida al primo ingresso (Andrea 23/11)
 // immagini delle capitali (build/capitali-ai.py) e rilievo ad alta risoluzione per lo zoom (build/rilievo-tasselli.py)
 if (fs.existsSync(path.join(ROOT, "web/js/capitali-foto.js"))) cp("web/js/capitali-foto.js", "js/capitali-foto.js");
 if (fs.existsSync(path.join(ROOT, "web/img/capitali"))) cpDir(path.join(ROOT, "web/img/capitali"), "img/capitali", (f) => f.endsWith(".jpg"));
