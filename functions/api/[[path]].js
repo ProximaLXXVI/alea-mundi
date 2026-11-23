@@ -20,6 +20,10 @@
 //   POST /api/piano              { id, a, tipi, quota }     piano coordinato: 2-4 azioni sullo stesso impero, quota pagata da chi lo crea
 //   POST /api/quota              { id, n, punti }           punti messi in un piano aperto
 //   GET  /api/piani              piani aperti (da finanziare) e appena partiti
+//   GET  /api/accelera           salvadanaio per far partire subito il prossimo turno (si avvia da qui quando è pieno)
+//   POST /api/accelera           { id, punti }              punti nel salvadanaio
+// Accelerare (Andrea 23/11: "tramite monete velocizzo il tempo") avvia il workflow di GitHub: serve il segreto GH_TOKEN
+// nelle impostazioni di Pages (token fine-grained SOLO per alea-mundi, permesso Actions: read and write). Senza, è spento.
 import INT from "../../server/interventi.js";
 
 const BENVENUTO = 1000; // punti di partenza (Andrea 23/11: 1000; il 22/11 erano 5000, prima 20). I saldi già fatti restano
@@ -33,6 +37,9 @@ const GIORNALIERO = 50; // punti per ogni giorno in cui si torna sul sito (giorn
 const PRON = { GIUSTO: 100, CRESCIUTO: 25, SERIE: 25, SERIE_MAX: 4 };
 // azioni a tempo (missili, testate, attentati): chi ha rinforzato o difeso dalla parte giusta riceve il doppio dei punti messi
 const PREMIO_RINFORZO = 2;
+// acceleratore del tempo: 300 punti (anche da più spettatori) fanno partire subito il turno dopo; non prima di 8 minuti
+// dall'ultimo turno e al massimo uno ogni 10 minuti; se il turno normale arriva prima, i punti tornano a chi li ha messi
+const ACC = { COSTO: 300, MIN_TURNO: 8 * 60e3, PAUSA: 10 * 60e3 };
 const oggi = () => new Date().toLocaleDateString("sv", { timeZone: "Europe/Rome" }); // "2026-11-17"
 
 const json = (v, status = 200) => new Response(JSON.stringify(v), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
@@ -120,6 +127,9 @@ async function schema(DB) {
     // 23/11: piani coordinati finanziati a quote
     DB.prepare("CREATE TABLE IF NOT EXISTS piani (n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL, a TEXT NOT NULL, tipi TEXT NOT NULL, costo INTEGER NOT NULL, raccolti INTEGER NOT NULL, stato TEXT NOT NULL, scade INTEGER NOT NULL, stagione INTEGER NOT NULL, creato TEXT NOT NULL)"),
     DB.prepare("CREATE TABLE IF NOT EXISTS quote_piani (piano INTEGER NOT NULL, id TEXT NOT NULL, punti INTEGER NOT NULL)"),
+    // 23/11: acceleratore del tempo (giro = turno a cui si riferisce il salvadanaio)
+    DB.prepare("CREATE TABLE IF NOT EXISTS acceleratore (giro TEXT PRIMARY KEY, raccolti INTEGER NOT NULL, stato TEXT NOT NULL, avviato INTEGER)"),
+    DB.prepare("CREATE TABLE IF NOT EXISTS quote_acc (giro TEXT NOT NULL, id TEXT NOT NULL, punti INTEGER NOT NULL)"),
   ]);
   // colonne aggiunte il 17/11 (profilo): nome scelto e ultimo giorno del bonus; su un archivio già creato si aggiungono qui
   const { results: col } = await DB.prepare("PRAGMA table_info(giocatori)").all();
@@ -218,6 +228,38 @@ async function segnaEseguiti(DB, u) {
     const tot = (qs || []).reduce((a, q) => a + q.p, 0) || 1;
     for (const q of qs || []) { const pt = Math.round((resa * q.p) / tot); if (pt) await DB.prepare("UPDATE giocatori SET punti = punti + ? WHERE id = ?").bind(pt, q.id).run(); }
   }
+}
+
+// ---------- acceleratore del tempo ----------
+async function avviaTurno(env) {
+  const r = await fetch("https://api.github.com/repos/ProximaLXXVI/alea-mundi/actions/workflows/episodio.yml/dispatches", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${env.GH_TOKEN}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "alea-mundi-acceleratore" },
+    body: JSON.stringify({ ref: "main", inputs: { forza: "true", solo_sito: "false" } }),
+  });
+  return r.status === 204;
+}
+// stato del salvadanaio del turno in corso; chiude quelli vecchi (punti resi) e, se è pieno e i tempi lo permettono, avvia
+async function acceleratore(env, DB, u) {
+  if (!u || !u.id) return null;
+  const { results: vecchi } = await DB.prepare("SELECT giro FROM acceleratore WHERE stato = 'aperto' AND giro <> ?").bind(u.id).all();
+  for (const v of vecchi || []) {
+    const ch = await DB.prepare("UPDATE acceleratore SET stato = 'reso' WHERE giro = ? AND stato = 'aperto'").bind(v.giro).run();
+    if (!(ch.meta && ch.meta.changes)) continue;
+    const { results: qs } = await DB.prepare("SELECT id, SUM(punti) AS p FROM quote_acc WHERE giro = ? GROUP BY id").bind(v.giro).all();
+    for (const q of qs || []) await DB.prepare("UPDATE giocatori SET punti = punti + ? WHERE id = ?").bind(q.p, q.id).run();
+  }
+  let a = await DB.prepare("SELECT * FROM acceleratore WHERE giro = ?").bind(u.id).first();
+  const ult = await DB.prepare("SELECT MAX(avviato) AS t FROM acceleratore WHERE avviato IS NOT NULL").first();
+  const eta = Date.now() - new Date(u.at).getTime(), dopoPausa = !ult || !ult.t || Date.now() - ult.t >= ACC.PAUSA;
+  const pronto = eta >= ACC.MIN_TURNO && dopoPausa;
+  if (a && a.stato === "aperto" && a.raccolti >= ACC.COSTO && pronto && env.GH_TOKEN) {
+    const ch = await DB.prepare("UPDATE acceleratore SET stato = 'avviato', avviato = ? WHERE giro = ? AND stato = 'aperto'").bind(Date.now(), u.id).run();
+    if (ch.meta && ch.meta.changes && !(await avviaTurno(env))) await DB.prepare("UPDATE acceleratore SET stato = 'aperto', avviato = NULL WHERE giro = ?").bind(u.id).run();
+    a = await DB.prepare("SELECT * FROM acceleratore WHERE giro = ?").bind(u.id).first();
+  }
+  const daQuando = Math.max(new Date(u.at).getTime() + ACC.MIN_TURNO, ult && ult.t ? ult.t + ACC.PAUSA : 0);
+  return { attivo: !!env.GH_TOKEN && !!u.live && !u.stagioneFinita, costo: ACC.COSTO, raccolti: a ? a.raccolti : 0, stato: a ? a.stato : "aperto", prossimo: u.prossimo, daQuando: new Date(daQuando).toISOString() };
 }
 
 // piano finanziato del tutto: le sue azioni vanno in coda insieme (una volta sola)
@@ -541,6 +583,30 @@ export async function onRequest(ctx) {
       await DB.prepare(lato === "att" ? "UPDATE attacchi SET att = att + ?, na = na + 1 WHERE n = ?" : "UPDATE attacchi SET dif = dif + ?, nd = nd + 1 WHERE n = ?").bind(pt, n).run();
       await DB.prepare("INSERT INTO rinforzi (x, id, lato, punti) VALUES (?, ?, ?, ?)").bind(n, b.id, lato, pt).run();
       return json({ ok: true, punti: g.punti - pt });
+    }
+    // ---------- acceleratore del tempo (23/11) ----------
+    if (via === "accelera") {
+      const u = await ultimo(ctx);
+      if (request.method === "GET") return json((await acceleratore(env, DB, u)) || { attivo: false });
+      if (request.method !== "POST") return json({ errore: "non trovato" }, 404);
+      const b = await corpo(request);
+      if (!b || !ID_RE.test(String(b.id || ""))) return json({ errore: "richiesta non valida" }, 400);
+      const g = await giocatore(ctx, b.id, false);
+      if (!g || !u || !u.live || u.stagioneFinita || !env.GH_TOKEN) return json({ errore: "acceleratore non disponibile" }, 400);
+      await acceleratore(env, DB, u); // chiude i salvadanai vecchi
+      await DB.prepare("INSERT OR IGNORE INTO acceleratore (giro, raccolti, stato) VALUES (?, 0, 'aperto')").bind(u.id).run();
+      const a = await DB.prepare("SELECT raccolti, stato FROM acceleratore WHERE giro = ?").bind(u.id).first();
+      if (a.stato !== "aperto") return json({ errore: "il turno sta già partendo" }, 400);
+      const pt = Number(b.punti), metti = Math.min(Number.isInteger(pt) ? pt : 0, ACC.COSTO - a.raccolti);
+      if (metti < 10 && metti !== ACC.COSTO - a.raccolti) return json({ errore: "almeno 10 punti" }, 400);
+      if (metti <= 0) return json({ errore: "salvadanaio già pieno: il turno parte appena possibile" }, 400);
+      const pay = await DB.prepare("UPDATE giocatori SET punti = punti - ? WHERE id = ? AND punti >= ?").bind(metti, b.id, metti).run();
+      if (!pay.meta || !pay.meta.changes) return json({ errore: "punti insufficienti" }, 400);
+      const up = await DB.prepare("UPDATE acceleratore SET raccolti = raccolti + ? WHERE giro = ? AND stato = 'aperto' AND raccolti + ? <= ?").bind(metti, u.id, metti, ACC.COSTO).run();
+      if (!up.meta || !up.meta.changes) { await DB.prepare("UPDATE giocatori SET punti = punti + ? WHERE id = ?").bind(metti, b.id).run(); return json({ errore: "salvadanaio appena cambiato: riprova" }, 409); }
+      await DB.prepare("INSERT INTO quote_acc (giro, id, punti) VALUES (?, ?, ?)").bind(u.id, b.id, metti).run();
+      const x = await acceleratore(env, DB, u);
+      return json({ ok: true, messi: metti, punti: g.punti - metti, acc: x });
     }
     // ---------- piani coordinati (23/11) ----------
     if (request.method === "GET" && via === "piani") {

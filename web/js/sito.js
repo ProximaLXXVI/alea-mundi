@@ -832,7 +832,11 @@
     const now = Date.now();
     let cambiato = false;
     // calcolo nuovo arrivato: quello che resta del vecchio va in silenzio, poi si riparte dal nuovo (stato del server)
-    if (dir.nuovo) {
+    // turno anticipato (acceleratore, Andrea 23/11): i momenti rimasti del turno vecchio vanno in onda adesso, uno dopo
+    // l'altro, invece di sparire in silenzio (se sono pochi e li stai guardando); poi si passa al turno nuovo
+    if (dir.nuovo && dir.k < dir.mom.length && guardando() && dir.mom.length - dir.k <= 8) {
+      for (let j = dir.k; j < dir.mom.length; j++) if (dir.mom[j].at > now) dir.mom[j].at = now;
+    } else if (dir.nuovo) {
       const { u, e } = dir.nuovo;
       dir.nuovo = null;
       while (dir.k < dir.mom.length) inSilenzio(dir.mom[dir.k++]);

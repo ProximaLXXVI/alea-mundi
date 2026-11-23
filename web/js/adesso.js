@@ -16,7 +16,7 @@
   let myId = null;
   try { myId = localStorage.getItem("alea.id"); } catch (e) { /* niente */ }
 
-  let dati = null, box = null, lista = null, msg = null, attivo = false, viaggi = [], prossimo = null, epId = null, piani = [];
+  let dati = null, box = null, lista = null, msg = null, attivo = false, viaggi = [], prossimo = null, epId = null, piani = [], acc = null;
   const el = (t, c, txt) => { const e = document.createElement(t); if (c) e.className = c; if (txt != null) e.textContent = txt; return e; };
 
   async function api(path, body) {
@@ -59,6 +59,7 @@
     box.hidden = !attivo;
     lista.replaceChildren();
     pronostico();
+    accelera();
     pianiDaFinanziare();
     // voli presidenziali trapelati (Andrea 23/11): si seguono sul globo e si può organizzare un attentato
     const ora = Date.now();
@@ -157,6 +158,37 @@
     }
     li.append(r, bt); lista.append(li);
   }
+  // ---------- acceleratore del tempo (Andrea 23/11: "tramite monete velocizzo il tempo") ----------
+  // Salvadanaio comune: 300 punti (anche da più spettatori) fanno partire subito il prossimo turno per tutti: missili,
+  // piani, interventi e pronostici arrivano prima. Si riempie da qui; il server lo avvia appena può (functions/api).
+  function accelera() {
+    if (!acc || !acc.attivo) return;
+    const li = el("li", "acc"), r = el("div", "riga");
+    const t = el("b"); t.append(ICO("fulmine"), L("Accelera il tempo", "Speed up time")); r.append(t);
+    const ora = Date.now(), daQ = acc.daQuando ? new Date(acc.daQuando).getTime() : 0;
+    if (acc.stato === "avviato") { r.append(document.createTextNode(L(" · il prossimo turno sta partendo: un paio di minuti", " · the next turn is starting: a couple of minutes"))); li.append(r); lista.append(li); return; }
+    r.append(document.createTextNode(acc.raccolti >= acc.costo ? L(" · pieno! parte appena possibile", " · full! starting as soon as possible") : L(` · ${acc.raccolti}/${acc.costo}: il prossimo turno parte subito, per tutti. Turno normale tra`, ` · ${acc.raccolti}/${acc.costo}: the next turn starts right away, for everyone. Normal turn in`)));
+    if (acc.prossimo && acc.raccolti < acc.costo) { const cd = el("span", "cd", conta(acc.prossimo)); cd.dataset.q = acc.prossimo; r.append(cd); }
+    const bar = el("div", "bar pbar"), i = el("i"); i.style.width = `${Math.round((acc.raccolti / Math.max(1, acc.costo)) * 100)}%`; bar.append(i);
+    li.append(r, bar);
+    if (acc.raccolti < acc.costo) {
+      const bt = el("div", "bt"), manca = acc.costo - acc.raccolti;
+      for (const v of [50, manca]) {
+        if (v <= 0 || (v === 50 && manca <= 50)) continue;
+        const b = el("button", v === manca ? "att" : "dif"); b.type = "button"; b.append(ICO("fulmine"), v === manca ? L(`Riempi (${manca})`, `Fill (${manca})`) : "+50");
+        b.onclick = async () => {
+          const res = await api("accelera", { id: myId, punti: v });
+          if (res && res.ok && window.AM_UTENTE) window.AM_UTENTE.load();
+          avviso(res && res.ok ? (res.acc && res.acc.stato === "avviato" ? L("Il tempo accelera: il prossimo turno parte ora!", "Time speeds up: the next turn starts now!") : res.acc && res.acc.raccolti >= res.acc.costo ? L("Salvadanaio pieno: il turno parte appena possibile.", "Pot full: the turn starts as soon as possible.") : L(`Messi ${res.messi} punti.`, `${res.messi} points added.`)) : L("Non riuscito: ", "Failed: ") + ((res && res.errore) || "rete"));
+          aggiorna();
+        };
+        bt.append(b);
+      }
+      li.append(bt);
+    }
+    if (daQ > ora && acc.raccolti >= acc.costo) li.append(el("div", "esito", L("Si può accelerare tra poco: un turno alla volta", "It can speed up shortly: one turn at a time")));
+    lista.append(li);
+  }
   // piani coordinati da finanziare (23/11): barra dei punti raccolti e pulsanti per metterne
   const NOMI_AZ = { sostegno: L("sostegno", "support"), ricostruzione: L("ricostruzione", "reconstruction"), scudo: L("scudo", "shield"), ispettori: L("ispettori", "inspectors"), crisi: L("disordini", "unrest"), epidemia: L("epidemia", "epidemic"), golpe: L("golpe", "coup"), guerracivile: L("guerra civile", "civil war"), blocco: L("blocco", "blockade") };
   function pianiDaFinanziare() {
@@ -200,7 +232,8 @@
   }
   async function aggiorna() {
     const j = await api("attacchi");
-    const pj = await api("piani");
+    const [pj, aj] = await Promise.all([api("piani"), api("accelera")]);
+    acc = aj && !aj.errore ? aj : null;
     piani = pj && Array.isArray(pj.piani) ? pj.piani : [];
     let live = false;
     try { const u = await (await fetch("dati/ultimo.json", { cache: "no-store" })).json(); live = !!(u && u.live && !u.stagioneFinita); prossimo = u && u.prossimo; if (epId && u && u.id !== epId && window.AM_UTENTE) window.AM_UTENTE.load(); epId = u && u.id; /* turno nuovo: esito del pronostico */ viaggi = Array.isArray(u && u.viaggi) ? u.viaggi.filter((v) => v && v.da && v.a && v.parte && v.arriva) : []; } catch (e) { /* niente */ }

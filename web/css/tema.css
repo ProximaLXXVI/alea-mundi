@@ -679,3 +679,4 @@ body:has(.fight:not(.hidden)) #adesso { bottom: 280px; max-height: calc(100vh - 
 #adesso li.piano { border-color: rgba(255, 211, 107, 0.45); }
 #adesso .pbar { background: rgba(255, 255, 255, 0.12); } #adesso .pbar i { background: var(--brass); }
 @media (max-width: 760px) { .agpianogrid { grid-template-columns: 1fr; } }
+#adesso li.acc { border-color: rgba(120, 200, 255, 0.5); }
