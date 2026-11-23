@@ -1,79 +1,169 @@
-// Guida al primo ingresso (Andrea 23/11, feedback di Manuel: "senza una introduzione vai un po' a caso").
-// Cinque passi con l'elemento evidenziato e un cartello accanto: il mondo, il pronostico, Agisci, il tuo paese, le
-// notizie. Parte una volta sola dopo la schermata iniziale (alea.guida nel browser); si rivede dal menu "Come si gioca".
+// Guida della diretta. La versione 2 si apre anche per chi ha già completato la guida precedente.
 (function () {
   "use strict";
-  let LANG = "it";
-  try { LANG = localStorage.getItem("alea.lang") || ""; } catch (e) { /* niente */ }
-  if (LANG !== "it" && LANG !== "en") LANG = /^it\b/i.test(navigator.language || "") ? "it" : "en";
-  const L = (it, en) => (LANG === "en" ? en : it);
-  const el = (t, c, txt) => { const e = document.createElement(t); if (c) e.className = c; if (txt != null) e.textContent = txt; return e; };
-  const vis = (q) => { const e = typeof q === "string" ? document.querySelector(q) : q; if (!e) return null; const r = e.getBoundingClientRect(); return r.width > 4 && r.height > 4 && getComputedStyle(e).visibility !== "hidden" ? e : null; };
+  const VERSIONE = "2", CHIAVE = "alea.guida";
+  let lingua;
+  try { lingua = localStorage.getItem("alea.lang"); } catch (e) { /* memoria non disponibile */ }
+  const inglese = lingua === "en" || (lingua !== "it" && !/^it\b/i.test(navigator.language || ""));
+  const L = (it, en) => inglese ? en : it;
+  const el = (t, c, testo) => {
+    const e = document.createElement(t);
+    if (c) e.className = c;
+    if (testo) e.textContent = testo;
+    return e;
+  };
   const PASSI = [
-    { q: null, t: L("Un mondo sempre acceso", "A world that never sleeps"), d: L("Ogni mezz'ora gli imperi si fanno la guerra a colpi di dadi, nascono e cadono stati, arrivano cicloni e scoperte. Trascina per girare il globo, tocca un paese per aprire la sua scheda.", "Every half hour empires go to war with dice, states rise and fall, cyclones and discoveries arrive. Drag to spin the globe, tap a country to open its card.") },
-    { q: "#adesso", t: L("Adesso: pronostici e azioni in volo", "Now: predictions and actions in flight"), d: L("Indovina chi guadagnerà più territori nella prossima mezz'ora: +100 punti. Qui vedi anche missili in volo, piani da finanziare e puoi accelerare il tempo.", "Guess who gains the most territory in the next half hour: +100 points. Here you also see missiles in flight, plans to fund, and you can speed up time.") },
-    { q: "#bAgisci", t: L("Agisci: cambia la storia", "Act: change history"), d: L("Spendi i punti per aiutare o colpire un paese, accendere o spegnere guerre, lanciare missili. Con il piano coordinato fai più azioni insieme, anche con altri spettatori.", "Spend points to help or strike a country, start or stop wars, launch missiles. With a coordinated plan you combine actions, even with other viewers.") },
-    { q: ["#bMio", "#bMenu"], t: L("Adotta un paese", "Adopt a country"), d: L("Scegli il tuo paese: guadagni punti ogni volta che il suo impero conquista e hai 3 missioni al giorno. Lo trovi in alto o nel menu.", "Pick your country: you earn points whenever its empire conquers, and get 3 missions a day. It's at the top or in the menu.") },
-    { q: "#bCu", t: L("Notizie e TG", "News and TV news"), d: L("Tutto quello che è successo, anche mentre eri via, e il TG di Alea Mundi con le notizie più grosse. Buona partita!", "Everything that happened, even while you were away, and the Alea Mundi news with the big stories. Enjoy!") },
+    {
+      titolo: L("Il mondo va avanti", "The world keeps moving"),
+      testo: L("Ogni mezz’ora cambiano politica ed economia. Ci sono scoperte e carestie, anche quando sei via.",
+        "Politics and the economy change every half hour. Discoveries and famines happen even while you’re away."),
+    },
+    {
+      mira: ["#fight .tally", "#fight"],
+      titolo: L("Una battaglia ogni 30 secondi", "A battle every 30 seconds"),
+      testo: L("I dadi si tirano da soli. Il fronte avanza e, se sfonda, passa un territorio. Anche chi difende può conquistare terreno.",
+        "Dice roll automatically. A breakthrough changes who controls a territory. Defenders can gain ground too."),
+    },
+    {
+      mira: ["#frontiLive .opzioni", "#frontiLive", "#fight"],
+      titolo: L("Scegli il prossimo fronte", "Choose the next front"),
+      testo: L("Mentre girano i dadi, scegli uno dei due fronti proposti. Se siete in più, decide il voto.",
+        "While the dice roll, pick one of the two proposed fronts. With multiple viewers, the vote decides."),
+    },
+    {
+      titolo: L("Tocca un paese per agire", "Tap a country to act"),
+      testo: L("Con punti gratuiti puoi sostenere un fronte, aprire crisi e guerre, proporre coalizioni con più paesi, lanciare missili e costruire scudi.",
+        "Use free points to support a front, start crises and wars, propose coalitions with several countries, launch missiles or build shields."),
+    },
+    {
+      mira: ["#corsa", "#epMeta"],
+      titolo: L("Corsa alla vittoria", "Race to victory"),
+      testo: L("In alto vedi chi si avvicina alla vittoria. Tocca «Fermalo» per vedere dove intervenire sul globo.",
+        "Check the top of the screen for whoever is closest to victory. Tap “Stop it” to see where to intervene."),
+    },
   ];
-  let i = 0, buco = null, card = null;
+  let passo = 0, buco, card, osserva, frame, timer;
+  const visibile = (selettore) => {
+    const e = document.querySelector(selettore);
+    if (!e || e.closest("[hidden], .hidden")) return null;
+    const r = e.getBoundingClientRect();
+    return r.width > 4 && r.height > 4 && getComputedStyle(e).visibility !== "hidden" ? r : null;
+  };
+  const menuAperto = () => !!document.querySelector("#agBox:not(.hidden), dialog.scheda-azione[open], .agmira:not(.hidden)");
+
   function chiudi() {
-    if (buco) buco.remove(); if (card) card.remove(); buco = card = null;
-    try { localStorage.setItem("alea.guida", "1"); } catch (e) { /* niente */ }
-    removeEventListener("resize", mostra);
+    if (!card) return;
+    buco.remove(); card.remove(); buco = card = null;
+    osserva.disconnect();
+    cancelAnimationFrame(frame);
+    frame = null;
+    removeEventListener("resize", programma);
+    removeEventListener("keydown", esci);
+    try { localStorage.setItem(CHIAVE, VERSIONE); } catch (e) { /* memoria non disponibile */ }
   }
+
+  function esci(e) {
+    if (e.key === "Escape" && card && !menuAperto()) chiudi();
+  }
+
+  function inquadra() {
+    const G = window.GD?.game, globo = window.GD_GLOBO;
+    if (!G?.state || !globo?.on || menuAperto()) return;
+    const proprietari = G.state.owner;
+    const paese = proprietari.ITA != null ? "ITA" : Object.keys(proprietari).find((id) => window.GD_CENTRI?.[id]);
+    const alFronte = (passo === 1 || passo === 2) && window.GD.map?.fightOwners?.();
+    const corsa = passo === 4 && document.getElementById("corsa")?._c;
+    const prossimo = passo === 2 && window.GD_SITO?.lampo?.()?.dati?.prossimi?.[0];
+    const ids = prossimo?.a && prossimo?.d ? [prossimo.a, prossimo.d] :
+      alFronte ? alFronte.filter((o) => o != null).map((o) => G.capital(o)).filter(Boolean) :
+      corsa?.dove?.length ? corsa.dove : [paese].filter(Boolean);
+    globo.verso(ids, 550, passo === 0 ? 1 : passo === 3 ? 2.3 : undefined);
+  }
+
+  function posiziona() {
+    if (!card) return;
+    const nascosta = menuAperto();
+    if (card.hidden !== nascosta) card.hidden = buco.hidden = nascosta;
+    if (nascosta) return;
+
+    const W = innerWidth, H = innerHeight, pad = 8;
+    const bersaglio = (PASSI[passo].mira || []).map(visibile).find(Boolean);
+    const d = Math.min(W, H) * (passo === 3 ? 0.35 : 0.72);
+    const r = bersaglio || { left: (W - d) / 2, top: (H - d) / 2, width: d, height: d };
+    const x = Math.max(2, r.left - pad), y = Math.max(2, r.top - pad);
+    Object.assign(buco.style, {
+      left: x + "px", top: y + "px", width: Math.min(W - x - 2, r.left + r.width + pad - x) + "px",
+      height: Math.min(H - y - 2, r.top + r.height + pad - y) + "px", borderRadius: bersaglio ? "16px" : "50%",
+    });
+    const larghezza = Math.min(360, W - 24);
+    card.style.boxSizing = "border-box";
+    card.style.width = larghezza + "px";
+    const h = card.offsetHeight, sotto = r.top + r.height + 12, sopra = r.top - h - 12;
+    const top = sotto + h <= H - 10 ? sotto : sopra >= 10 ? sopra : bersaglio && r.top > H / 2 ? 10 : H - h - 10;
+    card.style.top = Math.max(8, top) + "px";
+    card.style.left = Math.max(12, Math.min(W - larghezza - 12, r.left + r.width / 2 - larghezza / 2)) + "px";
+  }
+
+  function programma() {
+    if (frame != null) return;
+    frame = requestAnimationFrame(() => { frame = null; posiziona(); });
+  }
+
   function mostra() {
-    const p = PASSI[i];
-    let e = null;
-    for (const q of [].concat(p.q || [])) if ((e = vis(q))) break;
-    if (p.q && !e) { if (++i >= PASSI.length) return chiudi(); return mostra(); } // elemento non visibile adesso: si salta
-    const W = innerWidth, H = innerHeight;
-    const d = Math.min(W, H) * (W < 760 ? 0.8 : 0.62); // il globo: un cerchio al centro
-    const r = e ? e.getBoundingClientRect() : { left: (W - d) / 2, top: (H - d) / 2, width: d, height: d };
-    const pad = 8;
-    Object.assign(buco.style, { left: r.left - pad + "px", top: r.top - pad + "px", width: r.width + pad * 2 + "px", height: r.height + pad * 2 + "px", borderRadius: e ? "16px" : "50%" });
-    card.replaceChildren();
-    card.append(el("small", null, `${i + 1} / ${PASSI.length}`), el("h3", null, p.t), el("p", null, p.d));
-    const bt = el("div", "gbt");
-    const salta = el("button", "gsalta", L("Salta", "Skip")); salta.type = "button"; salta.onclick = chiudi;
-    const ok = el("button", "gok", i < PASSI.length - 1 ? L("Avanti", "Next") : L("Inizia", "Start")); ok.type = "button";
-    ok.onclick = () => { if (++i >= PASSI.length) chiudi(); else mostra(); };
-    bt.append(salta, ok); card.append(bt);
-    // cartello sotto o sopra l'elemento, dentro lo schermo
-    const cw = Math.min(360, W - 32);
-    card.style.width = cw + "px";
-    const sotto = r.top + r.height + pad + 12, ch = card.offsetHeight || 200;
-    const top = sotto + ch < H - 8 ? sotto : Math.max(8, r.top - pad - 12 - ch);
-    card.style.top = (e ? top : Math.min(H - ch - 16, r.top + r.height * 0.62)) + "px";
-    card.style.left = Math.max(16, Math.min(W - cw - 16, r.left + r.width / 2 - cw / 2)) + "px";
-    ok.focus();
+    const p = PASSI[passo], bottoni = el("div", "gbt");
+    const salta = el("button", "gsalta", L("Salta", "Skip"));
+    const avanti = el("button", "gok", passo < PASSI.length - 1 ? L("Avanti", "Next") : L("Inizia", "Start"));
+    salta.type = avanti.type = "button";
+    salta.onclick = chiudi;
+    avanti.onclick = () => { if (++passo === PASSI.length) chiudi(); else mostra(); };
+    bottoni.append(salta, avanti);
+    card.replaceChildren(el("small", null, `${passo + 1} / ${PASSI.length}`), el("h3", null, p.titolo), el("p", null, p.testo), bottoni);
+    inquadra();
+    posiziona();
+    if (!card.hidden) avanti.focus({ preventScroll: true });
   }
+
   function avvia() {
-    if (buco) return;
-    i = 0;
-    buco = el("div", "gbuco"); card = el("div", "gcard"); card.setAttribute("role", "dialog"); card.setAttribute("aria-label", L("Come si gioca", "How to play"));
+    if (card || menuAperto()) return false;
+    clearInterval(timer);
+    passo = 0;
+    buco = el("div", "gbuco");
+    buco.setAttribute("aria-hidden", "true");
+    card = el("div", "gcard");
+    card.style.transition = "none";
+    card.setAttribute("role", "dialog");
+    card.setAttribute("aria-label", L("Come si gioca", "How to play"));
     document.body.append(buco, card);
-    addEventListener("resize", mostra);
+    osserva = new MutationObserver((record) => {
+      if (record.some(({ target }) => target instanceof Element && !target.closest(".gcard, .gbuco"))) programma();
+    });
+    osserva.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "hidden", "open"] });
+    addEventListener("resize", programma);
+    addEventListener("keydown", esci);
     mostra();
+    return true;
   }
-  // prima visita: appena si entra nel mondo (schermata iniziale chiusa, niente finestre aperte)
+
   let visto = false;
-  try { visto = localStorage.getItem("alea.guida") === "1"; } catch (e) { /* niente */ }
+  try { visto = localStorage.getItem(CHIAVE) === VERSIONE; } catch (e) { /* memoria non disponibile */ }
   if (!visto) {
-    const t = setInterval(() => {
-      const intro = document.getElementById("intro"), G = window.GD && window.GD.game;
-      if (!G || !G.state || !intro || !intro.classList.contains("hidden")) return;
-      if (document.querySelector(".overlay:not(.hidden)")) return;
-      clearInterval(t);
-      setTimeout(avvia, 1500);
-    }, 1000);
+    timer = setInterval(() => {
+      if (!window.GD_SITO?.diretta?.() || window.GD_SITO.libera() || !window.GD_GLOBO?.on) return;
+      if (!document.getElementById("intro")?.classList.contains("hidden") || document.querySelector(".overlay:not(.hidden), dialog[open]")) return;
+      avvia();
+    }, 800);
   }
-  // "Come si gioca" nel menu
+
   const menu = document.getElementById("menuX");
   if (menu) {
-    const b = el("button", null, L("Come si gioca", "How to play")); b.type = "button";
+    const b = el("button", null, L("Come si gioca", "How to play"));
+    b.type = "button";
     if (window.GD_ICO) b.prepend(window.GD_ICO.el("libro"));
-    b.onclick = () => { const x = document.getElementById("bMenu"); if (x && x.getAttribute("aria-expanded") === "true") x.click(); setTimeout(avvia, 300); };
+    b.onclick = () => {
+      const x = document.getElementById("bMenu");
+      if (x?.getAttribute("aria-expanded") === "true") x.click();
+      avvia();
+    };
     menu.append(b);
   }
   window.GD_GUIDA = { avvia };
