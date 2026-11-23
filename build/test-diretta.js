@@ -3,7 +3,7 @@
 // Serve il server locale con l'API: node build/web-build.js --dati dati && node build/live-serve.mjs 8380
 // Uso: node build/test-diretta.js [porta=8380] [secondi=62] → build/shots/diretta-*.png
 const path = require("path"), fs = require("fs"), puppeteer = require("puppeteer-core");
-const PORT = process.argv[2] || 8380, SEC = +(process.argv[3] || 62);
+const PORT = process.argv[2] || 8380, SEC = +(process.argv[3] || 125);
 const BASE = `http://127.0.0.1:${PORT}/`;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const SHOTS = path.join(__dirname, "shots");
@@ -63,7 +63,7 @@ async function apri(b, W, H, id) {
   const L = await pc.evaluate(() => window.GD_SITO.lampo().dati);
   const L2 = await tel.evaluate(() => window.GD_SITO.lampo().dati);
   console.log("scontri visti sul PC:", [...visti.entries()].map(([k, v]) => `${k}@${Math.round(v.t / 1000)}s ${v.vh} [${v.dadi}]`).join(" | "));
-  ok(visti.size >= 4, `almeno 4 battaglie in ${SEC} secondi (${visti.size})`);
+  ok(visti.size >= Math.floor(SEC / 30) - 1, `almeno ${Math.floor(SEC / 30) - 1} battaglie in ${SEC} secondi, una ogni 30 (${visti.size})`);
   ok([...visti.values()].every((v) => /^\d+$/.test(v.dadi) && v.dadi.length === 6), "dadi fermi tutti insieme (6 dadi con valore) al momento dell'esito");
   ok(votato && votato.ok, "voto sul secondo fronte proposto accettato");
   const giocatoVotato = (L.scontri || []).find((s) => s.k === votato.k);

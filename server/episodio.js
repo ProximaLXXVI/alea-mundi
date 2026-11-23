@@ -41,9 +41,15 @@ async function leggiDiretta() {
   if (!process.argv.includes("--interventi")) return null;
   const sito = process.env.ALEA_SITO || "https://aleamundi.pages.dev";
   try {
-    const r = await fetch(sito + "/api/diretta/turno", { signal: AbortSignal.timeout(15000), headers: { "user-agent": "alea-mundi-episodio" } });
-    if (!r.ok) { console.log("diretta non disponibile:", r.status); return null; }
-    return await r.json();
+    // l'API recupera a pezzi (piano gratuito): si richiede finché la diretta è arrivata ad adesso
+    let j = null;
+    for (let i = 0; i < 10; i++) {
+      const r = await fetch(sito + "/api/diretta/turno", { signal: AbortSignal.timeout(15000), headers: { "user-agent": "alea-mundi-episodio" } });
+      if (!r.ok) { console.log("diretta non disponibile:", r.status); return j; }
+      j = await r.json();
+      if (j.completo !== false) break;
+    }
+    return j;
   } catch (e) { console.log("diretta non raggiungibile:", e.message); return null; }
 }
 
@@ -245,7 +251,7 @@ async function main() {
   ].slice(-480));
   scrivi("stato.json", partita);
   // Andrea 23/11: la sincronizzazione dei punti legge i premi da ultimo.json.
-  scrivi("ultimo.json", { id, file: `episodi/${id}.json`, at: ora.toISOString(), prossimo: LIVE ? prossimoTurno(ora) : prossimoOrario(ora), stagione: partita.stagione, episodio: partita.episodio, live: LIVE || undefined, round: G.state.round, attacchi: impatti.risolti, viaggi, stagioneFinita: !!fine, vincitore, quote, crescita, crescite, mappa: G.state.owner, confini: LIVE && !fine ? INT.confiniDifesa(G) : undefined, esitiDifese, esitiDifeseTurno: esitiDifeseTurno.length ? esitiDifeseTurno : undefined, escalation: LIVE ? INT.opzioniEscalation(G) : undefined, diretta: LIVE ? { fronti, fino: diretta ? diretta.fino : undefined } : undefined, proposte: proposte.esiti.length ? proposte.esiti : undefined, interventi: fatti.eseguiti, scartati: fatti.scartati, premi: fatti.premi || [], esiti });
+  scrivi("ultimo.json", { id, file: `episodi/${id}.json`, at: ora.toISOString(), prossimo: LIVE ? prossimoTurno(ora) : prossimoOrario(ora), stagione: partita.stagione, episodio: partita.episodio, live: LIVE || undefined, round: G.state.round, attacchi: impatti.risolti, viaggi, stagioneFinita: !!fine, vincitore, quote, crescita, crescite, mappa: G.state.owner, confini: LIVE && !fine ? INT.confiniDifesa(G) : undefined, esitiDifese, esitiDifeseTurno: esitiDifeseTurno.length ? esitiDifeseTurno : undefined, escalation: LIVE ? INT.opzioniEscalation(G) : undefined, diretta: LIVE ? { fronti, fino: diretta ? diretta.fino : undefined } : undefined, proposte: proposte.esiti.length ? proposte.esiti : undefined, dip: LIVE && !fine ? PROP.datiDiplomazia(G) : undefined, interventi: fatti.eseguiti, scartati: fatti.scartati, premi: fatti.premi || [], esiti });
 
   const scontri = passi.reduce((n, p) => n + (p.k === "scontro" ? (p.altroFronte ? 2 : 1) : 0), 0);
   if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, "fatto=1\n");

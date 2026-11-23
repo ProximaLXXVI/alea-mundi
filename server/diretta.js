@@ -11,16 +11,16 @@
 //     un territorio di confine passa di mano. Gli sfondamenti entrano nel motore al turno dopo (episodio.js).
 // Stesso file per l'API (functions/api), il server che gioca il turno e i test: niente dipendenze, niente Math.random.
 (function (root) {
-  const SLOT = 15000; // un scontro ogni 15 secondi = 4 al minuto
+  const SLOT = 30000; // uno scontro ogni 30 secondi (Andrea 23/11: "ogni 15 è una mitragliatrice", prima 15 s)
   const P = {
     VINCE_A: 0.25,      // pressione in più per ogni vittoria dell'attaccante
     NETTA: 0.1,         // in più se vince con il doppio dei punti
-    VINCE_D: 0.35,      // pressione in meno per ogni vittoria della difesa
+    VINCE_D: 0.25,      // la linea torna indietro per ogni vittoria della difesa (Andrea 23/11: anche il difensore prende terreno)
     CALO: 0.004,        // a ogni scontro i fronti fermi perdono un po' di pressione
     MAX_TURNO: 6,       // sfondamenti al massimo per turno su tutto il mondo (la mappa non deve collassare)
     SOSTEGNO_COSTO: 20, // punti gratuiti per un sostegno
     SOSTEGNO_MAX: 3,    // sostegni in attesa per lato di un fronte
-    RECUPERO: 240,      // scontri recuperati al massimo in una volta (un'ora); prima si riparte puliti
+    RECUPERO: 120,      // scontri recuperati al massimo in una volta (un.ora); prima si riparte puliti
     LONTANO_KM: 3000,   // il secondo fronte proposto, se c'è, sta lontano dal primo
   };
   const slotDi = (ms) => Math.floor(ms / SLOT);
@@ -64,7 +64,7 @@
       coppie.sort((p, q) => (G.isLand(q[0], q[1]) ? 1 : 0) - (G.isLand(p[0], p[1]) ? 1 : 0));
       const w = info[key].why;
       out.push({
-        k: key, a: ao, d: dd, na: G.name(ao), nd: G.name(dd), fa: G.founder(ao), fd: G.founder(dd),
+        k: key, a: ao, d: dd, na: G.name(ao), nd: G.name(dd), fa: G.founder(ao), fd: G.founder(dd), capA: G.capital(ao),
         ma: +G.multiplier(ao, "a").toFixed(2), md: +G.multiplier(dd, "d").toFixed(2),
         guerra: !!(G.atWar && G.atWar(ao, dd)) || undefined,
         coppie: coppie.slice(0, 6), c: C[coppie[0][1]] || C[coppie[0][0]] || null,
@@ -86,7 +86,7 @@
     const R = rng(turno + "/p/" + k);
     const vivi = F.filter((f) => f.k !== escludi && coppiaViva(f, presi, k));
     if (!vivi.length) return [];
-    const peso = (f) => f.peso * (1 + 2 * (press[f.k] || 0)) * (attesa[f.k] ? 6 : 1);
+    const peso = (f) => f.peso * (1 + 2 * Math.abs(press[f.k] || 0)) * (attesa[f.k] ? 6 : 1);
     const pesca = (L) => { const tot = L.reduce((s, f) => s + peso(f), 0); let x = R() * tot; for (const f of L) { x -= peso(f); if (x <= 0) return f; } return L[L.length - 1]; };
     // chi ha sostenuto un fronte lo vede proposto subito, come prima scelta (il voto può ancora preferire l'altro)
     const sostenuti = vivi.filter((f) => attesa[f.k]).sort((x, y) => attesa[y.k] - attesa[x.k] || y.peso - x.peso);
@@ -121,7 +121,8 @@
     const stesso = prev && prev.turno === turno;
     const press = {}, presi = stesso ? { ...(prev.presi || {}) } : {};
     const nSf = stesso ? prev.nSf || 0 : 0;
-    for (const f of F) press[f.k] = Math.max(0, ((prev && prev.press && prev.press[f.k]) || 0) - P.CALO);
+    // linea del fronte da -1 (controffensiva del difensore) a +1 (sfondamento dell'attaccante); a riposo torna verso 0
+    for (const f of F) { const v = (prev && prev.press && prev.press[f.k]) || 0; press[f.k] = Math.abs(v) <= P.CALO ? 0 : v - Math.sign(v) * P.CALO; }
     const attesa = {};
     for (const s of sostegni || []) attesa[s.k] = (attesa[s.k] || 0) + 1;
     // fronte dello scontro: il più votato tra i due proposti (pari: il primo, cioè l'ordine del mondo)
@@ -143,10 +144,14 @@
     const tiro = tira(rng(turno + "/d/" + k), f, sa, sd);
     let p = press[f.k] || 0, sfondamento = null;
     if (tiro.vince === "a") p += P.VINCE_A + (tiro.ta >= 2 * Math.max(0.01, tiro.td) ? P.NETTA : 0);
-    else if (tiro.vince === "d") p = Math.max(0, p - P.VINCE_D);
+    else if (tiro.vince === "d") p -= P.VINCE_D + (tiro.td >= 2 * Math.max(0.01, tiro.ta) ? P.NETTA : 0);
     if (p >= 1) {
       if (riga.nSf < P.MAX_TURNO) { sfondamento = { t: td, o: f.a, da: f.d }; presi[td] = f.a; riga.nSf++; p = 0; }
       else p = 0.99; // fronte al limite: lo sfonda la prossima battaglia decisiva del motore
+    } else if (p <= -1) {
+      // controffensiva: il difensore prende il territorio di confine da cui partiva l'attacco (mai la capitale)
+      if (riga.nSf < P.MAX_TURNO && ta !== f.capA) { sfondamento = { t: ta, o: f.d, da: f.a, contro: true }; presi[ta] = f.d; riga.nSf++; p = 0; }
+      else p = -0.99;
     }
     press[f.k] = +p.toFixed(3);
     Object.assign(riga, { f: f.k, a: ta, d: td, voto: perVoto || undefined, tiro, press, sfondamento: sfondamento || undefined, usati: usati.map((s) => s.n) });
@@ -178,7 +183,10 @@
     } finally { s.stallo = stallo; st.fight = fight; }
     // pressione corrente dei fronti (la usa il motore nelle battaglie decisive: compito di Codex)
     st.pressione = {};
-    for (const k in press || {}) if (press[k] > 0.05) st.pressione[k] = press[k];
+    for (const k in press || {}) {
+      if (press[k] > 0.05) st.pressione[k] = press[k];
+      else if (press[k] < -0.05) { const [a, d] = k.split("|"); st.pressione[d + "|" + a] = -press[k]; } // spinge il difensore
+    }
     return fatti;
   }
 

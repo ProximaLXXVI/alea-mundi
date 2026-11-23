@@ -32,7 +32,8 @@
     for (const p of coda || []) {
       if (!TIPI[p.tipo] || !G.ownedBy(p.da).length) { out.push({ n: p.n, stato: "fallita", invitati: (p.invitati || []).map((o) => ({ o, stato: "no", motivo: "proposta non valida" })) }); continue; }
       const inv = (p.invitati || []).filter((o) => o !== p.da);
-      const risposte = inv.map((o) => {
+      // risposte gia' date dall'API (risposte rapide): non si chiede di nuovo, si applica
+      const risposte = Array.isArray(p.risposte) ? p.risposte.filter((r) => r && inv.includes(r.o)).map((r) => ({ o: r.o, stato: r.stato === "si" ? "si" : "no", motivo: r.motivo })) : inv.map((o) => {
         const r = POT.rispostaInvito ? POT.rispostaInvito(p.da, o, inv) : rispostaRiserva(G, p.da, o, inv);
         return { o, stato: r && r.si ? "si" : "no", motivo: (r && r.motivo) || undefined };
       });
@@ -61,7 +62,47 @@
     return { esiti: out, eventi };
   }
 
-  const api = { TIPI, costo, risolvi, rispostaRiserva };
+
+  // ---- risposte rapide (Andrea 23/11: niente costi, niente attese di mezz'ora) ----
+  // Il motore pubblica a ogni turno i dati diplomatici essenziali (datiDiplomazia -> ultimo.dip); l'API fa rispondere i
+  // governi allo scontro dopo la conferma (~15 s) con la stessa regola del motore (G.POT.rispostaInvito, js/potenze.js),
+  // dadi ripetibili dal numero della proposta. L'alleanza entra nella partita al turno dopo (risolvi con p.risposte).
+  function datiDiplomazia(G) {
+    const own = G.state.owner, owners = [...new Set(Object.values(own))];
+    const ideo = (o) => { const gov = G.gov(o), nota = G.state.pol && G.state.pol[o] && G.state.pol[o].ideo; return ({ C: "com", I: "isl", E: "isl", G: "mil", A: "mon" }[gov]) || (gov === "D" ? (["naz", "con", "mil", "mon"].includes(nota) ? nota : "naz") : (nota || "lib")); };
+    const out = {}, ideologie = new Set();
+    for (const o of owners) {
+      const vic = new Set();
+      for (const t of G.ownedBy(o)) for (const v of (G.adj[t] || [])) if (own[v] !== o) vic.add(own[v]);
+      const i = ideo(o); ideologie.add(i);
+      out[o] = { i, w: G.wars(o), a: G.allies(o), c: (G.state.lead && G.state.lead[o] && G.state.lead[o].c) || undefined, v: [...vic] };
+    }
+    const comp = {};
+    for (const x of ideologie) comp[x] = [...ideologie].filter((y) => G.compat(x, y));
+    return { o: out, comp };
+  }
+  function seed(s) { let a = 2166136261; for (let i = 0; i < s.length; i++) { a ^= s.charCodeAt(i); a = Math.imul(a, 16777619); } return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+  function risposteRapide(dip, p) {
+    const D = dip && dip.o ? dip.o : {}, R = seed("proposta/" + p.n);
+    const guerra = (x, y) => !!(D[x] && D[x].w.includes(y));
+    const alleabili = (x, y) => !guerra(x, y) && !!(D[x] && D[y] && (dip.comp[D[x].i] || []).includes(D[y].i));
+    const inv = [...new Set(p.invitati)].filter((o) => o !== p.da && D[o]);
+    return (p.invitati || []).map((o) => {
+      if (!D[o] || !D[p.da] || o === p.da) return { o, stato: "no", motivo: "Paese indisponibile" };
+      if (guerra(p.da, o)) return { o, stato: "no", motivo: "Guerra con il proponente" };
+      if (!alleabili(p.da, o)) return { o, stato: "no", motivo: "Governi incompatibili" };
+      const altri = inv.filter((x) => x !== o);
+      if (altri.length && altri.every((x) => guerra(o, x))) return { o, stato: "no", motivo: "In guerra con gli altri invitati" };
+      const comuni = D[p.da].w.filter((x) => guerra(o, x)).length;
+      const rapporti = altri.reduce((n, x) => n + (guerra(o, x) ? -2 : D[o].a.includes(x) ? 1 : 0), 0);
+      const carattere = { conq: 0.08, para: -0.16, opp: 0.04, prud: -0.04, paci: -0.12 }[D[o].c] || 0;
+      const pr = Math.max(0.12, Math.min(0.92, 0.5 + 0.12 * comuni + 0.06 * rapporti + carattere + (D[p.da].v.includes(o) ? 0.1 : 0) + (D[p.da].a.includes(o) ? 0.16 : 0)));
+      const si = R() < pr;
+      return { o, stato: si ? "si" : "no", motivo: si ? (comuni ? "Nemici in comune" : "Interessi compatibili") : rapporti < 0 ? "Tensioni con gli invitati" : "Il governo preferisce restare fuori" };
+    });
+  }
+
+  const api = { TIPI, costo, risolvi, rispostaRiserva, datiDiplomazia, risposteRapide, RAPIDE: ["coalizione", "patto"] };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.GD_PROPOSTE = api;
 })(typeof window !== "undefined" ? window : this);

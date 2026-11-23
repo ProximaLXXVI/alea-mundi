@@ -23,7 +23,10 @@ const DB = { prepare: (q) => stmt(q), batch: async (l) => { for (const s of l) a
 const G = caricaMotore();
 const partita = JSON.parse(fs.readFileSync(`${DATI}/stato.json`, "utf8"));
 G.state = partita.state; G.buildAdj();
-let U = { id: "S01E900", stagione: 1, round: G.state.round, live: true, at: new Date().toISOString(), mappa: G.state.owner, interventi: [], scartati: [], attacchi: [] };
+G.settings.frontiSimultanei = true;
+let U = { id: "S01E900", stagione: 1, round: G.state.round, live: true, at: new Date().toISOString(), mappa: G.state.owner, interventi: [], scartati: [], attacchi: [], dip: PROP.datiDiplomazia(G) };
+let ora = Date.now();
+Date.now = () => ora; // orologio finto: le risposte rapide arrivano allo scontro dopo la conferma
 const ASSETS = { fetch: async (r) => (new URL(r.url).pathname === "/dati/ultimo.json" ? new Response(JSON.stringify(U)) : new Response("", { status: 404 })) };
 const env = { DB, ASSETS };
 async function api(path, body) {
@@ -50,31 +53,42 @@ ok(s2 === 200 && r2.ripetuta && r2.proposta.n === r1.proposta.n, "richiesta ripe
 ok(p0 - io1.punti === PROP.costo("coalizione", nInv), `un solo addebito (${p0 - io1.punti} punti)`);
 ok(r1.proposta.invitati.every((x) => x.stato === "attesa"), "tutti gli invitati in attesa");
 
-// turno: il server legge la coda e il motore fa rispondere ogni governo; si cerca un turno con almeno un sì e un no
-const [, coda] = await api("proposte/coda");
-ok(coda.coda.length === 1, "la proposta è in coda per il turno");
-let esito = null;
-const salvo = JSON.stringify(G.state);
-for (let tent = 0; tent < 60 && !esito; tent++) {
-  G.state = JSON.parse(salvo); G.buildAdj();
-  const r = PROP.risolvi(G, coda.coda);
-  const st = r.esiti[0].invitati.map((x) => x.stato);
-  if (st.includes("si") && st.includes("no")) esito = r;
+// risposte rapide: allo scontro dopo (30 s) ogni governo risponde, senza aspettare il turno
+ora += 31000;
+const [, dopo] = await api("proposte?id=" + id);
+const e0 = dopo.proposte[0];
+console.log("risposte:", e0.invitati.map((x) => `${G.name(x.o)}: ${x.stato}${x.motivo ? " (" + x.motivo + ")" : ""}`).join(" · "), "→", e0.stato);
+ok(e0.invitati.every((x) => x.stato !== "attesa"), "dopo 30 secondi hanno risposto tutti (niente attesa del turno)");
+// altre proposte (altri spettatori) finché una ha almeno un sì e un no: dadi diversi per ogni proposta
+let mista = [e0.invitati.some((x) => x.stato === "si") && e0.invitati.some((x) => x.stato === "no") ? e0 : null][0];
+for (let i = 0; i < 12 && !mista; i++) {
+  const idx = (i + 1).toString(16).padStart(32, "e");
+  await api("io?id=" + idx);
+  await api("proposta", { ...corpo, id: idx, chiave: "prova-italia-" + (100 + i) });
+  ora += 31000;
+  const [, l] = await api("proposte?id=" + idx);
+  const q = l.proposte[0];
+  if (q.invitati.some((x) => x.stato === "si") && q.invitati.some((x) => x.stato === "no")) mista = q;
 }
-ok(!!esito, "almeno un sì e un no tra gli invitati");
-if (esito) {
-  const e = esito.esiti[0];
-  console.log("risposte:", e.invitati.map((x) => `${G.name(x.o)}: ${x.stato}${x.motivo ? " (" + x.motivo + ")" : ""}`).join(" · "), "→", e.stato);
-  const membri = [e.da, ...e.invitati.filter((x) => x.stato === "si").map((x) => x.o)];
-  ok(e.stato === "partita" && membri.slice(1).every((o) => G.allies(e.da).includes(o)), "la coalizione parte con chi ha accettato (alleati di chi propone)");
-  ok(esito.eventi.length === 1, "notizia della coalizione per il turno: " + (esito.eventi[0] && esito.eventi[0].text));
-  U = { ...U, id: "S01E901", proposte: esito.esiti };
+ok(!!mista, "almeno un sì e un no tra gli invitati" + (mista ? ": " + mista.invitati.map((x) => `${G.name(x.o)} ${x.stato}`).join(", ") : ""));
+// turno: il motore applica solo le risposte già date (non chiede di nuovo)
+const [, coda] = await api("proposte/coda");
+const voce = coda.coda.find((x) => mista && x.n === mista.n);
+ok(voce && Array.isArray(voce.risposte), "la proposta con risposte è in coda per il turno (da applicare)");
+if (voce) {
+  const r = PROP.risolvi(G, [voce]);
+  const e = r.esiti[0];
+  const si = e.invitati.filter((x) => x.stato === "si").map((x) => x.o);
+  ok(e.stato === "partita" && si.every((o) => G.allies(e.da).includes(o)), "la coalizione parte con chi ha accettato (alleati di chi propone)");
+  ok(r.eventi.length === 1, "notizia della coalizione per il turno: " + (r.eventi[0] && r.eventi[0].text));
+  U = { ...U, id: "S01E901", proposte: r.esiti };
 }
 // uscita e rientro: lo spettatore rilegge le sue proposte
-const [, mie] = await api("proposte?id=" + id);
-const p = mie.proposte[0];
+const idM = mista ? (await api("proposte"))[1].proposte.find((x) => x.n === mista.n) : null;
+const [, mie] = await api("proposte");
+const p = mie.proposte.find((x) => mista && x.n === mista.n);
 ok(p && p.stato === "partita" && p.invitati.some((x) => x.stato === "si") && p.invitati.some((x) => x.stato === "no"), "dopo il rientro: stato di ogni invitato visibile");
-const [, mie2] = await api("proposte?id=" + id);
-ok(JSON.stringify(mie2.proposte[0]) === JSON.stringify(p), "seconda lettura identica (esito registrato una volta)");
+const [, mie2] = await api("proposte");
+ok(JSON.stringify(mie2.proposte.find((x) => x.n === p.n)) === JSON.stringify(p), "seconda lettura identica (esito registrato una volta)");
 console.log(errori ? `\n${errori} prove fallite` : "\ntutto ok");
 process.exit(errori ? 1 : 0);

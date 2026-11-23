@@ -1136,10 +1136,13 @@
   const pctP = (p) => Math.round((p || 0) * 100) + "%";
   function lampoTesto(s) {
     const f = s.f, x = s.tiro, nA = f.na, nD = f.nd;
+    if (s.sfondamento && s.sfondamento.contro) return [L("Controffensiva", "Counteroffensive"), L(`${cap(nD)} contrattacca e prende ${nomeT(s.sfondamento.t)}`, `${cap(nD)} strikes back and takes ${nomeT(s.sfondamento.t)}`)];
     if (s.sfondamento) return [L("Sfondamento", "Breakthrough"), L(`${cap(nA)} sfonda e prende ${nomeT(s.sfondamento.t)}`, `${cap(nA)} breaks through and takes ${nomeT(s.sfondamento.t)}`)];
-    if (x.vince === "a") return [L(`Vantaggio per ${nA}`, `${cap(nA)} gains ground`), L(`Pressione sul fronte ${pctP(s.p)}: a 100% il confine cede`, `Front pressure ${pctP(s.p)}: at 100% the border gives way`)];
-    if (x.vince === "d") return [L("Avanzata respinta", "Advance repelled"), L(`${cap(nD)} regge: pressione ${pctP(s.p)}`, `${cap(nD)} holds: pressure ${pctP(s.p)}`)];
-    return [L("Parità al fronte", "Deadlock on the front"), L(`Nessuno avanza: pressione ${pctP(s.p)}`, `No one advances: pressure ${pctP(s.p)}`)];
+    // linea del fronte: verso chi avanza, a 100% un territorio di confine cambia padrone
+    const linea = (p) => (p > 0.02 ? L(`fronte ${pctP(p)} verso ${nD}`, `front ${pctP(p)} into ${nD}`) : p < -0.02 ? L(`fronte ${pctP(-p)} verso ${nA}`, `front ${pctP(-p)} into ${nA}`) : L("fronte fermo", "front holds"));
+    if (x.vince === "a") return [L(`${cap(nA)} avanza`, `${cap(nA)} advances`), L(`${cap(linea(s.p))}: a 100% il confine cede`, `${cap(linea(s.p))}: at 100% the border gives way`)];
+    if (x.vince === "d") return [L(`${cap(nD)} respinge e avanza`, `${cap(nD)} repels and advances`), L(`${cap(linea(s.p))}: a 100% scatta la controffensiva`, `${cap(linea(s.p))}: at 100% the counteroffensive starts`)];
+    return [L("Parità al fronte", "Deadlock on the front"), L(`Nessuno avanza: ${linea(s.p)}`, `No one advances: ${linea(s.p)}`)];
   }
   // due fronti proposti per lo scontro dopo: voto (uno spettatore = la sua scelta; più spettatori = il più votato;
   // nessun voto = l'ordine del mondo) e, accanto a ogni fronte, il sostegno
@@ -1156,7 +1159,7 @@
       const b = el("button", null, `${cap(f.na)} → ${cap(f.nd)}`); b.type = "button";
       b.setAttribute("aria-pressed", String(r.mioVoto === f.k));
       const n = conta[f.k] || 0;
-      b.append(el("small", null, (n ? L(`${n} vot${n > 1 ? "i" : "o"}`, `${n} vote${n > 1 ? "s" : ""}`) : L("nessun voto", "no votes")) + (f.p ? " · " + L("pressione ", "pressure ") + pctP(f.p) : "")));
+      b.append(el("small", null, (n ? L(`${n} vot${n > 1 ? "i" : "o"}`, `${n} vote${n > 1 ? "s" : ""}`) : L("nessun voto", "no votes")) + (Math.abs(f.p || 0) > 0.02 ? " · " + L("fronte ", "front ") + pctP(Math.abs(f.p)) : "")));
       b.onclick = () => lampoVota(f.k);
       opz.append(b);
     }
@@ -1198,10 +1201,18 @@
     LP.busy = true;
     stage(1, true); fr.classList.remove("hidden"); fr.classList.add("lampo");
     $("#cardA").className = "card atk"; $("#cardD").className = "card def";
-    $("#vHead").textContent = ""; $("#vSub").textContent = ""; tally(null, false);
-    const spin = (async () => { suono("giro"); const t = Date.now(); while (Date.now() - t < 1000) { duelRows({ A: [1, 1, 1], D: [1, 1, 1], res: [], val: [] }, 0, true); await zz(70); } })();
+    $("#vHead").textContent = ""; $("#vSub").textContent = ""; tally(null, false); $("#duels").replaceChildren(); $("#why").replaceChildren(); $("#cardA").replaceChildren(); $("#cardD").replaceChildren();
+    // Andrea 23/11 ("ogni 15 secondi è una mitragliatrice"): prima la dichiarazione con le animazioni sul fronte, poi i dadi
+    // girano e rallentano per ~2,5 s e si fermano tutti insieme
+    let spin = null;
+    const gira = async () => {
+      if (REDUCE) return;
+      suono("giro");
+      for (const ms of [60, 60, 65, 70, 80, 90, 105, 120, 140, 165, 195, 230, 270]) { duelRows({ A: [1, 1, 1], D: [1, 1, 1], res: [], val: [] }, 0, true); await zz(ms); }
+      suono("giro");
+    };
     for (let i = 0; !s && i < 10; i++) { await lampoCarica(); s = LP.dati && (LP.dati.scontri || []).find((x) => x.k === k); if (!s) await zz(250); }
-    if (!s || s.vuoto || !s.f) { await spin; LP.busy = false; fr.classList.add("hidden"); fr.classList.remove("lampo"); return; }
+    if (!s || s.vuoto || !s.f) { LP.busy = false; fr.classList.add("hidden"); fr.classList.remove("lampo"); return; }
     const f = s.f;
     fightOther = { a: f.a, d: f.d };
     card("#cardA", f.a, true, f.ma, 0); card("#cardD", f.d, false, f.md, 0);
@@ -1212,7 +1223,10 @@
     if (window.GD_FX) window.GD_FX.inizio(f.ta, f.td, { vinceA: s.tiro.vince === "a" });
     fuoco([f.ta, f.td], REDUCE ? 0 : 600, { top: 80, bottom: window.innerWidth < 760 ? 300 : 280, maxZoom: 9 });
     lampoVoto();
-    await spin;
+    say(L(`${cap(f.na)} attacca ${f.nd}`, `${cap(f.na)} attacks ${f.nd}`));
+    await zz(REDUCE ? 0 : 2200); // dichiarazione: carte, motivo, fronte, artiglieria e mezzi sul globo
+    stage(2); $("#stage").textContent = L("Battaglia", "Battle");
+    await gira();
     // i dadi si fermano insieme: vincitore, punteggio ed effetto nello stesso momento
     const l = lancioLampo(s);
     suono("fermo");
@@ -1240,7 +1254,7 @@
     if (s.sfondamento || s.tiro.vince) feed(G.state.round, [B(cap(f.na)), SPADE(), B(cap(f.nd)), ` · ${vh} · ${L("dadi", "dice")} ${s.tiro.A.join(" ")} / ${s.tiro.D.join(" ")}`], s.sfondamento ? "ev" : undefined);
     updateBoard();
     // il risultato resta leggibile; poi il globo torna libero fino allo scontro dopo
-    const fineVis = t0 + S - 2500;
+    const fineVis = t0 + S - 6000;
     while (oraS() < fineVis) { await zz(500); lampoVoto(); }
     sost.remove();
     fr.classList.add("hidden"); fr.classList.remove("lampo");
@@ -1335,7 +1349,7 @@
     if (k !== LP.kRich && now - k * S > 120) { LP.kRich = k; if (!(LP.busy)) lampoCarica(); }
     else if (Date.now() - LP.t > 5000 && !LP.busy) lampoCarica();
     if (!LP.dati || LP.busy || k <= LP.giocato) return;
-    const tardi = now - k * S > 4000;
+    const tardi = now - k * S > 6000;
     if (dir.occ || playing || !guardando() || tardi) {
       // non in onda: lo scontro si applica in silenzio quando arriva (stesso esito per tutti)
       const s = (LP.dati.scontri || []).find((x) => x.k === k);

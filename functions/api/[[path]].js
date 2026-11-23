@@ -468,6 +468,7 @@ async function direttaAvanza(DB, u, ora) {
   const kOra = DIR.slotDi(ora);
   const ult = await DB.prepare("SELECT k, riga FROM diretta ORDER BY k DESC LIMIT 1").first();
   let prev = ult ? JSON.parse(ult.riga) : null;
+  if (prev && prev.k > kOra + 2) { await DB.prepare("DELETE FROM diretta WHERE k > ?").bind(kOra).run(); prev = null; } // righe dal futuro (durata dello scontro cambiata)
   if (prev && prev.k >= kOra && prev.turno === u.id) return prev;
   let k0 = prev ? prev.k + 1 : kOra;
   if (kOra - k0 > DIR.P.RECUPERO) k0 = kOra - DIR.P.RECUPERO; // troppo indietro: si recupera solo l'ultima ora
@@ -481,7 +482,9 @@ async function direttaAvanza(DB, u, ora) {
     prev = { ...prev, turno: u.id, presi, nSf };
     if (prev.k >= kOra) return prev;
   }
-  for (let k = k0; k <= kOra; k++) {
+  // a pezzi: al massimo 20 scontri per richiesta (piano gratuito di Cloudflare: poca CPU per richiesta); il resto alla prossima
+  const kFine = Math.min(kOra, k0 + 19);
+  for (let k = k0; k <= kFine; k++) {
     const t0 = DIR.inizio(k);
     const { results: vv } = await DB.prepare("SELECT f, COUNT(*) AS n FROM diretta_voti WHERE k = ? AND creato < ? GROUP BY f").bind(k, t0).all();
     const voti = {};
@@ -517,7 +520,7 @@ async function diretta(ctx, via, DB, url) {
     const { results } = await DB.prepare("SELECT k, riga FROM diretta WHERE k > ? ORDER BY k").bind(fino).all();
     const presi = [];
     for (const x of results || []) { const r = JSON.parse(x.riga); if (r.sfondamento) presi.push({ k: x.k, ...r.sfondamento }); }
-    return json({ fino: ultima ? ultima.k : fino, presi, press: ultima ? ultima.press : {} });
+    return json({ fino: ultima ? ultima.k : fino, completo: !ultima || ultima.k >= DIR.slotDi(ora), presi, press: ultima ? ultima.press : {} });
   }
   if (request.method === "GET" && via === "diretta") {
     const ultima = await direttaAvanza(DB, u, ora);
@@ -581,7 +584,7 @@ let propostePronte = false;
 async function schemaProposte(DB) {
   if (propostePronte) return;
   await DB.batch([
-    DB.prepare("CREATE TABLE IF NOT EXISTS proposte (n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL, chiave TEXT NOT NULL UNIQUE, tipo TEXT NOT NULL, da TEXT NOT NULL, invitati TEXT NOT NULL, costo INTEGER NOT NULL, stato TEXT NOT NULL, ep TEXT NOT NULL, creato TEXT NOT NULL)"),
+    DB.prepare("CREATE TABLE IF NOT EXISTS proposte (n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL, chiave TEXT NOT NULL UNIQUE, tipo TEXT NOT NULL, da TEXT NOT NULL, invitati TEXT NOT NULL, costo INTEGER NOT NULL, stato TEXT NOT NULL, ep TEXT NOT NULL, creato TEXT NOT NULL, applicata INTEGER NOT NULL DEFAULT 0)"),
     DB.prepare("CREATE INDEX IF NOT EXISTS proposte_stato ON proposte (stato)"),
   ]);
   propostePronte = true;
@@ -590,7 +593,10 @@ async function schemaProposte(DB) {
 async function segnaProposte(DB, u) {
   for (const x of (u && Array.isArray(u.proposte) ? u.proposte : []).slice(0, 40)) {
     if (!x || !Number.isInteger(x.n) || !["partita", "fallita"].includes(x.stato)) continue;
-    const r = await DB.prepare("UPDATE proposte SET stato = ?, invitati = ? WHERE n = ? AND stato = 'attesa'").bind(x.stato, JSON.stringify(x.invitati || []), x.n).run();
+    // proposta con risposte rapide gia' date: il turno l'ha solo applicata (eventuali membri scartati dal motore)
+    const giaR = await DB.prepare("UPDATE proposte SET applicata = 1, invitati = ? WHERE n = ? AND stato <> 'attesa' AND applicata = 0").bind(JSON.stringify(x.invitati || []), x.n).run();
+    if (giaR.meta && giaR.meta.changes) continue;
+    const r = await DB.prepare("UPDATE proposte SET stato = ?, invitati = ?, applicata = 1 WHERE n = ? AND stato = 'attesa'").bind(x.stato, JSON.stringify(x.invitati || []), x.n).run();
     if (r.meta && r.meta.changes && x.stato === "fallita") {
       const p = await DB.prepare("SELECT id, costo FROM proposte WHERE n = ?").bind(x.n).first();
       if (p) await DB.prepare("UPDATE giocatori SET punti = punti + ? WHERE id = ?").bind(Math.floor(p.costo / 2), p.id).run();
@@ -601,15 +607,31 @@ async function segnaProposte(DB, u) {
     }
   }
 }
+// risposte rapide: allo scontro della diretta dopo la conferma (~15 s), una volta sola; nessun si' = meta' punti resi
+async function rispondiProposte(DB, u) {
+  if (!u || !u.dip) return;
+  const ora = Date.now();
+  const { results } = await DB.prepare("SELECT n, id, tipo, da, invitati, costo, creato FROM proposte WHERE stato = 'attesa' ORDER BY n LIMIT 10").all();
+  for (const x of results || []) {
+    if (!PROP.RAPIDE.includes(x.tipo) || DIR.slotDi(Date.parse(x.creato)) >= DIR.slotDi(ora)) continue;
+    const risposte = PROP.risposteRapide(u.dip, { n: x.n, da: x.da, invitati: JSON.parse(x.invitati).map((y) => y.o) });
+    const stato = risposte.some((y) => y.stato === "si") ? "partita" : "fallita";
+    const r = await DB.prepare("UPDATE proposte SET stato = ?, invitati = ? WHERE n = ? AND stato = 'attesa'").bind(stato, JSON.stringify(risposte), x.n).run();
+    if (r.meta && r.meta.changes && stato === "fallita") await DB.prepare("UPDATE giocatori SET punti = punti + ? WHERE id = ?").bind(Math.floor(x.costo / 2), x.id).run();
+    if (r.meta && r.meta.changes && stato === "partita") await influenza(DB, x.id, INFL.ESEGUITO);
+  }
+}
 const vistaProposta = (x) => ({ n: x.n, tipo: x.tipo, da: x.da, invitati: JSON.parse(x.invitati), stato: x.stato, creato: x.creato });
 async function proposte(ctx, via, DB, url) {
   const { request } = ctx;
   await schemaProposte(DB);
   const u = await ultimo(ctx);
   await segnaProposte(DB, u);
+  await rispondiProposte(DB, u);
   if (request.method === "GET" && via === "proposte/coda") {
-    const { results } = await DB.prepare("SELECT n, tipo, da, invitati FROM proposte WHERE stato = 'attesa' ORDER BY n LIMIT 20").all();
-    return json({ coda: (results || []).map((x) => ({ n: x.n, tipo: x.tipo, da: x.da, invitati: JSON.parse(x.invitati).map((y) => y.o) })) });
+    // in attesa (unioni: rispondono i governi nel motore) e gia' risposte ma non ancora applicate (risposte rapide)
+    const { results } = await DB.prepare("SELECT n, tipo, da, invitati, stato FROM proposte WHERE (stato = 'attesa' OR (stato = 'partita' AND applicata = 0)) ORDER BY n LIMIT 20").all();
+    return json({ coda: (results || []).map((x) => { const inv = JSON.parse(x.invitati); return { n: x.n, tipo: x.tipo, da: x.da, invitati: inv.map((y) => y.o), ...(x.stato === "partita" ? { risposte: inv } : {}) }; }) });
   }
   if (request.method === "GET" && via === "proposte") {
     const id = url.searchParams.get("id") || "";
