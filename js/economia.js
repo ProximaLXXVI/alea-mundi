@@ -52,7 +52,60 @@
   const MALI = ["la febbre grigia", "la tosse nera", "l'influenza rossa", "il morbo del sonno", "la febbre delle paludi", "la peste bianca", "il virus Kappa", "la febbre emorragica", "il morbo azzurro", "l'influenza del Nord"];
   const NOME = { mare: "rotta navale", terra: "corridoio", aria: "tratta aerea" };
 
+  // ---------- cicloni nel motore (Andrea 23/11: "troppi e poco realistici"; analisi: "il motore non li conosce") ----------
+  // Ogni turno è un anno del mondo: in ogni bacino il 12% delle volte nasce un ciclone (al massimo 1 nel mondo) con un nome, che segue la traiettoria
+  // tipica (ovest-nordovest, poi curva verso nordest; al contrario a sud). Il globo lo disegna nei mesi della sua stagione
+  // (web/js/rotte.js, stessi numeri: G.cicloni). Quando tocca terra colpisce i territori vicini alla fine del percorso.
+  const BACINI = [
+    { c: [138, 17], m: [5, 6, 7, 8, 9, 10], dx: -1.2, dy: 0.7, it: "tifone", en: "typhoon" }, // Pacifico ovest
+    { c: [-62, 19], m: [7, 8, 9], dx: -1.4, dy: 0.6, it: "uragano", en: "hurricane" }, // Caraibi e Atlantico
+    { c: [89, 15], m: [4, 9, 10], dx: -0.4, dy: 0.8, it: "ciclone", en: "cyclone" }, // golfo del Bengala
+    { c: [-108, 15], m: [6, 7, 8], dx: -1.1, dy: 0.4, it: "uragano", en: "hurricane" }, // Pacifico est
+    { c: [62, -16], m: [0, 1, 2], dx: -1, dy: -0.6, it: "ciclone", en: "cyclone" }, // oceano Indiano sud
+  ];
+  const NOMI_C = ["Ana", "Bruno", "Clara", "Dario", "Elena", "Fabio", "Greta", "Igor", "Livia", "Marco", "Nadia", "Oscar", "Paola", "Rocco", "Sara", "Teo", "Vera", "Zeno"];
+  const hh = (a, b, c) => { const x = Math.sin(a * 12.9898 + b * 78.233 + c * 37.719) * 43758.5453; return x - Math.floor(x); };
+  function cicloni(round) {
+    const out = [];
+    BACINI.forEach((B, i) => {
+      const sem = hh(i, round || 0, 7);
+      if (sem > 0.12) return;
+      const s = B.c[1] < 0 ? -1 : 1, q = (k) => hh(i, round || 0, k);
+      // ogni ciclone diverso: nasce in un punto un po' diverso, va più o meno veloce, curva prima o dopo (o non curva)
+      const x0 = B.c[0] + (q(9) - 0.5) * 12, y0 = B.c[1] + (q(12) - 0.5) * 6, v = 0.7 + q(13) * 0.7, k = 0.4 + q(14) * 0.5, ri = q(15) < 0.25 ? 0.2 : 1;
+      // posizione a una frazione f del percorso (0 = nascita, 1 = fine)
+      const pos = (f) => { const g = Math.min(f, k), cv = Math.max(0, f - k); return [x0 + B.dx * g * 14 * v + Math.abs(B.dx) * cv * 18 * v * ri, y0 + B.dy * g * 10 * v + s * cv * 16 * v]; };
+      out.push({ i, sem, mesi: B.m, tipo: B.it, tipoEn: B.en, nome: NOMI_C[Math.floor(hh(i, round || 0, 11) * NOMI_C.length)], r: 2.6 + hh(i, round || 0, 3) * 0.9, sud: s < 0, seme: i, pos });
+    });
+    return out.sort((a, b) => a.sem - b.sem).slice(0, 1); // al massimo 1 nel mondo (circa uno ogni 2 turni)
+  }
+
   Object.assign(G, {
+    cicloni,
+    // a fine turno: i cicloni dell'anno che toccano terra (territori entro ~400 km dall'ultimo tratto del percorso)
+    rollCicloni(ev) {
+      const st = this.state, own = st.owner, r = st.round;
+      st.mods = st.mods || {};
+      for (const c of cicloni(r)) {
+        const punti = [0.7, 0.8, 0.9, 1].map(c.pos), colpiti = [];
+        for (const id in own) {
+          if (own[id] == null || !CEN[id]) continue;
+          if (punti.some((q) => kmLL(q, CEN[id]) < 400)) colpiti.push(id);
+        }
+        if (!colpiti.length) continue; // si spegne in mare
+        const imperi = [...new Set(colpiti.map((id) => own[id]))];
+        for (const o of imperi) {
+          st.mods[o] = (st.mods[o] || []).filter((x) => x.label !== "Ciclone");
+          st.mods[o].push({ m: 0.9, until: r + 1, label: "Ciclone" });
+          if (this.pol) this.pol(o).stab = Math.max(0, this.pol(o).stab - 5);
+        }
+        const dove = colpiti.slice(0, 3).map((id) => this.origName(id)).join(", ");
+        const text = `${c.tipo.charAt(0).toUpperCase() + c.tipo.slice(1)} ${c.nome} tocca terra: danni e allagamenti a ${dove}${colpiti.length > 3 ? ` e altri ${colpiti.length - 3} territori` : ""}`;
+        const o = imperi.sort((a, b) => this.ownedBy(b).length - this.ownedBy(a).length)[0];
+        ev.push({ type: "crisis", o, ids: colpiti, text, minor: !imperi.some((x) => this.isSig(x)) });
+      }
+    },
+
     ecoOn() { const E = this.ev(); return !!(E.on && E.economy); },
     eco() { const st = this.state; return st.eco || (st.eco = { r: [], seq: 1, of: {} }); },
     // stato di una tratta in questo round: "ok" | "guerra" (capi in guerra) | tipo del blocco ("blocco", "embargo"…)
@@ -297,6 +350,7 @@
       return true;
     },
     rollTrade(ev) {
+      this.rollCicloni(ev);
       const st = this.state, own = st.owner, r = st.round, e = this.eco();
       e.of = e.of || {};
       for (const k of Object.keys(e.of)) if (e.of[k].until < r) delete e.of[k];

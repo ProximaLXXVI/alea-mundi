@@ -82,7 +82,7 @@
     else { const o = TE ? grandi.slice().sort((a, b) => TE.livello(b) - TE.livello(a))[Math.floor(rnd() * 5)] : pick(grandi); out.push({ k: "medicina", o, t: L(`Svolta nella medicina: i ricercatori ${G.pa ? G.pa("di", G.name(o)) : "di " + G.name(o)} annunciano ${pick(CURE)} contro ${pick(MALATTIE)}.`, `Medical breakthrough: researchers in ${nomeO(o)} announce ${pick(CURE)} against ${pick(MALATTIE)}.`) }); }
     // meteo: i cicloni veri che deviano le rotte
     const tempeste = window.GD_ROTTE && window.GD_ROTTE.pericoli ? window.GD_ROTTE.pericoli().filter((h) => h.k === "tempesta") : [];
-    if (tempeste.length) { const h = tempeste[0], n = tempeste.length; out.push({ k: "meteo", t: L(`Allerta meteo: ${bacino(h.c)} costringe navi e aerei a cambiare rotta${n > 1 ? `; ${n - 1 === 1 ? "un'altra tempesta" : `altre ${n - 1} tempeste`} sugli oceani` : ""}.`, `Weather alert: ${bacino(h.c)} forces ships and planes to change course${n > 1 ? `; ${n - 1} more storm${n > 2 ? "s" : ""} at sea` : ""}.`) }); }
+    if (tempeste.length) { const h = tempeste[0], n = tempeste.length; out.push({ k: "meteo", t: L(`Allerta meteo: ${h.nome ? `${h.tipo === "uragano" ? "l'uragano" : "il " + h.tipo} ${h.nome}` : bacino(h.c)} costringe navi e aerei a cambiare rotta${n > 1 ? `; ${n - 1 === 1 ? "un'altra tempesta" : `altre ${n - 1} tempeste`} sugli oceani` : ""}.`, `Weather alert: ${bacino(h.c)} forces ships and planes to change course${n > 1 ? `; ${n - 1} more storm${n > 2 ? "s" : ""} at sea` : ""}.`) }); }
     // economia: prima potenza commerciale e rotte interrotte
     if (G.tradeOf && st.eco && st.eco.r) {
       const top = grandi.map((o) => ({ o, v: G.tradeOf(o) })).sort((a, b) => b.v - a.v)[0];

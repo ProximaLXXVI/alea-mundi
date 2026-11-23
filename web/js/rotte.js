@@ -594,13 +594,6 @@
   // ogni tratta interrotta per calamità. Aerei e navi che ci passerebbero dentro prendono una rotta improvvisata che gira
   // intorno al pericolo (ambra), con la rotta abituale tenue sotto; i convogli via terra non deviano.
   const rad = Math.PI / 180, TAU = Math.PI * 2;
-  const BACINI = [
-    { c: [138, 17], m: [5, 6, 7, 8, 9, 10], dx: -1.2, dy: 0.7 }, // Pacifico ovest: tifoni
-    { c: [-62, 19], m: [7, 8, 9], dx: -1.4, dy: 0.6 }, // Caraibi e Atlantico: uragani
-    { c: [89, 15], m: [4, 9, 10], dx: -0.4, dy: 0.8 }, // golfo del Bengala: cicloni
-    { c: [-108, 15], m: [6, 7, 8], dx: -1.1, dy: 0.4 }, // Pacifico est
-    { c: [62, -16], m: [0, 1, 2], dx: -1, dy: -0.6 }, // oceano Indiano sud
-  ];
   let perKey = "", perH = [];
   function pericoli() {
     const st = G.state, own = st.owner;
@@ -621,16 +614,10 @@
     // cicloni (Andrea 23/11: "troppi e poco realistici"): solo nella stagione vera del bacino e non sempre (1 volta su 3),
     // al massimo 2 nel mondo; grandi circa 3 gradi; seguono la traiettoria tipica (verso ovest-nordovest, poi curvano
     // verso nordest; al contrario a sud) muovendosi piano minuto per minuto, senza salti
+    // cicloni del motore (js/economia.js: G.cicloni, stessi numeri del server), visibili nei mesi della loro stagione;
+    // si muovono piano minuto per minuto lungo il percorso dell'anno (il turno)
     const min = Math.floor(Date.now() / 60000), f = (min % 30) / 29;
-    const cand = [];
-    BACINI.forEach((B, i) => {
-      const sem = hh(i, st.round || 0, 7);
-      if (!B.m.includes(mese) || sem > 0.33) return;
-      const g = Math.min(f, 0.6), cv = Math.max(0, f - 0.6), s = B.c[1] < 0 ? -1 : 1;
-      const c = [B.c[0] + B.dx * g * 14 + Math.abs(B.dx) * cv * 18 + (hh(i, st.round || 0, 9) - 0.5) * 4, B.c[1] + B.dy * g * 10 + s * cv * 16];
-      cand.push({ sem, h: { k: "tempesta", c, r: 2.6 + hh(i, st.round || 0, 3) * 0.9, sud: s < 0, seme: i } });
-    });
-    cand.sort((a, b) => a.sem - b.sem).slice(0, 2).forEach((x) => h.push(x.h));
+    for (const c of G.cicloni ? G.cicloni(st.round || 0) : []) if (c.mesi.includes(mese)) h.push({ k: "tempesta", c: c.pos(f), r: c.r, sud: c.sud, seme: c.seme, nome: c.nome, tipo: c.tipo });
     perKey = key; perH = h;
     return h;
   }
