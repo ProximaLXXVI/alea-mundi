@@ -429,6 +429,12 @@
     "portano in orbita una stazione spaziale": "porta in orbita una stazione spaziale", "costruiscono una base sulla Luna": "costruisce una base sulla Luna", "accendono il primo reattore a fusione": "accende il primo reattore a fusione" };
   const TECRE = [...Object.keys(TEC), ...Object.keys(TECP)].map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
   rule(`(Primo al mondo: )?(?:il |lo |la |l'|i |gli |le |Il |Lo |La |L'|I |Gli |Le )?(.+?) (${TECRE})`, (m) => { m = [m[0], m[2], m[3], m[1]]; const p = P(m[1]); const v = TEC[m[2]] || TEC[TECP[m[2]]]; return `${m[3] ? "First in the world: " : ""}${m[3] ? p : p.charAt(0).toUpperCase() + p.slice(1)} ${TECP[m[2]] ? v.replace(/^(\w+)s\b/, "$1").replace(/\bits\b/, "their") : v}`; });
+  // attentati all'aereo presidenziale (server/interventi.js; Andrea 23/11: "il TG un po' in inglese e un po' in italiano")
+  const presEN = (x) => (/, presidente /.test(x) ? x.replace(/, presidente (?:di |del |della |dello |dei |degli |delle |dell')(.+)$/, (_, n) => `, president of ${P(n)}`) : capoEN(x));
+  rule(`Attentato: l'aereo di (.+?) è stato abbattuto in volo \\((?:destinazione )?(.+?)\\)\\. Il paese è nel caos: forza −25% per 5 round(?:\\. (.+))?`, (m) => `Assassination: the plane of ${presEN(m[1])} was shot down in flight (bound for ${P(m[2])}). The country is in chaos: strength −25% for 5 rounds${m[3] ? ". " + (frase(m[3]) || m[3]) : ""}`);
+  rule(`Attentato sventato: la scorta (?:di |del |della |dello |dei |degli |delle |dell')(.+?) abbatte gli aggressori e (.+?) arriva illeso a destinazione \\((.+?)\\)\\. L'operazione era finanziata da (.+)`, (m) => `Assassination foiled: the escort of ${P(m[1])} shoots down the attackers and ${presEN(m[2])} lands safely (${P(m[3])}). The operation was funded by ${m[4]}`);
+  rule(`Attentato annullato: il volo presidenziale verso (.+) non c'era più`, (m) => `Assassination called off: the presidential flight to ${P(m[1])} no longer existed`);
+  rule(`Attentato (?:in |nel |nella |nello |nei |negli |nelle |nell')(.+)`, (m) => `Assassination in ${P(m[1])}`);
   // spedizioni degli spettatori (23/11)
   rule(`Spedizione degli spettatori\\. (.+)`, (m) => `Viewers' expedition. ${frase(m[1]) || m[1]}`);
   rule(`Spedizione degli spettatori (?:in |nel |nella |nello |nei |negli |nelle |nell')(.+?): niente di utile, si torna a mani vuote`, (m) => `Viewers' expedition to ${P(m[1])}: nothing useful, back empty-handed`);

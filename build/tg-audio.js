@@ -15,8 +15,10 @@ const OUT = path.join(DATI, "tg"), OGNI = 4;
 if (process.argv.includes("--scaduto")) {
   let r = null, e = null;
   try { r = JSON.parse(fs.readFileSync(path.join(DATI, "ultimo.json"), "utf8")).round; } catch (x) { /* niente */ }
+  let lingue = true; // un'edizione nella lingua sbagliata (23/11) si rifà subito
   try { e = JSON.parse(fs.readFileSync(path.join(OUT, "edizione-it.json"), "utf8")).round; } catch (x) { /* niente */ }
-  const serve = r == null || e == null || r - e >= OGNI || r < e;
+  for (const l of ["it", "en"]) try { if (JSON.parse(fs.readFileSync(path.join(OUT, `edizione-${l}.json`), "utf8")).lang !== l) lingue = false; } catch (x) { /* niente */ }
+  const serve = r == null || e == null || r - e >= OGNI || r < e || !lingue;
   console.log(`tg-audio: turno ${r}, ultima edizione ${e}: ${serve ? "nuova edizione" : "va bene quella che c'è"}`);
   process.exit(serve ? 0 : 1);
 }
@@ -44,13 +46,17 @@ function servi() {
 }
 
 async function copione(browser, porta, lang) {
-  const p = await browser.newPage();
+  // un profilo separato per lingua (Andrea 23/11: "il TG è un po' in inglese e un po' in italiano"): le due pagine
+  // partono insieme e con la stessa memoria del sito l'inglese sovrascriveva la lingua dell'italiano
+  const ctx = await browser.createBrowserContext();
+  const p = await ctx.newPage();
   await p.evaluateOnNewDocument((l) => { try { localStorage.setItem("alea.lang", l); } catch (e) { /* niente */ } }, lang);
   await p.goto(`http://127.0.0.1:${porta}/`, { waitUntil: "networkidle2", timeout: 90000 });
   await p.waitForFunction(() => window.GD_TG && window.GD && window.GD.game && window.GD.game.state && window.GD.game.state.owner, { timeout: 90000 });
   await new Promise((r) => setTimeout(r, 3000)); // tratte, voli e tecnologie si preparano dopo l'avvio
   const c = await p.evaluate(() => window.GD_TG.copione());
-  await p.close();
+  await ctx.close();
+  if (c && c.lang && c.lang !== lang) throw new Error(`copione in ${c.lang} invece di ${lang}`);
   return c;
 }
 
