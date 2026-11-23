@@ -17,6 +17,9 @@
 //   GET  /api/attacchi?impatto=R quelle che colpiscono entro il round R (le legge il server che gioca il turno)
 //   POST /api/attacco            { id, tipo, a }            lancia un'azione a tempo su un territorio (costa punti)
 //   POST /api/rinforzo           { id, n, lato, punti }     punti alla difesa ("dif") o all'attacco ("att") di un'azione in volo
+//   POST /api/piano              { id, a, tipi, quota }     piano coordinato: 2-4 azioni sullo stesso impero, quota pagata da chi lo crea
+//   POST /api/quota              { id, n, punti }           punti messi in un piano aperto
+//   GET  /api/piani              piani aperti (da finanziare) e appena partiti
 import INT from "../../server/interventi.js";
 
 const BENVENUTO = 1000; // punti di partenza (Andrea 23/11: 1000; il 22/11 erano 5000, prima 20). I saldi già fatti restano
@@ -114,6 +117,9 @@ async function schema(DB) {
     // 23/11: chi ha rinforzato o difeso un'azione in volo (per il premio quando arriva)
     DB.prepare("CREATE TABLE IF NOT EXISTS rinforzi (x INTEGER NOT NULL, id TEXT NOT NULL, lato TEXT NOT NULL, punti INTEGER NOT NULL, pagato INTEGER NOT NULL DEFAULT 0)"),
     DB.prepare("CREATE INDEX IF NOT EXISTS rinforzi_x ON rinforzi (x)"),
+    // 23/11: piani coordinati finanziati a quote
+    DB.prepare("CREATE TABLE IF NOT EXISTS piani (n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL, a TEXT NOT NULL, tipi TEXT NOT NULL, costo INTEGER NOT NULL, raccolti INTEGER NOT NULL, stato TEXT NOT NULL, scade INTEGER NOT NULL, stagione INTEGER NOT NULL, creato TEXT NOT NULL)"),
+    DB.prepare("CREATE TABLE IF NOT EXISTS quote_piani (piano INTEGER NOT NULL, id TEXT NOT NULL, punti INTEGER NOT NULL)"),
   ]);
   // colonne aggiunte il 17/11 (profilo): nome scelto e ultimo giorno del bonus; su un archivio già creato si aggiungono qui
   const { results: col } = await DB.prepare("PRAGMA table_info(giocatori)").all();
@@ -130,6 +136,8 @@ async function schema(DB) {
   // passaggi a Google in corso (state, 10 minuti) e biglietti di ritorno (una sola volta)
   await DB.prepare("CREATE TABLE IF NOT EXISTS oauth (k TEXT PRIMARY KEY, id TEXT NOT NULL, tipo TEXT NOT NULL, creato INTEGER NOT NULL)").run();
   // 18/11: chi lancia (territorio scelto dallo spettatore) per missili e testate
+  const { results: colI } = await DB.prepare("PRAGMA table_info(interventi)").all();
+  if (!(colI || []).some((x) => x.name === "piano")) await DB.prepare("ALTER TABLE interventi ADD COLUMN piano INTEGER").run(); // 23/11: azioni di un piano
   const { results: colA } = await DB.prepare("PRAGMA table_info(attacchi)").all();
   if (!(colA || []).some((x) => x.name === "da")) await DB.prepare("ALTER TABLE attacchi ADD COLUMN da TEXT").run();
   await DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS giocatori_nome ON giocatori (lower(nome))").run();
@@ -182,15 +190,43 @@ async function segnaEseguiti(DB, u) {
     const ch = await DB.prepare("UPDATE attacchi SET stato = 'annullato' WHERE n = ? AND stato = 'attivo'").bind(v.n).run();
     if (ch.meta && ch.meta.changes && INT.ATTACCHI[v.tipo]) await DB.prepare("UPDATE giocatori SET punti = punti + ? WHERE id = ?").bind(INT.ATTACCHI[v.tipo].costo, v.id).run();
   }
-  const ns = (Array.isArray(u.interventi) ? u.interventi : []).filter((x) => Number.isInteger(x)).slice(0, 20);
+  // piani non finanziati in tempo (o di una stagione finita): punti resi a tutti quelli che li avevano messi
+  if (Number.isInteger(u.round)) {
+    const { results: sc } = await DB.prepare("SELECT n FROM piani WHERE stato = 'aperto' AND (scade < ? OR stagione < ?)").bind(u.round, u.stagione).all();
+    for (const p of sc || []) {
+      const ch = await DB.prepare("UPDATE piani SET stato = 'scaduto' WHERE n = ? AND stato = 'aperto'").bind(p.n).run();
+      if (!(ch.meta && ch.meta.changes)) continue;
+      const { results: qs } = await DB.prepare("SELECT id, SUM(punti) AS p FROM quote_piani WHERE piano = ? GROUP BY id").bind(p.n).all();
+      for (const q of qs || []) await DB.prepare("UPDATE giocatori SET punti = punti + ? WHERE id = ?").bind(q.p, q.id).run();
+    }
+  }
+  const ns = (Array.isArray(u.interventi) ? u.interventi : []).filter((x) => Number.isInteger(x)).slice(0, 40);
   if (ns.length) await DB.prepare(`UPDATE interventi SET stato = 'eseguito' WHERE stato = 'coda' AND ep <> ? AND n IN (${ns.map(() => "?").join(",")})`).bind(u.id, ...ns).run();
   // scartati (bersaglio non più valido): i punti tornano a chi li aveva spesi, una volta sola
   for (const n of (Array.isArray(u.scartati) ? u.scartati : []).filter((x) => Number.isInteger(x)).slice(0, 20)) {
-    const iv = await DB.prepare("SELECT id, tipo FROM interventi WHERE n = ? AND stato = 'coda' AND ep <> ?").bind(n, u.id).first();
+    const iv = await DB.prepare("SELECT id, tipo, piano FROM interventi WHERE n = ? AND stato = 'coda' AND ep <> ?").bind(n, u.id).first();
     if (!iv) continue;
     const ch = await DB.prepare("UPDATE interventi SET stato = 'scartato' WHERE n = ? AND stato = 'coda'").bind(n).run();
-    if (ch.meta && ch.meta.changes && INT.TIPI[iv.tipo]) await DB.prepare("UPDATE giocatori SET punti = punti + ? WHERE id = ?").bind(INT.TIPI[iv.tipo].costo, iv.id).run();
+    if (!(ch.meta && ch.meta.changes) || !INT.TIPI[iv.tipo]) continue;
+    if (iv.piano == null) { await DB.prepare("UPDATE giocatori SET punti = punti + ? WHERE id = ?").bind(INT.TIPI[iv.tipo].costo, iv.id).run(); continue; }
+    // azione di un piano: si rende il suo costo scontato, diviso tra chi ha messo i punti in proporzione
+    const pn = await DB.prepare("SELECT tipi FROM piani WHERE n = ?").bind(iv.piano).first();
+    const cp = pn ? INT.costoPiano(JSON.parse(pn.tipi)) : null;
+    if (!cp) continue;
+    const resa = Math.round(INT.TIPI[iv.tipo].costo * (1 - cp.sconto));
+    const { results: qs } = await DB.prepare("SELECT id, SUM(punti) AS p FROM quote_piani WHERE piano = ? GROUP BY id").bind(iv.piano).all();
+    const tot = (qs || []).reduce((a, q) => a + q.p, 0) || 1;
+    for (const q of qs || []) { const pt = Math.round((resa * q.p) / tot); if (pt) await DB.prepare("UPDATE giocatori SET punti = punti + ? WHERE id = ?").bind(pt, q.id).run(); }
   }
+}
+
+// piano finanziato del tutto: le sue azioni vanno in coda insieme (una volta sola)
+async function parti(DB, n, u) {
+  const ch = await DB.prepare("UPDATE piani SET stato = 'pronto' WHERE n = ? AND stato = 'aperto' AND raccolti >= costo").bind(n).run();
+  if (!(ch.meta && ch.meta.changes)) return false;
+  const p = await DB.prepare("SELECT id, a, tipi FROM piani WHERE n = ?").bind(n).first();
+  for (const t of JSON.parse(p.tipi)) await DB.prepare("INSERT INTO interventi (id, ep, tipo, a, b, stato, creato, piano) VALUES (?, ?, ?, ?, NULL, 'coda', ?, ?)").bind(p.id, u.id, t, p.a, new Date().toISOString(), n).run();
+  return true;
 }
 
 async function giocatore(ctx, id, crea) {
@@ -256,8 +292,8 @@ export async function onRequest(ctx) {
     await schema(DB);
     if (request.method === "GET" && via === "coda") {
       await segnaEseguiti(DB, await ultimo(ctx));
-      const { results } = await DB.prepare("SELECT n, tipo, a, b FROM interventi WHERE stato = 'coda' ORDER BY n LIMIT 30").all();
-      return json({ coda: results });
+      const { results } = await DB.prepare("SELECT n, tipo, a, b, piano FROM interventi WHERE stato = 'coda' ORDER BY (piano IS NULL), n LIMIT 40").all();
+      return json({ coda: results.map((x) => (x.piano == null ? { n: x.n, tipo: x.tipo, a: x.a, b: x.b } : x)) });
     }
     if (request.method === "GET" && via === "classifica") {
       const { results } = await DB.prepare("SELECT id, nome, punti, giuste FROM giocatori ORDER BY punti DESC, giuste DESC LIMIT 20").all();
@@ -443,7 +479,7 @@ export async function onRequest(ctx) {
       const T = INT.TIPI[b.tipo], terr = /^[A-Za-z0-9_-]{1,12}$/;
       if (!T || !terr.test(String(b.a || "")) || (T.due && !terr.test(String(b.b || "")))) return json({ errore: "intervento non valido" }, 400);
       if (g.punti < T.costo) return json({ errore: "punti insufficienti" }, 400);
-      const mio = await DB.prepare("SELECT COUNT(*) AS c FROM interventi WHERE id = ? AND stato = 'coda'").bind(b.id).first();
+      const mio = await DB.prepare("SELECT COUNT(*) AS c FROM interventi WHERE id = ? AND stato = 'coda' AND piano IS NULL").bind(b.id).first();
       if (mio.c >= INT.MAX_GIOCATORE) return json({ errore: `hai già ${INT.MAX_GIOCATORE} interventi in attesa per il prossimo episodio` }, 400);
       const tot = await DB.prepare("SELECT COUNT(*) AS c FROM interventi WHERE stato = 'coda'").first();
       if (tot.c >= INT.MAX_EPISODIO * 2) return json({ errore: "coda piena: riprova dopo il prossimo episodio" }, 400);
@@ -505,6 +541,48 @@ export async function onRequest(ctx) {
       await DB.prepare(lato === "att" ? "UPDATE attacchi SET att = att + ?, na = na + 1 WHERE n = ?" : "UPDATE attacchi SET dif = dif + ?, nd = nd + 1 WHERE n = ?").bind(pt, n).run();
       await DB.prepare("INSERT INTO rinforzi (x, id, lato, punti) VALUES (?, ?, ?, ?)").bind(n, b.id, lato, pt).run();
       return json({ ok: true, punti: g.punti - pt });
+    }
+    // ---------- piani coordinati (23/11) ----------
+    if (request.method === "GET" && via === "piani") {
+      const u = await ultimo(ctx);
+      if (u) await segnaEseguiti(DB, u);
+      const quando = quandoDi(u);
+      const { results } = await DB.prepare("SELECT p.n, p.id, p.a, p.tipi, p.costo, p.raccolti, p.stato, p.scade, g.nome, (SELECT COUNT(DISTINCT q.id) FROM quote_piani q WHERE q.piano = p.n) AS chi FROM piani p LEFT JOIN giocatori g ON g.id = p.id WHERE p.stato = 'aperto' OR (p.stato = 'pronto' AND p.n IN (SELECT piano FROM interventi WHERE stato = 'coda')) ORDER BY p.n DESC LIMIT 12").all();
+      return json({ piani: results.map((p) => ({ n: p.n, a: p.a, tipi: JSON.parse(p.tipi), costo: p.costo, raccolti: p.raccolti, stato: p.stato, chi: p.chi, nome: nomeDi(p.id, p.nome), scade: p.stato === "aperto" ? quando(p.scade + 1) : null })), regole: INT.PIANO });
+    }
+    if (request.method === "POST" && (via === "piano" || via === "quota")) {
+      const b = await corpo(request);
+      if (!b || !ID_RE.test(String(b.id || ""))) return json({ errore: "richiesta non valida" }, 400);
+      const g = await giocatore(ctx, b.id, false), u = await ultimo(ctx);
+      if (!g || !u || !Number.isInteger(u.round) || u.stagioneFinita) return json({ errore: "piani solo a stagione in corso" }, 400);
+      if (via === "piano") {
+        const tipi = Array.isArray(b.tipi) ? b.tipi.map(String) : null, cp = tipi ? INT.costoPiano(tipi) : null;
+        if (!cp || !/^[A-Za-z0-9_-]{1,12}$/.test(String(b.a || ""))) return json({ errore: "piano non valido: da 2 a 4 azioni diverse, tutte a favore o tutte contro" }, 400);
+        const quota = Number(b.quota), min = Math.ceil(cp.costo * INT.PIANO.MIN_QUOTA);
+        if (!Number.isInteger(quota) || quota < min || quota > cp.costo) return json({ errore: `la tua quota va da ${min} a ${cp.costo} punti` }, 400);
+        const aperti = await DB.prepare("SELECT COUNT(*) AS c FROM piani WHERE id = ? AND stato = 'aperto'").bind(b.id).first();
+        if (aperti.c >= 2) return json({ errore: "hai già 2 piani da finanziare: aspetta che partano o scadano" }, 400);
+        const pay = await DB.prepare("UPDATE giocatori SET punti = punti - ? WHERE id = ? AND punti >= ?").bind(quota, b.id, quota).run();
+        if (!pay.meta || !pay.meta.changes) return json({ errore: "punti insufficienti" }, 400);
+        const ins = await DB.prepare("INSERT INTO piani (id, a, tipi, costo, raccolti, stato, scade, stagione, creato) VALUES (?, ?, ?, ?, ?, 'aperto', ?, ?, ?)").bind(b.id, String(b.a), JSON.stringify(tipi), cp.costo, quota, u.round + INT.PIANO.TURNI, u.stagione, new Date().toISOString()).run();
+        const n = ins.meta && ins.meta.last_row_id;
+        await DB.prepare("INSERT INTO quote_piani (piano, id, punti) VALUES (?, ?, ?)").bind(n, b.id, quota).run();
+        const partito = await parti(DB, n, u);
+        return json({ ok: true, n, partito, punti: g.punti - quota });
+      }
+      const n = Number(b.n), pt = Number(b.punti);
+      if (!Number.isInteger(n) || !Number.isInteger(pt) || pt < 10 || pt > 2000) return json({ errore: "da 10 a 2000 punti" }, 400);
+      const p = await DB.prepare("SELECT costo, raccolti FROM piani WHERE n = ? AND stato = 'aperto'").bind(n).first();
+      if (!p) return json({ errore: "piano già partito o scaduto" }, 400);
+      const metti = Math.min(pt, p.costo - p.raccolti);
+      if (metti <= 0) return json({ errore: "piano già finanziato" }, 400);
+      const pay = await DB.prepare("UPDATE giocatori SET punti = punti - ? WHERE id = ? AND punti >= ?").bind(metti, b.id, metti).run();
+      if (!pay.meta || !pay.meta.changes) return json({ errore: "punti insufficienti" }, 400);
+      const up = await DB.prepare("UPDATE piani SET raccolti = raccolti + ? WHERE n = ? AND stato = 'aperto' AND raccolti + ? <= costo").bind(metti, n, metti).run();
+      if (!up.meta || !up.meta.changes) { await DB.prepare("UPDATE giocatori SET punti = punti + ? WHERE id = ?").bind(metti, b.id).run(); return json({ errore: "piano appena cambiato: riprova" }, 409); }
+      await DB.prepare("INSERT INTO quote_piani (piano, id, punti) VALUES (?, ?, ?)").bind(n, b.id, metti).run();
+      const partito = await parti(DB, n, u);
+      return json({ ok: true, messi: metti, partito, punti: g.punti - metti });
     }
     return json({ errore: "non trovato" }, 404);
   } catch (e) {

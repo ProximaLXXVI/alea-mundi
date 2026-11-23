@@ -16,7 +16,7 @@
   let myId = null;
   try { myId = localStorage.getItem("alea.id"); } catch (e) { /* niente */ }
 
-  let dati = null, box = null, lista = null, msg = null, attivo = false, viaggi = [], prossimo = null, epId = null;
+  let dati = null, box = null, lista = null, msg = null, attivo = false, viaggi = [], prossimo = null, epId = null, piani = [];
   const el = (t, c, txt) => { const e = document.createElement(t); if (c) e.className = c; if (txt != null) e.textContent = txt; return e; };
 
   async function api(path, body) {
@@ -59,6 +59,7 @@
     box.hidden = !attivo;
     lista.replaceChildren();
     pronostico();
+    pianiDaFinanziare();
     // voli presidenziali trapelati (Andrea 23/11): si seguono sul globo e si può organizzare un attentato
     const ora = Date.now();
     for (const v of viaggi) {
@@ -156,6 +157,39 @@
     }
     li.append(r, bt); lista.append(li);
   }
+  // piani coordinati da finanziare (23/11): barra dei punti raccolti e pulsanti per metterne
+  const NOMI_AZ = { sostegno: L("sostegno", "support"), ricostruzione: L("ricostruzione", "reconstruction"), scudo: L("scudo", "shield"), ispettori: L("ispettori", "inspectors"), crisi: L("disordini", "unrest"), epidemia: L("epidemia", "epidemic"), golpe: L("golpe", "coup"), guerracivile: L("guerra civile", "civil war"), blocco: L("blocco", "blockade") };
+  function pianiDaFinanziare() {
+    for (const p of piani) {
+      const o = G.state && G.state.owner[p.a];
+      if (o == null) continue;
+      const fav = ["sostegno", "ricostruzione", "scudo", "ispettori"].includes(p.tipi[0]);
+      const li = el("li", "piano"), r = el("div", "riga");
+      const t = el("b"); t.append(ICO("stretta"), p.nome); r.append(t);
+      r.append(document.createTextNode(L(` · piano ${fav ? "a favore" : "contro"} ${nomeO(o)}: ${p.tipi.map((k) => NOMI_AZ[k] || k).join(", ")}`, ` · plan ${fav ? "for" : "against"} ${nomeO(o)}: ${p.tipi.map((k) => NOMI_AZ[k] || k).join(", ")}`)));
+      if (p.stato === "aperto" && p.scade) { const cd = el("span", "cd", conta(p.scade)); cd.dataset.q = p.scade; cd.title = L("scade", "expires"); r.append(cd); }
+      const bar = el("div", "bar pbar"), i = el("i"); i.style.width = `${Math.round((p.raccolti / Math.max(1, p.costo)) * 100)}%`; bar.append(i);
+      bar.title = L(`${p.raccolti} di ${p.costo} punti · ${p.chi} spettatori`, `${p.raccolti} of ${p.costo} points · ${p.chi} viewers`);
+      li.append(r, bar);
+      if (p.stato === "aperto") {
+        const bt = el("div", "bt"), manca = p.costo - p.raccolti;
+        for (const v of [50, 200, manca]) {
+          if (v <= 0 || (v === manca && manca <= 200)) continue;
+          const b = el("button", "dif"); b.type = "button"; b.append(ICO("stretta"), v === manca ? L(`Completa (${manca})`, `Complete (${manca})`) : `+${v}`);
+          b.onclick = async () => {
+            const res = await api("quota", { id: myId, n: p.n, punti: v });
+            if (res && res.ok && window.AM_UTENTE) window.AM_UTENTE.load();
+            avviso(res && res.ok ? (res.partito ? L("Piano completato: parte entro mezz'ora!", "Plan complete: it starts within half an hour!") : L(`Messi ${res.messi} punti nel piano.`, `${res.messi} points added to the plan.`)) : L("Non riuscito: ", "Failed: ") + ((res && res.errore) || "rete"));
+            aggiorna();
+          };
+          bt.append(b);
+        }
+        if (manca > 0 && manca <= 200) { const b = el("button", "att"); b.type = "button"; b.append(ICO("stretta"), L(`Completa (${manca})`, `Complete (${manca})`)); b.onclick = async () => { const res = await api("quota", { id: myId, n: p.n, punti: manca }); if (res && res.ok && window.AM_UTENTE) window.AM_UTENTE.load(); avviso(res && res.ok ? L("Piano completato: parte entro mezz'ora!", "Plan complete: it starts within half an hour!") : L("Non riuscito: ", "Failed: ") + ((res && res.errore) || "rete")); aggiorna(); }; bt.append(b); }
+        li.append(bt);
+      } else li.append(el("div", "esito", L("Finanziato: parte entro mezz'ora", "Funded: starts within half an hour")));
+      lista.append(li);
+    }
+  }
   function tic() {
     if (!box || box.hidden) return;
     for (const c of box.querySelectorAll(".cd")) {
@@ -166,6 +200,8 @@
   }
   async function aggiorna() {
     const j = await api("attacchi");
+    const pj = await api("piani");
+    piani = pj && Array.isArray(pj.piani) ? pj.piani : [];
     let live = false;
     try { const u = await (await fetch("dati/ultimo.json", { cache: "no-store" })).json(); live = !!(u && u.live && !u.stagioneFinita); prossimo = u && u.prossimo; if (epId && u && u.id !== epId && window.AM_UTENTE) window.AM_UTENTE.load(); epId = u && u.id; /* turno nuovo: esito del pronostico */ viaggi = Array.isArray(u && u.viaggi) ? u.viaggi.filter((v) => v && v.da && v.a && v.parte && v.arriva) : []; } catch (e) { /* niente */ }
     attivo = !!(j && !j.errore && live && myId);

@@ -68,7 +68,7 @@
   const INTV = window.GD_INTERVENTI || { TIPI: {}, ATTACCHI: {} };
   // nomi delle icone disegnate (web/js/icone.js)
   const ICONA = { missile: "missile", sostegno: "pugno", crisi: "fuoco", sabotaggio: "bomba", tregua: "colomba", contrabbando: "pacco", denuncia: "occhio", fuga: "giornale", opposizione: "megafono", aiuti: "regalo", mercenari: "elmo", mediazione: "stretta", incidente: "fulmine",
-    nucleare: "nucleare", epidemia: "virus", golpe: "medaglia", guerracivile: "esplosione", blocco: "ancora", scudo: "scudo", ispettori: "lente", vaccino: "siringa", ricostruzione: "martello", alleanza: "stretta" };
+    piano: "stretta", nucleare: "nucleare", epidemia: "virus", golpe: "medaglia", guerracivile: "esplosione", blocco: "ancora", scudo: "scudo", ispettori: "lente", vaccino: "siringa", ricostruzione: "martello", alleanza: "stretta" };
   const icona = (k, cls) => { const s = el("span", cls); s.append(ICO(ICONA[k] || "stella")); return s; };
   const NOME = {
     missile: L("Missile", "Missile"), sostegno: L("Sostieni", "Back"), crisi: L("Disordini", "Unrest"), sabotaggio: L("Sabotaggio", "Sabotage"),
@@ -128,6 +128,13 @@
     const h = el("div", "aghead");
     h.append(el("h2", null, L("Cosa vuoi fare?", "What will you do?")), moneta(punti()));
     kids.push(h, el("p", "agsub", L("Scegli un'azione: il mondo reagirà a modo suo.", "Pick an action: the world will react in its own way.")));
+    // piano coordinato (23/11): più azioni insieme sullo stesso paese, con lo sconto, finanziabile a quote
+    if (INTV.PIANO && live) {
+      const pc = el("button", "agcard agpiano"); pc.type = "button";
+      pc.append(icona("piano", "agic"), el("b", null, L("Piano coordinato", "Coordinated plan")), el("small", null, L("2-4 azioni insieme sullo stesso paese, sconto fino al 20%. Paghi almeno il 20%: il resto lo possono mettere gli altri spettatori", "2-4 actions together on one country, up to 20% off. You pay at least 20%: other viewers can chip in the rest")));
+      pc.onclick = pianoMira;
+      kids.push(pc);
+    }
     for (const gr of GRUPPI) {
       const lista = gr.k.filter((k) => (ATT(k) ? live : !!INTV.TIPI[k])).sort((a, b) => costo(a) - costo(b));
       if (!lista.length) continue;
@@ -277,6 +284,74 @@
     if (src) { const i = el("img", "flag"); i.alt = ""; i.loading = "lazy"; i.src = src; r.append(i); } else r.append(el("span", "flag"));
     const tx = el("span", "agt"); tx.append(el("b", null, x.t)); if (x.s) tx.append(el("small", null, x.s)); r.append(tx);
     return r;
+  }
+  // ---------- piano coordinato: tocco sul paese, poi azioni e quota ----------
+  function pianoMira() {
+    if (!(window.GD_SITO && window.GD_SITO.mira)) return;
+    if (!bar) { bar = el("div", "agmira hidden"); bar.setAttribute("role", "status"); document.body.append(bar); }
+    const txt = el("span", "agmt", L("Tocca il paese del piano", "Tap the country for the plan")), no = el("button", "agmb", L("Annulla", "Cancel")); no.type = "button";
+    no.onclick = () => { miraFine(); bA.focus(); };
+    const tit = el("span", "agmh"); tit.append(icona("piano", "agic"), el("b", null, L("Piano coordinato", "Coordinated plan")));
+    const btn = el("span", "agmbs"); btn.append(no);
+    bar.replaceChildren(tit, txt, btn); bar.classList.remove("hidden");
+    chiudi();
+    window.GD_SITO.mira((id) => {
+      const o = id ? G.state.owner[id] : null;
+      if (o == null) { txt.textContent = L("Lì non c'è nessun paese. Tocca il paese del piano", "No country there. Tap the country for the plan"); return; }
+      miraFine();
+      pianoScegli(capOf(o), o);
+    });
+  }
+  function pianoScegli(a, o, scelte0, quota0) {
+    if (!box) crea();
+    corpo.dataset.passo = "piano";
+    const P = INTV.PIANO, scelte = scelte0 ? scelte0.slice() : [], kids = [];
+    const h = el("div", "aghead"), back = el("button", "agback", "‹"); back.type = "button"; back.setAttribute("aria-label", L("Indietro", "Back")); back.onclick = passo1;
+    const t = el("h2"); t.append(icona("piano", "agic"), document.createTextNode(" " + G.name(o)));
+    h.append(back, t, moneta(punti()));
+    kids.push(h, el("p", "agsub", L("Scegli da 2 a 4 azioni, tutte a favore o tutte contro. Partono insieme nello stesso turno e in più spostano la stabilità del governo.", "Pick 2 to 4 actions, all for or all against. They start together in the same turn and also shift the government's stability.")));
+    const dir = scelte.length ? (P.FAVORE.includes(scelte[0]) ? "f" : "c") : null;
+    for (const [d, tit, lista, cls] of [["f", L("A favore", "For"), P.FAVORE, "bene"], ["c", L("Contro", "Against"), P.CONTRO, "male"]]) {
+      kids.push(el("h3", "aggr " + cls, tit));
+      const g = el("div", "agpianogrid");
+      for (const k of lista) {
+        const b = el("button", "agrow"); b.type = "button"; b.setAttribute("aria-pressed", String(scelte.includes(k)));
+        b.append(icona(k, "agic"), el("span", "agt", NOME[k] || k), moneta(costo(k)));
+        b.disabled = (dir && dir !== d) || (!scelte.includes(k) && scelte.length >= 4);
+        b.onclick = () => { const i = scelte.indexOf(k); if (i >= 0) scelte.splice(i, 1); else scelte.push(k); pianoScegli(a, o, scelte); };
+        g.append(b);
+      }
+      kids.push(g);
+    }
+    const cp = INTV.costoPiano ? INTV.costoPiano(scelte) : null, msg = el("p", "agmsg"); msg.setAttribute("role", "status");
+    if (cp) {
+      const min = Math.ceil(cp.costo * P.MIN_QUOTA);
+      let quota = Math.max(min, Math.min(cp.costo, quota0 || cp.costo, punti()));
+      kids.push(el("p", "agsub", L(`Totale ${cp.costo} punti invece di ${cp.pieno} (sconto ${Math.round(cp.sconto * 100)}%).`, `Total ${cp.costo} points instead of ${cp.pieno} (${Math.round(cp.sconto * 100)}% off).`)));
+      const qb = el("div", "agquote");
+      for (const f of [P.MIN_QUOTA, 0.5, 1]) {
+        const v = Math.ceil(cp.costo * f), b = el("button", "agmb", f === 1 ? L(`Tutto io · ${v}`, `All me · ${v}`) : L(`La mia quota ${Math.round(f * 100)}% · ${v}`, `My share ${Math.round(f * 100)}% · ${v}`)); b.type = "button";
+        b.setAttribute("aria-pressed", String(quota === v)); b.disabled = v > punti();
+        b.onclick = () => pianoScegli(a, o, scelte, v);
+        qb.append(b);
+      }
+      kids.push(qb);
+      const ok = el("button", "agok"); ok.type = "button";
+      ok.textContent = quota >= cp.costo ? L(`Fai partire il piano · ${quota} punti`, `Launch the plan · ${quota} points`) : L(`Apri il piano · metti ${quota}, gli altri ${cp.costo - quota}`, `Open the plan · you put ${quota}, others ${cp.costo - quota}`);
+      ok.disabled = punti() < quota;
+      ok.onclick = async () => {
+        ok.disabled = true;
+        const r = await U().api("piano", { id: U().id, a, tipi: scelte, quota });
+        if (!r || !r.ok) { msg.textContent = L("Non riuscito: ", "Failed: ") + ((r && r.errore) || ""); ok.disabled = false; return; }
+        chiudi();
+        toast(r.partito ? L(`Piano su ${G.name(o)} pagato: parte entro mezz'ora.`, `Plan on ${G.name(o)} paid: it starts within half an hour.`) : L(`Piano su ${G.name(o)} aperto: chiunque può finanziarlo dalla striscia Adesso per i prossimi 2 turni.`, `Plan on ${G.name(o)} open: anyone can fund it from the Now strip for the next 2 turns.`), "stretta");
+        U().load();
+        if (window.GD_ADESSO) window.GD_ADESSO.aggiorna();
+      };
+      kids.push(msg, ok);
+    } else kids.push(el("p", "agvuoto", L("Scegli almeno 2 azioni.", "Pick at least 2 actions.")));
+    corpo.replaceChildren(...kids);
+    box.classList.remove("hidden");
   }
   async function esegui(k, scelto, ok, msg) {
     if (!scelto || !U()) return;

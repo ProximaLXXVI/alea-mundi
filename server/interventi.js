@@ -87,7 +87,9 @@
   function applica(G, coda) {
     const st = G.state, own = st.owner, r = st.round, eventi = [], eseguiti = [], scartati = [], colpiti = {};
     const pre = "Intervento degli spettatori: ";
-    const pieno = (o) => (colpiti[o] || 0) >= MAX_BERSAGLIO;
+    let inPiano = false; // azione di un piano coordinato: niente limite per impero
+    const pieno = (o) => !inPiano && (colpiti[o] || 0) >= MAX_BERSAGLIO;
+    const piani = {}; // piano → { o, tipi: [] } delle azioni partite
     const segna = (o, tipo) => {
       const v = FAVORE.has(tipo) ? 1 : CONTRO.has(tipo) ? -1 : 0;
       if (!v || o == null) return;
@@ -95,7 +97,8 @@
       (st.press[o] = st.press[o] || []).push({ r, s: v });
     };
     for (const iv of coda || []) {
-      if (eseguiti.length >= MAX_EPISODIO) break;
+      if (eseguiti.length >= MAX_EPISODIO && !iv.piano) break;
+      inPiano = !!iv.piano;
       const T = TIPI[iv.tipo];
       let o = null, ev = null, aspetta = false;
       if (!T) { /* tipo sconosciuto: scartato */ }
@@ -275,9 +278,20 @@
       colpiti[o] = (colpiti[o] || 0) + 1;
       eventi.push(ev);
       eseguiti.push(iv.n);
+      if (iv.piano && o != null) { const p = (piani[iv.piano] = piani[iv.piano] || { o, tipi: [] }); p.tipi.push(iv.tipo); }
       segna(o, iv.tipo);
     }
     reazioni(G, eventi);
+    // effetto in più dei piani coordinati
+    for (const k in piani) {
+      const p = piani[k];
+      if (p.tipi.length < 2 || !G.ownedBy(p.o).length) continue;
+      const fav = PIANO.FAVORE.includes(p.tipi[0]), d = 5 * p.tipi.length;
+      if (G.pol) G.pol(p.o).stab = Math.max(0, Math.min(100, G.pol(p.o).stab + (fav ? d : -d)));
+      const BREVE = { sostegno: "sostegno", ricostruzione: "ricostruzione", scudo: "scudo antimissile", ispettori: "ispettori", crisi: "disordini", epidemia: "epidemia", golpe: "colpo di stato", guerracivile: "guerra civile", blocco: "blocco totale" };
+      const nomi = p.tipi.map((t) => BREVE[t] || t).join(", ");
+      eventi.push({ type: "viewer", o: p.o, ids: G.ownedBy(p.o), text: fav ? `Piano coordinato degli spettatori a favore ${G.pa ? G.pa("di", G.name(p.o)) : "di " + G.name(p.o)} (${nomi}): stabilità +${d}` : `Piano coordinato degli spettatori contro ${G.sog ? G.sog(G.name(p.o)) : G.name(p.o)} (${nomi}): il governo vacilla, stabilità −${d}` });
+    }
     return { eventi, eseguiti, scartati };
   }
   // ---- azioni a tempo (Andrea 16/11): partono subito, colpiscono dopo alcuni turni; nel frattempo chiunque spende punti
@@ -422,7 +436,19 @@
     if (G.chron) G.chron(o, `Fuga di notizie: ${chi} partirà in aereo con destinazione ${dove}, ${perche}`, "leak");
     return out;
   }
-  const api = { pianificaViaggi, TIPI, MAX_EPISODIO, MAX_GIOCATORE, MAX_BERSAGLIO, REAZIONE, probReazione, applica, ATTACCHI, MAX_ATTACCHI, MAX_SU_BERSAGLIO, RINFORZO, risolviAttacchi };
+  // ---- piani coordinati (Andrea 23/11: "agire sul mondo in diversi modi contemporaneamente", finanziabili a quote) ----
+  // 2-4 azioni sullo stesso impero, tutte a favore o tutte contro; sconto 10/15/20%; chi crea paga almeno il 20%, il resto
+  // lo mettono gli altri entro 2 turni (altrimenti punti resi). Pagato, le azioni vanno in coda insieme (campo piano) e
+  // nello stesso episodio, senza il limite di 2 per impero; se ne partono almeno 2 c'è l'effetto in più (stabilità ±5
+  // per azione) e la notizia del piano.
+  const PIANO = { FAVORE: ["sostegno", "ricostruzione", "scudo", "ispettori"], CONTRO: ["crisi", "epidemia", "golpe", "guerracivile", "blocco"], SCONTO: { 2: 0.1, 3: 0.15, 4: 0.2 }, MIN_QUOTA: 0.2, TURNI: 2 };
+  function costoPiano(tipi) {
+    const ok = Array.isArray(tipi) && tipi.length >= 2 && tipi.length <= 4 && new Set(tipi).size === tipi.length && (tipi.every((t) => PIANO.FAVORE.includes(t)) || tipi.every((t) => PIANO.CONTRO.includes(t)));
+    if (!ok) return null;
+    const pieno = tipi.reduce((a, t) => a + TIPI[t].costo, 0);
+    return { pieno, costo: Math.round(pieno * (1 - PIANO.SCONTO[tipi.length])), sconto: PIANO.SCONTO[tipi.length], favore: PIANO.FAVORE.includes(tipi[0]) };
+  }
+  const api = { PIANO, costoPiano, pianificaViaggi, TIPI, MAX_EPISODIO, MAX_GIOCATORE, MAX_BERSAGLIO, REAZIONE, probReazione, applica, ATTACCHI, MAX_ATTACCHI, MAX_SU_BERSAGLIO, RINFORZO, risolviAttacchi };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.GD_INTERVENTI = api;
 })(typeof window !== "undefined" ? window : this);

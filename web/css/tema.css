@@ -668,3 +668,14 @@ body:has(.fight:not(.hidden)) #adesso { bottom: 280px; max-height: calc(100vh - 
 .risch { display: flex; flex-wrap: wrap; gap: 6px; }
 .risp { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px 2px 4px; border-radius: 999px; border: 1px solid var(--line); font-size: 12px; }
 .risp i { width: 10px; height: 10px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.6); }
+/* piani coordinati (23/11) */
+.agpiano { width: 100%; margin: 4px 0 6px; box-shadow: inset 0 2px 0 rgba(255, 211, 107, 0.6); border-color: rgba(255, 211, 107, 0.45); }
+.agpianogrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.agpianogrid .agrow { display: flex; align-items: center; gap: 8px; }
+.agpianogrid .agrow[aria-pressed="true"] { border-color: var(--brass); background: rgba(255, 211, 107, 0.14); }
+.agpianogrid .agrow:disabled { opacity: 0.35; }
+.agquote { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: 6px 0 10px; }
+.agquote button[aria-pressed="true"] { border-color: var(--brass); color: var(--brass); }
+#adesso li.piano { border-color: rgba(255, 211, 107, 0.45); }
+#adesso .pbar { background: rgba(255, 255, 255, 0.12); } #adesso .pbar i { background: var(--brass); }
+@media (max-width: 760px) { .agpianogrid { grid-template-columns: 1fr; } }
