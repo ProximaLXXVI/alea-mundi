@@ -356,9 +356,7 @@
   b.append(ICO("megafono"), el("span", null, "TG")); b.title = L("Il TG di Alea Mundi", "Alea Mundi News");
   b.onclick = apri;
   document.body.append(b);
-  setInterval(() => {
-    const intro = document.getElementById("intro"), cu = document.getElementById("bCu");
-    b.classList.toggle("hidden", !G.state || (intro && !intro.classList.contains("hidden")) || !cu || cu.classList.contains("hidden"));
-  }, 700);
+  // il TG si apre dal pannello Notizie (Andrea 23/11: un solo flusso, meno pulsanti sul globo): il pulsante resta nascosto
+  void b;
   window.GD_TG = { apri, chiudi, copione };
 })();

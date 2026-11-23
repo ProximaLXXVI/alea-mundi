@@ -647,3 +647,9 @@ body:has(.fight:not(.hidden)) #adesso { bottom: 280px; max-height: calc(100vh - 
 .aggr small { text-transform: none; letter-spacing: 0; font-weight: 400; opacity: 0.75; font-size: 11px; }
 .agcard.forte { border-color: rgba(255, 211, 107, 0.55); }
 @media (max-width: 760px) { .aggr small { display: none; } }
+/* pannello Notizie unico (23/11): TG in testa, battaglie del Registro come filtro */
+.cutg { margin: 4px 0 12px; }
+.cufeed { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 13px; text-align: left; }
+.cufeed li { display: flex; gap: 8px; padding: 6px 8px; border-radius: 8px; background: rgba(255, 255, 255, 0.04); }
+.cufeed .r { opacity: 0.6; font: 600 11px var(--sans); min-width: 38px; }
+.tab[hidden] { display: none !important; }

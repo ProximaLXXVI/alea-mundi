@@ -346,7 +346,8 @@
     ["guerre", L("Guerre", "Wars"), ["elim", "fall", "rival", "civil", "war", "attacco", "nucleare"]],
     ["stati", L("Nuovi stati", "New states"), ["rise", "exit", "reborn", "merge", "fed", "nome"]],
     ["politica", L("Politica", "Politics"), ["coup", "leader", "plan", "coal", "eq", "election", "govcrisis", "viewer"]],
-    ["epidemie", L("Epidemie", "Epidemics"), ["epidemia", "crisis"]],
+    ["epidemie", L("Calamità", "Disasters"), ["epidemia", "crisis"]],
+    ["battaglie", L("Battaglie", "Battles"), "feed"], // il vecchio Registro (Andrea 23/11: un solo flusso di notizie)
   ];
   // mondo sempre acceso: la base del conteggio si legge una volta all'apertura (quello che è successo mentre eri via);
   // mentre sei dentro al mondo e guardi, il segno si sposta da solo, così alla prossima visita contano solo le novità
@@ -381,7 +382,7 @@
     cu.classList.toggle("hidden", inIntro || gioca || lib || !G.state);
     const n = nuove().length, v = visto();
     cuN.textContent = n ? String(n) : ""; cuN.classList.toggle("hidden", !n);
-    { const t = v ? L("Mentre eri via", "While you were away") : L("Ultime notizie", "Latest news"); if (cuT.dataset.t !== t) { cuT.dataset.t = t; conIco(cuT, "giornale", t); } }
+    { const t = L("Notizie", "News"); if (cuT.dataset.t !== t) { cuT.dataset.t = t; conIco(cuT, "giornale", t); } }
     cu.classList.toggle("pulsa", n > 0);
   }
   setInterval(aggiornaCu, 700);
@@ -402,17 +403,21 @@
     kids.push(el("div", "k", lista.length ? L(`${lista.length} NOTIZIE`, `${lista.length} STORIES`) : L("NIENTE DI NUOVO", "NOTHING NEW")));
     kids.push(el("h2", null, v && lista.length ? L("Mentre eri via", "While you were away") : L("Le ultime notizie", "Latest news")));
     if (tutte.length) kids.push(el("p", "agsub", tutte.length > 1 ? L(`Dal ${anno(tutte[0].r)} al ${anno(tutte[tutte.length - 1].r)}. Tocca una notizia per vedere dove è successo.`, `From ${anno(tutte[0].r)} to ${anno(tutte[tutte.length - 1].r)}. Tap a story to see where it happened.`) : L("Tocca la notizia per vedere dove è successo.", "Tap the story to see where it happened.")));
+    // un solo flusso (Andrea 23/11): il TG si apre da qui
+    if (window.GD_TG) { const tg = el("button", "agok cutg"); tg.type = "button"; conIco(tg, "megafono", L("Guarda il TG", "Watch the news")); tg.onclick = () => { cuBox.classList.add("hidden"); window.GD_TG.apri(); }; kids.push(tg); }
+    const righeFeed = [...document.querySelectorAll("#feed li")];
     const chips = el("div", "cuchips");
     for (const [k, t, tipi] of FILTRI) {
-      const n = tipi ? tutte.filter((c) => tipi.includes(c.k)).length : tutte.length;
+      const n = tipi === "feed" ? righeFeed.length : tipi ? tutte.filter((c) => tipi.includes(c.k)).length : tutte.length;
       const b = el("button", null, `${t} · ${n}`); b.type = "button"; b.setAttribute("aria-pressed", String(filtro === k)); b.disabled = !n && k !== "tutte";
       b.onclick = () => { filtro = k; apriCu(); };
       chips.append(b);
     }
     kids.push(chips);
     const tipi = (FILTRI.find((f) => f[0] === filtro) || FILTRI[0])[2];
-    const vis = tutte.filter((c) => !tipi || tipi.includes(c.k)).slice().reverse();
+    const vis = tipi === "feed" ? [] : tutte.filter((c) => !tipi || tipi.includes(c.k)).slice().reverse();
     const ul = el("div", "culist");
+    if (tipi === "feed") { const f = el("ul", "cufeed"); for (const li of righeFeed) f.append(li.cloneNode(true)); ul.append(f); }
     let annoPrec = null;
     for (const c of vis) {
       if (anno(c.r) !== annoPrec) { annoPrec = anno(c.r); ul.append(el("div", "cuanno", String(annoPrec))); }
@@ -426,7 +431,7 @@
       r.onclick = () => { cuBox.classList.add("hidden"); if (sito) sito.openScheda(c.o); };
       ul.append(r);
     }
-    if (!vis.length) ul.append(el("p", "agvuoto", L("Nessuna notizia di questo tipo.", "No stories of this kind.")));
+    if (!vis.length && tipi !== "feed") ul.append(el("p", "agvuoto", L("Nessuna notizia di questo tipo.", "No stories of this kind.")));
     kids.push(ul);
     if (!(sito && sito.diretta && sito.diretta())) { // mondo sempre acceso: non ci sono turni da rivedere
       const g = el("button", "agok", L("▶ Rivedi le battaglie dell'ultimo turno", "▶ Replay the last turn's battles")); g.type = "button";
