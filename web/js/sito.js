@@ -1113,7 +1113,7 @@
     }
     if (mioOk()) { y += 18; x.font = F(600, 15); x.fillStyle = "#ffd36b"; for (const ln of wrap(x, "★ " + mioStato(), PW - 80).slice(0, 2)) { x.fillText(ln, X0, y); y += 20; } }
     x.fillStyle = "#9fb3c2"; x.font = F(500, 14);
-    x.fillText(location.host + L(" · episodi alle 9, 14 e 20", " · episodes at 9, 14 and 20 CET"), X0, Hc - 30);
+    x.fillText(location.host + L(" · il mondo è sempre acceso", " · the world never sleeps"), X0, Hc - 30);
     let blob = null;
     try { blob = await new Promise((res) => c.toBlob(res, "image/png")); } catch (e) { blob = null; }
     if (!blob) { say(L("Immagine non disponibile", "Image not available")); return; }
@@ -1507,7 +1507,7 @@
     document.documentElement.lang = "en";
     const set = (sel, txt) => { const e = $(sel); if (!e) return; if (e.dataset.ico && window.GD_ICO) window.GD_ICO.label(e, e.dataset.ico, txt); else e.textContent = txt; };
     const attr = (sel, a, v) => { const e = $(sel); if (e) e.setAttribute(a, v); };
-    const md = document.querySelector('meta[name="description"]'); if (md) md.content = "A world at war, decided by dice. New episodes three times a day.";
+    const md = document.querySelector('meta[name="description"]'); if (md) md.content = "A world at war, decided by dice. Always on: new battles every half hour, and you can change history.";
     attr("#map", "aria-label", "World map of the empires"); attr("#side", "aria-label", "Panels"); attr("#ctrl", "aria-label", "Episode controls");
     attr("#next", "title", "Next episode"); attr("#bSpeed", "aria-label", "Speed"); attr("#bSkip", "aria-label", "Skip to the end of the episode");
     attr("#bRoutes", "aria-label", "Trade routes on the map"); attr("#bRoutes", "title", "Trade routes (T)");

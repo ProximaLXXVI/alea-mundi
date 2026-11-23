@@ -728,16 +728,15 @@
     for (const t of e.r) {
       const g0 = geomLL(t);
       if (!g0) continue;
-      const s = G.routeState(t), tempesta = false; // niente ciclone inventato su ogni tratta in calamità (23/11): la tratta è solo ferma
-      let ok = s === "ok" || tempesta, g = g0;
+      const s = G.routeState(t); // tratta in calamità: solo ferma, niente ciclone inventato (23/11)
+      let ok = s === "ok", g = g0;
       // nascita: la linea cresce in 1,8 s; i mezzi partono quando è completa
       if (!nate.has(t.id)) nate.set(t.id, primoGiro || reduce ? -1e9 : now);
       const cres = Math.min(1, (now - nate.get(t.id)) / 1800);
       // pericoli sulla strada: aerei e navi deviano
-      let hz = null, hk = perKey;
+      const hk = perKey; let hz = null;
       if (ok && (t.k === "mare" || t.k === "aria")) {
         hz = PER.slice();
-        if (tempesta) { const m = atLL(g0, g0.L * (0.35 + 0.3 * hh(t.id, 1, 5))), h = { k: "tempesta", c: [m[0] + (hh(t.id, 2, 5) - 0.5) * 2, m[1] + (hh(t.id, 3, 5) - 0.5) * 2], r: 3.2, sud: m[1] < 0, seme: hh(t.id, 4, 5) * 6 }; hz.push(h); hk += "|t"; const q = P(h.c); if (q) ciclone(X, q, h.r * pxDeg, now, h); X.globalAlpha = A0; }
         const dv = hz.length ? deviata(t, g0, hz, hk) : null;
         if (dv) g = dv;
       }
