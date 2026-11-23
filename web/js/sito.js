@@ -925,7 +925,7 @@
   window.GD_SITO = { bersagli: (t) => bersagli(t), libera: () => libera, openPane: (id) => openPane(id), pane: () => openPaneId, L,
     openScheda: (o) => openScheda(o), inquadra: (ids) => M.focus(ids, 650, { maxZoom: 6 }),
     // bandierina sul globo puntata col mouse: scheda senza girare il globo (non durante la mira o lo scontro)
-    schedaFerma: (id) => { if (mira || (playing && !waiting)) return; const o = id && G.state.owner[id]; if (o != null && o !== schedaO) openScheda(o, id, { fermo: true }); }, playing: () => playing, stagione: () => ep && ep.stagione, T: (s) => T(s), guarda: () => { $("#intro").classList.add("hidden"); $("#summary").classList.add("hidden"); play(); }, diretta: () => !!dir, mese: () => meseMondo(), mira: (fn) => { mira = fn || null; }, inMira: () => !!mira };
+    schedaFerma: (id) => { if (mira || (playing && !waiting)) return; const o = id && G.state.owner[id]; if (o != null && o !== schedaO) openScheda(o, id, { fermo: true }); }, playing: () => playing, stagione: () => ep && ep.stagione, T: (s) => T(s), guarda: () => { $("#intro").classList.add("hidden"); $("#summary").classList.add("hidden"); play(); }, diretta: () => !!dir, mese: () => meseMondo(), paeseSeguito: () => mio, mira: (fn) => { mira = fn || null; }, inMira: () => !!mira };
   let mira = null; // Agisci (web/js/ui.js): il prossimo tocco sulla mappa sceglie il bersaglio invece di aprire la scheda
   // ---------- mondo sempre acceso (Andrea 17/11: "non esisteranno più i round… ogni evento dev'essere randomico") ----------
   // Il server calcola mezz'ora di mondo alla volta, ma ogni momento (scontro, notizia) ha il suo orario a caso
@@ -1464,14 +1464,14 @@
     spPunti();
     const kids = [];
     if (libera) kids.push(el("p", null, L("Modalità libera: gli interventi sono gratis e vanno in onda all'inizio dei prossimi round.", "Free play: interventions are free and air at the start of your next rounds.")));
-    else if (!io) { kids.push(el("p", null, L("Presto potrai spendere i punti dei pronostici per cambiare la partita: sostenere un impero, fomentare disordini, sabotare una tratta, imporre una tregua.", "Soon you will spend your prediction points to change the game: back an empire, stir unrest, sabotage a route, impose a truce."))); body.replaceChildren(...kids); return; }
+    else if (!io) kids.push(el("p", null, L("Stai guardando come ospite. Con un profilo puoi intervenire e guadagnare punti.", "You are watching as a guest. With a profile you can take action and earn points.")));
     else kids.push(el("p", null, L(`Sei ${io.nome}. Spendi i punti per cambiare la partita: l'intervento va in onda entro mezz'ora (al massimo ${io.max} ogni mezz'ora).`, `You are ${io.nome}. Spend points to change the game: your intervention airs within half an hour (max ${io.max} every half hour).`)));
     // un solo posto per agire (Andrea 23/11): nel mondo live si agisce da "Agisci"; qui restano punti, interventi e
     // classifica. Il modulo resta solo per la modalità libera ("Gioca tu")
     if (!libera) {
       const ag = el("button", "spok", L("Apri Agisci", "Open Act")); ag.type = "button";
       ag.onclick = () => { const b = document.getElementById("bAgisci"); if (b) b.click(); };
-      if (io) kids.push(ag);
+      kids.push(ag);
     }
     const tipi = el("div", "sptipi");
     if (libera) for (const k in INTV.TIPI) {
@@ -1520,11 +1520,13 @@
         kids.push(ul);
       }
       kids.push(...scommessaBox());
+    }
+    if (!libera) {
       const cl = await api("classifica");
       if (cl && cl.classifica && cl.classifica.length) {
         kids.push(el("h4", null, L("Classifica di influenza", "Influence leaderboard")), el("p", "muted", L("Chi ha cambiato di più il mondo: azioni a segno, piani, pronostici giusti, missioni. I punti spesi non si perdono qui.", "Who changed the world the most: hits, plans, correct picks, missions. Spending points never lowers it.")));
         const ol = el("ul", "splist");
-        cl.classifica.slice(0, 10).forEach((r, i) => { const li = el("li"); li.append(el("span", null, `${i + 1}. ${r.nome}${r.nome === io.nome ? L(" (tu)", " (you)") : ""}`), el("span", null, `${r.influenza || 0} ✦`)); ol.append(li); });
+        cl.classifica.slice(0, 10).forEach((r, i) => { const li = el("li"); li.append(el("span", null, `${i + 1}. ${r.nome}${r.nome === io?.nome ? L(" (tu)", " (you)") : ""}`), el("span", null, `${r.influenza || 0} ✦`)); ol.append(li); });
         kids.push(ol);
       }
     }
@@ -1609,6 +1611,11 @@
       sel.onchange = () => { const v = sel.value, keep = mio; mio = v || null; $("#mioStato").textContent = mioStato(); mio = keep; };
     }
     sel.value = mio || "";
+    const puoAdottare = !libera && window.AM_UTENTE?.pronto();
+    $("#mioP").textContent = puoAdottare
+      ? L("Adotta un paese per sbloccare le missioni e guadagnare 15 punti per ogni territorio conquistato dal suo impero.",
+          "Adopt a country to unlock missions and earn 15 points for each territory its empire takes.")
+      : L("Ricevi un avviso quando succede qualcosa al paese che segui.", "Get an update when something happens to the country you follow.");
     $("#mioStato").textContent = mioStato();
     mioMissioni();
     $("#mioBox").classList.remove("hidden");
@@ -1645,11 +1652,12 @@
     if (!$("#mioBox").classList.contains("hidden")) mioMissioni();
   });
   async function mioSet(v) {
-    if (!libera && !window.AM_UTENTE?.pronto()) { window.AM_UTENTE?.richiedi(() => mioSet(v)); return; }
-    if ((v || null) !== mio && !(await mioServer(v))) return;
+    const U = window.AM_UTENTE;
+    if (!libera && U?.pronto() && (v || null) !== (U.io?.adozione?.paese || null) && !(await mioServer(v))) return;
     mio = v || null;
     try { if (mio) localStorage.setItem("alea.mio", mio); else localStorage.removeItem("alea.mio"); } catch (e) { /* senza memoria */ }
     mioBtn();
+    window.GD_ADESSO?.ridisegna();
     if (mioOk()) { M.focus([mio], REDUCE ? 0 : 900, { top: 90, bottom: 120, maxZoom: 8 }); M.pulse(mio, "#ffd36b"); }
   }
   // dopo ogni passo dell'episodio: cosa è successo al tuo paese (cambio di padrone, il suo impero che conquista)
@@ -1750,7 +1758,7 @@
     const gioca = (tipo) => {
       if (playing) return;
       azioni.remove(); stepHide();
-      freeCoda = tipo ? [{ n: 0, tipo, a: s.a, b: s.b, nome: L("Allenamento", "Practice") }] : [];
+      if (tipo) freeCoda.unshift({ n: 0, tipo, a: s.a, b: s.b, nome: L("Allenamento", "Practice") });
       freeNext();
     };
     const pulsante = (testo, azione) => { const b = el("button", null, testo); b.type = "button"; b.onclick = azione; azioni.append(b); };
@@ -1823,7 +1831,6 @@
     set("#sumK", "END OF EPISODE"); set("#sumH", "How the world has changed");
     const h3 = document.querySelectorAll("#summary h3"); if (h3[0]) h3[0].textContent = "Most territories"; if (h3[1]) h3[1].textContent = "Key moments";
     set("#bExplore", "Explore the map"); set("#tabSpect", "Viewers"); set("#spH", "Viewers"); set("#pronH", "Your prediction"); set("#pronQ", "Who will gain the most territories in the next half hour?"); set("#bShare", "Share"); set("#mioK", "YOUR COUNTRY"); set("#mioH", "Follow a country"); set("#mioOk", "Follow this country"); set("#mioNo", "Close");
-    set("#mioP", "Adopt a country: we tell you what happens to it, you earn 15 points for every territory its empire conquers, and every day you get 3 missions.");
     const ms = $("#mioSel"); if (ms) ms.setAttribute("aria-label", "Country to follow"); set("#bReplay", "Replay"); set("#bFree", "A game of your own"); set("#bPot", "Take on the bots"); set("#bLive", "Back to the live show");
     set("#freeK", "FREE PLAY"); set("#freeH", "Play yourself: go as far as you like");
     set("#freeP", "You roll the dice: one round at a time, played right here on your device. The official game does not change.");

@@ -117,16 +117,26 @@
   }
   function renderLista() {
     const box = $("#potList"); box.replaceChildren();
-    const c = POT.classifica(s), tot = Object.keys(s.own).length;
+    const c = classificaPartita(), tot = Object.keys(s.own).length;
     for (const r of c) {
       const p = s.pl[r.p], row = el("div", "prow" + (r.p === ME ? " me" : "") + (p.fuori ? " out" : ""));
       const f = el("img", "pflag"); f.src = p.bandiera; f.alt = "";
       const sw = el("i", "psw"); sw.style.background = COL[r.p];
-      row.append(sw, f, el("span", "pn", p.nome), (() => { const t = el("span", "pt mono"); if (p.fuori) t.append(ICO("teschio")); else t.textContent = `${r.terr} · ${r.truppe}`; return t; })());
+      row.append(sw, f, el("span", "pn", p.nome), (() => { const t = el("span", "pt mono"); if (p.fuori) t.append(ICO("teschio")); else t.textContent = s.modo === "capitali" ? contiCapitali(r.p) : `${r.terr} · ${r.truppe}`; return t; })());
       row.title = L(`${r.terr} territori su ${tot}, ${r.truppe} truppe`, `${r.terr} of ${tot} territories, ${r.truppe} troops`);
       box.append(row);
     }
   }
+  function classificaPartita() {
+    const classifica = POT.classifica(s);
+    if (s.modo === "capitali") classifica.sort((a, b) => POT.contaCapitali(s, b.p) - POT.contaCapitali(s, a.p));
+    return classifica;
+  }
+  const contiCapitali = (p) => {
+    const n = POT.contaCapitali(s, p);
+    return n === 1 ? L("1 capitale", "1 capital") : L(`${n} capitali`, `${n} capitals`);
+  };
+
   const hCapitali = $("#hCapitali"), listaCapitali = $("#listaCapitali");
   hCapitali.onclick = () => {
     listaCapitali.hidden = !listaCapitali.hidden;
@@ -135,9 +145,9 @@
   function renderCapitali() {
     hCapitali.hidden = s.modo !== "capitali";
     if (hCapitali.hidden) { listaCapitali.hidden = true; return; }
-    const n = s.pl.filter((p) => s.own[p.casa] === ME).length;
+    const n = POT.contaCapitali(s, ME);
     hCapitali.textContent = L(`Capitali ${n}/2`, `Capitals ${n}/2`);
-    listaCapitali.replaceChildren(el("p", "prow", L("Mantieni due capitali per un turno intero. Al turno 18 contano prima le capitali, poi i territori.", "Hold two capitals for a full turn. At turn 18, capitals count first, then territories.")));
+    listaCapitali.replaceChildren(el("p", "prow", L("Mantieni due capitali per un turno intero. Al turno 18 contano prima le capitali, poi i territori e le truppe.", "Hold two capitals for a full turn. At turn 18, capitals count first, then territories and troops.")));
     for (const p of s.pl) {
       const b = el("button", "prow", `${NT(p.casa)} · ${s.pl[s.own[p.casa]]?.nome || L("Neutrale", "Neutral")}`);
       b.type = "button";
@@ -309,12 +319,12 @@
 
   function fine() {
     clearInterval(timer);
-    const c = POT.classifica(s), w = s.pl[s.fine.p], tot = Object.keys(s.own).length;
+    const c = classificaPartita(), w = s.pl[s.fine.p], tot = Object.keys(s.own).length;
     const perche = { capitali: L("ha difeso due capitali per un turno intero", "held two capitals for a full turn"), tempoCapitali: L("vince allo scadere per capitali e territori", "wins on capitals and territory at the turn limit"), maggioranza: L("ha conquistato la maggioranza del mondo", "has conquered most of the world"), tempo: L("ha più territori allo scadere", "holds the most territories at the end"), eliminazione: L("ha eliminato tutte le altre potenze", "has eliminated every other power") }[s.fine.perche] || "";
     $("#fK").textContent = s.fine.p === ME ? L("VITTORIA", "VICTORY") : L("FINE DELLA PARTITA", "GAME OVER");
     $("#fH").textContent = `${w.nome} ${perche}`;
     const ol = $("#fRank"); ol.replaceChildren();
-    for (const r of c) { const li = el("li", r.p === ME ? "me" : ""), f = el("img"); f.src = s.pl[r.p].bandiera; f.alt = ""; li.append(f, el("span", null, s.pl[r.p].nome), el("span", "mono", `${r.terr}/${tot} · ${r.truppe}`)); ol.append(li); }
+    for (const r of c) { const li = el("li", r.p === ME ? "me" : ""), f = el("img"); f.src = s.pl[r.p].bandiera; f.alt = ""; li.append(f, el("span", null, s.pl[r.p].nome), el("span", "mono", s.modo === "capitali" ? `${contiCapitali(r.p)} · ${r.terr}` : `${r.terr}/${tot} · ${r.truppe}`)); ol.append(li); }
     $("#fine").classList.remove("hidden");
     $("#bPronto").hidden = true; hint("");
   }

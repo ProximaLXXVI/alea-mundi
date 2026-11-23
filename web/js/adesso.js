@@ -122,14 +122,22 @@
     if (await U.conferma(titolo, testo, L("Conferma", "Confirm"))) await azione();
   }
 
+  const NOMI_IMPATTI = { missile: L("Missile", "Missile"), attentato: L("Attentato", "Attempt"), nucleare: L("Testata", "Warhead") };
+  const ESITI_PERSONALI = {
+    eseguito: L("applicata", "resolved"), scartato: L("rimborsata", "refunded"),
+    colpito: L("bersaglio colpito", "target hit"), intercettato: L("intercettato", "intercepted"),
+    fermo: L("lancio annullato", "launch cancelled"), rifiutato: L("intervento rifiutato", "action refused"),
+  };
   function esitoPersonale() {
-    const x = window.AM_UTENTE?.io?.interventi?.find((iv) => iv.stato === "eseguito" || iv.stato === "scartato");
+    const io = window.AM_UTENTE?.io;
+    const iv = io?.interventi?.find((x) => x.stato !== "coda"), az = io?.azioni?.find((x) => x.stato !== "attivo");
+    const x = az && (!iv || az.creato > iv.creato) ? az : iv;
     if (!x) return;
     const r = el("li", "esito"), bt = el("div", "bt");
-    const azione = NOMI_AZ[x.tipo] || window.GD_INTERVENTI?.TIPI[x.tipo]?.[EN ? "en" : "it"] || x.tipo;
-    const esito = x.esito ? (window.GD_SITO?.T(x.esito) || x.esito) : x.stato === "eseguito" ? L("applicata", "resolved") : L("rimborsata", "refunded");
+    const azione = NOMI_AZ[x.tipo] || NOMI_IMPATTI[x.tipo] || window.GD_INTERVENTI?.TIPI[x.tipo]?.[EN ? "en" : "it"] || x.tipo;
+    const esito = x.esito ? (window.GD_SITO?.T(x.esito) || x.esito) : ESITI_PERSONALI[x.stato] || x.stato;
     r.append(el("b", null, L("La tua ultima azione", "Your last action")), document.createTextNode(` · ${azione} · ${nomeT(x.a)} · ${esito}`));
-    bt.append(tastoVolo(L("Vai sulla mappa", "Show on map"), () => window.GD_SITO?.inquadra([x.a, x.b, x.c].filter(Boolean)), "dif"),
+    bt.append(tastoVolo(L("Vai sulla mappa", "Show on map"), () => window.GD_SITO?.inquadra([x.da, x.a, x.b, x.c].filter(Boolean)), "dif"),
       tastoVolo(L("Apri il diario", "Open log"), () => window.GD_SITO?.openPane("feedBox"), "dif"));
     r.append(bt); lista.append(r);
   }
@@ -267,7 +275,7 @@
   function crisiAperte() {
     const stato = G.state;
     if (!stato || (window.GD_SITO && window.GD_SITO.libera())) return;
-    const mio = stato.owner[window.AM_UTENTE?.io?.adozione?.paese];
+    const mio = stato.owner[window.GD_SITO?.paeseSeguito()];
     const riguarda = (c) => mio != null && [c.a, c.b].includes(mio);
     const crisi = [...(stato.crisi || [])].sort((a, b) => Number(riguarda(b)) - Number(riguarda(a)) || a.until - b.until);
     for (const c of crisi) {

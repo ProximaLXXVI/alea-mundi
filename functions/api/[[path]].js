@@ -88,17 +88,25 @@ const sha = async (s) => [...new Uint8Array(await crypto.subtle.digest("SHA-256"
 // soprannome anonimo dal codice (niente nomi scritti dagli utenti: niente da moderare)
 const NOMI = ["Stratega", "Cartografo", "Ammiraglio", "Console", "Ambasciatore", "Granduca", "Tribuno", "Viceré", "Pretore", "Navigatore"];
 // Andrea 23/11: la missione richiede un sostegno effettivo e paga una sola volta.
+async function registraDifese(DB, esiti) {
+  const operazioni = [];
+  for (const [n, esito] of esiti) {
+    if (!Number.isInteger(n) || !["riuscita", "fallita"].includes(esito)) continue;
+    operazioni.push(
+      DB.prepare("UPDATE interventi SET missione_esito = ? WHERE n = ? AND missione IS NOT NULL AND missione_esito IS NULL AND stato = 'eseguito'").bind(esito, n),
+      DB.prepare("UPDATE giocatori SET punti = punti + ?, influenza = influenza + ? WHERE id = (SELECT id FROM interventi WHERE n = ?) AND changes() = 1")
+        .bind(esito === "riuscita" ? INT.PREMIO_CONFINE : 0, esito === "riuscita" ? INFL.MISSIONE : 0, n)
+    );
+  }
+  if (operazioni.length) await DB.batch(operazioni);
+}
 async function missioneConfine(DB, g, u, o) {
   const m = await DB.prepare("SELECT n, a, stato, missione, missione_esito FROM interventi WHERE id = ? AND missione IS NOT NULL ORDER BY n DESC LIMIT 1").bind(g.id).first();
   if (m && m.stato !== "scartato" && !m.missione_esito) {
     const esito = u.esitiDifese?.[m.n];
     if (esito === "riuscita" || esito === "fallita") {
-      await DB.batch([
-        DB.prepare("UPDATE interventi SET missione_esito = ? WHERE n = ? AND missione_esito IS NULL").bind(esito, m.n),
-        DB.prepare("UPDATE giocatori SET punti = punti + ?, influenza = influenza + ? WHERE id = ? AND changes() = 1")
-          .bind(esito === "riuscita" ? INT.PREMIO_CONFINE : 0, esito === "riuscita" ? INFL.MISSIONE : 0, g.id),
-      ]);
-      m.missione_esito = esito;
+      await registraDifese(DB, [[m.n, esito]]);
+      if (m.stato === "eseguito") m.missione_esito = esito;
     }
   }
   if (m && (m.missione === oggi() || (!m.missione_esito && m.stato !== "scartato"))) {
@@ -437,7 +445,9 @@ export async function onRequest(ctx) {
   try {
     await schema(DB);
     if (request.method === "GET" && via === "coda") {
-      await segnaEseguiti(DB, await ultimo(ctx));
+      const u = await ultimo(ctx);
+      await segnaEseguiti(DB, u);
+      await registraDifese(DB, u?.esitiDifeseTurno || []);
       // con il nome di chi agisce: le reazioni dei paesi lo citano (Andrea 23/11)
       const { results } = await DB.prepare("SELECT i.n, i.tipo, i.a, i.b, i.c, i.piano, i.volo, i.missione, i.id, g.nome FROM interventi i LEFT JOIN giocatori g ON g.id = i.id WHERE i.stato = 'coda' ORDER BY (i.volo IS NULL), (i.piano IS NULL), i.n LIMIT 40").all();
       return json({ coda: results.map((x) => (x.piano == null ? { n: x.n, tipo: x.tipo, a: x.a, b: x.b, ...(x.c ? { c: x.c } : {}), ...(x.missione ? { missione: true } : {}), nome: nomeDi(x.id, x.nome), ...(x.volo ? { volo: JSON.parse(x.volo) } : {}) } : { n: x.n, tipo: x.tipo, a: x.a, b: x.b, piano: x.piano })) });
@@ -467,16 +477,16 @@ export async function onRequest(ctx) {
       const adoz = await adozione(DB, await giocatore(ctx, id, false), u);
       const me = await giocatore(ctx, id, false);
       const att = u ? await DB.prepare("SELECT o, n FROM pronostici WHERE id = ? AND ep = ?").bind(id, u.id).first() : null;
-      const { results: miei } = await DB.prepare("SELECT n, tipo, a, b, c, stato, esito, json_extract(volo, '$.id') AS volo FROM interventi WHERE id = ? ORDER BY n DESC LIMIT 5").bind(id).all();
+      const { results: miei } = await DB.prepare("SELECT n, tipo, a, b, c, stato, esito, creato, json_extract(volo, '$.id') AS volo FROM interventi WHERE id = ? ORDER BY n DESC LIMIT 5").bind(id).all();
       const coda = await DB.prepare("SELECT COUNT(*) AS c FROM interventi WHERE stato = 'coda'").first();
       const sc = u ? await DB.prepare("SELECT o, n, posta, quota, stagione FROM scommesse WHERE id = ? AND stagione = ? AND esito IS NULL").bind(id, u.stagione).first() : null;
       const sopra = await DB.prepare("SELECT COUNT(*) AS c FROM giocatori WHERE influenza > ? OR (influenza = ? AND punti > ?)").bind(me.influenza || 0, me.influenza || 0, me.punti).first();
       const tutti = await DB.prepare("SELECT COUNT(*) AS c FROM giocatori").first();
       const quando = quandoDi(u);
-      const { results: azioni } = await DB.prepare("SELECT n, tipo, a, impatto, att, dif, stato FROM attacchi WHERE id = ? ORDER BY n DESC LIMIT 5").bind(id).all();
+      const { results: azioni } = await DB.prepare("SELECT n, tipo, a, da, impatto, att, dif, stato, creato FROM attacchi WHERE id = ? ORDER BY n DESC LIMIT 5").bind(id).all();
       return json({ nome: nomeDi(id, me.nome), scelto: !!me.nome, punti: me.punti, influenza: me.influenza || 0, bonus: presi, giornaliero: GIORNALIERO, posto: sopra.c + 1, giocatori: tutti.c,
         giuste: me.giuste, serie: me.serie, ep: u && u.id, attesa: att, esito, interventi: miei, coda: coda.c, max: INT.MAX_EPISODIO, tipi: INT.TIPI,
-        azioni: azioni.map((x) => ({ n: x.n, tipo: x.tipo, a: x.a, stato: x.stato, quando: x.stato === "attivo" ? quando(x.impatto) : null, att: x.att, dif: x.dif + (INT.ATTACCHI[x.tipo] ? INT.ATTACCHI[x.tipo].base : 0) })),
+        azioni: azioni.map((x) => ({ n: x.n, tipo: x.tipo, a: x.a, da: x.da, stato: x.stato, creato: x.creato, quando: x.stato === "attivo" ? quando(x.impatto) : null, att: x.att, dif: x.dif + (INT.ATTACCHI[x.tipo] ? INT.ATTACCHI[x.tipo].base : 0) })),
         adozione: adoz, scommessa: sc, scommessaEsito: scEsito, posta: [POSTA_MIN, POSTA_MAX], visto: leggiVisto(me.visto), pin: !!me.pin, google: !!me.google, googleAttivo: googleAttivo(env) });
     }
     if (request.method === "POST" && via === "nome") {

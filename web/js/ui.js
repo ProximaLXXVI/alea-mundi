@@ -122,6 +122,7 @@
     if (U()) U().load().then(() => { if (box && !box.classList.contains("hidden") && corpo.dataset.passo === "1") passo1(); });
   };
   bA.onclick = () => {
+    if (!window.GD_SITO?.libera()) apri(false);
     const u = U();
     if (window.GD_SITO?.libera() || u?.pronto()) apriAgisci();
     else if (u?.stato === "disservizio") {

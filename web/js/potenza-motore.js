@@ -307,5 +307,5 @@
     return piano;
   }
 
-  return { CARTE, OPZ, nuova, valida, turno, rinforzi, aree, bot, classifica, terrDi, distanze, fronte, inTregua, rng };
+  return { CARTE, OPZ, nuova, valida, turno, rinforzi, aree, bot, classifica, contaCapitali, terrDi, distanze, fronte, inTregua, rng };
 });

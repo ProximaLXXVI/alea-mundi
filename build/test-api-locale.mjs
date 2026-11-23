@@ -228,7 +228,9 @@ if (missione) {
   F.state.round++;
   const esitiDifese = Object.fromEntries(INT.valutaDifese(F));
   ok(esitiDifese[missione.n] === "riuscita", "secondo turno di difesa rispettato");
-  U = { ...U, id: "S1E016", interventi: difesa.eseguiti, esitiDifese };
+  U = { ...U, id: "S1E016", interventi: difesa.eseguiti, esitiDifese, esitiDifeseTurno: Object.entries(esitiDifese).map(([n, esito]) => [Number(n), esito]) };
+  await api("coda");
+  await api("coda");
   const profilo = () => api("io?id=" + D).then(([, j]) => j);
   const premio = await profilo(), ripetuto = await profilo();
   ok(premio.adozione?.confine?.stato === "riuscita" && premio.punti === ripetuto.punti &&
