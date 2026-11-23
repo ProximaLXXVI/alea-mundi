@@ -132,8 +132,13 @@
   // ---------- disegno sul globo ----------
   const hh = (a, b) => { const x = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return x - Math.floor(x); };
   const semeDi = (s) => { let h = 7; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) % 9973; return h; };
+  // Andrea 23/11: zona di tocco del volo appena disegnato e rotta selezionata.
+  let colpiVoli = [], scelto = null;
+  const chiaveVolo = (v) => [v.r, v.da, v.a].join(":");
+  const voloIn = (x, y) => colpiVoli.find((p) => x >= p.x0 && x <= p.x1 && y >= p.y0 && y <= p.y1)?.v;
   function drawGlobe(X, ctx) {
-    const { proj, now, R } = ctx;
+    const { proj, now, R, livelli } = ctx;
+    colpiVoli = [];
     const cl = ctx.c[0] * rad, cp = ctx.c[1] * rad, cx = Math.cos(cp) * Math.cos(cl), cy = Math.cos(cp) * Math.sin(cl), cz = Math.sin(cp);
     const vis = (ll) => { const l = ll[0] * rad, p = ll[1] * rad, cP = Math.cos(p); return cP * Math.cos(l) * cx + cP * Math.sin(l) * cy + Math.sin(p) * cz > 0.04; };
     const P = (ll) => (vis(ll) ? proj(ll) : null);
@@ -145,7 +150,7 @@
     const verso = (gi, t) => { const a = P(gi(Math.max(0, t - 0.004))), b = P(gi(Math.min(1, t + 0.004))); return a && b ? Math.atan2(b[1] - a[1], b[0] - a[0]) : 0; };
 
     // rotte militari
-    for (const m of rotteMilitari()) {
+    for (const m of livelli?.militari === false ? [] : rotteMilitari()) {
       const n = Math.max(8, Math.round(m.gradi * 1.5));
       X.globalAlpha = A0;
       X.strokeStyle = "rgba(18,22,10,0.25)"; X.lineWidth = 2.2; linea(m.gi, n, 0, 1); // bordo scuro: si legge su ogni terreno
@@ -182,14 +187,15 @@
 
     // voli presidenziali
     const ora = Date.now();
-    for (const v of voli) {
+    for (const v of livelli?.voli === false ? [] : voli) {
       const t0 = new Date(v.parte).getTime(), t1 = new Date(v.arriva).getTime();
       if (ora < t0 - 15 * 60e3 || ora > t1 + 3 * 60e3) continue;
       const da = CEN[v.da], a = CEN[v.a], gi = v._gi || (v._gi = d3.geoInterpolate(da, a)), gradi = d3.geoDistance(da, a) / rad, n = Math.max(10, Math.round(gradi * 2));
       const e = Math.max(0, Math.min(1, (ora - t0) / Math.max(1, t1 - t0)));
       // rotta trapelata: tratteggio dorato, la parte già fatta più chiara
       X.globalAlpha = A0;
-      X.setLineDash([5, 5]); X.strokeStyle = "rgba(255,206,90,0.75)"; X.lineWidth = 1.6; linea(gi, n, e, 1);
+      const selezionato = chiaveVolo(v) === scelto;
+      X.setLineDash([5, 5]); X.strokeStyle = selezionato ? "#ffe3a0" : "rgba(255,206,90,0.75)"; X.lineWidth = selezionato ? 3 : 1.6; linea(gi, n, e, 1);
       X.setLineDash([]); X.strokeStyle = "rgba(255,230,160,0.35)"; X.lineWidth = 1.2; if (e > 0) linea(gi, n, 0, e);
       const q = P(gi(e)); if (!q) continue;
       const ang = e > 0 && e < 1 ? verso(gi, e) : verso(gi, e <= 0 ? 0.01 : 0.99);
@@ -215,9 +221,10 @@
       X.beginPath(); if (X.roundRect) X.roundRect(bx, by - 8, W, 16, 5); else X.rect(bx, by - 8, W, 16); X.fill(); X.stroke();
       if (fw) X.drawImage(fe.lods[256] || fe.img, bx + 4, by - 4.5, 12, 9);
       X.fillStyle = "#ffe3a0"; X.fillText(testo, bx + 6 + fw, by + 0.5);
+      if (ora <= t1) colpiVoli.unshift({ x0: q[0] - 18, x1: bx + W + 6, y0: by - 12, y1: yq + 18, v });
     }
     X.restore();
   }
 
-  window.GD_MILITARI = { drawGlobe, voli: () => voli.slice(), aggiorna: carica };
+  window.GD_MILITARI = { drawGlobe, voli: () => voli.slice(), aggiorna: carica, voloIn, seleziona: (v) => { scelto = chiaveVolo(v); } };
 })();

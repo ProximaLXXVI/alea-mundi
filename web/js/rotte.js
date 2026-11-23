@@ -436,6 +436,7 @@
     X.globalAlpha = A0;
     hot = hot.filter((h) => now - h.t0 < h.dur);
     for (const t of e.r) {
+      if (window.GD_GLOBO?.livello(t.k === "nero" ? "terra" : t.k) === false) continue;
       const g = geom(t);
       if (!g || g.L <= 0) continue;
       const s = G.routeState(t), ok = s === "ok", lw = (1 + Math.min(2.6, t.v / 35)) / k;
@@ -748,6 +749,7 @@
     for (const h of PER) if (h.k === "tempesta") { const q = P(h.c); if (q) { X.globalAlpha = A0; ciclone(X, q, h.r * pxDeg, now, h); } }
     X.globalAlpha = A0;
     for (const t of e.r) {
+      if (ctx.livelli?.[t.k === "nero" ? "terra" : t.k] === false) continue;
       const g0 = geomLL(t);
       if (!g0) continue;
       const s = G.routeState(t); // tratta in calamità: solo ferma, niente ciclone inventato (23/11)

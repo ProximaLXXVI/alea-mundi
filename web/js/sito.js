@@ -848,7 +848,7 @@
   window.GD_SITO = { bersagli: (t) => bersagli(t), libera: () => libera, openPane: (id) => openPane(id), pane: () => openPaneId, L,
     openScheda: (o) => openScheda(o),
     // bandierina sul globo puntata col mouse: scheda senza girare il globo (non durante la mira o lo scontro)
-    schedaFerma: (id) => { if (mira || (playing && !waiting)) return; const o = id && G.state.owner[id]; if (o != null && o !== schedaO) openScheda(o, id, { fermo: true }); }, playing: () => playing, stagione: () => ep && ep.stagione, T: (s) => T(s), guarda: () => { $("#intro").classList.add("hidden"); $("#summary").classList.add("hidden"); play(); }, diretta: () => !!dir, mese: () => meseMondo(), mira: (fn) => { mira = fn || null; } };
+    schedaFerma: (id) => { if (mira || (playing && !waiting)) return; const o = id && G.state.owner[id]; if (o != null && o !== schedaO) openScheda(o, id, { fermo: true }); }, playing: () => playing, stagione: () => ep && ep.stagione, T: (s) => T(s), guarda: () => { $("#intro").classList.add("hidden"); $("#summary").classList.add("hidden"); play(); }, diretta: () => !!dir, mese: () => meseMondo(), mira: (fn) => { mira = fn || null; }, inMira: () => !!mira };
   let mira = null; // Agisci (web/js/ui.js): il prossimo tocco sulla mappa sceglie il bersaglio invece di aprire la scheda
   // ---------- mondo sempre acceso (Andrea 17/11: "non esisteranno più i round… ogni evento dev'essere randomico") ----------
   // Il server calcola mezz'ora di mondo alla volta, ma ogni momento (scontro, notizia) ha il suo orario a caso
@@ -1387,7 +1387,9 @@
     }
     const tipi = el("div", "sptipi");
     if (libera) for (const k in INTV.TIPI) {
-      const T = INTV.TIPI[k], b = el("button");
+      const T = INTV.TIPI[k];
+      if (T.volo) continue;
+      const b = el("button");
       b.type = "button"; b.append(EN ? T.en : T.it);
       if (!libera) b.append(B(String(T.costo)));
       b.setAttribute("aria-pressed", String(spTipo === k));

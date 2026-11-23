@@ -4,7 +4,13 @@
 (function (root) {
   "use strict";
   // costo in punti, effetto, testo per la scelta sul sito
+  // Andrea 23/11: tre mosse ai dadi per deviare o proteggere il volo.
+  const MOSSE_VOLO = { prudente: [1, 1, 1, 1, 1, 1], bilanciata: [0, 0, 0, 3, 3, 3], audace: [-1, -1, -1, -1, 5, 5] };
+  const mosseVolo = (mosse) => Array.isArray(mosse) && mosse.length === 3 && mosse.every((m) => typeof m === "string" && Object.hasOwn(MOSSE_VOLO, m));
+  const idVolo = (v) => [v.r, v.da, v.a].join(":");
   const TIPI = {
+    deviazione: { costo: 90, volo: 1, it: "Deviazione del volo", en: "Flight diversion" },
+    protezione: { costo: 60, volo: 1, it: "Protezione del volo", en: "Flight protection" },
     sostegno: { costo: 30, m: 1.15, round: 5, it: "Sostegno a un impero: forza +15% per 5 round", en: "Back an empire: strength +15% for 5 rounds" },
     crisi: { costo: 30, m: 0.85, round: 5, it: "Disordini in un impero: forza −15% per 5 round", en: "Stir unrest in an empire: strength −15% for 5 rounds" },
     sabotaggio: { costo: 20, round: 5, it: "Sabotaggio di una tratta commerciale per 5 round", en: "Sabotage a trade route for 5 rounds" },
@@ -186,11 +192,49 @@
     }
   }
 
+  // Andrea 23/11: si risolvono prima le protezioni, poi le deviazioni sulla stessa tratta.
+  function risolviVoli(G, coda, eseguiti, scartati, esiti, eventi) {
+    const st = G.state, risultati = [];
+    for (const iv of coda) {
+      if (!TIPI[iv.tipo]?.volo) continue;
+      const v = (st.viaggi || []).find((x) => x.r === st.round && idVolo(x) === iv.volo?.id);
+      const dest = iv.b == null ? null : st.owner[iv.b];
+      if (!v || !G.ownedBy(v.o).length || v.a !== iv.a || !mosseVolo(iv.volo.mosse) ||
+          (iv.tipo === "deviazione" && (!v.alternative?.includes(iv.b) || dest == null || G.atWar(v.o, dest)))) {
+        scartati.push(iv.n);
+        continue;
+      }
+      risultati.push({ iv, v });
+    }
+    risultati.sort((a, b) => Number(b.iv.tipo === "protezione") - Number(a.iv.tipo === "protezione"));
+    for (const { iv, v } of risultati) {
+      if (v.dest) { scartati.push(iv.n); continue; }
+      const score = Math.max(0, iv.volo.mosse.reduce((n, m) => n + MOSSE_VOLO[m][Math.floor(Math.random() * 6)], 0));
+      const dov = G.origName(v.a);
+      let text;
+      if (iv.tipo === "protezione") {
+        v.scorta = Math.min(300, (v.scorta || 0) + 35 + score * 10);
+        text = `Volo presidenziale verso ${dov}: scorta rinforzata (${score} ai dadi)`;
+      } else {
+        const p = Math.min(0.85, 0.35 + score * 0.055) / (1 + (v.scorta || 0) / 180);
+        if (Math.random() < p) {
+          v.dest = iv.b;
+          text = `Volo presidenziale deviato da ${dov} verso ${G.origName(v.dest)} (${score} ai dadi)`;
+        } else text = `Deviazione fallita: il volo presidenziale resta diretto a ${dov} (${score} ai dadi)`;
+      }
+      eseguiti.push(iv.n);
+      esiti.push({ n: iv.n, it: text });
+      eventi.push({ type: "reazione", o: v.o, ids: [v.da, v.a, v.dest].filter(Boolean), text, minor: iv.tipo === "protezione" });
+      if (v.dest && G.chron) G.chron(v.o, text, "leak");
+    }
+  }
+
   // applica la coda (in ordine di arrivo) allo stato del motore. Restituisce gli eventi da mandare in onda, gli interventi
   // eseguiti e quelli scartati (bersaglio non più valido: i punti tornano). Quelli oltre i limiti restano in coda.
   function applica(G, coda) {
     const st = G.state, own = st.owner, r = st.round, eventi = [], eseguiti = [], scartati = [], colpiti = {}, premi = [], esiti = [];
     scadenzeCrisi(G, eventi);
+    risolviVoli(G, coda, eseguiti, scartati, esiti, eventi);
     const pre = "Intervento degli spettatori: ";
     let inPiano = false; // azione di un piano coordinato: niente limite per impero
     const pieno = (o) => !inPiano && (colpiti[o] || 0) >= MAX_BERSAGLIO;
@@ -205,6 +249,7 @@
       if (eseguiti.length >= MAX_EPISODIO && !iv.piano) break;
       inPiano = !!iv.piano;
       const T = TIPI[iv.tipo];
+      if (T?.volo) continue;
       let o = null, ev = null, aspetta = false;
       if (!T) { /* tipo sconosciuto: scartato */ }
       else if (iv.tipo === "spedizione") {
@@ -453,8 +498,10 @@
       // tecnologie (js/tecnica.js, 23/11): satelliti +25% e costellazione di navigazione +25% alla difesa di base
       const tec = G.tecHa && G.ecoOn && G.ecoOn() ? (G.tecHa(o, "satelliti") ? 0.25 : 0) + (G.tecHa(o, "gps") ? 0.25 : 0) : 0;
       const att = Math.max(1, +x.att || T.costo), dif = T.base * (1 + tec) + Math.max(0, +x.dif || 0) + scudo;
-      const p = att / (att + dif), chi = String(x.nome || "uno spettatore").slice(0, 40), dove = G.origName ? G.origName(x.a) : x.a;
-      let colpito = Math.random() < p;
+      let p = att / (att + dif);
+      const chi = String(x.nome || "uno spettatore").slice(0, 40), dove = G.origName ? G.origName(x.a) : x.a;
+      const tiro = Math.random();
+      let colpito = tiro < p;
       const car = (q) => (st.lead && st.lead[q] ? st.lead[q].c : "opp");
       const capoDi = (q) => { const l = st.lead && st.lead[q]; return l ? `${l.n}, ${CARN[l.c] || "il leader"} ${G.pa ? G.pa("di", G.name(q)) : "di " + G.name(q)}` : `il governo ${G.pa ? G.pa("di", G.name(q)) : "di " + G.name(q)}`; };
       // chi lancia l'ha scelto lo spettatore (18/11): se non esiste più o è lo stesso impero del bersaglio, niente lancio (punti restituiti)
@@ -465,6 +512,9 @@
         // il volo deve essere uno di quelli trapelati (stato.viaggi); il presidente è di chi viaggia, non di chi ospita
         const v = (st.viaggi || []).find((y) => String(y.a) === String(x.a) && String(y.da) === String(x.da));
         if (!v || !G.ownedBy(v.o).length) { eventi.push({ type: "difesa", o, ids: [x.a], text: `Attentato annullato: il volo presidenziale verso ${dove} non c'era più` }); risolti.push({ n: x.n, tipo: x.tipo, esito: "fermo" }); continue; }
+        // La protezione si risolve prima dell'attentato. Se il volo è deviato, il bersaglio originario viene meno.
+        if (v.dest) { risolti.push({ n: x.n, tipo: x.tipo, esito: "fermo" }); continue; }
+        if (v.scorta) { p = att / (att + dif + v.scorta); colpito = tiro < p; }
         const q = v.o, capo = v.capo ? `${v.capo}, presidente ${G.pa ? G.pa("di", G.name(q)) : "di " + G.name(q)}` : capoDi(q), di = G.pa ? G.pa("di", G.name(q)) : "di " + G.name(q);
         if (!colpito) {
           eventi.push({ type: "difesa", o: q, ids: [x.da, x.a], text: `Attentato sventato: la scorta ${di} abbatte gli aggressori e ${capo} arriva illeso a destinazione (${dove}). L'operazione era finanziata da ${chi}`, abbattuto: { da: x.da, a: x.a, ok: 0 } });
@@ -547,7 +597,13 @@
   function pianificaViaggi(G, ora) {
     const st = G.state, own = st.owner, r = st.round, out = [];
     st.viaggi = (st.viaggi || []).filter((v) => v.r >= r - 2);
-    if (Math.random() >= VIAGGIO_P) return out;
+    for (const v of st.viaggi) {
+      if (!v.dest || v.r !== r - 1 || !G.ownedBy(v.o).length || own[v.dest] == null) continue;
+      // La nuova tratta sostituisce la destinazione. Il rientro mostra il tragitto di ritorno.
+      const da = v.dest === v.da ? v.a : v.da;
+      out.push({ r, o: v.o, da, a: v.dest, capo: v.capo, scopo: "deviazione", parte: ora.toISOString(), arriva: new Date(ora.getTime() + 7 * 60e3).toISOString() });
+    }
+    if (out.length || Math.random() >= VIAGGIO_P) return out;
     const owners = (G.owners ? G.owners() : []).filter((o) => G.ownedBy(o).length && G.capital && G.capital(o) != null);
     if (!owners.length) return out;
     let tot = 0; const pesi = owners.map((o) => (tot += Math.sqrt(G.ownedBy(o).length)));
@@ -562,7 +618,10 @@
     const capo = st.lead && st.lead[o] ? st.lead[o].n : null;
     const parte = new Date(ora.getTime() + (300 + Math.random() * 900) * 1000), arriva = new Date(parte.getTime() + (420 + Math.random() * 480) * 1000);
     const v = { r, o, da: cap, a: m.a, scopo: m.scopo, capo: capo || undefined, ospite: m.q != null ? m.q : undefined, parte: parte.toISOString(), arriva: arriva.toISOString() };
-    st.viaggi.push({ r, o, da: cap, a: m.a, capo: capo || undefined });
+    // Possibili mete già valide per quel presidente, più il rientro alla capitale.
+    v.alternative = [...new Set([...pref, ...mete].map((x) => x.a).filter((a) => a !== m.a && a !== cap))].slice(0, 2);
+    v.alternative.push(cap);
+    st.viaggi.push({ r, o, da: cap, a: m.a, capo: v.capo, alternative: v.alternative });
     out.push(v);
     const chi = capo ? `${capo}, presidente ${G.pa ? G.pa("di", G.name(o)) : "di " + G.name(o)}` : `Il presidente ${G.pa ? G.pa("di", G.name(o)) : "di " + G.name(o)}`;
     const dove = G.origName ? G.origName(m.a) : m.a;
@@ -582,7 +641,7 @@
     const pieno = tipi.reduce((a, t) => a + TIPI[t].costo, 0);
     return { pieno, costo: Math.round(pieno * (1 - PIANO.SCONTO[tipi.length])), sconto: PIANO.SCONTO[tipi.length], favore: PIANO.FAVORE.includes(tipi[0]) };
   }
-  const api = { PIANO, costoPiano, pianificaViaggi, TIPI, MAX_EPISODIO, MAX_GIOCATORE, MAX_BERSAGLIO, REAZIONE, probReazione, applica, ATTACCHI, MAX_ATTACCHI, MAX_SU_BERSAGLIO, RINFORZO, risolviAttacchi };
+  const api = { MOSSE_VOLO, mosseVolo, idVolo, PIANO, costoPiano, pianificaViaggi, TIPI, MAX_EPISODIO, MAX_GIOCATORE, MAX_BERSAGLIO, REAZIONE, probReazione, applica, ATTACCHI, MAX_ATTACCHI, MAX_SU_BERSAGLIO, RINFORZO, risolviAttacchi };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.GD_INTERVENTI = api;
 })(typeof window !== "undefined" ? window : this);

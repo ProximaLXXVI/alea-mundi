@@ -491,11 +491,11 @@ void main(){
       if (spot != null && !inFw(spot)) evidenzia(spot, "#ffd36b", "rgba(255,211,107,0.16)", 3);
       if (fw) { bordo(fw[0], "#ff9466", 2.4); bordo(fw[1], "#62d9e0", 2.4); }
       if (risVista && G.risorse) { colpi = []; risorseGlobo(proj, R); } else if (fisica && terraOk) bandierine(proj, R, now); else colpi = [];
-      satelliti(now);
+      if (livelli.satelliti) satelliti(now);
     } else disegna2d(now, R, proj, path, fw);
     // tratte commerciali sul globo (web/js/rotte.js): navi, aerei, convogli; quelli dietro la Terra non si vedono
-    if (window.GD_ROTTE && window.GD_ROTTE.drawGlobe) { const c = proj.invert([CX, CY]); if (c) window.GD_ROTTE.drawGlobe(X, { proj, c, R, now, fight: !!fw }); }
-    if (window.GD_MILITARI) { const c = proj.invert([CX, CY]); if (c) window.GD_MILITARI.drawGlobe(X, { proj, c, R, now, fight: !!fw }); } // rotte militari e voli presidenziali
+    if (window.GD_ROTTE && window.GD_ROTTE.drawGlobe) { const c = proj.invert([CX, CY]); if (c) window.GD_ROTTE.drawGlobe(X, { proj, c, R, now, fight: !!fw, livelli }); }
+    if (window.GD_MILITARI) { const c = proj.invert([CX, CY]); if (c) window.GD_MILITARI.drawGlobe(X, { proj, c, R, now, fight: !!fw, livelli }); } // rotte militari e voli presidenziali
     // simboli (monumenti da vicino, trincee, stretti chiusi, Mondiali): stesse regole della mappa piatta
     if (window.GD_SIMBOLI) window.GD_SIMBOLI.draw(X, 1, now, !!fw, (ll) => punto(proj, ll), Math.max(1, zoom * 1.4));
     // effetti della battaglia (web/js/battaglia.js): artiglieria, fumo, fuoco, truppe
@@ -559,7 +559,10 @@ void main(){
       // tocchi involontari dal telefono (Andrea 23/11): niente clic dopo un pizzico, se il dito si è mosso (12 px col
       // dito, 5 col mouse) o se è rimasto giù più di 0,6 s
       const soglia = e.pointerType === "touch" ? 12 : 5;
-      if (drag && !drag.multi && drag.moved < soglia && performance.now() - drag.t0 < 600 && pts.size === 0 && onClick) onClick(bandieraIn(e.clientX, e.clientY) || trova(e.clientX, e.clientY), e);
+      if (e.type === "pointerup" && drag && !drag.multi && drag.moved < soglia && performance.now() - drag.t0 < 600 && pts.size === 0) {
+        const v = livelli.voli && !window.GD_SITO?.inMira?.() && window.GD_MILITARI?.voloIn(e.clientX, e.clientY);
+        if (!(v && window.GD_ADESSO?.apriVolo(v)) && onClick) onClick(bandieraIn(e.clientX, e.clientY) || trova(e.clientX, e.clientY), e);
+      }
       if (!pts.size) { drag = null; dragging = false; }
       lastTouch = performance.now(); render();
     };
@@ -580,6 +583,62 @@ void main(){
   }
   // zoom con obiettivo: il disegno ci arriva in modo morbido (anche dai pulsanti + e −)
   function zooma(z) { anim = null; zoomT = Math.max(ZMIN, Math.min(ZMAX, z)); lastTouch = performance.now(); render(); }
+  // Andrea 23/11: i livelli del globo sono indipendenti e si ricordano su questo dispositivo.
+  const predefiniti = { aria: true, mare: true, terra: true, voli: true, satelliti: true, militari: true };
+  const livelli = { ...predefiniti };
+  try {
+    const salvati = JSON.parse(localStorage.getItem("alea.livelli"));
+    for (const k of Object.keys(livelli)) if (typeof salvati?.[k] === "boolean") livelli[k] = salvati[k];
+  } catch (e) { /* nessuna preferenza */ }
+  const checkLivelli = new Map();
+  function salvaLivelli() {
+    try { localStorage.setItem("alea.livelli", JSON.stringify(livelli)); } catch (e) { /* senza memoria */ }
+    for (const [k, input] of checkLivelli) input.checked = livelli[k];
+    M.render();
+  }
+  function seguiVolo(v) {
+    if (!livelli.voli) { livelli.voli = true; salvaLivelli(); }
+    window.GD_MILITARI?.seleziona(v);
+    verso([v.da, v.a], 900);
+  }
+  function controlliLivelli(barra, en) {
+    const L = (it, enText) => en ? enText : it;
+    const b = document.createElement("button"), menu = document.createElement("section");
+    b.type = "button"; b.id = "bLivelli";
+    b.title = L("Livelli della mappa", "Map layers"); b.setAttribute("aria-label", b.title);
+    b.setAttribute("aria-controls", "livelliMappa"); b.setAttribute("aria-expanded", "false");
+    b.append(window.GD_ICO ? window.GD_ICO.el("livelli") : "≡");
+    menu.id = "livelliMappa"; menu.hidden = true; menu.setAttribute("aria-label", b.title);
+    const tit = document.createElement("h2"); tit.textContent = L("Livelli", "Layers");
+    menu.append(tit);
+    const viste = [
+      [L("Diretta", "Live"), Object.keys(predefiniti)],
+      [L("Guerre", "Wars"), ["voli", "militari"]],
+      [L("Traffico e spazio", "Traffic & space"), ["aria", "mare", "terra", "satelliti"]],
+    ];
+    const preset = document.createElement("div"); preset.className = "viste";
+    for (const [nome, attivi] of viste) {
+      const t = document.createElement("button"); t.type = "button"; t.textContent = nome;
+      t.onclick = () => { for (const k of Object.keys(livelli)) livelli[k] = attivi.includes(k); salvaLivelli(); };
+      preset.append(t);
+    }
+    menu.append(preset);
+    const nomi = { aria: L("Tratte aeree", "Air routes"), mare: L("Tratte navali", "Sea routes"), terra: L("Tratte terrestri", "Land routes"),
+      voli: L("Voli presidenziali", "Presidential flights"), satelliti: L("Satelliti", "Satellites"), militari: L("Rotte militari", "Military routes") };
+    for (const [k, nome] of Object.entries(nomi)) {
+      const lab = document.createElement("label"), x = document.createElement("input");
+      x.type = "checkbox"; x.checked = livelli[k]; x.name = k;
+      x.onchange = () => { livelli[k] = x.checked; salvaLivelli(); };
+      checkLivelli.set(k, x); lab.append(x, nome); menu.append(lab);
+    }
+    const apri = (v) => { menu.hidden = !v; b.setAttribute("aria-expanded", String(v)); };
+    b.onclick = () => apri(menu.hidden);
+    document.addEventListener("pointerdown", (e) => { if (!menu.hidden && !menu.contains(e.target) && !b.contains(e.target)) apri(false); });
+    menu.addEventListener("keydown", (e) => { if (e.key === "Escape") { apri(false); b.focus(); e.stopPropagation(); } });
+    barra.append(b);
+    // Inserisci il pannello subito dopo la barra per mantenere l'ordine della tastiera.
+    document.body.append(barra, menu);
+  }
   function pulsantiZoom() {
     const b = document.createElement("div"); b.className = "zoomb";
     let en = false;
@@ -605,7 +664,7 @@ void main(){
       rv.onclick = cambiaRisorse;
       b.append(rv);
     }
-    document.body.append(b);
+    controlliLivelli(b, en);
   }
   // territorio sotto il puntatore
   function trova(x, y) {
@@ -628,7 +687,8 @@ void main(){
       // Andrea 23/11: "l'hover lo toglierei proprio": passando col mouse non si apre più la scheda, non si evidenzia
       // l'impero e non compare il riquadro; resta solo la manina sulle bandierine (si apre tutto col clic)
       const f = bandieraIn(e.clientX, e.clientY);
-      cv.style.cursor = f ? "pointer" : "grab";
+      const v = livelli.voli && window.GD_MILITARI?.voloIn(e.clientX, e.clientY);
+      cv.style.cursor = f || v ? "pointer" : "grab";
     });
   }
 
@@ -886,5 +946,5 @@ void main(){
   // pulsante 🌍 e tasto G tolti con la nuova interfaccia (solo globo); pulsante() resta per un eventuale ritorno della mappa piatta
   void pulsante;
 
-  window.GD_GLOBO = { set, get on() { return on; }, verso, get gl() { return !!gl; } };
+  window.GD_GLOBO = { set, get on() { return on; }, verso, seguiVolo, livello: (k) => livelli[k] !== false, get gl() { return !!gl; } };
 })();

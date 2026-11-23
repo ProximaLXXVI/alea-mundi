@@ -196,12 +196,13 @@ async function schema(DB) {
   // 18/11: chi lancia (territorio scelto dallo spettatore) per missili e testate
   const { results: colI } = await DB.prepare("PRAGMA table_info(interventi)").all();
   if (!(colI || []).some((x) => x.name === "piano")) await DB.prepare("ALTER TABLE interventi ADD COLUMN piano INTEGER").run(); // 23/11: azioni di un piano
-  // Andrea 23/11: salva l'esito anche sui database già in uso.
-  if (!(colI || []).some((x) => x.name === "esito")) {
-    try { await DB.prepare("ALTER TABLE interventi ADD COLUMN esito TEXT").run(); }
+  // Andrea 23/11: esito e scheda delle mosse del volo anche sui database già in uso.
+  for (const colonna of ["esito", "volo"]) {
+    if ((colI || []).some((x) => x.name === colonna)) continue;
+    try { await DB.prepare(`ALTER TABLE interventi ADD COLUMN ${colonna} TEXT`).run(); }
     catch (err) {
       const { results } = await DB.prepare("PRAGMA table_info(interventi)").all();
-      if (!results.some((x) => x.name === "esito")) throw err;
+      if (!results.some((x) => x.name === colonna)) throw err;
     }
   }
   const { results: colA } = await DB.prepare("PRAGMA table_info(attacchi)").all();
@@ -409,8 +410,8 @@ export async function onRequest(ctx) {
     if (request.method === "GET" && via === "coda") {
       await segnaEseguiti(DB, await ultimo(ctx));
       // con il nome di chi agisce: le reazioni dei paesi lo citano (Andrea 23/11)
-      const { results } = await DB.prepare("SELECT i.n, i.tipo, i.a, i.b, i.piano, i.id, g.nome FROM interventi i LEFT JOIN giocatori g ON g.id = i.id WHERE i.stato = 'coda' ORDER BY (i.piano IS NULL), i.n LIMIT 40").all();
-      return json({ coda: results.map((x) => (x.piano == null ? { n: x.n, tipo: x.tipo, a: x.a, b: x.b, nome: nomeDi(x.id, x.nome) } : { n: x.n, tipo: x.tipo, a: x.a, b: x.b, piano: x.piano })) });
+      const { results } = await DB.prepare("SELECT i.n, i.tipo, i.a, i.b, i.piano, i.volo, i.id, g.nome FROM interventi i LEFT JOIN giocatori g ON g.id = i.id WHERE i.stato = 'coda' ORDER BY (i.volo IS NULL), (i.piano IS NULL), i.n LIMIT 40").all();
+      return json({ coda: results.map((x) => (x.piano == null ? { n: x.n, tipo: x.tipo, a: x.a, b: x.b, nome: nomeDi(x.id, x.nome), ...(x.volo ? { volo: JSON.parse(x.volo) } : {}) } : { n: x.n, tipo: x.tipo, a: x.a, b: x.b, piano: x.piano })) });
     }
     if (request.method === "GET" && via === "classifica") {
       const { results } = await DB.prepare("SELECT id, nome, punti, giuste, influenza FROM giocatori ORDER BY influenza DESC, punti DESC LIMIT 20").all();
@@ -437,7 +438,7 @@ export async function onRequest(ctx) {
       const adoz = await adozione(DB, await giocatore(ctx, id, false), u);
       const me = await giocatore(ctx, id, false);
       const att = u ? await DB.prepare("SELECT o, n FROM pronostici WHERE id = ? AND ep = ?").bind(id, u.id).first() : null;
-      const { results: miei } = await DB.prepare("SELECT n, tipo, a, b, stato, esito FROM interventi WHERE id = ? ORDER BY n DESC LIMIT 5").bind(id).all();
+      const { results: miei } = await DB.prepare("SELECT n, tipo, a, b, stato, esito, json_extract(volo, '$.id') AS volo FROM interventi WHERE id = ? ORDER BY n DESC LIMIT 5").bind(id).all();
       const coda = await DB.prepare("SELECT COUNT(*) AS c FROM interventi WHERE stato = 'coda'").first();
       const sc = u ? await DB.prepare("SELECT o, n, posta, quota, stagione FROM scommesse WHERE id = ? AND stagione = ? AND esito IS NULL").bind(id, u.stagione).first() : null;
       const sopra = await DB.prepare("SELECT COUNT(*) AS c FROM giocatori WHERE influenza > ? OR (influenza = ? AND punti > ?)").bind(me.influenza || 0, me.influenza || 0, me.punti).first();
@@ -594,7 +595,27 @@ export async function onRequest(ctx) {
         await DB.prepare("INSERT INTO pronostici (id, ep, o, n) VALUES (?, ?, ?, ?) ON CONFLICT (id, ep) DO UPDATE SET o = excluded.o, n = excluded.n WHERE esito IS NULL").bind(b.id, u.id, b.o, String(b.n || "").slice(0, 120)).run();
         return json({ ok: true });
       }
-      const T = INT.TIPI[b.tipo], terr = /^[A-Za-z0-9_-]{1,12}$/;
+      const T = Object.hasOwn(INT.TIPI, b.tipo) ? INT.TIPI[b.tipo] : null, terr = /^[A-Za-z0-9_-]{1,12}$/;
+      if (T?.volo) {
+        const v = (Array.isArray(u.viaggi) ? u.viaggi : []).find((x) => x && INT.idVolo(x) === b.volo && Array.isArray(x.alternative));
+        if (!u.live || u.stagioneFinita || !v || !(Date.now() < Math.min(Date.parse(v.arriva), Date.parse(u.prossimo) || Infinity))) return json({ errore: "volo chiuso", codice: "volo_chiuso" }, 400);
+        if (!INT.mosseVolo(b.mosse) || (b.tipo === "deviazione" && !v.alternative.includes(b.b))) return json({ errore: "mosse o destinazione non valide", codice: "mosse" }, 400);
+        if (g.punti < T.costo) return json({ errore: "punti insufficienti", codice: "punti" }, 400);
+        // D1: inserimento e addebito nella stessa transazione. changes() vale 1 solo se la coda ha accettato l'azione.
+        const azione = JSON.stringify({ id: b.volo, mosse: b.mosse });
+        const [esito] = await DB.batch([
+          DB.prepare(`INSERT INTO interventi (id, ep, tipo, a, b, stato, creato, volo)
+            SELECT ?, ?, ?, ?, ?, 'coda', ?, ? FROM giocatori WHERE id = ? AND punti >= ?
+            AND NOT EXISTS (SELECT 1 FROM interventi WHERE id = ? AND ep = ? AND volo IS NOT NULL)
+            AND (SELECT COUNT(*) FROM interventi WHERE ep = ? AND volo IS NOT NULL AND stato = 'coda') < ?
+            AND (SELECT COUNT(*) FROM interventi WHERE id = ? AND stato = 'coda' AND piano IS NULL) < ?`)
+            .bind(b.id, u.id, b.tipo, v.a, b.tipo === "deviazione" ? b.b : null, new Date().toISOString(), azione, b.id, T.costo,
+              b.id, u.id, u.id, INT.MAX_EPISODIO, b.id, INT.MAX_GIOCATORE),
+          DB.prepare("UPDATE giocatori SET punti = punti - ? WHERE id = ? AND changes() = 1").bind(T.costo, b.id),
+        ]);
+        if (!esito.meta?.changes) return json({ errore: "azione già inviata o coda piena", codice: "coda" }, 409);
+        return json({ ok: true });
+      }
       if (!T || !terr.test(String(b.a || "")) || (T.due && !terr.test(String(b.b || "")))) return json({ errore: "intervento non valido" }, 400);
       if (g.punti < T.costo) return json({ errore: "punti insufficienti" }, 400);
       const mio = await DB.prepare("SELECT COUNT(*) AS c FROM interventi WHERE id = ? AND stato = 'coda' AND piano IS NULL").bind(b.id).first();
@@ -637,7 +658,7 @@ export async function onRequest(ctx) {
         const T = Object.prototype.hasOwnProperty.call(INT.ATTACCHI, b.tipo) ? INT.ATTACCHI[b.tipo] : null;
         if (!T || !/^[A-Za-z0-9_-]{1,12}$/.test(String(b.a || "")) || (b.da != null && (!/^[A-Za-z0-9_-]{1,12}$/.test(String(b.da)) || String(b.da) === String(b.a)))) return json({ errore: "azione non valida" }, 400);
         // attentato: solo su un volo presidenziale trapelato e non ancora atterrato (ultimo.json, server/interventi.js)
-        if (T.viaggio) { const v = (Array.isArray(u.viaggi) ? u.viaggi : []).find((y) => y && String(y.a) === String(b.a) && String(y.da) === String(b.da)); if (!v || Date.now() > new Date(v.arriva).getTime()) return json({ errore: "nessun volo presidenziale in corso su questa rotta" }, 400); }
+        if (T.viaggio) { const v = (Array.isArray(u.viaggi) ? u.viaggi : []).find((y) => y && String(y.a) === String(b.a) && String(y.da) === String(b.da)); if (!v || v.scopo === "deviazione" || Date.now() > new Date(v.arriva).getTime()) return json({ errore: "nessun volo presidenziale in corso su questa rotta" }, 400); }
         const mio = await DB.prepare("SELECT COUNT(*) AS c FROM attacchi WHERE id = ? AND stato = 'attivo'").bind(b.id).first();
         if (mio.c >= 1) return json({ errore: "hai già un'azione in volo: aspetta l'impatto" }, 400);
         const tot = await DB.prepare("SELECT COUNT(*) AS c FROM attacchi WHERE stato = 'attivo'").first();

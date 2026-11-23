@@ -354,6 +354,10 @@
   rule(`Intervento degli spettatori: scudo antimissile a protezione ${DI}(.+?) per (\\d+) round`, (m) => `Viewers' intervention: a missile shield protects ${P(m[1])} for ${m[2]} rounds`);
   rule(`Intervento degli spettatori: ispettori internazionali ${IN}(.+?): niente testate nucleari per (\\d+) round`, (m) => `Viewers' intervention: international inspectors in ${P(m[1])}: no nuclear warheads for ${m[2]} rounds`);
   rule(`Intervento degli spettatori: (colpo di stato .+|guerra civile .+)`, (m) => { const esito = frase(cap(m[1])); return esito ? `Viewers' intervention: ${esito}` : null; });
+  // Andrea 23/11: esiti delle tre mosse sul volo.
+  rule(`Volo presidenziale verso (.+?): scorta rinforzata \\((\\d+) ai dadi\\)`, (m) => `Presidential flight to ${P(m[1])}: escort reinforced (${m[2]} from the dice)`);
+  rule(`Volo presidenziale deviato da (.+?) verso (.+?) \\((\\d+) ai dadi\\)`, (m) => `Presidential flight diverted from ${P(m[1])} to ${P(m[2])} (${m[3]} from the dice)`);
+  rule(`Deviazione fallita: il volo presidenziale resta diretto a (.+?) \\((\\d+) ai dadi\\)`, (m) => `Diversion failed: the presidential flight remains bound for ${P(m[1])} (${m[2]} from the dice)`);
   // rivalità storiche
   rule(`Nasce una rivalità storica: (.+) contro (.+)`, (m) => `A historic rivalry is born: ${P(m[1])} vs ${P(m[2])}`);
   rule(`Nemici giurati: (.+) contro (.+) \\((\\d+) scontri dal round (\\d+)\\)`, (m) => `Sworn enemies: ${P(m[1])} vs ${P(m[2])} (${m[3]} clashes since round ${m[4]})`);

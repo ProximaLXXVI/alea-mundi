@@ -5,6 +5,8 @@
 // Uso: node build/test-api-locale.mjs
 import { DatabaseSync } from "node:sqlite";
 import { onRequest } from "../functions/api/[[path]].js";
+import INT from "../server/interventi.js";
+import { caricaMotore } from "../server/motore.js";
 
 const sql = new DatabaseSync(":memory:");
 function stmt(q, args = []) {
@@ -107,5 +109,47 @@ ok(io.posto >= 1 && io.posto <= 3, "posto in classifica: " + io.posto);
 // la seconda lettura non paga due volte
 const [, ioB2] = await api("io?id=" + Bb);
 ok(ioB2.punti === ioB.punti && ioB2.influenza === ioB.influenza, "niente doppio incasso");
+// Andrea 23/11: convalida delle mosse, addebito unico e risoluzione del volo con due spettatori.
+const volo = { r: U.round, da: "FRA", a: "DEU", o: "FRA", alternative: ["ITA", "FRA"], arriva: new Date(Date.now() + 60e3).toISOString() };
+U.viaggi = [volo];
+const chiave = INT.idVolo(volo);
+const mosse = ["prudente", "bilanciata", "audace"];
+const devia = { id: A, tipo: "deviazione", volo: chiave, b: "ITA", mosse };
+const protegge = { id: Bb, tipo: "protezione", volo: chiave, mosse };
+[s, r] = await api("intervento", { ...devia, b: "USA" });
+ok(s === 400 && r.codice === "mosse", "destinazione estranea rifiutata");
+[s, r] = await api("intervento", { ...devia, mosse: ["audace"] });
+ok(s === 400 && r.codice === "mosse", "tre mosse verificate dal server");
+const tentativi = await Promise.all([api("intervento", devia), api("intervento", devia)]);
+ok(tentativi.map(([stato]) => stato).sort().join() === "200,409", "doppio invio: una sola azione in coda");
+[s, r] = await api("intervento", protegge);
+ok(s === 200 && r.ok, "protezione dello stesso volo accettata per un altro profilo");
+const profiloVolo = (await api("io?id=" + A))[1];
+ok(profiloVolo.punti === io.punti - INT.TIPI.deviazione.costo, "addebito della deviazione una sola volta");
+ok(profiloVolo.interventi.find((x) => x.volo === chiave)?.stato === "coda", "il profilo distingue il volo in coda");
+const codaVolo = (await api("coda"))[1].coda.filter((x) => x.volo?.id === chiave);
+ok(codaVolo.length === 2 && codaVolo.every((x) => x.volo.mosse.join() === mosse.join()), "mosse della scheda trasmesse al motore");
+const G = caricaMotore();
+G.newGame("storia");
+G.state.round = U.round;
+G.state.viaggi = [{ ...volo }];
+let esitiVolo, attacchiVolo;
+const casuale = Math.random;
+try {
+  Math.random = () => 0;
+  esitiVolo = INT.applica(G, codaVolo);
+  attacchiVolo = INT.risolviAttacchi(G, [{ n: 999, tipo: "attentato", a: volo.a, da: volo.da, att: 1000 }]);
+} finally { Math.random = casuale; }
+ok(esitiVolo.esiti[0]?.it.includes("scorta rinforzata"), "la protezione si risolve prima della deviazione");
+ok(attacchiVolo.risolti[0]?.esito === "fermo", "la deviazione rende inutilizzabile il bersaglio originale");
+G.state.round++;
+const rotta = INT.pianificaViaggi(G, new Date())[0];
+ok(rotta?.scopo === "deviazione" && rotta.a === "ITA" && rotta.da === "FRA", "rotta aggiornata per il globo del turno successivo");
+U = { ...U, id: "S1E012", round: G.state.round, viaggi: [rotta], interventi: esitiVolo.eseguiti, esiti: esitiVolo.esiti };
+const dopoVolo = (await api("io?id=" + A))[1];
+ok(dopoVolo.interventi.find((x) => x.volo === chiave)?.esito?.includes("deviato"), "l'esito del volo ritorna al profilo");
+[s, r] = await api("intervento", { ...devia, volo: INT.idVolo(rotta) });
+ok(s === 400 && r.codice === "volo_chiuso", "rotta deviata già conclusa per gli interventi");
+
 console.log(errori ? `\n${errori} prove non riuscite` : "\ntutto ok");
 process.exit(errori ? 1 : 0);

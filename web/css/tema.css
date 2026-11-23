@@ -712,3 +712,32 @@ body:has(.fight:not(.hidden)) #adesso { bottom: 280px; max-height: calc(100vh - 
 .menux .altri > summary::-webkit-details-marker { display: none; }
 .menux .altri > summary::after { content: " ▾"; }
 .menux .altri[open] > summary::after { content: " ▴"; }
+
+/* Andrea 23/11: livelli del globo e scheda del volo presidenziale. */
+#livelliMappa { position: fixed; z-index: 6; top: 92px; right: 74px; width: min(270px, calc(100vw - 70px)); max-height: min(58vh, 440px); overflow: auto; padding: 14px; border: 1px solid var(--line); border-radius: 16px; color: var(--text); background: #111925; box-shadow: var(--glass-shadow); }
+#livelliMappa h2, #schedaVolo h2 { margin: 0; font: 700 18px/1.2 var(--sans); }
+#livelliMappa .viste { display: flex; gap: 5px; flex-wrap: wrap; margin: 10px 0; }
+#livelliMappa label { display: flex; align-items: center; gap: 10px; min-height: 34px; font-size: 14px; cursor: pointer; }
+#livelliMappa input { accent-color: var(--brass); width: 16px; height: 16px; }
+#livelliMappa button, #schedaVolo button, #schedaVolo select { min-height: 36px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 9px; background: #202b3c; color: var(--text); font: 600 13px/1.3 var(--sans); }
+#livelliMappa button:hover, #schedaVolo button:hover { border-color: var(--brass); }
+#schedaVolo { width: min(445px, calc(100% - 28px)); max-height: calc(100dvh - 28px); padding: 18px; box-sizing: border-box; border: 1px solid var(--line); border-radius: 18px; background: #111925; color: var(--text); box-shadow: var(--glass-shadow); }
+#schedaVolo::backdrop { background: rgba(2, 6, 14, 0.55); }
+#schedaVolo header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+#schedaVolo header button { font-size: 20px; line-height: 1; }
+#schedaVolo .rotta { margin: 12px 0 6px; font: 700 19px/1.2 var(--sans); color: var(--brass); }
+#schedaVolo .info, #schedaVolo .tempo { font: 500 13px var(--sans); color: var(--muted); margin: 6px 0 12px; }
+#schedaVolo .corpo { display: flex; flex-wrap: wrap; gap: 8px; }
+#schedaVolo .passo, #schedaVolo .scelte, #schedaVolo select { width: 100%; margin: 0; }
+#schedaVolo .scelte { display: grid; gap: 6px; }
+#schedaVolo .scelte button { text-align: left; }
+#schedaVolo small { display: block; color: var(--muted); font-weight: 400; }
+#schedaVolo button:disabled { opacity: 0.5; }
+#schedaVolo .principale { color: #ffe4a0; border-color: var(--brass); }
+#schedaVolo .messaggio { margin: 8px 0 0; color: var(--brass); font-size: 13px; }
+#schedaVolo .messaggio:empty { display: none; }
+@media (max-width: 640px) {
+  #livelliMappa { top: calc(112px + env(safe-area-inset-top, 0px)); right: 54px; }
+  #schedaVolo { margin: auto auto 0; width: 100%; max-height: 80dvh; border-radius: 18px 18px 0 0; padding-bottom: max(18px, env(safe-area-inset-bottom)); }
+  #schedaVolo button, #livelliMappa label { min-height: 44px; }
+}
