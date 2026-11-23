@@ -606,7 +606,7 @@
     const st = G.state, own = st.owner;
     let mese = null; try { mese = window.GD_SITO && GD_SITO.mese ? GD_SITO.mese() : null; } catch (e) { /* niente */ }
     if (mese == null) mese = new Date().getMonth();
-    const key = (st.total || 0) + "|" + st.round + "|" + mese;
+    const key = (st.total || 0) + "|" + st.round + "|" + mese + "|" + Math.floor(Date.now() / 60000);
     if (key === perKey) return perH;
     const h = [], visti = new Set();
     for (const o of G.owners ? G.owners() : []) for (const q of G.wars ? G.wars(o) : []) {
@@ -618,13 +618,19 @@
         for (const d of G.adj[a] || []) if (String(own[d]) === String(q) && CEN[d] && n < 8) { h.push({ k: "guerra", c: [(CEN[a][0] + CEN[d][0]) / 2, (CEN[a][1] + CEN[d][1]) / 2], r: 3 }); n++; }
       }
     }
-    // cicloni: in stagione quasi sempre, fuori stagione di rado; si spostano piano con i turni
+    // cicloni (Andrea 23/11: "troppi e poco realistici"): solo nella stagione vera del bacino e non sempre (1 volta su 3),
+    // al massimo 2 nel mondo; grandi circa 3 gradi; seguono la traiettoria tipica (verso ovest-nordovest, poi curvano
+    // verso nordest; al contrario a sud) muovendosi piano minuto per minuto, senza salti
+    const min = Math.floor(Date.now() / 60000), f = (min % 30) / 29;
+    const cand = [];
     BACINI.forEach((B, i) => {
-      const sem = hh(i, st.round || 0, 7), inStag = B.m.includes(mese);
-      if (sem > (inStag ? 0.85 : 0.08)) return;
-      const t = hh(i, st.round || 0, 8) * 6;
-      h.push({ k: "tempesta", c: [B.c[0] + B.dx * t * 2 + (hh(i, st.round || 0, 9) - 0.5) * 8, B.c[1] + B.dy * t * 1.5], r: 4.5 + hh(i, 1, 3) * 2, sud: B.c[1] < 0, seme: i });
+      const sem = hh(i, st.round || 0, 7);
+      if (!B.m.includes(mese) || sem > 0.33) return;
+      const g = Math.min(f, 0.6), cv = Math.max(0, f - 0.6), s = B.c[1] < 0 ? -1 : 1;
+      const c = [B.c[0] + B.dx * g * 14 + Math.abs(B.dx) * cv * 18 + (hh(i, st.round || 0, 9) - 0.5) * 4, B.c[1] + B.dy * g * 10 + s * cv * 16];
+      cand.push({ sem, h: { k: "tempesta", c, r: 2.6 + hh(i, st.round || 0, 3) * 0.9, sud: s < 0, seme: i } });
     });
+    cand.sort((a, b) => a.sem - b.sem).slice(0, 2).forEach((x) => h.push(x.h));
     perKey = key; perH = h;
     return h;
   }
@@ -722,7 +728,7 @@
     for (const t of e.r) {
       const g0 = geomLL(t);
       if (!g0) continue;
-      const s = G.routeState(t), tempesta = s === "calamita" && (t.k === "mare" || t.k === "aria");
+      const s = G.routeState(t), tempesta = false; // niente ciclone inventato su ogni tratta in calamità (23/11): la tratta è solo ferma
       let ok = s === "ok" || tempesta, g = g0;
       // nascita: la linea cresce in 1,8 s; i mezzi partono quando è completa
       if (!nate.has(t.id)) nate.set(t.id, primoGiro || reduce ? -1e9 : now);

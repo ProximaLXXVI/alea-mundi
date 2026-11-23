@@ -399,6 +399,7 @@
   rule(`Embargo: (.+?) sospende i commerci con ${ART}(.+)`, (m) => `Embargo: ${P(m[1])} suspends trade with ${P(m[2])}`);
   rule(`Sanzioni ${DI}(.+?) contro ${ART}(.+): tratte chiuse`, (m) => `Sanctions by ${P(m[1])} against ${P(m[2])}: routes closed`);
   rule(`Uragano sulla rotta (.+): traffico sospeso`, (m) => `Hurricane on route ${route(m[1])}: traffic suspended`);
+  rule(`Mare in burrasca sulla rotta (.+): traffico sospeso`, (m) => `Rough seas on route ${route(m[1])}: traffic suspended`);
   rule(`Sciopero dei portuali: rotta (.+) ferma`, (m) => `Dockworkers' strike: route ${route(m[1])} halted`);
   rule(`Attacco informatico ai porti: rotta (.+) ferma`, (m) => `Cyberattack on the ports: route ${route(m[1])} halted`);
   rule(`Portacontainer incagliata: rotta (.+) bloccata`, (m) => `Container ship aground: route ${route(m[1])} blocked`);

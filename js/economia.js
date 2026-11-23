@@ -454,7 +454,7 @@
         }
         if (t.k === "mare" && Math.random() < 0.02) {
           t.x = { k: "calamita", until: r + 1 };
-          push(t, "storm", any([`Uragano sulla rotta ${RN}: traffico sospeso`, `Sciopero dei portuali: rotta ${RN} ferma`, `Attacco informatico ai porti: rotta ${RN} ferma`, `Portacontainer incagliata: rotta ${RN} bloccata`]), big(oa) ? oa : ob, true);
+          push(t, "storm", any([`Mare in burrasca sulla rotta ${RN}: traffico sospeso`, `Sciopero dei portuali: rotta ${RN} ferma`, `Attacco informatico ai porti: rotta ${RN} ferma`, `Portacontainer incagliata: rotta ${RN} bloccata`]), big(oa) ? oa : ob, true);
           n++; continue;
         }
       }
