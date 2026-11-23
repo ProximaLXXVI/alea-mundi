@@ -79,7 +79,7 @@ jobs:
       - name: Audio del TG
         if: steps.ep.outputs.fatto == '1' || steps.ep.outputs.pubblica == '1'
         continue-on-error: true
-        timeout-minutes: 6
+        timeout-minutes: 9
         run: |
           # edizione nuova ogni 4 turni (minuti di Actions contati); nei turni in mezzo resta online quella salvata in dati/tg
           if node build/tg-audio.js --dati dati --scaduto; then

@@ -49,13 +49,15 @@ async function copione(browser, porta, lang) {
   // un profilo separato per lingua (Andrea 23/11: "il TG è un po' in inglese e un po' in italiano"): le due pagine
   // partono insieme e con la stessa memoria del sito l'inglese sovrascriveva la lingua dell'italiano
   const ctx = await browser.createBrowserContext();
-  const p = await ctx.newPage();
-  await p.evaluateOnNewDocument((l) => { try { localStorage.setItem("alea.lang", l); } catch (e) { /* niente */ } }, lang);
-  await p.goto(`http://127.0.0.1:${porta}/`, { waitUntil: "networkidle2", timeout: 90000 });
-  await p.waitForFunction(() => window.GD_TG && window.GD && window.GD.game && window.GD.game.state && window.GD.game.state.owner, { timeout: 90000 });
-  await new Promise((r) => setTimeout(r, 3000)); // tratte, voli e tecnologie si preparano dopo l'avvio
-  const c = await p.evaluate(() => window.GD_TG.copione());
-  await ctx.close();
+  let c;
+  try {
+    const p = await ctx.newPage();
+    await p.evaluateOnNewDocument((l) => { try { localStorage.setItem("alea.lang", l); } catch (e) { /* niente */ } }, lang);
+    await p.goto(`http://127.0.0.1:${porta}/`, { waitUntil: "domcontentloaded", timeout: 120000 });
+    await p.waitForFunction(() => window.GD_TG && window.GD && window.GD.game && window.GD.game.state && window.GD.game.state.owner, { timeout: 150000 });
+    await new Promise((r) => setTimeout(r, 3000)); // tratte, voli e tecnologie si preparano dopo l'avvio
+    c = await p.evaluate(() => window.GD_TG.copione());
+  } finally { await ctx.close().catch(() => {}); }
   if (c && c.lang && c.lang !== lang) throw new Error(`copione in ${c.lang} invece di ${lang}`);
   return c;
 }
@@ -78,7 +80,13 @@ function audio(testo, voce, file) {
   const browser = await puppeteer.launch({ executablePath: CHROME, headless: "new", args: ["--no-sandbox", "--autoplay-policy=no-user-gesture-required"] });
   let fatte = 0;
   try {
-    const copioni = await Promise.all(["it", "en"].map((lang) => copione(browser, porta, lang).then((c) => ({ lang, c })).catch((e) => { console.log(`tg-audio ${lang}: ${e.message}`); return null; })));
+    // una lingua alla volta (23/11: due copie del sito insieme andavano in timeout su GitHub), un secondo tentativo se non riesce
+    const copioni = [];
+    for (const lang of ["it", "en"]) {
+      let x = null;
+      for (let t = 0; t < 2 && !x; t++) x = await copione(browser, porta, lang).then((c) => ({ lang, c })).catch((e) => { console.log(`tg-audio ${lang}: ${e.message}`); return null; });
+      copioni.push(x);
+    }
     for (const x of copioni) {
       if (!x) continue;
       const { lang, c } = x, voce = VOCI[lang][c.genere === "m" ? "m" : "f"];
