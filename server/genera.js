@@ -22,8 +22,11 @@
         // secondo attacco (Andrea 22/11: "se un paese attacca, c'è la remota possibilità che faccia subito un secondo
         // attacco"): raramente chi ha appena attaccato incalza subito lo stesso nemico, se ci confina ancora; scontro in più
         // che non toglie posto agli altri del turno
-        if (!G.state.over && Math.random() < genera.BIS) {
-          const f2 = secondo(G, f, out);
+        // Andrea 23/11: "se un paese attacca e vince può in alcune occasioni (non così frequente) attaccare nuovamente un
+        // altro confine o altri paesi circostanti": solo dopo una vittoria con conquista
+        const vinto = out.win === f.ao && out.taken && out.taken.length;
+        if (!G.state.over && Math.random() < (vinto ? genera.BIS_VINTO : genera.BIS)) {
+          const f2 = secondo(G, f, out, vinto);
           if (f2) { gioca(f2); G.state.fight = Math.max(0, G.state.fight - 1); }
         }
       }
@@ -46,7 +49,7 @@
       const out = G.apply(f, res);
       passi.push({
         k: "scontro",
-        f: { a: f.a, d: f.d, ao: f.ao, do: f.do, breach: f.breach || undefined, why: f.why || undefined, bis: f.bis || undefined },
+        f: { a: f.a, d: f.d, ao: f.ao, do: f.do, breach: f.breach || undefined, why: f.why || undefined, bis: f.bis || undefined, altro: f.altro || undefined },
         lanci, // tutti i lanci (i pareggi si rilanciano): l'ultimo è quello che conta
         out: { win: out.win, lose: out.lose, taken: out.taken, prev: out.prev, elim: out.elim, asc: out.asc, dip: out.dip, fall: out.fall || undefined, hold: out.hold },
         patch: P.diff(prima, G.state),
@@ -59,12 +62,26 @@
     const r1 = G.state.over && passi.length && passi[passi.length - 1].k === "scontro" ? G.state.round : G.state.round - 1;
     return { inizio, passi, round: [r0, r1], fine };
   }
-  genera.BIS = 0.08; // probabilità del secondo attacco subito dopo il primo
+  genera.BIS = 0.04; // probabilità del secondo attacco subito dopo uno scontro non vinto (stesso nemico)
+  genera.BIS_VINTO = 0.12; // dopo una vittoria con conquista: stesso nemico o un altro vicino
   // il secondo attacco: stesso attaccante contro lo stesso nemico, se ancora confinano; prima dal territorio appena preso
   // (si spinge più a fondo), altrimenti da un altro punto del confine
-  function secondo(G, f, out) {
-    const own = G.state.owner, o = f.ao, q = f.do;
+  function secondo(G, f, out, vinto) {
+    const own = G.state.owner, o = f.ao;
     if (own[f.a] !== o && !(out.taken && out.taken.some((id) => own[id] === o))) return null;
+    // dopo una vittoria, 6 volte su 10 si allarga a un altro vicino (non alleati né paesi con armistizio o pace in corso),
+    // partendo dai territori appena presi se confinano con lui
+    if (vinto && Math.random() < 0.6) {
+      const r = G.state.round, presi = (out.taken || []).filter((id) => own[id] === o), vicino = [], altrove = [];
+      const libero = (q) => { if (q == null || q === o || q === f.do) return false; const x = G.rel ? G.rel(o, q) : null; return !x || x.t === "war" || ((x.t === "truce" || x.t === "peace") && x.until != null && x.until < r); };
+      for (const a in own) {
+        if (own[a] !== o) continue;
+        for (const d of G.adj[a] || []) if (libero(own[d])) (presi.includes(a) ? vicino : altrove).push([a, d]);
+      }
+      const pool = vicino.length ? vicino : altrove;
+      if (pool.length) { const [a, d] = pool[Math.floor(Math.random() * pool.length)]; return { a, d, ao: o, do: own[d], bis: true, altro: true }; }
+    }
+    const q = f.do;
     const presi = (out.taken || []).filter((id) => own[id] === o), fronte = [], avanti = [];
     for (const a in own) {
       if (own[a] !== o) continue;

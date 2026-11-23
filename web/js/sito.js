@@ -440,9 +440,9 @@
     card("#cardA", f.ao, true, l.ma, (l.ahelp && l.ahelp.length) || 0); card("#cardD", f.do, false, l.md, help);
     $("#duels").replaceChildren(); tally(l, false);
     const viol = L("Violazione dei trattati", "Treaty violation");
-    $("#why").replaceChildren(...(f.bis ? [B(L("Secondo attacco", "Second strike")), L(`${G.name(f.ao)} non si ferma e attacca subito di nuovo`, `${cap(NP(f.ao))} does not stop and strikes again at once`)] : f.why ? [B(f.breach ? viol : "Casus belli"), T(f.why)] : f.breach ? [B(viol), L(`${G.name(f.ao)} rompe gli accordi con ${G.name(f.do)}`, `${cap(NP(f.ao))} breaks its agreements with ${NP(f.do)}`)] : []));
+    $("#why").replaceChildren(...(f.bis ? [B(L("Secondo attacco", "Second strike")), f.altro ? L(`Forte della vittoria, ${G.name(f.ao)} apre subito un nuovo fronte`, `Emboldened by victory, ${NP(f.ao)} opens a new front at once`) : L(`${G.name(f.ao)} non si ferma e attacca subito di nuovo`, `${cap(NP(f.ao))} does not stop and strikes again at once`)] : f.why ? [B(f.breach ? viol : "Casus belli"), T(f.why)] : f.breach ? [B(viol), L(`${G.name(f.ao)} rompe gli accordi con ${G.name(f.do)}`, `${cap(NP(f.ao))} breaks its agreements with ${NP(f.do)}`)] : []));
     $("#why").append(front(f));
-    say(f.bis ? L(`${G.name(f.ao)} attacca di nuovo ${G.name(f.do)}`, `${NP(f.ao)} strikes ${NP(f.do)} again`) : L(`${G.name(f.ao)} attacca ${G.name(f.do)}`, `${NP(f.ao)} attacks ${NP(f.do)}`));
+    say(f.bis && f.altro ? L(`${G.name(f.ao)} attacca anche ${G.name(f.do)}`, `${NP(f.ao)} also attacks ${NP(f.do)}`) : f.bis ? L(`${G.name(f.ao)} attacca di nuovo ${G.name(f.do)}`, `${NP(f.ao)} strikes ${NP(f.do)} again`) : L(`${G.name(f.ao)} attacca ${G.name(f.do)}`, `${NP(f.ao)} attacks ${NP(f.do)}`));
     M.setFight({ a: f.a, d: f.d });
     if (window.GD_FX) window.GD_FX.inizio(f.a, f.d, { vinceA: p.out && p.out.win === f.ao }); // artiglieria, armata e fumo sul fronte (web/js/battaglia.js): l'esito è già noto e la scena lo racconta
     await fuoco([...G.takeBlock(f.a, f.ao), ...G.takeBlock(f.d, f.do)], REDUCE ? 0 : 1100 / speed, { top: 80, bottom: window.innerWidth < 760 ? 300 : 280, maxZoom: 14 });
