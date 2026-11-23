@@ -72,7 +72,7 @@
     [[-5.6, 35.95], ["ESP", "MAR", "GIB", "CEU"], "Stretto di Gibilterra", "Strait of Gibraltar"],
     [[29.05, 41.12], ["TUR"], "Bosforo", "Bosphorus"],
     [[-79.7, 9.1], ["PAN"], "Canale di Panama", "Panama Canal"],
-  ].map(([ll, ctrl, it, en]) => ({ ll, ctrl, it, en }));
+  ].map(([ll, ctrl, it, en], i) => ({ ll, ctrl, it, en, k: ["hormuz", "suez", "bab", "malacca", "gibilterra", "bosforo", "panama"][i] }));
 
   const has = (id) => G.state && G.state.owner && G.state.owner[id] != null;
   let cache = { key: "", fronti: [], chiusi: [], mondiali: null, feste: [] };
@@ -115,9 +115,11 @@
     }
     return out;
   }
-  // stretto chiuso: chi lo controlla è in guerra con l'altra sponda, oppure c'è un blocco navale su una tratta dei suoi porti
+  // stretto chiuso: dal motore (js/economia.js, 23/11: lo chiude chi lo controlla quando è in guerra, ferma le navi che
+  // ci passano e fa salire i prezzi). Senza il motore delle merci, la regola di prima: guerra tra le sponde o blocco navale
   function chiusi() {
     const st = G.state, own = st.owner, out = [];
+    if (G.STRETTI && st.eco && st.eco.chiusi) return STRETTI.filter((s) => { const c = st.eco.chiusi[s.k]; return c && c.until >= st.round; });
     for (const s of STRETTI) {
       const ids = s.ctrl.filter(has), os = [...new Set(ids.map((x) => own[x]))];
       let chiuso = false;

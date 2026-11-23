@@ -696,3 +696,7 @@ body:has(.fight:not(.hidden)) #adesso { bottom: 280px; max-height: calc(100vh - 
 .gcard .gsalta { background: none; border: 0; color: var(--muted, #9fb4d8); cursor: pointer; text-decoration: underline; }
 .gcard .gok { background: linear-gradient(180deg, #ff7a45, #e8453c); color: #fff; border: 0; border-radius: 999px; padding: 9px 20px; font: 800 14px var(--sans); cursor: pointer; }
 @media (prefers-reduced-motion: reduce) { .gbuco, .gcard { transition: none; } }
+/* prezzi mondiali nella legenda delle risorse e merci importate nella scheda (23/11) */
+.rileg b.su { color: #ff8a7a; font-weight: 700; }
+.rileg b.giu { color: #7bd88f; font-weight: 700; }
+.risp.imp { opacity: 0.8; border-style: dashed; }

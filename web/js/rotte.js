@@ -252,6 +252,35 @@
       // linea dello scafo in luce
       scafo(); X.strokeStyle = "rgba(255,255,255,0.18)"; X.lineWidth = 0.35; X.stroke();
     },
+    // merci (23/11): petroliera (petrolio, gas) con il ponte rosso e le tubature, nave del grano con le stive a boccaporto
+    mareP(X) {
+      const scafo = () => { X.beginPath(); X.moveTo(99.5, 25); X.bezierCurveTo(98, 17.5, 90, 13, 76, 12.8); X.lineTo(5, 13); X.quadraticCurveTo(1.6, 13.2, 1.4, 17); X.lineTo(1.4, 33); X.quadraticCurveTo(1.6, 36.8, 5, 37); X.lineTo(76, 37.2); X.bezierCurveTo(90, 37, 98, 32.5, 99.5, 25); X.closePath(); };
+      scafo(); X.fillStyle = "#1d1f24"; X.fill(); X.strokeStyle = LIN; X.lineWidth = 0.7; X.stroke();
+      X.beginPath(); X.moveTo(97.4, 25); X.bezierCurveTo(96, 19, 89, 14.6, 76, 14.4); X.lineTo(5.6, 14.6); X.quadraticCurveTo(3, 14.8, 2.9, 17.4); X.lineTo(2.9, 32.6); X.quadraticCurveTo(3, 35.2, 5.6, 35.4); X.lineTo(76, 35.6); X.bezierCurveTo(89, 35.4, 96, 31, 97.4, 25); X.closePath();
+      X.fillStyle = "#8c2f26"; X.fill();
+      // passerella centrale e tubature, valvole del manifold a metà nave
+      X.fillStyle = "#c9ced6"; X.fillRect(22, 24.2, 70, 1.6);
+      X.strokeStyle = "rgba(220,225,230,0.75)"; X.lineWidth = 0.45; X.beginPath(); for (const y of [21.5, 28.5]) { X.moveTo(22, y); X.lineTo(90, y); } X.stroke();
+      X.fillStyle = "#e6e9ee"; for (const x of [52, 56]) X.fillRect(x, 17.5, 1.2, 15);
+      X.fillStyle = "rgba(0,0,0,0.25)"; for (const x of [34, 46, 62, 74, 86]) X.fillRect(x, 15.2, 0.4, 19.6);
+      X.fillStyle = cil(X, 16, 34, "#f2f4f7"); X.fillRect(8.5, 16, 10, 18); X.strokeStyle = LIN; X.lineWidth = 0.4; X.strokeRect(8.5, 16, 10, 18);
+      X.fillStyle = "#16233a"; X.fillRect(17.8, 16.6, 0.6, 16.8);
+      rr(X, 4.4, 22, 3.6, 6, 1); X.fillStyle = "#1d1f24"; X.fill();
+      scafo(); X.strokeStyle = "rgba(255,255,255,0.16)"; X.lineWidth = 0.35; X.stroke();
+    },
+    mareR(X) {
+      const scafo = () => { X.beginPath(); X.moveTo(99.5, 25); X.bezierCurveTo(98, 18, 90, 13.4, 77, 13.2); X.lineTo(5, 13.4); X.quadraticCurveTo(1.6, 13.6, 1.4, 17); X.lineTo(1.4, 33); X.quadraticCurveTo(1.6, 36.4, 5, 36.6); X.lineTo(77, 36.8); X.bezierCurveTo(90, 36.6, 98, 32, 99.5, 25); X.closePath(); };
+      scafo(); X.fillStyle = "#2f4a3a"; X.fill(); X.strokeStyle = LIN; X.lineWidth = 0.7; X.stroke();
+      X.beginPath(); X.moveTo(97.4, 25); X.bezierCurveTo(96, 19.4, 89, 15, 77, 14.8); X.lineTo(5.6, 15); X.quadraticCurveTo(3, 15.2, 2.9, 17.6); X.lineTo(2.9, 32.4); X.quadraticCurveTo(3, 34.8, 5.6, 35); X.lineTo(77, 35.2); X.bezierCurveTo(89, 35, 96, 30.6, 97.4, 25); X.closePath();
+      X.fillStyle = "#7a7f86"; X.fill();
+      // cinque stive con i boccaporti, due gru tra una stiva e l'altra
+      for (let b = 0; b < 5; b++) { const x = 24 + b * 13.2; rr(X, x, 17.6, 10.4, 14.8, 0.8); X.fillStyle = cil(X, 17.6, 32.4, "#9c5a32"); X.fill(); X.strokeStyle = "rgba(0,0,0,0.35)"; X.lineWidth = 0.35; X.stroke(); X.fillStyle = "rgba(0,0,0,0.18)"; X.fillRect(x + 5, 17.6, 0.3, 14.8); }
+      X.fillStyle = "#e0c24a"; for (const x of [36.6, 62.9]) { X.beginPath(); X.arc(x, 25, 1.2, 0, Math.PI * 2); X.fill(); X.fillRect(x - 0.3, 17, 0.6, 8); }
+      X.fillStyle = cil(X, 16, 34, "#f2f4f7"); X.fillRect(9, 16.5, 10, 17); X.strokeStyle = LIN; X.lineWidth = 0.4; X.strokeRect(9, 16.5, 10, 17);
+      X.fillStyle = "#16233a"; X.fillRect(18.3, 17, 0.6, 16);
+      rr(X, 4.6, 22, 3.6, 6, 1); X.fillStyle = "#2a2d33"; X.fill();
+      scafo(); X.strokeStyle = "rgba(255,255,255,0.16)"; X.lineWidth = 0.35; X.stroke();
+    },
     // treni merci veri (Andrea 22/11: "mai visto un treno di tutti i colori"): carri tutti dello stesso tipo e colore,
     // sporchi e consumati, locomotiva con livrea sobria. Tre convogli: cisterne nere, carri chiusi color ruggine,
     // container dai toni spenti; ogni tratta ne usa sempre uno
@@ -317,7 +346,7 @@
   }
   // k: scala del disegno (mappa piatta = zoom; globo = 1 / ingrandimento dei mezzi). nero = contrabbando
   // alt (solo aerei, 0–1): quota. A terra l'ombra è sotto l'aereo, in crociera si stacca e si allontana.
-  function vehicle(X, kind, x, y, ang, k, alt) {
+  function vehicle(X, kind, x, y, ang, k, alt, sk) {
     let L = LUNG[kind] || 24;
     if (kind === "aria") L *= 0.86 + 0.14 * (alt == null ? 1 : alt);
     const H = L / 2;
@@ -341,7 +370,7 @@
       X.restore();
     }
     X.rotate(ang);
-    X.drawImage(sprite(kind), -L / 2, -H / 2, L, H);
+    X.drawImage(sprite(sk || kind), -L / 2, -H / 2, L, H);
     if (kind === "aria") {
       // luci di navigazione: rossa a sinistra, verde a destra; lampeggiatori bianchi (estremità e coda) ogni 1,2 s
       const u = L / 100, wy = 22.6 * u, wx = (38 - 50) * u, r = Math.max(0.55, 0.035 * L);
@@ -373,11 +402,11 @@
       const p = pos(lim(s));
       if (!p) return;
       const ang = head(s, Lp * 0.7 * u);
-      if (ang != null) vehicle(X, kind, p[0], p[1], ang, k, alt);
+      if (ang != null) vehicle(X, kind, p[0], p[1], ang, k, alt, kind === "mare" && typeof conv === "string" ? conv : null);
       return;
     }
     // treno: ogni carro e la locomotiva sul binario al suo posto e girati come il binario lì
-    const H = Lp / 2, spr = sprite("terra" + ((conv || 0) % 3));
+    const H = Lp / 2, spr = sprite("terra" + ((typeof conv === "number" ? conv : 0) % 3));
     for (const [a, b] of PEZZI) {
       const sc = s + dir * (((a + b) / 2 - 50) / 100) * Lp * u, p = pos(lim(sc));
       if (!p) continue;
@@ -441,7 +470,7 @@
             }
             prev = cur;
           }
-          mezzo(X, t.k, (x) => { const q = at(g, x); return q[3] ? null : q; }, v.s, v.dir, g.L, 1 / k, k, v.a, Math.floor(hh(t.id, 0, 9) * 3));
+          mezzo(X, t.k, (x) => { const q = at(g, x); return q[3] ? null : q; }, v.s, v.dir, g.L, 1 / k, k, v.a, convoglio(t));
         }
       }
       // notizia sulla tratta: la rotta si illumina e un'onda si allarga dal centro
@@ -468,6 +497,12 @@
   }
   const hubs = new Map();
   // numero pseudo-casuale fisso per (tratta, mezzo, proprietà): ogni mezzo ha il suo carattere, uguale a ogni disegno
+  function convoglio(t) {
+    const m = t.m;
+    if (t.k === "mare") return m === "petrolio" || m === "gas" ? "mareP" : m === "cereali" || m === "minerali" || m === "uranio" ? "mareR" : null;
+    if (t.k === "terra") return m === "petrolio" || m === "gas" ? 0 : m === "cereali" ? 1 : m ? 2 : Math.floor(hh(t.id, 0, 9) * 3);
+    return Math.floor(hh(t.id, 0, 9) * 3);
+  }
   const hh = (a, b, c) => { const x = Math.sin(a * 12.9898 + b * 78.233 + c * 37.719) * 43758.5453; return x - Math.floor(x); };
   // mezzi in viaggio ora su una tratta: [{ s: distanza dal primo estremo, dir: +1 andata / -1 ritorno }]
   // Aerei: 1 (2 sulle tratte ricche); navi: fino a 3; convogli: fino a 2. Ogni mezzo ha verso, velocità (±20%),
@@ -778,7 +813,7 @@
               }
               prev = cur;
             }
-            mezzo(X, t.k, (x) => P(atLL(g, x)), v.s, v.dir, g.L, (kz * (0.7 + 0.3 * fa)) / Math.max(0.05, pxU), 1 / kz, v.a, Math.floor(hh(t.id, 0, 9) * 3));
+            mezzo(X, t.k, (x) => P(atLL(g, x)), v.s, v.dir, g.L, (kz * (0.7 + 0.3 * fa)) / Math.max(0.05, pxU), 1 / kz, v.a, convoglio(t));
             X.globalAlpha = A0;
           }
         }

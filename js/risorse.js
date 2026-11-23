@@ -62,6 +62,7 @@
     // ha la risorsa (anche tramite un alleato, se conAlleati)
     haRisorsa(o, k, conAlleati) {
       if (this.risImpero(o).has(k)) return true;
+      if (this.risImport && this.risImport(o).has(k)) return true; // arriva da una tratta (js/economia.js)
       if (!conAlleati || !this.state.dip) return false;
       for (const key in this.state.dip) {
         const x = this.state.dip[key];
@@ -71,18 +72,26 @@
       }
       return false;
     },
-    // moltiplicatore di forza: +3% per tipo, massimo +15%
-    risMod(o) { return 1 + Math.min(0.15, this.risImpero(o).size * 0.03); },
+    // moltiplicatore di forza: +3% per tipo posseduto, +1,5% per tipo importato con le tratte (massimo +15%);
+    // merce rara (prezzo mondiale ≥ 140): chi la produce +3%, chi ne resta senza −3% (js/economia.js)
+    risMod(o) {
+      const mie = this.risImpero(o), imp = this.risImport ? this.risImport(o) : new Set();
+      let m = 1 + Math.min(0.15, mie.size * 0.03 + [...imp].filter((k) => !mie.has(k)).length * 0.015);
+      if (this.prezzo) for (const k in TIPI) if (this.prezzo(k) >= 140) m += mie.has(k) ? 0.03 : imp.has(k) ? 0 : -0.03;
+      return Math.max(0.9, Math.min(1.2, m));
+    },
+    // risorse che ha o riceve (le guerre per una risorsa importata sono meno probabili, finché la tratta è aperta)
+    risHa(o) { const s = new Set(this.risImpero(o)); if (this.risImport) for (const k of this.risImport(o)) s.add(k); return s; },
     // peso di un fronte per la scelta della guerra: i vicini con risorse che mancano attirano di più
     risW(o, ed) {
-      const mie = this.risImpero(o);
+      const mie = this.risHa(o);
       return ed.some(([, d]) => this.risorse(d).some((k) => !mie.has(k))) ? 1.6 : 1;
     },
     // peso del territorio da attaccare sul fronte scelto
-    risT(o, d) { const mie = this.risImpero(o); return this.risorse(d).some((k) => !mie.has(k)) ? 2 : 1; },
+    risT(o, d) { const mie = this.risHa(o); return this.risorse(d).some((k) => !mie.has(k)) ? 2 : 1; },
     // casus belli: corsa a una risorsa che manca (metà delle volte, se c'è)
     risWhy(o, q, ed) {
-      const mie = this.risImpero(o);
+      const mie = this.risHa(o);
       for (const [, d] of ed) {
         const k = this.risorse(d).find((x) => !mie.has(x));
         if (k && Math.random() < 0.5) return `${FRASI[k][rnd(FRASI[k].length)]}: ${this.origName(d)}`;

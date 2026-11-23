@@ -684,6 +684,8 @@ void main(){
       const x = c.getContext("2d"); x.fillStyle = G.RISORSE[k].col; x.beginPath(); x.arc(18, 18, 16, 0, 7); x.fill();
       const salva = X; X = x; glifo(k, 18, 18, 16); X = salva;
       b.append(c, document.createTextNode(`${en ? G.RISORSE[k].en : G.RISORSE[k].it} · ${conta[k] || 0}`));
+      const px = G.prezzo && G.MERCI && G.MERCI[k] ? G.prezzo(k) : null;
+      if (px != null && Math.abs(px - 100) >= 5) { const sp = document.createElement("b"); sp.className = px > 100 ? "su" : "giu"; sp.textContent = ` ${px > 100 ? "▲ +" : "▼ "}${px - 100}%`; sp.title = en ? "world price" : "prezzo mondiale"; b.append(sp); }
       b.onclick = () => { risFiltro = risFiltro === k ? null : k; legendaRisorse(); render(); };
       kids.push(b);
     }

@@ -52,6 +52,47 @@
   const MALI = ["la febbre grigia", "la tosse nera", "l'influenza rossa", "il morbo del sonno", "la febbre delle paludi", "la peste bianca", "il virus Kappa", "la febbre emorragica", "il morbo azzurro", "l'influenza del Nord"];
   const NOME = { mare: "rotta navale", terra: "corridoio", aria: "tratta aerea" };
 
+  // ---------- merci e stretti (Andrea 23/11, analisi: "le rotte portano le risorse") ----------
+  // Ogni tratta di mare o di terra porta una risorsa da chi ce l'ha a chi gli manca (petroliere, treni cisterna, navi
+  // del grano): chi la riceve la conta come sua a metà (forza +1,5%, uranio per il nucleare). Le navi passano dagli
+  // stretti veri: quando chi li controlla è in guerra a volte li chiude, le tratte che ci passano si fermano e il
+  // prezzo mondiale della merce sale (chi la produce si arricchisce, chi resta senza perde forza).
+  const MERCI = { petrolio: 3, gas: 2, cereali: 2.2, minerali: 1.4, uranio: 0.5 };
+  const STRETTI = {
+    hormuz: { it: "lo stretto di Hormuz", en: "Strait of Hormuz", c: [56.4, 26.6], chi: ["IRN", "OMN"] },
+    suez: { it: "il canale di Suez", en: "Suez Canal", c: [32.4, 30.4], chi: ["EGY"] },
+    bab: { it: "lo stretto di Bab el-Mandeb", en: "Bab-el-Mandeb Strait", c: [43.4, 12.6], chi: ["YEM", "DJI", "ERI"] },
+    malacca: { it: "lo stretto di Malacca", en: "Strait of Malacca", c: [100.6, 2.9], chi: ["MYS", "IDN", "SGP"] },
+    panama: { it: "il canale di Panama", en: "Panama Canal", c: [-79.7, 9.1], chi: ["PAN"] },
+    bosforo: { it: "il Bosforo", en: "Bosphorus", c: [29.05, 41.12], chi: ["TUR"] },
+    gibilterra: { it: "lo stretto di Gibilterra", en: "Strait of Gibraltar", c: [-5.6, 35.95], chi: ["ESP", "MAR"] },
+  };
+  // zone di mare dei porti (lon, lat): bastano per sapere da quali stretti passa una nave
+  const Z = {
+    golfo: ([x, y]) => x > 47 && x < 56.6 && y > 23.5 && y < 30.6,
+    nero: ([x, y]) => x > 27.4 && x < 42 && y > 40.6 && y < 47.5 && !(x < 29.6 && y < 41.3),
+    rosso: ([x, y]) => x > 32 && x < 43.6 && y > 12.4 && y < 30,
+  };
+  Z.medit = (p) => p[0] > -5.5 && p[0] < 36.5 && p[1] > 30 && p[1] < 46 && !Z.nero(p) && !(p[0] < 0 && p[1] > 42.5);
+  Z.ovestEu = (p) => Z.medit(p) || Z.nero(p) || (p[0] > -30 && p[0] < 32 && p[1] > 35);
+  Z.est = (p) => !Z.rosso(p) && p[0] >= 38 && p[0] <= 180 && (p[1] < 30 || p[0] > 95);
+  Z.asiaE = (p) => p[0] >= 100 && p[0] <= 180 && p[1] > -9;
+  Z.ind = (p) => p[0] > -30 && p[0] < 98;
+  Z.pacAm = ([x, y]) => (x < -76.5 && x > -100 && y < 9) || (x <= -110 && x > -170);
+  Z.amAtl = ([x, y]) => x > -100 && x < -30 && !(x < -76.5 && y < 9);
+  const per = (a, b, f, g) => (f(a) && g(b)) || (f(b) && g(a));
+  const PASSA = {
+    hormuz: (a, b) => Z.golfo(a) !== Z.golfo(b),
+    suez: (a, b) => per(a, b, Z.ovestEu, (p) => Z.rosso(p) || Z.est(p)),
+    bab: (a, b) => per(a, b, (p) => Z.ovestEu(p) || Z.rosso(p), Z.est),
+    malacca: (a, b) => per(a, b, Z.ind, Z.asiaE),
+    panama: (a, b) => per(a, b, (p) => Z.amAtl(p) || Z.ovestEu(p), Z.pacAm) || per(a, b, Z.amAtl, (p) => p[0] >= 110),
+    bosforo: (a, b) => Z.nero(a) !== Z.nero(b),
+    gibilterra: (a, b) => per(a, b, (p) => Z.medit(p) || Z.nero(p), (p) => !Z.medit(p) && !Z.nero(p) && !Z.rosso(p) && !Z.est(p)),
+  };
+  const porto = (id, i) => { const P = window.GD_PORTI && window.GD_PORTI[id]; return P ? P[i != null && P[i] ? i : 0] : CEN[id]; };
+  const viaStretti = {};
+
   // ---------- cicloni nel motore (Andrea 23/11: "troppi e poco realistici"; analisi: "il motore non li conosce") ----------
   // Ogni turno è un anno del mondo: in ogni bacino il 12% delle volte nasce un ciclone (al massimo 1 nel mondo) con un nome, che segue la traiettoria
   // tipica (ovest-nordovest, poi curva verso nordest; al contrario a sud). Il globo lo disegna nei mesi della sua stagione
@@ -82,6 +123,34 @@
 
   Object.assign(G, {
     cicloni,
+    STRETTI, MERCI,
+    // stretti da cui passa una rotta navale (calcolati una volta per tratta)
+    stretti(t) {
+      if (t.k !== "mare") return [];
+      const key = t.a + t.pa + "|" + t.b + t.pb;
+      if (viaStretti[key]) return viaStretti[key];
+      const a = porto(t.a, t.pa), b = porto(t.b, t.pb);
+      return (viaStretti[key] = a && b ? Object.keys(PASSA).filter((k) => PASSA[k](a, b)) : []);
+    },
+    strettoChiuso(t) { const c = this.state.eco && this.state.eco.chiusi; if (!c || t.k !== "mare") return null; for (const k of this.stretti(t)) if (c[k] && c[k].until >= this.state.round) return k; return null; },
+    // la merce della tratta: una risorsa che un capo ha e l'altro no (aerei: niente, portano persone e merci varie)
+    carico(t) {
+      t.m = null;
+      if (t.k === "aria" || t.k === "nero" || !this.risImpero) return;
+      const own = this.state.owner, ra = this.risImpero(own[t.a]), rb = this.risImpero(own[t.b]), c = [];
+      for (const k in MERCI) { if (ra.has(k) && !rb.has(k)) c.push([k, "a"]); if (rb.has(k) && !ra.has(k)) c.push([k, "b"]); }
+      const x = pick(c, ([k]) => MERCI[k] * (t.k === "terra" && k === "uranio" ? 0.3 : 1));
+      if (x) { t.m = x[0]; t.da = x[1]; }
+    },
+    // risorse che un impero riceve dalle tratte aperte
+    risImport(o) {
+      const out = new Set(), e = this.state.eco;
+      if (!e || !this.ecoOn || !this.ecoOn()) return out;
+      const own = this.state.owner;
+      for (const t of e.r) if (t.m && own[t.da === "a" ? t.b : t.a] === o && this.routeLive(t) && this.routeState(t) === "ok") out.add(t.m);
+      return out;
+    },
+    prezzo(k) { const e = this.state.eco; return (e && e.px && e.px[k]) || 100; },
     // a fine turno: i cicloni dell'anno che toccano terra (territori entro ~400 km dall'ultimo tratto del percorso)
     rollCicloni(ev) {
       const st = this.state, own = st.owner, r = st.round;
@@ -112,6 +181,7 @@
     routeState(t) {
       const own = this.state.owner, a = own[t.a], b = own[t.b];
       if (t.x && t.x.until >= this.state.round) return t.x.k;
+      if (t.k === "mare" && this.strettoChiuso(t)) return "stretto";
       if (t.k === "nero") return "ok"; // il contrabbando passa anche in guerra
       if (this.state.dip && this.atWar(a, b)) return "guerra";
       return "ok";
@@ -212,8 +282,62 @@
       const libero = (id, n, key) => { if (n < 2) return undefined; const c = new Array(n).fill(0); for (const u of e.r) if (u.k === k) { if (u.a === id && u[key + "a"] != null) c[u[key + "a"]]++; if (u.b === id && u[key + "b"] != null) c[u[key + "b"]]++; } const m = Math.min(...c), ok = c.map((x, i) => (x === m ? i : -1)).filter((i) => i >= 0); return ok[rnd(ok.length)]; };
       if (k === "mare") { const x = libero(a, nPorti(a), "p"), y = libero(b, nPorti(b), "p"); if (x != null) t.pa = x; if (y != null) t.pb = y; }
       if (k === "aria") { const x = libero(a, airs(a).length, "h"), y = libero(b, airs(b).length, "h"); if (x != null) t.ha = x; if (y != null) t.hb = y; }
+      this.carico(t);
       e.r.push(t);
       return t;
+    },
+
+    // ---------- stretti e prezzi (a fine turno) ----------
+    rollStretti(ev) {
+      const st = this.state, own = st.owner, r = st.round, e = this.eco();
+      const ch = e.chiusi || (e.chiusi = {});
+      const N = (o) => this.name(o);
+      // riaperture
+      for (const k of Object.keys(ch)) if (ch[k].until < r) {
+        const by = ch[k].by;
+        delete ch[k];
+        ev.push({ type: "stretto", o: by, ids: [], text: `Riapre ${STRETTI[k].it}: le navi tornano a passare`, minor: false, stretto: k, riapre: true });
+      }
+      // chiusure: chi controlla lo stretto è in guerra (1,5% a turno), oppure un incidente (0,3%); al massimo due insieme,
+      // e lo stesso stretto non richiude prima di 12 turni (circa una chiusura ogni 10 ore nel mondo live)
+      const pausa = e.pausaS || (e.pausaS = {});
+      if (Object.keys(ch).length < 2) for (const k of Object.keys(STRETTI).sort(() => Math.random() - 0.5)) {
+        if (ch[k] || (pausa[k] || 0) > r) continue;
+        const chi = STRETTI[k].chi.map((id) => own[id]).filter((o) => o != null && this.ownedBy(o).length);
+        const guerra = st.dip ? chi.find((o) => this.wars(o).length) : null;
+        if (Math.random() >= (guerra != null ? 0.015 : 0.003)) continue;
+        const dur = 2 + rnd(2), by = guerra != null ? guerra : chi[0];
+        ch[k] = { until: r + dur - 1, by, r };
+        pausa[k] = r + 12;
+        const navi = e.r.filter((t) => t.k === "mare" && this.stretti(t).includes(k)), merci = [...new Set(navi.map((t) => t.m).filter(Boolean))];
+        const rotte = navi.length === 1 ? "Ferma una rotta" : `Ferme ${navi.length} rotte`;
+        const cosa = merci.length ? ` ${rotte}: ${merci.slice(0, 3).map((m) => (this.RISORSE ? this.RISORSE[m].it : m)).join(", ")}` : navi.length ? ` ${rotte}` : "";
+        const text = guerra != null
+          ? any([`${N(by)} chiude ${STRETTI[k].it}: niente navi per la guerra.${cosa}`, `Guerra sul mare: ${N(by)} blocca ${STRETTI[k].it}.${cosa}`])
+          : any([`Nave incagliata: bloccato ${STRETTI[k].it}.${cosa}`, `Traffico fermo per un incidente: bloccato ${STRETTI[k].it}.${cosa}`]);
+        ev.push({ type: "stretto", o: by, ids: STRETTI[k].chi.filter((id) => own[id] != null), text, minor: false, stretto: k });
+        if (this.chron && by != null) this.chron(by, text, "stretto");
+        break;
+      }
+      // prezzi mondiali: salgono con la quota della merce ferma (tratte bloccate, stretti chiusi, guerre), scendono piano
+      const px = e.px || (e.px = {}), alto = e.pxAlto || (e.pxAlto = {});
+      for (const k in MERCI) {
+        let tot = 0, fermo = 0;
+        for (const t of e.r) if (t.m === k && this.routeLive(t)) { tot += t.v; const rs = this.routeState(t); if (rs !== "ok") fermo += t.v * (rs === "guerra" || rs === "calamita" ? 0.4 : 1); }
+        const quota = fermo / (tot + 80), prima = px[k] || 100;
+        const obiettivo = 100 + Math.min(180, quota * 220) + (Math.random() - 0.5) * 4;
+        px[k] = Math.max(80, Math.round(prima * 0.5 + obiettivo * 0.5));
+        const nome = this.RISORSE ? this.RISORSE[k].it : k, causa = Object.keys(ch).find((s) => e.r.some((t) => t.m === k && this.stretti(t).includes(s)));
+        if (!alto[k] && px[k] >= (causa ? 135 : 150)) {
+          alto[k] = 1;
+          const prod = this.owners ? this.owners().filter((o) => this.risImpero && this.risImpero(o).has(k)).sort((a, b) => this.ownedBy(b).length - this.ownedBy(a).length)[0] : null;
+          ev.push({ type: "prezzo", o: prod == null ? null : prod, ids: [], text: `Il prezzo ${{ petrolio: "del ", gas: "del ", cereali: "dei ", minerali: "dei ", uranio: "dell'" }[k]}${nome} vola: +${px[k] - 100}%${causa ? ` (${STRETTI[causa].it} chiuso)` : ""}`, minor: !causa && k !== "petrolio" && k !== "gas" && k !== "cereali", merce: k, sale: true });
+          if (this.chron && prod != null && (causa || k === "petrolio" || k === "gas" || k === "cereali")) this.chron(prod, ev[ev.length - 1].text, "prezzo");
+        } else if (alto[k] && px[k] < 115) {
+          delete alto[k];
+          ev.push({ type: "prezzo", o: null, ids: [], text: `${nome.charAt(0).toUpperCase() + nome.slice(1)}: il prezzo torna normale`, minor: true, merce: k });
+        }
+      }
     },
 
     // ---------- mercato nero (Andrea 14/11) ----------
@@ -364,6 +488,7 @@
 
       // 1. tratte diventate interne (stesso impero ai due capi) o vecchie: si chiudono senza notizia
       for (const t of e.r) if (t.oa == null) { t.oa = own[t.a]; t.ob = own[t.b]; } // tratte nate prima di questo controllo
+      for (const t of e.r) if (t.m === undefined && t.k !== "nero") this.carico(t); // tratte nate prima delle merci (23/11)
       e.r = e.r.filter((t) => own[t.a] != null && own[t.b] != null && own[t.a] !== own[t.b] && !(r - t.r > 30 && Math.random() < 0.04));
       // le rotte nere finiscono quando scadono, cambiano i padroni, il neutrale entra in guerra o tornano i commerci legali
       const nemici = (x, y) => st.dip && (this.atWar(x, y) || e.r.some((u) => u.x && u.x.k === "embargo" && u.x.until >= r && ((own[u.a] === x && own[u.b] === y) || (own[u.a] === y && own[u.b] === x))) || (e.of && (e.of[x + "|" + y] || e.of[y + "|" + x])));
@@ -512,6 +637,7 @@
           n++; continue;
         }
       }
+      this.rollStretti(ev);
       let main = 0;
       for (let i = ev0; i < ev.length; i++) if (["trade", "tradeclose", "storm", "hijack", "sabotage", "nero"].includes(ev[i].type) && !ev[i].minor && main++ >= 1) ev[i].minor = true;
       return ev;
