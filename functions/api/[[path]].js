@@ -24,9 +24,14 @@
 //   GET  /api/sostenitori        paesi più seguiti
 //   GET  /api/accelera           salvadanaio per far partire subito il prossimo turno (si avvia da qui quando è pieno)
 //   POST /api/accelera           { id, punti }              punti nel salvadanaio
+//   GET  /api/diretta[?id=]      diretta veloce (server/diretta.js): ultimi scontri, i due fronti proposti, voti, i miei sostegni
+//   POST /api/diretta/voto       { id, k, f }               voto per il fronte dello scontro k (fino al suo inizio)
+//   POST /api/diretta/sostegno   { id, f, lato }            sostegno all'attacco ("a") o alla difesa ("d") di un fronte (punti gratuiti)
+//   GET  /api/diretta/turno      sfondamenti e pressione per il server che gioca il turno
 // Accelerare (Andrea 23/11: "tramite monete velocizzo il tempo") avvia il workflow di GitHub: serve il segreto GH_TOKEN
 // nelle impostazioni di Pages (token fine-grained SOLO per alea-mundi, permesso Actions: read and write). Senza, è spento.
 import INT from "../../server/interventi.js";
+import DIR from "../../server/diretta.js";
 
 const BENVENUTO = 1000; // punti di partenza (Andrea 23/11: 1000; il 22/11 erano 5000, prima 20). I saldi già fatti restano
 const REGALO = { k: "benvenuto5000", punti: 5000 }; // regalo una tantum ai giocatori già iscritti (Andrea 22/11)
@@ -438,12 +443,140 @@ const quandoDi = (u) => (R) => (u && u.prossimo && Number.isInteger(u.round) ? n
 
 async function corpo(req) { try { const t = await req.text(); return t.length < 2000 ? JSON.parse(t) : null; } catch (e) { return null; } }
 
+
+// ---------- diretta veloce (Andrea 23/11: quattro battaglie al minuto, voto sul fronte, intervento che cambia lo scontro) ----------
+// Gli scontri si risolvono qui, in ordine, al primo che chiede (spettatore o server del turno): stesso risultato per tutti
+// (INSERT OR IGNORE: se due risolvono insieme vale la prima riga). Il risultato dipende solo da (turno, k), dai voti e dai
+// sostegni arrivati prima dell'inizio dello scontro: chi recupera dopo, anche a sito chiuso, ottiene lo stesso esito.
+let direttaPronta = false;
+async function schemaDiretta(DB) {
+  if (direttaPronta) return;
+  await DB.batch([
+    DB.prepare("CREATE TABLE IF NOT EXISTS diretta (k INTEGER PRIMARY KEY, turno TEXT NOT NULL, riga TEXT NOT NULL, creato INTEGER NOT NULL)"),
+    DB.prepare("CREATE TABLE IF NOT EXISTS diretta_voti (k INTEGER NOT NULL, id TEXT NOT NULL, f TEXT NOT NULL, creato INTEGER NOT NULL, PRIMARY KEY (k, id))"),
+    DB.prepare("CREATE TABLE IF NOT EXISTS diretta_sostegni (n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL, f TEXT NOT NULL, lato TEXT NOT NULL, punti INTEGER NOT NULL, creato INTEGER NOT NULL, k INTEGER)"),
+    DB.prepare("CREATE INDEX IF NOT EXISTS diretta_sostegni_k ON diretta_sostegni (k)"),
+  ]);
+  direttaPronta = true;
+}
+async function direttaAvanza(DB, u, ora) {
+  const F = (u && u.diretta && Array.isArray(u.diretta.fronti)) ? u.diretta.fronti : [];
+  if (!u || !F.length || u.stagioneFinita) return null;
+  const kOra = DIR.slotDi(ora);
+  const ult = await DB.prepare("SELECT k, riga FROM diretta ORDER BY k DESC LIMIT 1").first();
+  let prev = ult ? JSON.parse(ult.riga) : null;
+  if (prev && prev.k >= kOra && prev.turno === u.id) return prev;
+  let k0 = prev ? prev.k + 1 : kOra;
+  if (kOra - k0 > DIR.P.RECUPERO) k0 = kOra - DIR.P.RECUPERO; // troppo indietro: si recupera solo l'ultima ora
+  // turno nuovo: gli sfondamenti arrivati dopo la lettura del server (k > fino) non sono nel motore, restano sulla mappa
+  if (prev && prev.turno !== u.id) {
+    const fino = u.diretta.fino;
+    const { results } = Number.isInteger(fino) ? await DB.prepare("SELECT riga FROM diretta WHERE k > ?").bind(fino).all() : { results: [] };
+    const presi = {};
+    let nSf = 0;
+    for (const x of results || []) { const r = JSON.parse(x.riga); if (r.sfondamento) { presi[r.sfondamento.t] = r.sfondamento.o; nSf++; } }
+    prev = { ...prev, turno: u.id, presi, nSf };
+    if (prev.k >= kOra) return prev;
+  }
+  for (let k = k0; k <= kOra; k++) {
+    const t0 = DIR.inizio(k);
+    const { results: vv } = await DB.prepare("SELECT f, COUNT(*) AS n FROM diretta_voti WHERE k = ? AND creato < ? GROUP BY f").bind(k, t0).all();
+    const voti = {};
+    for (const v of vv || []) voti[v.f] = v.n;
+    const { results: ss } = await DB.prepare("SELECT n, f AS k, lato FROM diretta_sostegni WHERE k IS NULL AND creato < ? ORDER BY n").bind(t0).all();
+    let riga = DIR.risolvi({ turno: u.id, F, prev, k, voti, sostegni: ss || [] });
+    const ins = await DB.prepare("INSERT OR IGNORE INTO diretta (k, turno, riga, creato) VALUES (?, ?, ?, ?)").bind(k, u.id, JSON.stringify(riga), ora).run();
+    if (ins.meta && ins.meta.changes) {
+      for (const n of riga.usati || []) await DB.prepare("UPDATE diretta_sostegni SET k = ? WHERE n = ? AND k IS NULL").bind(k, n).run();
+    } else {
+      const x = await DB.prepare("SELECT riga FROM diretta WHERE k = ?").bind(k).first();
+      if (x) riga = JSON.parse(x.riga);
+    }
+    prev = riga;
+  }
+  // sostegni rimasti in attesa da più di 35 minuti (fronte sparito): punti resi, una volta sola
+  const { results: vecchi } = await DB.prepare("SELECT n, id, punti FROM diretta_sostegni WHERE k IS NULL AND creato < ?").bind(ora - 35 * 60e3).all();
+  for (const v of vecchi || []) {
+    const ok = await DB.prepare("UPDATE diretta_sostegni SET k = -1 WHERE n = ? AND k IS NULL").bind(v.n).run();
+    if (ok.meta && ok.meta.changes) await DB.prepare("UPDATE giocatori SET punti = punti + ? WHERE id = ?").bind(v.punti, v.id).run();
+  }
+  // righe vecchie: bastano le ultime 2 ore (un turno di margine per gli sfondamenti non ancora letti)
+  await DB.prepare("DELETE FROM diretta WHERE k < ?").bind(kOra - 480).run();
+  return prev;
+}
+async function diretta(ctx, via, DB, url) {
+  const { request } = ctx;
+  await schemaDiretta(DB);
+  const ora = Date.now(), u = await ultimo(ctx);
+  if (request.method === "GET" && via === "diretta/turno") {
+    const ultima = await direttaAvanza(DB, u, ora);
+    const fino = u && u.diretta && Number.isInteger(u.diretta.fino) ? u.diretta.fino : -1;
+    const { results } = await DB.prepare("SELECT k, riga FROM diretta WHERE k > ? ORDER BY k").bind(fino).all();
+    const presi = [];
+    for (const x of results || []) { const r = JSON.parse(x.riga); if (r.sfondamento) presi.push({ k: x.k, ...r.sfondamento }); }
+    return json({ fino: ultima ? ultima.k : fino, presi, press: ultima ? ultima.press : {} });
+  }
+  if (request.method === "GET" && via === "diretta") {
+    const ultima = await direttaAvanza(DB, u, ora);
+    const F = (u && u.diretta && u.diretta.fronti) || [];
+    const out = { ora, slot: DIR.SLOT, turno: u ? u.id : null, scontri: [], fronti: F.map((f) => ({ k: f.k, a: f.a, d: f.d, na: f.na, nd: f.nd, fa: f.fa, fd: f.fd, c: f.c, coppie: f.coppie, p: ultima && ultima.press ? ultima.press[f.k] || 0 : 0 })) };
+    if (!ultima) return json(out);
+    const { results } = await DB.prepare("SELECT riga FROM diretta WHERE k >= ? ORDER BY k").bind(ultima.k - 3).all();
+    out.scontri = (results || []).map((x) => DIR.pubblica(JSON.parse(x.riga), F));
+    out.presi = ultima.presi || {};
+    const kv = ultima.k + 1; // si vota il fronte dello scontro dopo
+    out.prossimi = DIR.pubblica(ultima, F).prossimi;
+    const { results: vv } = await DB.prepare("SELECT f, COUNT(*) AS n FROM diretta_voti WHERE k = ? GROUP BY f").bind(kv).all();
+    out.voti = { k: kv, conta: Object.fromEntries((vv || []).map((v) => [v.f, v.n])) };
+    const { results: att } = await DB.prepare("SELECT f, lato, COUNT(*) AS n FROM diretta_sostegni WHERE k IS NULL GROUP BY f, lato").all();
+    out.sostegni = att || [];
+    const id = url.searchParams.get("id") || "";
+    if (ID_RE.test(id)) {
+      const mv = await DB.prepare("SELECT f FROM diretta_voti WHERE k = ? AND id = ?").bind(kv, id).first();
+      out.mioVoto = mv ? mv.f : null;
+      const { results: ms } = await DB.prepare("SELECT n, f, lato, k FROM diretta_sostegni WHERE id = ? ORDER BY n DESC LIMIT 5").bind(id).all();
+      out.miei = ms || [];
+    }
+    return json(out);
+  }
+  if (request.method === "POST" && via === "diretta/voto") {
+    const b = await corpo(request);
+    if (!b || !ID_RE.test(String(b.id || "")) || !Number.isInteger(b.k) || typeof b.f !== "string") return json({ errore: "richiesta non valida" }, 400);
+    if (ora >= DIR.inizio(b.k)) return json({ errore: "lo scontro è già partito" }, 400);
+    const ultima = await direttaAvanza(DB, u, ora);
+    if (!ultima || ultima.k + 1 !== b.k || !(ultima.prossimi || []).includes(b.f)) return json({ errore: "fronte non tra quelli proposti" }, 400);
+    await DB.prepare("INSERT INTO diretta_voti (k, id, f, creato) VALUES (?, ?, ?, ?) ON CONFLICT (k, id) DO UPDATE SET f = excluded.f, creato = excluded.creato").bind(b.k, b.id, b.f, ora).run();
+    const { results: vv } = await DB.prepare("SELECT f, COUNT(*) AS n FROM diretta_voti WHERE k = ? GROUP BY f").bind(b.k).all();
+    return json({ ok: true, conta: Object.fromEntries((vv || []).map((v) => [v.f, v.n])) });
+  }
+  if (request.method === "POST" && via === "diretta/sostegno") {
+    const b = await corpo(request);
+    const lato = b && (b.lato === "a" || b.lato === "d") ? b.lato : null;
+    if (!b || !ID_RE.test(String(b.id || "")) || !lato || typeof b.f !== "string") return json({ errore: "richiesta non valida" }, 400);
+    const F = (u && u.diretta && u.diretta.fronti) || [];
+    if (!F.some((f) => f.k === b.f) || u.stagioneFinita) return json({ errore: "fronte non attivo" }, 400);
+    const g = await giocatore(ctx, b.id, false);
+    if (!g) return json({ errore: "profilo sconosciuto" }, 400);
+    const c = await DB.prepare("SELECT COUNT(*) AS c FROM diretta_sostegni WHERE f = ? AND lato = ? AND k IS NULL").bind(b.f, lato).first();
+    if (c.c >= DIR.P.SOSTEGNO_MAX) return json({ errore: "su questo lato del fronte ci sono già " + DIR.P.SOSTEGNO_MAX + " sostegni in attesa" }, 400);
+    const mio = await DB.prepare("SELECT COUNT(*) AS c FROM diretta_sostegni WHERE id = ? AND k IS NULL").bind(b.id).first();
+    if (mio.c >= 2) return json({ errore: "hai già 2 sostegni in attesa: aspetta lo scontro" }, 400);
+    const costo = DIR.P.SOSTEGNO_COSTO;
+    const pay = await DB.prepare("UPDATE giocatori SET punti = punti - ? WHERE id = ? AND punti >= ?").bind(costo, b.id, costo).run();
+    if (!pay.meta || !pay.meta.changes) return json({ errore: "punti insufficienti" }, 400);
+    const r = await DB.prepare("INSERT INTO diretta_sostegni (id, f, lato, punti, creato) VALUES (?, ?, ?, ?, ?)").bind(b.id, b.f, lato, costo, ora).run();
+    return json({ ok: true, n: r.meta.last_row_id, punti: g.punti - costo, dal: DIR.slotDi(ora) + 1 });
+  }
+  return json({ errore: "non trovato" }, 404);
+}
+
 export async function onRequest(ctx) {
   const { request, env, params } = ctx;
   if (!env.DB) return json({ errore: "archivio non ancora collegato" }, 503);
   const via = (params.path || []).join("/"), url = new URL(request.url), DB = env.DB;
   try {
     await schema(DB);
+    if (via === "diretta" || via.startsWith("diretta/")) return await diretta(ctx, via, DB, url);
     if (request.method === "GET" && via === "coda") {
       const u = await ultimo(ctx);
       await segnaEseguiti(DB, u);

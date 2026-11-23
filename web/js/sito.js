@@ -976,6 +976,8 @@
     dir = { mom: momenti(ep), k: 0, occ: false, nuovo: null };
     battito();
     setInterval(battito, 1000);
+    setInterval(lampoBattito, 250); // diretta veloce: uno scontro ogni 15 secondi
+    window.GD_SITO.lampo = () => ({ giocato: LP.giocato, dati: LP.dati, busy: LP.busy }); // per le prove (build/test-diretta.js)
   }
   // un momento senza animazione: cambia il mondo e lascia la riga nel registro
   function inSilenzio(m) {
@@ -1067,6 +1069,201 @@
       dir.occ = true;
       try { await news(Object.assign({}, x.e, { kk: L("Mentre eri via · ", "While you were away · ") + ((EN ? KEN : KIT)[x.e.type] || L("Notizia", "News")) })); } catch (err) { console.error(err); } finally { dir.occ = false; }
     }
+  }
+  // ---------- diretta veloce (Andrea 23/11: "quattro battaglie in un minuto") ----------
+  // Uno scontro di fronte ogni 15 secondi, uguale per tutti (server/diretta.js, risolto da /api/diretta). I dadi girano
+  // circa un secondo e si fermano insieme: nello stesso momento vincitore, punteggio e cosa cambia sul fronte (pressione,
+  // sfondamento). Mentre girano si vota il fronte dello scontro dopo (anche dall'altra parte del mondo) e si può sostenere
+  // l'attacco o la difesa: il sostegno entra nel prossimo scontro di quel fronte. Le battaglie decisive del turno
+  // (momenti di battito) hanno la precedenza: se una è in onda lo scontro veloce si applica in silenzio.
+  const LP = { dati: null, off: 0, giocato: -1, kRich: -1, t: 0, busy: false, suono: true };
+  try { LP.suono = localStorage.getItem("alea.suono") !== "0"; } catch (e) { /* niente */ }
+  const zz = (ms) => new Promise((r) => setTimeout(r, ms)); // la diretta non si mette in pausa (W segue Pausa e velocità)
+  const oraS = () => Date.now() + LP.off;
+  const lpSlot = () => (LP.dati && LP.dati.slot) || 15000;
+  async function lampoCarica() {
+    const U = window.AM_UTENTE, id = U && U.id;
+    const t0 = Date.now();
+    let r = null;
+    try { const x = await fetch("api/diretta" + (id ? "?id=" + id : ""), { cache: "no-store", credentials: "omit" }); r = x.ok ? await x.json() : null; } catch (e) { r = null; }
+    if (!r || !r.slot) return null;
+    LP.off = r.ora - (t0 + Date.now()) / 2; // orologio del server (niente orologio del telefono sbagliato)
+    LP.dati = r; LP.t = Date.now();
+    lampoPresi(false);
+    lampoVoto();
+    return r;
+  }
+  // sfondamenti del turno già avvenuti: sulla mappa per tutti (quelli non ancora andati in onda li mostra playLampo)
+  function lampoPresi(anche) {
+    const r = LP.dati;
+    if (!r || !ep || r.turno !== ep.id || !r.presi) return false;
+    const inAttesa = new Set((r.scontri || []).filter((s) => s.k > LP.giocato && s.sfondamento).map((s) => s.sfondamento.t));
+    let cambiato = false;
+    for (const t in r.presi) {
+      if (!anche && inAttesa.has(t)) continue;
+      if (G.state.owner[t] != null && G.state.owner[t] !== r.presi[t] && G.ownedBy(r.presi[t]).length) { G.state.owner[t] = r.presi[t]; cambiato = true; }
+    }
+    if (cambiato) mondoAggiornato();
+    return cambiato;
+  }
+  // suono breve: dadi che rotolano e colpo secco quando si fermano (Web Audio, niente file)
+  let AC = null;
+  function suono(tipo) {
+    if (!LP.suono || REDUCE) return;
+    try {
+      AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+      if (AC.state === "suspended") AC.resume();
+      const t = AC.currentTime, n = tipo === "giro" ? 7 : 1;
+      for (let i = 0; i < n; i++) {
+        const len = tipo === "giro" ? 0.035 : 0.09, buf = AC.createBuffer(1, Math.floor(AC.sampleRate * len), AC.sampleRate), d = buf.getChannelData(0);
+        for (let j = 0; j < d.length; j++) d[j] = (Math.random() * 2 - 1) * (1 - j / d.length);
+        const s = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain();
+        s.buffer = buf; f.type = "bandpass"; f.frequency.value = tipo === "giro" ? 1800 + Math.random() * 1400 : 380; g.gain.value = tipo === "giro" ? 0.07 : 0.22;
+        s.connect(f); f.connect(g); g.connect(AC.destination);
+        s.start(t + (tipo === "giro" ? i * (0.08 + i * 0.025) : 0));
+      }
+      if (navigator.vibrate && tipo === "fermo") navigator.vibrate(18);
+    } catch (e) { /* audio non disponibile */ }
+  }
+  // dati di uno scontro veloce nel formato delle righe di dadi del sito (duelRows, tally)
+  function lancioLampo(s) {
+    const x = s.tiro, res = [], val = [];
+    for (let i = 0; i < 3; i++) { const a = x.A[i], d = x.D[i]; res.push(a > d ? "a" : d > a ? "d" : "="); val.push(Math.abs(a - d)); }
+    return { A: x.A, D: x.D, ax: [], dx: [], ka: null, kd: null, ahelp: [], help: [], res, val, apts: x.ta, dpts: x.td, ap: x.pa, dp: x.pd, ma: s.f.ma, md: s.f.md };
+  }
+  const nomeT = (id) => G.origName(id);
+  const pctP = (p) => Math.round((p || 0) * 100) + "%";
+  function lampoTesto(s) {
+    const f = s.f, x = s.tiro, nA = f.na, nD = f.nd;
+    if (s.sfondamento) return [L("Sfondamento", "Breakthrough"), L(`${cap(nA)} sfonda e prende ${nomeT(s.sfondamento.t)}`, `${cap(nA)} breaks through and takes ${nomeT(s.sfondamento.t)}`)];
+    if (x.vince === "a") return [L(`Vantaggio per ${nA}`, `${cap(nA)} gains ground`), L(`Pressione sul fronte ${pctP(s.p)}: a 100% il confine cede`, `Front pressure ${pctP(s.p)}: at 100% the border gives way`)];
+    if (x.vince === "d") return [L("Avanzata respinta", "Advance repelled"), L(`${cap(nD)} regge: pressione ${pctP(s.p)}`, `${cap(nD)} holds: pressure ${pctP(s.p)}`)];
+    return [L("Parità al fronte", "Deadlock on the front"), L(`Nessuno avanza: pressione ${pctP(s.p)}`, `No one advances: pressure ${pctP(s.p)}`)];
+  }
+  // due fronti proposti per lo scontro dopo: voto (uno spettatore = la sua scelta; più spettatori = il più votato;
+  // nessun voto = l'ordine del mondo) e, accanto a ogni fronte, il sostegno
+  function lampoVoto() {
+    const box = $("#frontiLive"), r = LP.dati;
+    if (!box || !r || !LP.busy) return;
+    const pr = r.prossimi || [];
+    if (!pr.length) { box.hidden = true; return; }
+    const conta = (r.voti && r.voti.conta) || {}, k = r.voti && r.voti.k;
+    const resta = Math.max(0, Math.ceil(((k || 0) * lpSlot() - oraS()) / 1000));
+    const h = el("strong", null, L("Prossimo scontro · scegli il fronte", "Next battle · choose the front"));
+    const opz = el("div", "opzioni");
+    for (const f of pr) {
+      const b = el("button", null, `${cap(f.na)} → ${cap(f.nd)}`); b.type = "button";
+      b.setAttribute("aria-pressed", String(r.mioVoto === f.k));
+      const n = conta[f.k] || 0;
+      b.append(el("small", null, (n ? L(`${n} vot${n > 1 ? "i" : "o"}`, `${n} vote${n > 1 ? "s" : ""}`) : L("nessun voto", "no votes")) + (f.p ? " · " + L("pressione ", "pressure ") + pctP(f.p) : "")));
+      b.onclick = () => lampoVota(f.k);
+      opz.append(b);
+    }
+    const p = el("p", null, resta ? L(`Si decide tra ${resta} s. Senza voti il mondo sceglie da sé.`, `Decided in ${resta}s. Without votes the world chooses.`) : "");
+    box.replaceChildren(h, opz, p); box.hidden = false;
+  }
+  async function lampoVota(fk) {
+    const U = window.AM_UTENTE, r = LP.dati;
+    if (!U || !U.id || !r || !r.voti) return;
+    const j = await U.api("diretta/voto", { id: U.id, k: r.voti.k, f: fk });
+    if (j && j.ok) { r.mioVoto = fk; r.voti.conta = j.conta; lampoVoto(); }
+    else if (j && j.errore) U.toast(j.errore);
+  }
+  // sostegno a un lato del fronte (punti gratuiti): entra nel prossimo scontro di quel fronte
+  async function lampoSostieni(f, lato) {
+    const U = window.AM_UTENTE;
+    if (!U) return;
+    if (!U.pronto()) { U.richiedi(() => lampoSostieni(f, lato)); return; }
+    const chi = lato === "a" ? f.na : f.nd;
+    const ok = await U.conferma(lato === "a" ? L(`Sostieni l'offensiva ${G.pa("di", f.na)}`, `Back ${f.na}'s offensive`) : L(`Rinforza la difesa ${G.pa("di", f.nd)}`, `Reinforce ${f.nd}'s defence`),
+      L(`Paesi coinvolti: ${cap(f.na)} e ${cap(f.nd)}. Costo: 20 punti gratuiti. Effetto: un dado in più a ${chi} nel prossimo scontro su questo fronte (si tengono i 3 migliori). Il fronte entra tra quelli proposti.`,
+        `Involved: ${f.na} and ${f.nd}. Cost: 20 free points. Effect: one extra die for ${chi} in the next battle on this front (best 3 count). The front joins the proposed ones.`), L("Conferma · 20", "Confirm · 20"));
+    if (!ok) return;
+    const j = await U.api("diretta/sostegno", { id: U.id, f: f.k, lato });
+    if (j && j.ok) { U.toast(L("Sostegno inviato: in attesa del prossimo scontro su questo fronte", "Support sent: waiting for the next battle on this front")); U.load(); }
+    else U.toast((j && j.errore) || L("non riuscito", "failed"));
+  }
+  function lampoSilenzio(s) {
+    if (!s || s.vuoto || !s.f) return;
+    if (s.sfondamento && G.state.owner[s.sfondamento.t] != null && LP.dati && LP.dati.turno === ep.id) { G.state.owner[s.sfondamento.t] = s.sfondamento.o; mondoAggiornato(); }
+    const [h, t] = lampoTesto(s);
+    if (s.sfondamento) feed(G.state.round, [B(cap(s.f.na)), SPADE(), B(cap(s.f.nd)), ` · ${h}: ${t}`], "ev");
+  }
+  async function playLampo(k) {
+    const S = lpSlot(), t0 = k * S;
+    let s = LP.dati && (LP.dati.scontri || []).find((x) => x.k === k);
+    // il fronte è già noto (proposto e votato durante lo scontro prima): si inquadra e i dadi partono subito
+    const fr = $("#fight");
+    LP.busy = true;
+    stage(1, true); fr.classList.remove("hidden"); fr.classList.add("lampo");
+    $("#cardA").className = "card atk"; $("#cardD").className = "card def";
+    $("#vHead").textContent = ""; $("#vSub").textContent = ""; tally(null, false);
+    const spin = (async () => { suono("giro"); const t = Date.now(); while (Date.now() - t < 1000) { duelRows({ A: [1, 1, 1], D: [1, 1, 1], res: [], val: [] }, 0, true); await zz(70); } })();
+    for (let i = 0; !s && i < 10; i++) { await lampoCarica(); s = LP.dati && (LP.dati.scontri || []).find((x) => x.k === k); if (!s) await zz(250); }
+    if (!s || s.vuoto || !s.f) { await spin; LP.busy = false; fr.classList.add("hidden"); fr.classList.remove("lampo"); return; }
+    const f = s.f;
+    fightOther = { a: f.a, d: f.d };
+    card("#cardA", f.a, true, f.ma, 0); card("#cardD", f.d, false, f.md, 0);
+    const motivo = f.why ? [B(L("Fronte", "Front")), T(f.why)] : [B(L("Fronte", "Front"))];
+    const fronte = el("div", "fr"); fronte.append(`${nomeT(f.ta)} → ${nomeT(f.td)}`, s.voto ? el("small", null, L(" · scelto dagli spettatori", " · chosen by viewers")) : "");
+    $("#why").replaceChildren(...motivo, fronte);
+    M.setFight({ a: f.ta, d: f.td });
+    if (window.GD_FX) window.GD_FX.inizio(f.ta, f.td, { vinceA: s.tiro.vince === "a" });
+    fuoco([f.ta, f.td], REDUCE ? 0 : 600, { top: 80, bottom: window.innerWidth < 760 ? 300 : 280, maxZoom: 9 });
+    lampoVoto();
+    await spin;
+    // i dadi si fermano insieme: vincitore, punteggio ed effetto nello stesso momento
+    const l = lancioLampo(s);
+    suono("fermo");
+    duelRows(l, 3, false, 3); tally(l, true);
+    const rects = s.sfondamento ? M.snapshot([f.ta, f.td]) : null;
+    if (s.sfondamento && G.state.owner[s.sfondamento.t] != null && LP.dati.turno === ep.id) {
+      const prev = { [s.sfondamento.t]: G.state.owner[s.sfondamento.t] };
+      G.state.owner[s.sfondamento.t] = s.sfondamento.o; G.buildAdj(); M.rebuild();
+      M.conquestFrom([s.sfondamento.t], prev, rects, 900);
+    }
+    if (window.GD_FX) window.GD_FX.esito({ taken: s.sfondamento ? [s.sfondamento.t] : [], vinto: s.tiro.vince === "a", elim: null });
+    if (s.tiro.vince) { $("#cardA").classList.add(s.tiro.vince === "a" ? "win" : "lose"); $("#cardD").classList.add(s.tiro.vince === "a" ? "lose" : "win"); }
+    const [vh, vs] = lampoTesto(s);
+    $("#vHead").textContent = vh; $("#vSub").textContent = vs;
+    // il sostegno degli spettatori: si legge se ha inciso
+    const extra = (s.tiro.extra.A.length || s.tiro.extra.D.length);
+    const sost = el("div", "lampo-azioni");
+    if (extra) sost.append(el("p", "lampo-inciso", s.tiro.inciso ? L("Il sostegno degli spettatori ha deciso lo scontro", "Viewer support decided this battle") : L("Sostegno degli spettatori in campo: questa volta non ha cambiato l'esito", "Viewer support was in play: this time it did not change the outcome")));
+    const bA = el("button", null, L(`Sostieni ${cap(f.na)} · 20`, `Back ${f.na} · 20`)), bD = el("button", null, L(`Rinforza ${cap(f.nd)} · 20`, `Reinforce ${f.nd} · 20`));
+    bA.type = bD.type = "button"; bA.onclick = () => lampoSostieni(f, "a"); bD.onclick = () => lampoSostieni(f, "d");
+    sost.append(bA, bD);
+    $("#result").append(sost);
+    say(`${vh}. ${vs}`);
+    stage(3, true);
+    if (s.sfondamento || s.tiro.vince) feed(G.state.round, [B(cap(f.na)), SPADE(), B(cap(f.nd)), ` · ${vh} · ${L("dadi", "dice")} ${s.tiro.A.join(" ")} / ${s.tiro.D.join(" ")}`], s.sfondamento ? "ev" : undefined);
+    updateBoard();
+    // il risultato resta leggibile; poi il globo torna libero fino allo scontro dopo
+    const fineVis = t0 + S - 2500;
+    while (oraS() < fineVis) { await zz(500); lampoVoto(); }
+    sost.remove();
+    fr.classList.add("hidden"); fr.classList.remove("lampo");
+    $("#frontiLive").hidden = true;
+    M.setFight(null);
+    if (window.GD_FX) window.GD_FX.stop();
+    LP.busy = false;
+  }
+  function lampoBattito() {
+    if (!dir || libera || !ep || !ep.live) return;
+    const S = lpSlot(), now = oraS(), k = Math.floor(now / S);
+    if (k !== LP.kRich && now - k * S > 120) { LP.kRich = k; if (!(LP.busy)) lampoCarica(); }
+    else if (Date.now() - LP.t > 5000 && !LP.busy) lampoCarica();
+    if (!LP.dati || LP.busy || k <= LP.giocato) return;
+    const tardi = now - k * S > 4000;
+    if (dir.occ || playing || !guardando() || tardi) {
+      // non in onda: lo scontro si applica in silenzio quando arriva (stesso esito per tutti)
+      const s = (LP.dati.scontri || []).find((x) => x.k === k);
+      if (s) { lampoSilenzio(s); LP.giocato = k; }
+      return;
+    }
+    LP.giocato = k;
+    dir.occ = true;
+    playLampo(k).catch((e) => console.error(e)).finally(() => { dir.occ = false; LP.busy = false; });
   }
   // data del mondo (Andrea 17/11): l'anno è quello del motore, il mese scorre con la mezz'ora
   const MESI = L(["Gennaio", "Febbraio", "Marzo", "Aprile", "Maggio", "Giugno", "Luglio", "Agosto", "Settembre", "Ottobre", "Novembre", "Dicembre"], ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]);

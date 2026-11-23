@@ -25,3 +25,4 @@ dati/
 
 # stato locale di wrangler (prove delle funzioni)
 .wrangler/
+build/live-locale/

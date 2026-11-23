@@ -36,6 +36,7 @@ function caricaMotore() {
   // Valore = percorso del file che il sito pubblico scarica (build/flags-slim.js).
   ctx.FLAG_DATA = {};
   Object.assign(ctx.FLAG_DATA, chiaviBandiere());
+  ctx.GD.game.CENTRI = ctx.GD_CENTRI; // centri dei territori (server/diretta.js: dove sta un fronte sul globo)
   return ctx.GD.game;
 }
 
