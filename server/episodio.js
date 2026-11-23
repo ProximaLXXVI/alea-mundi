@@ -99,6 +99,9 @@ function prossimoTurno(da) {
   const t = new Date(da.getTime());
   t.setUTCSeconds(0, 0);
   t.setUTCMinutes(t.getUTCMinutes() < 30 ? 30 : 60);
+  // il timer parte 5 minuti dopo la mezz'ora e salta se l'ultimo turno è di meno di 20 minuti prima (--solo-se-turno):
+  // dopo un turno accelerato (Andrea 23/11: "è tutto a zero ma non è successo nulla") il prossimo è la mezz'ora dopo
+  if (t.getTime() + 5 * 60e3 - da.getTime() < 20 * 60e3) t.setTime(t.getTime() + 30 * 60e3);
   return new Date(t.getTime() + 7 * 60e3).toISOString();
 }
 

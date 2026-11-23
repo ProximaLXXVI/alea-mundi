@@ -490,9 +490,13 @@
       let taken = [];
       const capL = s.capitalFall === "real" && win !== lose ? this.capital(lose) : null; // capitale di chi perde, prima dello scontro
       // stallo al fronte (live, Andrea 16/11): l'attaccante vince la battaglia ma non sfonda, nessun territorio cambia padrone
-      const hold = r.winner === "a" && s.stallo > 0 && Math.random() < s.stallo;
+      // Andrea 23/11 ("lo attacca e perde ma rimane tutto uguale"): con una vittoria netta lo stallo è raro (26 a 4 non
+      // si ferma al fronte), e nello stallo il difensore non prende niente (prima cadeva nella controffensiva e "prendeva"
+      // un territorio dell'attaccante, che restava suo: il sito raccontava un'annessione che non c'era)
+      const netto = r.apts && r.dpts ? Math.max(0.15, Math.min(1, (1.5 * r.dpts) / r.apts)) : 1;
+      const hold = r.winner === "a" && s.stallo > 0 && Math.random() < s.stallo * netto;
       if (r.winner === "a" && !hold) taken = s.takes === "empire" ? this.takeBlock(f.d, f.do) : [f.d];
-      else if (s.defenderTakes) taken = this.repelTake(f);
+      else if (!hold && s.defenderTakes) taken = this.repelTake(f);
       const prev = {};
       st.since = st.since || {};
       for (const t of taken) { prev[t] = own[t]; own[t] = win; st.since[t] = st.round; }
