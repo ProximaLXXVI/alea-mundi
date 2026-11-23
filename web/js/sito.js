@@ -1604,7 +1604,8 @@
     const tipOf = (click) => (id, e) => { if (playing && !waiting && !click) return; showTip(id && G.state.owner[id], e ? e.clientX : 0, e ? e.clientY : 0, click); };
     // clic: durante lo scontro la schedina veloce; a mappa ferma (pausa tra gli scontri, esplorazione) la scheda completa
     const onClick = (id, e) => { if (mira) { mira(id); return; } if (playing && !waiting) return tipOf(true)(id, e); const o = id && G.state.owner[id]; if (o != null) openScheda(o, id); else closeScheda(); };
-    M.init($("#map"), onClick, tipOf(false));
+    M.init($("#map"), onClick, null); // niente hover (Andrea 23/11): tutto col clic
+    M.setHover = () => {};
     $("#scX").onclick = closeScheda;
     updateBoard(); setMeta(); mioBtn();
     loadIo().then(() => { spPunti(); if (openPaneId === "spect") spRender(false); });

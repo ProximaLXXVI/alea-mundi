@@ -123,7 +123,7 @@
     const cl = ctx.c[0] * rad, cp = ctx.c[1] * rad, cx = Math.cos(cp) * Math.cos(cl), cy = Math.cos(cp) * Math.sin(cl), cz = Math.sin(cp);
     const vis = (ll) => { const l = ll[0] * rad, p = ll[1] * rad, cP = Math.cos(p); return cP * Math.cos(l) * cx + cP * Math.sin(l) * cy + Math.sin(p) * cz > 0.04; };
     const P = (ll) => (vis(ll) ? proj(ll) : null);
-    const kz = Math.max(0.75, Math.min(1.8, 0.6 + R / 700)), I = imm();
+    const kz = Math.max(0.4, Math.min(1.6, 0.15 + R / 700)), I = imm(); // piccoli da lontano, crescono con lo zoom (23/11)
     const A0 = ctx.fight ? 0.35 : 1;
     X.save(); X.lineCap = "round"; X.lineJoin = "round";
     // linea di una rotta (archi sul globo), fino a e (0-1)

@@ -112,13 +112,42 @@
       const quando = new Date(v.parte).getTime() > ora ? L("sta per decollare", "is about to take off") : L("è in volo", "is in the air");
       out.push({ k: "leak", o: v.o, id: v.da, t: L(`${chi} ${quando}: da ${nomeT(v.da)} a ${nomeT(v.a)}. La rotta è trapelata.`, `${chi} ${quando}: from ${nomeT(v.da)} to ${nomeT(v.a)}. The route has leaked.`) });
     }
-    const chron = (st.chron || []).filter((c) => c.r >= r - 4 && c.k !== "leak");
-    const scelte = chron.map((c, i) => ({ c, p: (PESO[c.k] || 1) * 10 + i / chron.length })).sort((a, b) => b.p - a.p).slice(0, 6).map((x) => x.c);
-    scelte.sort((a, b) => (PESO[b.k] || 1) - (PESO[a.k] || 1) || b.r - a.r);
-    const forti = scelte.slice(0, 3).map((c) => ({ k: c.k, o: c.o, t: T(c.t), r: c.r })), resto = scelte.slice(3).map((c) => ({ k: c.k, o: c.o, t: T(c.t), r: c.r }));
+    // Andrea 23/11: "troppo pessimo il TG: solo gli eventi più importanti (guerre, cadute di imperi solo quelli grandi e
+    // che fanno scalpore) e anche eventi positivi". Una notizia di guerra/crisi entra solo se riguarda una grande potenza
+    // (prime 12 per popolazione) o un impero che è stato grande (almeno 10 territori); al massimo 3 notizie dure, una
+    // sola per paese, e in mezzo le buone notizie (pace, scoperte, scienza, cultura, sport).
+    const imperi = [...new Set(Object.values(st.owner || {}).filter((o) => o != null))];
+    const top = new Set(imperi.map((o) => ({ o, p: G.totals ? G.totals(o).pop : G.ownedBy(o).length })).sort((a, b) => b.p - a.p).slice(0, 12).map((x) => x.o));
+    const picco = (o) => Math.max((st.peak && st.peak[o]) || 0, G.ownedBy ? G.ownedBy(o).length : 0);
+    const grande = (c) => top.has(c.o) || picco(c.o) >= 10;
+    const SEMPRE = new Set(["nucleare", "attentato"]);
+    const DURE = new Set(["nucleare", "attentato", "attacco", "war", "elim", "fall", "coup", "civil", "epidemia"]);
+    const BUONE = new Set(["peace", "truce", "ally", "coal", "rise", "secession", "election", "reborn"]);
+    const ok = (c) => {
+      if (c.k === "leak" || c.k === "nome" || c.k === "unrest") return false;
+      if (SEMPRE.has(c.k)) return true;
+      if (c.k === "elim") { const m = /fino a (\d+) territori/.exec(c.t || ""); return (m ? +m[1] : 0) >= 10; }
+      if (DURE.has(c.k)) return grande(c);
+      if (BUONE.has(c.k)) return grande(c) && c.k !== "election";
+      return (PESO[c.k] || 0) >= 4 && grande(c);
+    };
+    const chron = (st.chron || []).filter((c) => c.r >= r - 4 && ok(c));
+    const ord = chron.map((c, i) => ({ c, p: (PESO[c.k] || 1) * 10 + c.r + i / 1000 })).sort((a, b) => b.p - a.p).map((x) => x.c);
+    const visti = new Set(), dure = [], buone = [];
+    for (const c of ord) {
+      const chiave = c.k + "|" + c.o;
+      if (visti.has(chiave) || visti.has("o|" + c.o)) continue;
+      const n = { k: c.k, o: c.o, t: T(c.t), r: c.r };
+      if (DURE.has(c.k)) { if (dure.length < 3) { dure.push(n); visti.add(chiave); visti.add("o|" + c.o); } }
+      else if (buone.length < 2) { buone.push(n); visti.add(chiave); }
+    }
     let gen = []; try { gen = cronacaGenerale(); } catch (e) { /* niente */ }
-    out.push(...forti, ...gen.slice(0, 4), ...resto.slice(0, 1));
-    return out.slice(0, 9);
+    const pos = [...buone, ...gen.filter((g) => g.k !== "salute" || !dure.some((d) => d.k === "epidemia"))];
+    // apertura con la notizia più grossa, poi una buona e una dura alternate
+    const mix = [];
+    while (dure.length || pos.length) { if (dure.length) mix.push(dure.shift()); if (pos.length) mix.push(pos.shift()); if (pos.length && mix.length > 2) mix.push(pos.shift()); }
+    out.push(...mix);
+    return out.slice(0, 8);
   }
   function anno() { return 2025 + ((G.state && G.state.round) || 0); }
   function mese() { const x = SITO(); let m = null; try { m = x && x.mese ? x.mese() : null; } catch (e) { /* niente */ } return m == null ? new Date().getMonth() : m; }
@@ -133,8 +162,8 @@
   const SS = window.speechSynthesis;
   let VOCI = [];
   function caricaVoci() { return new Promise((ok) => { if (!SS) return ok([]); const v = SS.getVoices(); if (v && v.length) return ok((VOCI = v)); const t = setTimeout(() => ok((VOCI = SS.getVoices() || [])), 1500); SS.addEventListener("voiceschanged", () => { clearTimeout(t); ok((VOCI = SS.getVoices() || [])); }, { once: true }); }); }
-  const DONNE = /elsa|isabella|federica|alice|paola|elisa|silvia|giulia|chiara|francesca|carla|bianca|serena|sonia|female|donna|libby|sonia|jenny|aria|emma|sara|samantha|karen|serena|moira|tessa/i;
-  const UOMINI = /diego|luca|cosimo|giuseppe|calogero|benigno|giorgio|marco|rinaldi|male|uomo|ryan|guy|davis|daniel|thomas|oliver|george|arthur|eric|andrew/i;
+  const DONNE = /google italiano|google us english|google uk english female|elsa|isabella|federica|alice|paola|elisa|silvia|giulia|chiara|francesca|carla|bianca|serena|sonia|female|donna|libby|sonia|jenny|aria|emma|sara|samantha|karen|serena|moira|tessa/i;
+  const UOMINI = /diego|luca|cosimo|giuseppe|calogero|benigno|giorgio|marco|rinaldi|\bmale|uomo|ryan|guy|davis|daniel|thomas|oliver|george|arthur|eric|andrew/i;
   let genere = "f";
   function sceltaVoce() {
     const lingua = EN ? "en" : "it";
@@ -253,11 +282,15 @@
     const s = servizi(), y = anno(), m = MESI[mese()], ora = new Date();
     const ed = `${String(ora.getHours()).padStart(2, "0")}:${ora.getMinutes() < 30 ? "00" : "30"}`;
     Q.ed.textContent = L(`Edizione delle ${ed} · ${m} ${y}`, `${ed} edition · ${m} ${y}`);
-    const F = window.GD_FOTO || {}, k = (G.state && G.state.round) % 2 ? "tg-1" : "tg-0";
+    const F = window.GD_FOTO || {};
+    let k = (G.state && G.state.round) % 2 ? "tg-1" : "tg-0";
     genere = k === "tg-1" ? "m" : "f";
     // iPhone: la voce parte solo se la prima frase nasce dal tocco: una frase vuota subito, poi le voci
     if (voce && SS && window.SpeechSynthesisUtterance) { try { const u = new SpeechSynthesisUtterance(" "); u.volume = 0; SS.speak(u); } catch (e) { /* niente */ } }
-    Q.studio.src = F[k] ? "img/capitali/" + F[k].f : F["tg-0"] ? "img/capitali/" + F["tg-0"].f : "";
+    // conduttore = genere della voce che si sentirà davvero (Andrea 23/11: "voce femminile con avatar maschile"): molti
+    // dispositivi hanno solo voci femminili in italiano (Google italiano, Elsa): allora in studio c'è la conduttrice
+    const studio = () => { Q.studio.src = F[k] ? "img/capitali/" + F[k].f : F["tg-0"] ? "img/capitali/" + F["tg-0"].f : ""; };
+    studio();
     voci = [{ tipo: "sigla", cat: "", titolo: "", voce: "" }];
     voci.push({ tipo: "apertura", cat: L("IN STUDIO", "IN THE STUDIO"), titolo: L(`Buonasera. Ecco le notizie dal mondo, ${m} ${y}.`, `Good evening. Here is the world news, ${m} ${y}.`), voce: L(`Buonasera, questo è il TG di Alea Mundi. Ecco le notizie dal mondo, ${m} ${y}.`, `Good evening, this is Alea Mundi News. Here is the world news, ${m} ${y}.`) });
     if (!s.length) voci.push({ tipo: "apertura", cat: L("IN STUDIO", "IN THE STUDIO"), titolo: L("Una giornata tranquilla: nessuna notizia importante nel mondo.", "A quiet day: no major news around the world.") });
@@ -269,7 +302,14 @@
     Q.tickIn.style.animationDuration = Math.max(25, Q.tickIn.textContent.length / 6) + "s";
     pausa = false; Q.bp.replaceChildren(ICO("pausa"));
     ov.classList.remove("hidden");
-    caricaVoci().then(() => vai(0));
+    caricaVoci().then(() => {
+      if (voce) {
+        const v = sceltaVoce(), n = v ? v.name || "" : "";
+        const g = UOMINI.test(n) && !DONNE.test(n) ? "m" : DONNE.test(n) ? "f" : genere;
+        if (g !== genere) { genere = g; k = g === "m" ? "tg-1" : "tg-0"; studio(); }
+      }
+      vai(0);
+    });
   }
   function chiudi() { clearTimeout(timer); if (SS) SS.cancel(); if (ov) ov.classList.add("hidden"); }
 

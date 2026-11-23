@@ -709,7 +709,7 @@
     const P = (ll) => (vis(ll) ? proj(ll) : null);
     const pxU = (ctx.R * rad) / UG; // pixel per unità mappa al centro
     const pxDeg = ctx.R * rad; // pixel per grado al centro
-    const kz = Math.max(0.75, Math.min(1.6, 0.6 + ctx.R / 700)); // mezzi un po' più grandi da vicino
+    const kz = Math.max(0.4, Math.min(1.5, 0.15 + ctx.R / 700)); // Andrea 23/11: mezzi piccoli da lontano (telefono), crescono con lo zoom
     X.save();
     X.lineCap = "round"; X.lineJoin = "round";
     const A0 = fight ? 0.25 : 1;

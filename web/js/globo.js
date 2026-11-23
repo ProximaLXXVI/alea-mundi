@@ -536,12 +536,13 @@ void main(){
   function comandi() {
     let drag = null;
     const pts = new Map();
-    cv.addEventListener("pointerdown", (e) => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); drag = { x: e.clientX, y: e.clientY, r: rot.slice(), z: zoom, d: null, moved: 0 }; anim = null; lastTouch = performance.now(); });
+    cv.addEventListener("pointerdown", (e) => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); if (drag) drag.multi = true; else drag = { x: e.clientX, y: e.clientY, r: rot.slice(), z: zoom, d: null, moved: 0, t0: performance.now(), multi: false }; anim = null; lastTouch = performance.now(); });
     cv.addEventListener("pointermove", (e) => {
       if (!drag) { hover(e); return; }
       pts.set(e.pointerId, [e.clientX, e.clientY]);
       lastTouch = performance.now();
       if (pts.size >= 2) {
+        drag.multi = true;
         const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
         if (!drag.d) drag.d = d / zoom;
         zoom = zoomT = Math.max(ZMIN, Math.min(ZMAX, d / drag.d));
@@ -555,13 +556,16 @@ void main(){
     });
     const fine = (e) => {
       pts.delete(e.pointerId);
-      if (drag && drag.moved < 5 && pts.size === 0 && onClick) onClick(bandieraIn(e.clientX, e.clientY) || trova(e.clientX, e.clientY), e);
+      // tocchi involontari dal telefono (Andrea 23/11): niente clic dopo un pizzico, se il dito si è mosso (12 px col
+      // dito, 5 col mouse) o se è rimasto giù più di 0,6 s
+      const soglia = e.pointerType === "touch" ? 12 : 5;
+      if (drag && !drag.multi && drag.moved < soglia && performance.now() - drag.t0 < 600 && pts.size === 0 && onClick) onClick(bandieraIn(e.clientX, e.clientY) || trova(e.clientX, e.clientY), e);
       if (!pts.size) { drag = null; dragging = false; }
       lastTouch = performance.now(); render();
     };
     cv.addEventListener("pointerup", fine);
     cv.addEventListener("pointercancel", fine);
-    cv.addEventListener("pointerleave", () => { clearTimeout(hovT); hovF = null; if (hovO != null) { hovO = null; render(); } if (onHover) onHover(null); });
+    cv.addEventListener("pointerleave", () => { cv.style.cursor = "grab"; });
     // trackpad (Andrea 17/11: "lo zoom dal trackpad è difficile"): due dita = gira il globo, pizzico = zoom;
     // rotella del mouse (scatti grossi o a righe) = zoom a passi morbidi
     cv.addEventListener("wheel", (e) => {
@@ -613,15 +617,10 @@ void main(){
     if (hv) return;
     hv = requestAnimationFrame(() => {
       hv = 0;
-      // Andrea 22/11: "se miri la bandiera si apre la tendina del paese": fermo ~0,3 s sulla bandierina → scheda da sinistra
+      // Andrea 23/11: "l'hover lo toglierei proprio": passando col mouse non si apre più la scheda, non si evidenzia
+      // l'impero e non compare il riquadro; resta solo la manina sulle bandierine (si apre tutto col clic)
       const f = bandieraIn(e.clientX, e.clientY);
-      if (f !== hovF) {
-        hovF = f; clearTimeout(hovT); cv.style.cursor = f ? "pointer" : "grab"; render();
-        if (f && window.GD_SITO && window.GD_SITO.schedaFerma) hovT = setTimeout(() => { if (hovF === f) window.GD_SITO.schedaFerma(f); }, 280);
-      }
-      const id = f || trova(e.clientX, e.clientY), o = id != null ? G.state.owner[id] : null;
-      if (o !== hovO) { hovO = o; render(); }
-      if (onHover) onHover(id, e);
+      cv.style.cursor = f ? "pointer" : "grab";
     });
   }
 
