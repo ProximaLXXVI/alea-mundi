@@ -1416,10 +1416,42 @@
     }
     sel.value = mio || "";
     $("#mioStato").textContent = mioStato();
+    mioMissioni();
     $("#mioBox").classList.remove("hidden");
     sel.focus();
   }
-  function mioSet(v) {
+  // adozione legata al profilo (Andrea 23/11, feedback di Manuel): dividendo, missioni, sostenitori (functions/api)
+  function mioMissioni() {
+    const box = $("#mioMis"), U = window.AM_UTENTE, a = U && U.io && U.io.adozione;
+    box.replaceChildren();
+    if (!a || !a.missioni || a.paese !== mio) return;
+    box.append(el("h4", null, L(`Missioni di oggi · ${a.sostenitori} ${a.sostenitori === 1 ? "sostenitore" : "sostenitori"}`, `Today's missions · ${a.sostenitori} supporter${a.sostenitori === 1 ? "" : "s"}`)));
+    const ul = el("ul");
+    for (const m of a.missioni) {
+      const li = el("li", m.fatta ? "ok" : "");
+      li.append(el("span", null, (m.fatta ? "✓ " : "") + (EN ? m.en : m.it)), el("b", null, m.fatta ? L("fatta", "done") : `${m.prog[0]}/${m.prog[1]} · +${m.premio}`));
+      ul.append(li);
+    }
+    box.append(ul);
+  }
+  async function mioServer(v) {
+    const U = window.AM_UTENTE;
+    if (!U || !U.id || !U.io) return true;
+    const r = await U.api("paese", { id: U.id, paese: v || null });
+    if (r && r.ok) { U.load(); return true; }
+    if (r && r.errore) toastMio(r.errore);
+    return false;
+  }
+  function toastMio(t) { const x = el("div", "metoast"); x.setAttribute("role", "status"); x.append(ICO("stella"), t); document.body.append(x); setTimeout(() => x.classList.add("via"), 4200); setTimeout(() => x.remove(), 5000); }
+  // dal profilo: il paese adottato su un altro dispositivo; e cosa si è incassato
+  if (window.AM_UTENTE) window.AM_UTENTE.on((io) => {
+    const a = io && io.adozione;
+    if (a && a.paese && a.paese !== mio) { mio = a.paese; try { localStorage.setItem("alea.mio", mio); } catch (e) { /* niente */ } if (G.state) mioBtn(); }
+    if (a && (a.dividendo || a.premio)) toastMio(L(`Il tuo paese ti ha reso ${a.dividendo + a.premio} punti${a.premio ? ` (missioni +${a.premio})` : ""}`, `Your country earned you ${a.dividendo + a.premio} points${a.premio ? ` (missions +${a.premio})` : ""}`));
+    if (!$("#mioBox").classList.contains("hidden")) mioMissioni();
+  });
+  async function mioSet(v) {
+    if ((v || null) !== mio && !(await mioServer(v))) return;
     mio = v || null;
     try { if (mio) localStorage.setItem("alea.mio", mio); else localStorage.removeItem("alea.mio"); } catch (e) { /* senza memoria */ }
     mioBtn();
@@ -1535,7 +1567,7 @@
     set("#sumK", "END OF EPISODE"); set("#sumH", "How the world has changed");
     const h3 = document.querySelectorAll("#summary h3"); if (h3[0]) h3[0].textContent = "Most territories"; if (h3[1]) h3[1].textContent = "Key moments";
     set("#bExplore", "Explore the map"); set("#tabSpect", "Viewers"); set("#spH", "Viewers"); set("#pronH", "Your prediction"); set("#pronQ", "Who will gain the most territories in the next half hour?"); set("#bShare", "Share"); set("#mioK", "YOUR COUNTRY"); set("#mioH", "Follow a country"); set("#mioOk", "Follow this country"); set("#mioNo", "Close");
-    set("#mioP", "Pick a country: we tell you what happens to it, who conquers it and when it is free again.");
+    set("#mioP", "Adopt a country: we tell you what happens to it, you earn 15 points for every territory its empire conquers, and every day you get 3 missions.");
     const ms = $("#mioSel"); if (ms) ms.setAttribute("aria-label", "Country to follow"); set("#bReplay", "Replay"); set("#bFree", "A game of your own"); set("#bPot", "Take on the bots"); set("#bLive", "Back to the live show");
     set("#freeK", "FREE PLAY"); set("#freeH", "Play yourself: go as far as you like");
     set("#freeP", "You roll the dice: one round at a time, played right here on your device. The official game does not change.");

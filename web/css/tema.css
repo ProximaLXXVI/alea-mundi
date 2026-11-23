@@ -680,3 +680,9 @@ body:has(.fight:not(.hidden)) #adesso { bottom: 280px; max-height: calc(100vh - 
 #adesso .pbar { background: rgba(255, 255, 255, 0.12); } #adesso .pbar i { background: var(--brass); }
 @media (max-width: 760px) { .agpianogrid { grid-template-columns: 1fr; } }
 #adesso li.acc { border-color: rgba(120, 200, 255, 0.5); }
+/* paese adottato (23/11): missioni del giorno */
+.miomis h4 { margin: 10px 0 6px; font: 700 11px var(--sans); letter-spacing: 0.12em; text-transform: uppercase; color: var(--brass); }
+.miomis ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; text-align: left; }
+.miomis li { display: flex; justify-content: space-between; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; font-size: 13px; }
+.miomis li b { white-space: nowrap; color: var(--brass); }
+.miomis li.ok { border-color: rgba(93, 211, 158, 0.5); } .miomis li.ok b { color: var(--ok); }

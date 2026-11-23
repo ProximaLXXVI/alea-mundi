@@ -20,6 +20,8 @@
 //   POST /api/piano              { id, a, tipi, quota }     piano coordinato: 2-4 azioni sullo stesso impero, quota pagata da chi lo crea
 //   POST /api/quota              { id, n, punti }           punti messi in un piano aperto
 //   GET  /api/piani              piani aperti (da finanziare) e appena partiti
+//   POST /api/paese              { id, paese }              adotta un paese (territorio) o null; al massimo un cambio ogni 6 ore
+//   GET  /api/sostenitori        paesi più seguiti
 //   GET  /api/accelera           salvadanaio per far partire subito il prossimo turno (si avvia da qui quando è pieno)
 //   POST /api/accelera           { id, punti }              punti nel salvadanaio
 // Accelerare (Andrea 23/11: "tramite monete velocizzo il tempo") avvia il workflow di GitHub: serve il segreto GH_TOKEN
@@ -39,6 +41,39 @@ const PRON = { GIUSTO: 100, CRESCIUTO: 25, SERIE: 25, SERIE_MAX: 4 };
 const PREMIO_RINFORZO = 2;
 // acceleratore del tempo: 300 punti (anche da più spettatori) fanno partire subito il turno dopo; non prima di 8 minuti
 // dall'ultimo turno e al massimo uno ogni 10 minuti; se il turno normale arriva prima, i punti tornano a chi li ha messi
+// paese adottato (Andrea 23/11, feedback di Manuel: "ogni paese selezionato deve dare un senso al live del giocatore"):
+// dividendo per ogni territorio conquistato dal suo impero, 3 missioni al giorno, sostenitori
+const ADOZ = { DIVIDENDO: 15, CAMBIO: 6 * 3600e3, MISSIONI: [
+  { k: "conquiste", premio: 150, it: "Il tuo impero conquista 3 territori nelle ultime 24 ore", en: "Your empire conquers 3 territories in the last 24 hours" },
+  { k: "resisti", premio: 100, it: "Nessun territorio perso negli ultimi 12 turni (6 ore)", en: "No territory lost in the last 12 turns (6 hours)" },
+  { k: "potenza", premio: 100, it: "Il tuo impero è tra le prime 10 potenze", en: "Your empire is among the top 10 powers" },
+] };
+const numEp = (id) => { const m = /E(\d+)$/.exec(id || ""); return m ? +m[1] : 0; };
+// dividendo e missioni del paese adottato: si incassano quando lo spettatore torna (una missione una volta al giorno)
+async function adozione(DB, g, u) {
+  if (!g || !g.paese || !u || !u.mappa) return null;
+  const o = u.mappa[g.paese];
+  if (o == null) return { paese: g.paese, sparito: true };
+  const cr = u.crescite || {}, eps = Object.keys(cr).sort((a, b) => numEp(a) - numEp(b));
+  let div = 0;
+  for (const e of eps) if (numEp(e) > numEp(g.incassato)) div += Math.max(0, cr[e][o] || 0) * ADOZ.DIVIDENDO;
+  // missioni: stato calcolato dagli ultimi turni
+  const ult = eps.slice(-48), ult12 = eps.slice(-12);
+  const conq = ult.reduce((a, e) => a + Math.max(0, cr[e][o] || 0), 0);
+  const perse = ult12.some((e) => (cr[e][o] || 0) < 0);
+  const rank = Object.entries(u.quote || {}).sort((a, b) => b[1].t - a[1].t).findIndex(([k]) => k === String(o));
+  const stato = { conquiste: [Math.min(3, conq), 3], resisti: [ult12.length >= 12 && !perse ? 1 : 0, 1], potenza: [rank >= 0 && rank < 10 ? 1 : 0, 1] };
+  let m = {}; try { m = JSON.parse(g.missioni || "{}"); } catch (e) { m = {}; }
+  if (m.g !== oggi()) m = { g: oggi(), f: [] };
+  let premio = 0; const nuove = [];
+  for (const x of ADOZ.MISSIONI) if (!m.f.includes(x.k) && stato[x.k][0] >= stato[x.k][1]) { m.f.push(x.k); premio += x.premio; nuove.push(x.k); }
+  const tot = div + premio;
+  const ok = await DB.prepare("UPDATE giocatori SET punti = punti + ?, incassato = ?, missioni = ? WHERE id = ? AND (incassato IS ? OR incassato = ?)").bind(tot, u.id, JSON.stringify(m), g.id, g.incassato, g.incassato).run();
+  const fatto = ok.meta && ok.meta.changes;
+  const sost = await DB.prepare("SELECT COUNT(*) AS c FROM giocatori WHERE paese = ?").bind(g.paese).first();
+  return { paese: g.paese, o, dividendo: fatto ? div : 0, premio: fatto ? premio : 0, nuove: fatto ? nuove : [], sostenitori: sost.c,
+    missioni: ADOZ.MISSIONI.map((x) => ({ k: x.k, it: x.it, en: x.en, premio: x.premio, fatta: m.f.includes(x.k), prog: stato[x.k] })) };
+}
 const ACC = { COSTO: 300, MIN_TURNO: 8 * 60e3, PAUSA: 10 * 60e3 };
 const oggi = () => new Date().toLocaleDateString("sv", { timeZone: "Europe/Rome" }); // "2026-11-17"
 
@@ -140,6 +175,11 @@ async function schema(DB) {
   if (!ha("pin")) await DB.prepare("ALTER TABLE giocatori ADD COLUMN pin TEXT").run(); // 18/11: nome + PIN
   if (!ha("errori")) await DB.prepare("ALTER TABLE giocatori ADD COLUMN errori INTEGER NOT NULL DEFAULT 0").run();
   if (!ha("blocco")) await DB.prepare("ALTER TABLE giocatori ADD COLUMN blocco TEXT").run();
+  // 23/11: paese adottato, ultimo turno incassato, missioni del giorno, ultimo cambio di paese
+  if (!ha("paese")) await DB.prepare("ALTER TABLE giocatori ADD COLUMN paese TEXT").run();
+  if (!ha("incassato")) await DB.prepare("ALTER TABLE giocatori ADD COLUMN incassato TEXT").run();
+  if (!ha("missioni")) await DB.prepare("ALTER TABLE giocatori ADD COLUMN missioni TEXT").run();
+  if (!ha("paeseDa")) await DB.prepare("ALTER TABLE giocatori ADD COLUMN paeseDa INTEGER").run();
   await DB.prepare("CREATE TABLE IF NOT EXISTS accessi (ip TEXT NOT NULL, giorno TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (ip, giorno))").run();
   if (!ha("google")) await DB.prepare("ALTER TABLE giocatori ADD COLUMN google TEXT").run(); // 18/11: impronta dell'account Google
   await DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS giocatori_google ON giocatori (google)").run();
@@ -359,6 +399,7 @@ export async function onRequest(ctx) {
         const v = await DB.prepare("SELECT stagione, n, posta, quota, esito FROM scommesse WHERE id = ? AND esito IS NOT NULL AND stagione >= ? ORDER BY stagione DESC LIMIT 1").bind(id, u.stagioneFinita ? u.stagione : u.stagione - 1).first();
         if (v) scEsito = { stagione: v.stagione, n: v.n, posta: v.posta, quota: v.quota, vinta: v.esito > 0, punti: v.esito };
       }
+      const adoz = await adozione(DB, await giocatore(ctx, id, false), u);
       const me = await giocatore(ctx, id, false);
       const att = u ? await DB.prepare("SELECT o, n FROM pronostici WHERE id = ? AND ep = ?").bind(id, u.id).first() : null;
       const { results: miei } = await DB.prepare("SELECT tipo, a, b, stato FROM interventi WHERE id = ? ORDER BY n DESC LIMIT 5").bind(id).all();
@@ -371,7 +412,7 @@ export async function onRequest(ctx) {
       return json({ nome: nomeDi(id, me.nome), scelto: !!me.nome, punti: me.punti, bonus: presi, giornaliero: GIORNALIERO, posto: sopra.c + 1, giocatori: tutti.c,
         giuste: me.giuste, serie: me.serie, ep: u && u.id, attesa: att, esito, interventi: miei, coda: coda.c, max: INT.MAX_EPISODIO, tipi: INT.TIPI,
         azioni: azioni.map((x) => ({ n: x.n, tipo: x.tipo, a: x.a, stato: x.stato, quando: x.stato === "attivo" ? quando(x.impatto) : null, att: x.att, dif: x.dif + (INT.ATTACCHI[x.tipo] ? INT.ATTACCHI[x.tipo].base : 0) })),
-        scommessa: sc, scommessaEsito: scEsito, posta: [POSTA_MIN, POSTA_MAX], visto: leggiVisto(me.visto), pin: !!me.pin, google: !!me.google, googleAttivo: googleAttivo(env) });
+        adozione: adoz, scommessa: sc, scommessaEsito: scEsito, posta: [POSTA_MIN, POSTA_MAX], visto: leggiVisto(me.visto), pin: !!me.pin, google: !!me.google, googleAttivo: googleAttivo(env) });
     }
     if (request.method === "POST" && via === "nome") {
       const b = await corpo(request);
@@ -583,6 +624,23 @@ export async function onRequest(ctx) {
       await DB.prepare(lato === "att" ? "UPDATE attacchi SET att = att + ?, na = na + 1 WHERE n = ?" : "UPDATE attacchi SET dif = dif + ?, nd = nd + 1 WHERE n = ?").bind(pt, n).run();
       await DB.prepare("INSERT INTO rinforzi (x, id, lato, punti) VALUES (?, ?, ?, ?)").bind(n, b.id, lato, pt).run();
       return json({ ok: true, punti: g.punti - pt });
+    }
+    // ---------- paese adottato (23/11) ----------
+    if (request.method === "GET" && via === "sostenitori") {
+      const { results } = await DB.prepare("SELECT paese, COUNT(*) AS n FROM giocatori WHERE paese IS NOT NULL GROUP BY paese ORDER BY n DESC LIMIT 15").all();
+      return json({ sostenitori: results });
+    }
+    if (request.method === "POST" && via === "paese") {
+      const b = await corpo(request);
+      if (!b || !ID_RE.test(String(b.id || ""))) return json({ errore: "richiesta non valida" }, 400);
+      const g = await giocatore(ctx, b.id, false), u = await ultimo(ctx);
+      if (!g) return json({ errore: "giocatore sconosciuto" }, 400);
+      const paese = b.paese == null || b.paese === "" ? null : String(b.paese);
+      if (paese != null && !/^[A-Za-z0-9_-]{1,12}$/.test(paese)) return json({ errore: "paese non valido" }, 400);
+      if (paese === g.paese) return json({ ok: true });
+      if (g.paese && g.paeseDa && Date.now() - g.paeseDa < ADOZ.CAMBIO) return json({ errore: `puoi cambiare paese tra ${Math.ceil((ADOZ.CAMBIO - (Date.now() - g.paeseDa)) / 60e3)} minuti`, attesa: true }, 400);
+      await DB.prepare("UPDATE giocatori SET paese = ?, paeseDa = ?, incassato = ? WHERE id = ?").bind(paese, Date.now(), u ? u.id : null, b.id).run();
+      return json({ ok: true });
     }
     // ---------- acceleratore del tempo (23/11) ----------
     if (via === "accelera") {
