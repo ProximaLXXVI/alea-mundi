@@ -1,0 +1,80 @@
+# Alea Mundi live — lavoro diviso tra Claude Code e Codex
+
+23/11/2026. Riferimenti di design: `W:\progetti\alea-mundi-live-brainstorming.md` e `W:\progetti\alea-mundi-live-interazioni.md` (leggili prima di iniziare).
+Base comune: commit `5656df4` (PR #1, battaglie live più rapide). Commit locali a ogni blocco stabile. **Niente push su `main`, merge, `solo_sito` o reset di stagione senza conferma esplicita di Andrea.**
+
+## Rami
+
+| Chi | Ramo | Parte da |
+| --- | --- | --- |
+| Claude Code | `live/claude` | `5656df4` |
+| Codex | `live/codex` | `5656df4` |
+
+Il merge dei due rami lo fa Claude Code alla fine, dopo le prove.
+
+## Chi tocca cosa (per non pestarsi i piedi)
+
+| Codex — suoi file | Claude Code — suoi file |
+| --- | --- |
+| `js/game.js`, `js/potenze.js` (finali, pressione sul fronte) | `web/js/sito.js` (regia della diretta, dadi, scelta del fronte) |
+| `build/sim*.js`, `build/test-finali.js`, nuovi test di simulazione | `server/episodio.js`, `server/genera.js`, `server/interventi.js` |
+| `web/js/globo.js`, `web/js/rotte.js` (animazioni) | `functions/api/[[path]].js` (voto, coda, coalizioni, lanci a tempo) |
+| `web/js/adesso.js`, `web/js/ui.js`, `web/js/guida.js` (azioni toccando il globo) | nuovi file `web/js/diretta.js`, `web/js/diplomazia.js` |
+
+File condivisi (`web/index.html` per i tag script, `web/js/en.js` per le traduzioni): solo aggiunte in fondo, niente riscritture.
+
+## Compiti di Codex
+
+### A. Finale di stagione (motore + simulazioni)
+
+Dal documento di base, sezione "Come finisce la stagione". Due regole insieme.
+
+1. **Pressione sul fronte.** Nel motore (`js/game.js`, `apply`/`pickFight`): ogni vittoria dell'attaccante sullo stesso confine senza conquista aumenta `state.pressione["a|d"]` (attaccante|difensore). Oltre una soglia lo scontro successivo è uno **sfondamento** (conquista garantita se vince, o bonus forte). Una vittoria difensiva o il sostegno di un alleato la abbassa. La pressione decade se il fronte resta fermo.
+2. **Vittoria per controllo regionale.** Macroregioni (proposta: continenti/subcontinenti, ~8–10). Un impero o una coalizione che tiene la maggioranza in N macroregioni per T turni vince. Si aggiunge ai finali già esistenti (`checkEnd` in `js/potenze.js`: pace, equilibrio, impero, limite 400).
+3. **Soglie scelte con simulazioni** (`build/sim.js`, `build/stagioni.js`): misura quanto spesso il finale nasce dalla partita, quanto dura la fase in cui si può ribaltare, se la difesa ha margine. Scrivi i numeri in `docs/live-finali-simulazioni.md`.
+4. **Funzione esposta per il sito (contratto con Claude):**
+   ```js
+   GD.game.POT.corsaVittoria()  // → [{ o, nome, regioni:[{id,quota}], servono, turniTenuti, turniServono, dove:[idTerritorio] }]
+   state.pressione               // { "a|d": { v: 0..1, sfondamento: bool, r: ultimoRound } }
+   ```
+   `dove` = territori dove intervenire per fermarlo. Claude Code li mostra sul globo e nella diretta.
+5. Finale simulato verificabile: `node build/test-finali.js` deve produrre almeno una stagione chiusa per controllo regionale.
+
+### B. Animazioni sul globo (`web/js/globo.js`, `web/js/rotte.js`)
+
+Riusa gli effetti live che esistono (lancio, scia, impatto, intercettazione, voli presidenziali). Esponi queste funzioni su `window.GD_FX` (Claude Code le chiama dagli stati delle azioni):
+
+```js
+GD_FX.lancio({ id, da, a, parte, arriva, tipo })   // tipo "missile"|"nucleare": scia + conto alla rovescia sul globo fino a arriva (ms epoch)
+GD_FX.esitoLancio(id, "colpito"|"intercettato")    // impatto o intercettazione nel punto giusto
+GD_FX.scudo(o, attivo)                              // anello azzurro attorno al paese o; si illumina in intercettazione
+GD_FX.deviaVolo(idVolo, nuovaMeta)                  // l'aereo cambia rotta, la meta nuova si accende
+GD_FX.inviti(da, [{ o, stato:"attesa"|"si"|"no" }]) // linee tratteggiate; continue per "si", spente per "no"
+GD_FX.unione({ membri:[o], bandiera, nome })        // evidenzia i territori insieme + bandiera comune
+GD_FX.sostegno(a, d, lato)                          // illumina il lato del confine che riceve aiuto
+GD_FX.vista(o|{lat,lon})                            // sposta la camera (per "Segui il lancio" / "Rivedi sul globo")
+```
+
+Tutte idempotenti (richiamarle con lo stesso id aggiorna, non duplica). Devono funzionare su telefono.
+
+### C. Azioni toccando il globo (`web/js/adesso.js`, `web/js/ui.js`)
+
+Toccando un paese, un fronte o una rotta compaiono subito le azioni pertinenti (vedi `alea-mundi-live-interazioni.md`, "Intervenire dal globo"). Prima della conferma: paesi coinvolti, costo in punti gratuiti, effetto atteso; dopo: stato effettivo. Riusa le azioni esistenti in `server/interventi.js` (`TIPI`, `ATTACCHI`) e gli endpoint esistenti (`POST /api/intervento`, `/api/attacco`, `/api/rinforzo`).
+
+Fai un **registro delle azioni** così Claude Code aggiunge le sue (coalizione, patto difensivo, unione, voto sul fronte) senza toccare i tuoi file:
+
+```js
+window.AM_AZIONI.registra({
+  id, gruppo,            // "fronte"|"crisi"|"diplomazia"|"paese"|"rotta"|"missili"
+  quando(ctx),           // ctx = { o, d?, fronte?, volo?, stato } → true se pertinente
+  titolo(ctx), costo(ctx), anteprima(ctx), // anteprima → { coinvolti:[o], effetto:"testo" }
+  bersagli?: { multipli: bool, max },      // selezione di altri paesi sulla mappa
+  conferma(ctx, scelti)  // → Promise<{ stato:"inviata"|"in attesa"|"accettato", ... }>
+});
+```
+
+## Compiti di Claude Code (per sapere cosa arriva)
+
+1. Diretta veloce: 4 battaglie al minuto, dadi che si fermano insieme, due fronti proposti durante il lancio, voto se più spettatori, un intervento che cambia davvero lo scontro successivo (strato veloce sul server/API, stesso esito per tutti).
+2. Coalizione con invito multiplo (Italia → Germania, Francia, Svizzera, Austria), patto difensivo, rafforza i vicini, Proponi unione.
+3. Missili 3 min / testata 6–8 (max 10) dal lancio effettivo, intercettazione, scudi, risoluzione con i browser chiusi; Segui il lancio; al rientro l'esito dell'ultima azione con Rivedi sul globo.
