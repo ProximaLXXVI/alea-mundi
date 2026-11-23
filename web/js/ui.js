@@ -69,7 +69,7 @@
   const INTV = window.GD_INTERVENTI || { TIPI: {}, ATTACCHI: {} };
   // nomi delle icone disegnate (web/js/icone.js)
   const ICONA = { missile: "missile", sostegno: "pugno", crisi: "fuoco", sabotaggio: "bomba", tregua: "colomba", contrabbando: "pacco", denuncia: "occhio", fuga: "giornale", opposizione: "megafono", aiuti: "regalo", mercenari: "elmo", mediazione: "stretta", incidente: "fulmine",
-    piano: "stretta", nucleare: "nucleare", epidemia: "virus", golpe: "medaglia", guerracivile: "esplosione", blocco: "ancora", scudo: "scudo", ispettori: "lente", vaccino: "siringa", ricostruzione: "martello", alleanza: "stretta" };
+    piano: "stretta", nucleare: "nucleare", epidemia: "virus", golpe: "medaglia", guerracivile: "esplosione", blocco: "ancora", scudo: "scudo", ispettori: "lente", vaccino: "siringa", ricostruzione: "martello", alleanza: "stretta", spedizione: "lente" };
   const icona = (k, cls) => { const s = el("span", cls); s.append(ICO(ICONA[k] || "stella")); return s; };
   const NOME = {
     missile: L("Missile", "Missile"), sostegno: L("Sostieni", "Back"), crisi: L("Disordini", "Unrest"), sabotaggio: L("Sabotaggio", "Sabotage"),
@@ -77,6 +77,7 @@
     opposizione: L("Opposizione", "Opposition"), aiuti: L("Aiuti", "Aid"), mercenari: L("Mercenari", "Mercenaries"), mediazione: L("Negoziati", "Talks"), incidente: L("Incidente di confine", "Border incident"),
     nucleare: L("Nucleare", "Nuclear"), epidemia: L("Epidemia", "Epidemic"), golpe: L("Colpo di stato", "Coup"), guerracivile: L("Guerra civile", "Civil war"), blocco: L("Blocco totale", "Total blockade"),
     scudo: L("Scudo antimissile", "Missile shield"), ispettori: L("Ispettori", "Inspectors"), vaccino: L("Vaccino", "Vaccine"), ricostruzione: L("Ricostruzione", "Reconstruction"), alleanza: L("Alleanza imposta", "Forced alliance"),
+    spedizione: L("Spedizione", "Expedition"),
   };
   // azioni raggruppate (Andrea 23/11, analisi del gioco: "24 azioni che si sovrappongono"): 4 gruppi su una pagina, dalla
   // più economica alla più forte. Tolte dalla scelta quelle doppie (mercenari ≈ sostegno, opposizione ≈ disordini,
@@ -89,6 +90,7 @@
     { t: L("Destabilizza", "Destabilise"), s: L("indebolisci un governo da dentro", "weaken a government from within"), c: "male", k: ["crisi", "epidemia", "golpe", "guerracivile"] },
     { t: L("Guerra e pace", "War and peace"), s: L("accendi o spegni un conflitto: decidono i leader", "start or stop a conflict: the leaders decide"), c: "male", k: ["mediazione", "missile", "incidente", "ispettori", "alleanza", "nucleare"] },
     { t: L("Commercio", "Trade"), s: L("rotte, contrabbando e blocchi", "routes, smuggling and blockades"), c: "male", k: ["sabotaggio", "contrabbando", "blocco"] },
+    { t: L("Esplora", "Explore"), s: L("cerca giacimenti: se li trovi guadagni punti", "hunt for deposits: find one and earn points"), c: "bene", k: ["spedizione"] },
   ];
   const MALE = ["missile", "incidente", "crisi", "sabotaggio", "contrabbando", "fuga", "opposizione"];
   const BENE = ["sostegno", "aiuti", "tregua", "mediazione", "mercenari", "denuncia"];
@@ -171,10 +173,11 @@
   const COPPIA = (k) => !ATT(k) && !!(INTV.TIPI[k] && INTV.TIPI[k].due);
   const LIBERA = (k) => COPPIA(k) && !!INTV.TIPI[k].libera; // due paesi qualsiasi (non solo in guerra)
   const ROTTA = (k) => k === "sabotaggio" || k === "denuncia";
+  const TERR = (k) => k === "spedizione"; // si sceglie un territorio, non un impero
   // imperi coinvolti da un bersaglio (capitale, coppia "a|b", tratta commerciale)
   function coinvolti(k, v) {
     const st = G.state;
-    if (ATT(k)) return [st.owner[v]];
+    if (ATT(k) || TERR(k)) return [st.owner[v]];
     if (ROTTA(k)) { const t = ((st.eco && st.eco.r) || []).find((r) => String(r.id) === String(v)); return t ? [st.owner[t.a], st.owner[t.b], t.hn != null ? st.owner[t.hn] : null] : []; }
     return String(v).split("|").map((id) => st.owner[id]);
   }
@@ -185,12 +188,14 @@
     if (DA(k)) return [L("Tocca il paese da cui parte l'attacco", "Tap the country that launches"), L("Ora tocca il bersaglio", "Now tap the target")];
     if (COPPIA(k)) return [L("Tocca il primo paese", "Tap the first country"), L("Ora tocca il secondo paese", "Now tap the second country")];
     if (ROTTA(k)) return [L("Tocca un paese della tratta", "Tap a country on the route")];
+    if (TERR(k)) return [L("Tocca il territorio dove cercare", "Tap the territory to search")];
     return [male ? L("Tocca il paese da colpire", "Tap the country to strike") : L("Tocca il paese da aiutare", "Tap the country to help")];
   }
   // un tocco al passo i (scelti = territori già toccati): null se va bene, altrimenti il motivo
   function valida(k, i, id, scelti) {
     const st = G.state, o = id ? st.owner[id] : null;
     if (o == null) return L("Lì non c'è nessun paese.", "No country there.");
+    if (TERR(k)) return G.cercabili && G.cercabili(id).length ? null : L("Qui la geologia non promette niente di nuovo: prova un altro territorio (vista Risorse).", "Nothing new to find here: try another territory (Resources view).");
     const prima = scelti.length ? st.owner[scelti[0]] : null;
     if (i === 1 && o === prima) return L("Scegli un paese diverso dal primo.", "Pick a different country from the first one.");
     if (DA(k)) return null;
@@ -212,6 +217,7 @@
       return bersagli(k).filter((c) => { const q = coinvolti(k, c.v); return q.includes(x) && q.includes(y); });
     }
     if (ATT(k)) { const id = scelti[0]; return [{ v: id, t: nomeTerr(id), s: "", o }]; }
+    if (TERR(k)) { const id = scelti[0], RI = G.RISORSE || {}; return [{ v: id, t: nomeTerr(id), s: L("si cerca: ", "searching for: ") + G.cercabili(id).map((x) => (RI[x] ? L(RI[x].it, RI[x].en) : x)).join(", "), o }]; }
     return bersagli(k).filter((x) => coinvolti(k, x.v).includes(o));
   }
   let bar = null;

@@ -50,6 +50,9 @@ ok(s === 200, "pronostico salvato");
 let r;
 [s, r] = await api("intervento", { id: Bb, tipo: "sostegno", a: "DEU" });
 ok(s === 200, "intervento accettato: " + (r.errore || r.punti));
+[s, r] = await api("intervento", { id: A, tipo: "spedizione", a: "MLI" });
+const puntiSped = r.punti;
+ok(s === 200, "spedizione in coda: " + (r.errore || r.punti));
 // piano coordinato aperto da C, completato da A
 [s, r] = await api("piano", { id: C, a: "DEU", tipi: ["crisi", "golpe"], quota: 300 });
 ok(s === 200 && r.ok, "piano aperto: " + JSON.stringify(r).slice(0, 120));
@@ -79,14 +82,17 @@ ok(s === 400 && r.attesa, "cambio di paese troppo presto rifiutato");
 
 // turno dopo: FRA +3, eseguiti gli interventi della coda
 const ns = coda.coda.map((x) => x.n);
-U = Object.assign({}, U, { id: "S1E011", round: 11, at: new Date().toISOString(), crescita: { FRA: 3, DEU: -1 }, crescite: { S1E011: { FRA: 3, DEU: -1 } }, interventi: ns });
+U = Object.assign({}, U, { id: "S1E011", round: 11, at: new Date().toISOString(), crescita: { FRA: 3, DEU: -1 }, crescite: { S1E011: { FRA: 3, DEU: -1 } }, interventi: ns, premi: [{ n: coda.coda.find((x) => x.tipo === "spedizione").n, punti: 250 }] });
+const pA0 = (await api("io?id=" + A))[1]; // prima lettura: paga pronostico, interventi e premio
+ok(pA0.punti >= 250 + 100, "spedizione trovata: +250 (punti " + pA0.punti + ")");
+ok(pA0.esito && pA0.esito.giusto, "pronostico giusto: " + JSON.stringify(pA0.esito));
 [s, io] = await api("io?id=" + A);
-ok(io.esito && io.esito.giusto, "pronostico giusto: " + JSON.stringify(io.esito));
+ok(io.punti === pA0.punti, "premi pagati una volta sola");
 const [, ioB] = await api("io?id=" + Bb), [, ioC] = await api("io?id=" + C);
 ok(ioB.adozione && ioB.adozione.dividendo === 45, "dividendo del paese adottato (ITA nell'impero FRA, +3): " + (ioB.adozione && ioB.adozione.dividendo));
 ok(ioB.adozione && ioB.adozione.nuove.includes("conquiste"), "missione conquiste fatta: " + (ioB.adozione && ioB.adozione.nuove));
 console.log(`     influenza: A ${io.influenza} · B ${ioB.influenza} · C ${ioC.influenza}`);
-ok(io.influenza === 10 + 4, "A: pronostico giusto 10 + quota del piano 4 = " + io.influenza);
+ok(io.influenza === 10 + 4 + 5 + 8, "A: pronostico 10 + piano 4 + spedizione eseguita 5 e trovata 8 = " + io.influenza);
 ok(ioB.influenza === 5 + 3 + 3 * ioB.adozione.nuove.length, "B: intervento 5 + acceleratore 3 + missioni = " + ioB.influenza);
 ok(ioC.influenza === 4 + 3, "C: piano 4 + acceleratore 3 = " + ioC.influenza);
 [, r] = await api("classifica");

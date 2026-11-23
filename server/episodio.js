@@ -144,7 +144,7 @@ async function main() {
   // i round si giocano con lo stesso codice della modalità libera del sito (server/genera.js)
   const coda = await leggiCoda();
   const attacchi = await leggiAttacchi(G.state.round);
-  let fatti = { eseguiti: [], scartati: [] }, impatti = { eventi: [], risolti: [] };
+  let fatti = { eseguiti: [], scartati: [], premi: [] }, impatti = { eventi: [], risolti: [] };
   const { inizio, passi, round, fine: fineG } = genera(G, P, ROUND, { pre: () => {
     fatti = INT.applica(G, coda);
     impatti = INT.risolviAttacchi(G, attacchi);
@@ -168,7 +168,7 @@ async function main() {
   const fine = fineG;
   const episodio = {
     v: VERSIONE, id, stagione: partita.stagione, episodio: partita.episodio, at: ora.toISOString(), live: LIVE || undefined,
-    round, inizio, passi, classifica: classifica(G), fine, interventi: fatti.eseguiti, scartati: fatti.scartati, attacchi: impatti.risolti,
+    round, inizio, passi, classifica: classifica(G), fine, interventi: fatti.eseguiti, scartati: fatti.scartati, premi: fatti.premi || [], attacchi: impatti.risolti,
     viaggi: viaggi.length ? viaggi : undefined,
   };
   if (LIVE) orari(passi);

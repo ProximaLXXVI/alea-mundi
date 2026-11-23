@@ -27,6 +27,8 @@
     ricostruzione: { costo: 900, bonus: 1, m: 1.3, round: 10, it: "Piano di ricostruzione: forza +30% e stabilità per 10 round", en: "Reconstruction plan: strength +30% and stability for 10 rounds" },
     guerracivile: { costo: 800, bonus: 1, male: 1, it: "Guerra civile: l'impero si spacca in due", en: "Civil war: the empire splits in two" },
     alleanza: { costo: 700, bonus: 1, due: 1, libera: 1, it: "Alleanza imposta tra due imperi a tua scelta (se erano in guerra, la guerra finisce)", en: "Forced alliance between two empires of your choice (ending any war between them)" },
+    // 23/11 (feedback di Manuel: "missioni per estrarre risorse mentre aspetti"): si sceglie un territorio sul globo
+    spedizione: { costo: 100, premio: 250, it: "Spedizione: cerca un giacimento in un territorio (55% se la geologia è adatta). Se lo trova: +250 punti e la risorsa resta al paese", en: "Expedition: search a territory for a deposit (55% if the geology fits). If found: +250 points and the resource stays with the country" },
     blocco: { costo: 400, bonus: 1, male: 1, round: 5, it: "Blocco totale: chiuse tutte le tratte dell'impero per 5 round", en: "Total blockade: all the empire's trade routes closed for 5 rounds" },
     scudo: { costo: 800, bonus: 1, round: 10, it: "Scudo antimissile: missili e testate su questo impero quasi sempre intercettati per 10 round", en: "Missile shield: missiles and warheads on this empire almost always intercepted for 10 rounds" },
     ispettori: { costo: 600, bonus: 1, round: 10, it: "Ispettori internazionali: per 10 round questo impero non può lanciare testate nucleari", en: "International inspectors: for 10 rounds this empire cannot launch nuclear warheads" },
@@ -85,7 +87,7 @@
   // applica la coda (in ordine di arrivo) allo stato del motore. Restituisce gli eventi da mandare in onda, gli interventi
   // eseguiti e quelli scartati (bersaglio non più valido: i punti tornano). Quelli oltre i limiti restano in coda.
   function applica(G, coda) {
-    const st = G.state, own = st.owner, r = st.round, eventi = [], eseguiti = [], scartati = [], colpiti = {};
+    const st = G.state, own = st.owner, r = st.round, eventi = [], eseguiti = [], scartati = [], colpiti = {}, premi = [];
     const pre = "Intervento degli spettatori: ";
     let inPiano = false; // azione di un piano coordinato: niente limite per impero
     const pieno = (o) => !inPiano && (colpiti[o] || 0) >= MAX_BERSAGLIO;
@@ -102,6 +104,14 @@
       const T = TIPI[iv.tipo];
       let o = null, ev = null, aspetta = false;
       if (!T) { /* tipo sconosciuto: scartato */ }
+      else if (iv.tipo === "spedizione") {
+        o = own[iv.a];
+        if (o != null && G.cercabili && G.cercabili(iv.a).length) {
+          const k = G.prospezione(iv.a), IN = G.prep("in", G.origName(iv.a));
+          if (k) { const t = G.testoScoperta(iv.a, k); ev = { type: "scoperta", o, ids: [iv.a], text: `Spedizione degli spettatori. ${t}` }; if (G.chron) G.chron(o, t, "scoperta"); premi.push({ n: iv.n, punti: T.premio }); }
+          else ev = { type: "viewer", o, ids: [iv.a], minor: true, text: `Spedizione degli spettatori ${IN}: niente di utile, si torna a mani vuote` };
+        }
+      }
       else if (iv.tipo === "sostegno" || iv.tipo === "crisi") {
         o = own[iv.a];
         if (o != null && pieno(o)) aspetta = true;
@@ -292,7 +302,7 @@
       const nomi = p.tipi.map((t) => BREVE[t] || t).join(", ");
       eventi.push({ type: "viewer", o: p.o, ids: G.ownedBy(p.o), text: fav ? `Piano coordinato degli spettatori a favore ${G.pa ? G.pa("di", G.name(p.o)) : "di " + G.name(p.o)} (${nomi}): stabilità +${d}` : `Piano coordinato degli spettatori contro ${G.sog ? G.sog(G.name(p.o)) : G.name(p.o)} (${nomi}): il governo vacilla, stabilità −${d}` });
     }
-    return { eventi, eseguiti, scartati };
+    return { eventi, eseguiti, scartati, premi };
   }
   // ---- azioni a tempo (Andrea 16/11): partono subito, colpiscono dopo alcuni turni; nel frattempo chiunque spende punti
   // per la difesa o per rinforzare l'attacco. All'impatto: probabilità = attacco / (attacco + difesa), poi la fortuna.

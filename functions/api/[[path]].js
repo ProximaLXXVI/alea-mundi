@@ -261,10 +261,16 @@ async function segnaEseguiti(DB, u) {
     }
   }
   const ns = (Array.isArray(u.interventi) ? u.interventi : []).filter((x) => Number.isInteger(x)).slice(0, 40);
-  if (ns.length) {
-    const { results: chi } = await DB.prepare(`SELECT id, COUNT(*) AS c FROM interventi WHERE stato = 'coda' AND piano IS NULL AND ep <> ? AND n IN (${ns.map(() => "?").join(",")}) GROUP BY id`).bind(u.id, ...ns).all();
-    const ch = await DB.prepare(`UPDATE interventi SET stato = 'eseguito' WHERE stato = 'coda' AND ep <> ? AND n IN (${ns.map(() => "?").join(",")})`).bind(u.id, ...ns).run();
-    if (ch.meta && ch.meta.changes) for (const c of chi || []) await influenza(DB, c.id, c.c * INFL.ESEGUITO);
+  // eseguiti uno per uno (una volta sola): influenza a chi l'ha messo in coda (non ai pezzi dei piani, contano alla
+  // partenza del piano); spedizione andata a segno: premio (u.premi) e influenza in più
+  const premi = new Map((Array.isArray(u.premi) ? u.premi : []).filter((p) => p && Number.isInteger(p.n) && Number.isInteger(p.punti) && p.punti > 0 && p.punti <= 1000).map((p) => [p.n, p.punti]));
+  for (const n of ns) {
+    const iv = await DB.prepare("SELECT id, piano FROM interventi WHERE n = ? AND stato = 'coda' AND ep <> ?").bind(n, u.id).first();
+    if (!iv) continue;
+    const ch = await DB.prepare("UPDATE interventi SET stato = 'eseguito' WHERE n = ? AND stato = 'coda'").bind(n).run();
+    if (!(ch.meta && ch.meta.changes)) continue;
+    if (!iv.piano) await influenza(DB, iv.id, INFL.ESEGUITO);
+    if (premi.has(n)) { await DB.prepare("UPDATE giocatori SET punti = punti + ? WHERE id = ?").bind(premi.get(n), iv.id).run(); await influenza(DB, iv.id, INFL.COLPITO); }
   }
   // scartati (bersaglio non più valido): i punti tornano a chi li aveva spesi, una volta sola
   for (const n of (Array.isArray(u.scartati) ? u.scartati : []).filter((x) => Number.isInteger(x)).slice(0, 20)) {

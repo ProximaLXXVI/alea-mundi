@@ -98,6 +98,25 @@
       }
       return null;
     },
+    // spedizioni degli spettatori (Andrea 23/11, feedback di Manuel: "missioni per estrarre risorse"): in un territorio
+    // con la geologia adatta (DOVE) si cerca una risorsa che non c'è ancora; 55% di trovarla
+    cercabili(id) { const m = META[id]; if (!m || this.state.owner[id] == null) return []; return Object.keys(DOVE).filter((k) => DOVE[k].includes(m.sub || m.subregion) && !this.risorse(id).includes(k)); },
+    prospezione(id) {
+      const c = this.cercabili(id);
+      if (!c.length || Math.random() >= 0.55) return null;
+      const k = c[rnd(c.length)], st = this.state;
+      st.ris = st.ris || {};
+      (st.ris[id] = st.ris[id] || []).push(k);
+      return k;
+    },
+    testoScoperta(id, k) {
+      const nome = this.origName(id), IN = this.prep("in", nome);
+      return k === "acqua" ? `Scoperta ${IN}: un'enorme falda di acqua dolce`
+        : k === "minerali" ? `Scoperta ${IN}: un giacimento di terre rare e litio`
+        : k === "cereali" ? `${nome}: una nuova rete di irrigazione trasforma le campagne, raccolti record di grano`
+        : k === "uranio" ? `Scoperta ${IN}: una miniera di uranio`
+        : `Scoperta ${IN}: un nuovo giacimento di ${TIPI[k].it}`;
+    },
     // a fine turno: a volte (4%) si scopre un giacimento nuovo in un territorio adatto
     rollRisorse(ev) {
       const st = this.state, own = st.owner;

@@ -429,6 +429,9 @@
     "portano in orbita una stazione spaziale": "porta in orbita una stazione spaziale", "costruiscono una base sulla Luna": "costruisce una base sulla Luna", "accendono il primo reattore a fusione": "accende il primo reattore a fusione" };
   const TECRE = [...Object.keys(TEC), ...Object.keys(TECP)].map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
   rule(`(Primo al mondo: )?(?:il |lo |la |l'|i |gli |le |Il |Lo |La |L'|I |Gli |Le )?(.+?) (${TECRE})`, (m) => { m = [m[0], m[2], m[3], m[1]]; const p = P(m[1]); const v = TEC[m[2]] || TEC[TECP[m[2]]]; return `${m[3] ? "First in the world: " : ""}${m[3] ? p : p.charAt(0).toUpperCase() + p.slice(1)} ${TECP[m[2]] ? v.replace(/^(\w+)s\b/, "$1").replace(/\bits\b/, "their") : v}`; });
+  // spedizioni degli spettatori (23/11)
+  rule(`Spedizione degli spettatori\\. (.+)`, (m) => `Viewers' expedition. ${frase(m[1]) || m[1]}`);
+  rule(`Spedizione degli spettatori (?:in |nel |nella |nello |nei |negli |nelle |nell')(.+?): niente di utile, si torna a mani vuote`, (m) => `Viewers' expedition to ${P(m[1])}: nothing useful, back empty-handed`);
   // piani coordinati degli spettatori (server/interventi.js)
   rule(`Piano coordinato degli spettatori a favore (?:di |del |della |dello |dei |degli |delle |dell')(.+?) \((.+)\): stabilità \+(\d+)`, (m) => `Viewers' coordinated plan for ${P(m[1])} (${m[2].split(", ").map((x) => ({ sostegno: "support", ricostruzione: "reconstruction", "scudo antimissile": "missile shield", ispettori: "inspectors" }[x] || x)).join(", ")}): stability +${m[3]}`);
   rule(`Piano coordinato degli spettatori contro (.+?) \((.+)\): il governo vacilla, stabilità −(\d+)`, (m) => `Viewers' coordinated plan against ${P(m[1])} (${m[2].split(", ").map((x) => ({ disordini: "unrest", epidemia: "epidemic", "colpo di stato": "coup", "guerra civile": "civil war", "blocco totale": "total blockade" }[x] || x)).join(", ")}): the government wobbles, stability −${m[3]}`);

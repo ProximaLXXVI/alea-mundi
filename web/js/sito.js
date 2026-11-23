@@ -1343,6 +1343,7 @@
       else if (tipo === "guerracivile") out = tutti().filter(([id]) => (cnt[st.owner[id]] || 0) >= 4);
       else if (tipo === "blocco") out = tutti().filter(([id]) => ((st.eco && st.eco.r) || []).some((t) => t.k !== "nero" && (st.owner[t.a] === st.owner[id] || st.owner[t.b] === st.owner[id])));
       else if (tipo === "sabotaggio") out = ((st.eco && st.eco.r) || []).filter((t) => t.k !== "nero" && G.routeLive(t) && G.routeState(t) === "ok").sort((a, b) => b.v - a.v).map((t) => [String(t.id), `${G.routeName(t)} · ${t.v} ${MLD}`]);
+      else if (tipo === "spedizione") out = Object.keys(st.owner).filter((id) => G.cercabili && G.cercabili(id).length).map((id) => [id, `${G.origName(id)} · ${G.cercabili(id).map((k) => (EN ? G.RISORSE[k].en : G.RISORSE[k].it)).join(", ")}`]).sort((a, b) => a[1].localeCompare(b[1], LOC));
       else if (tipo === "denuncia") out = ((st.eco && st.eco.r) || []).filter((t) => t.k === "nero" && G.routeLive(t)).map((t) => [String(t.id), `${G.routeName(t)} ${L("via", "via")} ${G.name(t.hn)}`]);
       else if (tipo === "fuga") out = Object.keys(st.lead || {}).filter((o) => st.lead[o].c === "conq" && (cnt[o] || 0) >= 6).map((o) => [G.capital(o), `${G.name(o)} · ${st.lead[o].n}`]);
       else if (tipo === "aiuti") out = G.owners().filter((o) => (st.mods[o] || []).some((m) => m.m < 1 && !/spettatori|fomentati/i.test(m.label))).map((o) => [G.capital(o), `${G.name(o)} · ${(st.mods[o].find((m) => m.m < 1) || {}).label || ""}`]);
