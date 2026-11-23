@@ -49,6 +49,7 @@
     luna: L("fa atterrare astronauti sulla Luna", "lands astronauts on the Moon"),
     fusione: L("collega alla rete il primo reattore a fusione", "connects its first fusion reactor to the grid"),
   };
+  const PLUR = { inaugura: "inaugurano", apre: "aprono", mette: "mettono", accende: "accendono", porta: "portano", completa: "completano", manda: "mandano", fa: "fanno", collega: "collegano" };
   const MALATTIE = EN ? ["malaria", "tuberculosis", "Alzheimer's disease", "dengue fever", "a rare childhood cancer", "cystic fibrosis", "HIV", "yellow fever", "drug-resistant flu"] : ["la malaria", "la tubercolosi", "l'Alzheimer", "la dengue", "un raro tumore infantile", "la fibrosi cistica", "l'HIV", "la febbre gialla", "l'influenza resistente ai farmaci"];
   const CURE = EN ? ["an experimental vaccine", "a gene therapy", "a new drug", "a one-dose cure"] : ["un vaccino sperimentale", "una terapia genica", "un nuovo farmaco", "una cura in una sola dose"];
   const ARCHEO = EN ? ["the ruins of an ancient city", "a royal tomb intact for three thousand years", "a sunken ship full of treasures", "a lost library of manuscripts"] : ["le rovine di una città antica", "una tomba reale intatta da tremila anni", "una nave affondata piena di tesori", "una biblioteca perduta di manoscritti"];
@@ -73,7 +74,7 @@
     if (TE) {
       const av = grandi.map((o) => ({ o, l: TE.livello(o) })).sort((a, b) => b.l - a.l).slice(0, 6);
       const x = pick(av), fatte = TE.di(x.o).filter((t) => t.fatto && TECNO[t.k]), t = fatte[fatte.length - 1];
-      if (t) out.push({ k: ["stazione", "luna", "satelliti", "gps"].includes(t.k) ? "spazio" : "scienza", o: x.o, t: `${cap(nomeO(x.o))} ${TECNO[t.k]}.` });
+      if (t) out.push({ k: ["stazione", "luna", "satelliti", "gps"].includes(t.k) ? "spazio" : "scienza", o: x.o, t: `${cap(SOG(x.o))} ${EN ? TECNO[t.k] : VB(x.o, TECNO[t.k], TECNO[t.k].replace(/^(\S+)/, (w) => PLUR[w] || w))}.` });
     }
     // salute: un'epidemia vera in corso, altrimenti una scoperta medica
     const malati = imperi.filter((o) => ((st.mods && st.mods[o]) || []).some((m) => m.until >= r && /epidemia/i.test(m.label || "")));
@@ -86,18 +87,21 @@
     if (G.tradeOf && st.eco && st.eco.r) {
       const top = grandi.map((o) => ({ o, v: G.tradeOf(o) })).sort((a, b) => b.v - a.v)[0];
       const chiuse = st.eco.r.filter((t) => G.routeState && G.routeState(t) !== "ok").length, su = rnd() < 0.55;
-      if (top && top.v > 0) out.push({ k: "economia", o: top.o, t: L(`Mercati ${su ? "in rialzo" : "in calo"}: ${G.name(top.o)} resta la prima potenza commerciale del mondo${chiuse ? `, mentre ${chiuse} rotte sono ferme per guerre e tempeste` : ""}.`, `Markets ${su ? "up" : "down"}: ${nomeO(top.o)} remains the world's leading trading power${chiuse ? `, while ${chiuse} routes are halted by wars and storms` : ""}.`) });
+      if (top && top.v > 0) out.push({ k: "economia", o: top.o, t: L(`Mercati ${su ? "in rialzo" : "in calo"}: ${SOG(top.o)} ${VB(top.o, "resta", "restano")} la prima potenza commerciale del mondo${chiuse ? `, mentre ${chiuse} rotte sono ferme per guerre e tempeste` : ""}.`, `Markets ${su ? "up" : "down"}: ${nomeO(top.o)} remains the world's leading trading power${chiuse ? `, while ${chiuse} routes are halted by wars and storms` : ""}.`) });
     }
     // cultura e sport: feste, Olimpiadi, Mondiali veri; altrimenti una scoperta o un trofeo inventati
     const SI = window.GD_SIMBOLI && window.GD_SIMBOLI.stato ? window.GD_SIMBOLI.stato() : null;
     const festa = SI && SI.feste && SI.feste.find((f) => f.o != null);
     if (festa) out.push({ k: /olimp/i.test(festa.it) ? "sport" : "cultura", o: festa.o, t: L(`${festa.it}: festa grande ${G.pa ? G.pa("in", G.name(festa.o)) : "in " + G.name(festa.o)}, migliaia di persone in piazza.`, `${festa.en}: big celebrations in ${nomeO(festa.o)}, thousands in the streets.`) });
     else if (rnd() < 0.5) { const o = pick(grandi); out.push({ k: "archeo", o, t: L(`Scoperta ${G.pa ? G.pa("in", G.name(o)) : "in " + G.name(o)}: gli archeologi riportano alla luce ${pick(ARCHEO)}.`, `Discovery in ${nomeO(o)}: archaeologists unearth ${pick(ARCHEO)}.`) }); }
-    else { const o = pick(grandi); out.push({ k: "sport", o, t: L(`Sport: ${G.name(o)} vince ${pick(SPORT)}.`, `Sport: ${nomeO(o)} wins ${pick(SPORT)}.`) }); }
-    if (rnd() < 0.6) { const o = pick(grandi); out.push({ k: "ambiente", o, t: L(`Ambiente: ${G.name(o)} annuncia ${pick(AMB)}.`, `Environment: ${nomeO(o)} announces ${pick(AMB)}.`) }); }
+    else { const o = pick(grandi); out.push({ k: "sport", o, t: L(`Sport: ${SOG(o)} ${VB(o, "vince", "vincono")} ${pick(SPORT)}.`, `Sport: ${nomeO(o)} wins ${pick(SPORT)}.`) }); }
+    if (rnd() < 0.6) { const o = pick(grandi); out.push({ k: "ambiente", o, t: L(`Ambiente: ${SOG(o)} ${VB(o, "annuncia", "annunciano")} ${pick(AMB)}.`, `Environment: ${nomeO(o)} announces ${pick(AMB)}.`) }); }
     return out;
   }
   const cap = (x) => (x ? x.charAt(0).toUpperCase() + x.slice(1) : x);
+  // soggetto con l'articolo e il verbo accordato ("la Germania vince", "gli Stati Uniti vincono")
+  const SOG = (o) => (EN ? nomeO(o) : G.sog ? G.sog(G.name(o)) : G.name(o));
+  const VB = (o, s, p) => (!EN && G.plur && G.plur(G.name(o)) ? p : s);
 
   // ---------- notizie dell'edizione ----------
   function servizi() {
@@ -135,8 +139,9 @@
     const ord = chron.map((c, i) => ({ c, p: (PESO[c.k] || 1) * 10 + c.r + i / 1000 })).sort((a, b) => b.p - a.p).map((x) => x.c);
     const visti = new Set(), dure = [], buone = [];
     for (const c of ord) {
-      const chiave = c.k + "|" + c.o;
-      if (visti.has(chiave) || visti.has("o|" + c.o)) continue;
+      const chiave = c.k + "|" + c.o, simile = c.k + "|" + String(c.t || "").slice(0, 40);
+      if (visti.has(chiave) || visti.has("o|" + c.o) || visti.has(simile)) continue;
+      visti.add(simile);
       const n = { k: c.k, o: c.o, t: T(c.t), r: c.r };
       if (DURE.has(c.k)) { if (dure.length < 3) { dure.push(n); visti.add(chiave); visti.add("o|" + c.o); } }
       else if (buone.length < 2) { buone.push(n); visti.add(chiave); }
@@ -190,8 +195,19 @@
   }
   function frasi(t) { return pulisci(t).split(/(?<=[.!?;:])\s+/).map((x) => x.trim()).filter(Boolean); }
   let lettura = 0;
-  function parla(testo, fatto) {
+  function parla(testo, fatto, mp3) {
     const ms = Math.max(4200, testo.length * 62), mia = ++lettura;
+    if (aud) aud.pause();
+    if (voce && mp3 && aud) {
+      // voce neurale preparata dal server; se l'audio non parte, voce del dispositivo
+      let finito = false; const fine = () => { if (finito || mia !== lettura) return; finito = true; clearTimeout(sic); setTimeout(fatto, 550); };
+      const sic = setTimeout(fine, ms + 15000);
+      aud.onended = fine;
+      aud.onerror = () => { if (finito || mia !== lettura) return; finito = true; clearTimeout(sic); parla(testo, fatto); };
+      aud.src = mp3; aud.currentTime = 0;
+      const pr = aud.play(); if (pr && pr.catch) pr.catch(() => { if (finito || mia !== lettura) return; finito = true; clearTimeout(sic); parla(testo, fatto); });
+      return sic;
+    }
     if (!voce || !SS || !window.SpeechSynthesisUtterance || !testo) return setTimeout(fatto, testo ? ms : 2600);
     try {
       SS.cancel();
@@ -240,9 +256,9 @@
     const ctl = el("div", "tgctl");
     const bt = (ico, lab, fn) => { const b = el("button"); b.type = "button"; b.append(ICO(ico)); b.setAttribute("aria-label", lab); b.title = lab; b.onclick = fn; ctl.append(b); return b; };
     bt("avanti", L("Notizia precedente", "Previous story"), () => vai(i - 1)).classList.add("indietro");
-    Q.bp = bt("pausa", L("Pausa", "Pause"), () => { pausa = !pausa; Q.bp.replaceChildren(ICO(pausa ? "play" : "pausa")); if (pausa) { clearTimeout(timer); if (SS) SS.cancel(); } else vai(i); });
+    Q.bp = bt("pausa", L("Pausa", "Pause"), () => { pausa = !pausa; Q.bp.replaceChildren(ICO(pausa ? "play" : "pausa")); if (pausa) { clearTimeout(timer); lettura++; if (SS) SS.cancel(); if (aud) aud.pause(); } else vai(i); });
     bt("avanti", L("Notizia successiva", "Next story"), () => vai(i + 1));
-    Q.bv = bt(voce ? "megafono" : "chiudi", L("Voce", "Voice"), () => { voce = !voce; try { localStorage.setItem("alea.tg.voce", voce ? "1" : "0"); } catch (e) { /* niente */ } Q.bv.replaceChildren(ICO(voce ? "megafono" : "chiudi")); Q.bv.classList.toggle("spento", !voce); if (!voce && SS) SS.cancel(); });
+    Q.bv = bt(voce ? "megafono" : "chiudi", L("Voce", "Voice"), () => { voce = !voce; try { localStorage.setItem("alea.tg.voce", voce ? "1" : "0"); } catch (e) { /* niente */ } Q.bv.replaceChildren(ICO(voce ? "megafono" : "chiudi")); Q.bv.classList.toggle("spento", !voce); if (!voce) { if (SS) SS.cancel(); if (aud) aud.pause(); } });
     Q.bv.classList.toggle("spento", !voce);
     bt("chiudi", L("Chiudi il TG", "Close the news"), chiudi).classList.add("x");
     ov.append(tv, ctl);
@@ -263,7 +279,7 @@
     Q.dove.append(el("span", null, f && f.nome ? f.nome : nomeO(v.o)));
   }
   function vai(n) {
-    clearTimeout(timer); if (SS) SS.cancel();
+    clearTimeout(timer); lettura++; if (SS) SS.cancel(); if (aud) aud.pause();
     if (n < 0) n = 0;
     if (n >= voci.length) return chiudi();
     i = n;
@@ -275,33 +291,55 @@
     finestra(v.tipo === "servizio" ? v : null);
     if (v.tipo === "sigla") sigla();
     if (pausa) return;
-    timer = parla(v.voce || v.titolo || "", () => { if (!pausa && !ov.classList.contains("hidden")) vai(i + 1); });
+    timer = parla(v.voce || v.titolo || "", () => { if (!pausa && !ov.classList.contains("hidden")) vai(i + 1); }, v.mp3);
   }
-  function apri() {
+  // copione dell'edizione (anche per build/tg-audio.js, che lo legge da un browser senza schermo e ne fa l'audio)
+  function copione() {
+    const s = servizi(), k = (G.state && G.state.round) % 2 ? "tg-1" : "tg-0";
+    const v = [{ tipo: "sigla", cat: "", titolo: "", voce: "" }];
+    const ap = L("Benvenuti al TG di Alea Mundi. Ecco le notizie dal mondo.", "Welcome to Alea Mundi News. Here is the news from around the world.");
+    v.push({ tipo: "apertura", cat: L("IN STUDIO", "IN THE STUDIO"), titolo: ap, voce: ap });
+    if (!s.length) { const q = L("Una giornata tranquilla: nessuna notizia importante nel mondo.", "A quiet day: no major news around the world."); v.push({ tipo: "apertura", cat: L("IN STUDIO", "IN THE STUDIO"), titolo: q, voce: q }); }
+    for (const n of s) v.push({ tipo: "servizio", o: n.o, id: n.id, cat: CAT[n.k] || L("DAL MONDO", "WORLD"), rosso: ["attentato", "leak", "nucleare", "attacco", "war", "elim", "coup", "civil"].includes(n.k), titolo: n.t, voce: pulisci(n.t) });
+    const ch = L("È tutto. Grazie per averci seguito, alla prossima edizione.", "That's all. Thank you for watching, see you at the next edition.");
+    v.push({ tipo: "chiusura", cat: L("IN STUDIO", "IN THE STUDIO"), titolo: ch, voce: ch });
+    const r = (G.state && G.state.round) || 0, altre = (G.state.chron || []).filter((c) => c.r >= r - 6).slice(-14).reverse().map((c) => T(c.t));
+    return { round: r, lang: LANG, genere: k === "tg-1" ? "m" : "f", voci: v, tick: altre };
+  }
+  // edizione con le voci neurali (Andrea 23/11: "voce più realistica"): preparata dal server dopo ogni turno
+  // (build/tg-audio.js: tg/edizione-it.json + un mp3 per notizia); se manca si usa la voce del dispositivo
+  async function edizione() {
+    try {
+      const r = await fetch(`tg/edizione-${LANG}.json`, { cache: "no-store" });
+      if (!r.ok) return null;
+      const e = await r.json();
+      return e && Array.isArray(e.voci) && e.voci.length ? e : null;
+    } catch (err) { return null; }
+  }
+  let aud = null;
+  async function apri() {
     if (!ov) costruisci();
-    const s = servizi(), y = anno(), m = MESI[mese()], ora = new Date();
+    const y = anno(), m = MESI[mese()], ora = new Date();
     const ed = `${String(ora.getHours()).padStart(2, "0")}:${ora.getMinutes() < 30 ? "00" : "30"}`;
     Q.ed.textContent = L(`Edizione delle ${ed} · ${m} ${y}`, `${ed} edition · ${m} ${y}`);
     const F = window.GD_FOTO || {};
-    let k = (G.state && G.state.round) % 2 ? "tg-1" : "tg-0";
-    genere = k === "tg-1" ? "m" : "f";
-    // iPhone: la voce parte solo se la prima frase nasce dal tocco: una frase vuota subito, poi le voci
+    // iPhone: audio e voce partono solo se nascono dal tocco: si sbloccano subito, poi si carica l'edizione
     if (voce && SS && window.SpeechSynthesisUtterance) { try { const u = new SpeechSynthesisUtterance(" "); u.volume = 0; SS.speak(u); } catch (e) { /* niente */ } }
-    // conduttore = genere della voce che si sentirà davvero (Andrea 23/11: "voce femminile con avatar maschile"): molti
-    // dispositivi hanno solo voci femminili in italiano (Google italiano, Elsa): allora in studio c'è la conduttrice
-    const studio = () => { Q.studio.src = F[k] ? "img/capitali/" + F[k].f : F["tg-0"] ? "img/capitali/" + F["tg-0"].f : ""; };
-    studio();
-    voci = [{ tipo: "sigla", cat: "", titolo: "", voce: "" }];
-    voci.push({ tipo: "apertura", cat: L("IN STUDIO", "IN THE STUDIO"), titolo: L(`Buonasera. Ecco le notizie dal mondo, ${m} ${y}.`, `Good evening. Here is the world news, ${m} ${y}.`), voce: L(`Buonasera, questo è il TG di Alea Mundi. Ecco le notizie dal mondo, ${m} ${y}.`, `Good evening, this is Alea Mundi News. Here is the world news, ${m} ${y}.`) });
-    if (!s.length) voci.push({ tipo: "apertura", cat: L("IN STUDIO", "IN THE STUDIO"), titolo: L("Una giornata tranquilla: nessuna notizia importante nel mondo.", "A quiet day: no major news around the world.") });
-    for (const n of s) voci.push({ tipo: "servizio", o: n.o, id: n.id, cat: CAT[n.k] || L("DAL MONDO", "WORLD"), rosso: ["attentato", "leak", "nucleare", "attacco", "war", "elim", "coup", "civil"].includes(n.k), titolo: n.t, voce: n.t });
-    voci.push({ tipo: "chiusura", cat: L("IN STUDIO", "IN THE STUDIO"), titolo: L("È tutto. Grazie per averci seguito, alla prossima edizione.", "That's all. Thank you for watching, see you at the next edition."), voce: L("È tutto. Grazie per averci seguito, alla prossima edizione.", "That's all. Thank you for watching, see you at the next edition.") });
-    // notizie che scorrono: tutte le altre della cronaca recente
-    const r = (G.state && G.state.round) || 0, altre = (G.state.chron || []).filter((c) => c.r >= r - 6).slice(-14).reverse().map((c) => T(c.t));
-    Q.tickIn.textContent = (altre.length ? altre : [L("Nessun'altra notizia", "No other news")]).join("   •   ");
-    Q.tickIn.style.animationDuration = Math.max(25, Q.tickIn.textContent.length / 6) + "s";
+    if (!aud) aud = new Audio();
+    try { aud.muted = true; aud.play().catch(() => {}); aud.pause(); aud.muted = false; } catch (e) { /* niente */ }
     pausa = false; Q.bp.replaceChildren(ICO("pausa"));
     ov.classList.remove("hidden");
+    const neu = await edizione();
+    const c = neu || copione();
+    let k = c.genere === "m" ? "tg-1" : "tg-0";
+    genere = c.genere;
+    const studio = () => { Q.studio.src = F[k] ? "img/capitali/" + F[k].f : F["tg-0"] ? "img/capitali/" + F["tg-0"].f : ""; };
+    studio();
+    voci = c.voci;
+    Q.tickIn.textContent = (c.tick && c.tick.length ? c.tick : [L("Nessun'altra notizia", "No other news")]).join("   •   ");
+    Q.tickIn.style.animationDuration = Math.max(25, Q.tickIn.textContent.length / 6) + "s";
+    if (neu) return vai(0); // voce neurale: conduttore e voce coincidono già
+    // voce del dispositivo: conduttore = genere della voce che si sentirà davvero (molti hanno solo voci femminili)
     caricaVoci().then(() => {
       if (voce) {
         const v = sceltaVoce(), n = v ? v.name || "" : "";
@@ -311,7 +349,7 @@
       vai(0);
     });
   }
-  function chiudi() { clearTimeout(timer); if (SS) SS.cancel(); if (ov) ov.classList.add("hidden"); }
+  function chiudi() { clearTimeout(timer); lettura++; if (SS) SS.cancel(); if (aud) aud.pause(); if (ov) ov.classList.add("hidden"); }
 
   // pulsante "TG" sopra le ultime notizie
   const b = el("button", "cub tgb hidden"); b.type = "button"; b.id = "bTg"; b.setAttribute("aria-haspopup", "dialog");
@@ -322,5 +360,5 @@
     const intro = document.getElementById("intro"), cu = document.getElementById("bCu");
     b.classList.toggle("hidden", !G.state || (intro && !intro.classList.contains("hidden")) || !cu || cu.classList.contains("hidden"));
   }, 700);
-  window.GD_TG = { apri, chiudi };
+  window.GD_TG = { apri, chiudi, copione };
 })();
