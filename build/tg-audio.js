@@ -3,10 +3,23 @@
 // (window.GD_TG.copione(), lo stesso codice che usa il sito) in italiano e in inglese e fa un mp3 per notizia con
 // edge-tts (pip install edge-tts; il pacchetto segue i cambi di Microsoft). Scrive dist/tg/edizione-it.json e -en.json.
 // Se qualcosa va storto non blocca la pubblicazione: il sito usa la voce del dispositivo.
-// Uso: node build/tg-audio.js   (dopo node build/web-build.js; CHROME=percorso di Chrome se non è quello standard)
+// Ogni 4 turni (2 ore: i minuti di GitHub Actions sono contati, il TG racconta gli ultimi 4 turni): l'edizione resta nel
+// ramo dati (dati/tg) e web-build.js la rimette online a ogni turno.
+// Uso: node build/tg-audio.js --dati dati [--scaduto]   (dopo node build/web-build.js; CHROME=percorso di Chrome)
+//   --scaduto: non fa niente, esce con 0 se serve un'edizione nuova (mancante o di 4+ turni fa), altrimenti con 1
 const http = require("http"), fs = require("fs"), path = require("path"), crypto = require("crypto");
-const { execFileSync } = require("child_process");
-const DIST = path.join(__dirname, "..", "dist"), OUT = path.join(DIST, "tg");
+const { execFile } = require("child_process");
+const arg = (n, d) => { const i = process.argv.indexOf("--" + n); return i > 0 ? process.argv[i + 1] : d; };
+const DIST = path.join(__dirname, "..", "dist"), DATI = path.resolve(arg("dati", path.join(__dirname, "..", "server", "dati")));
+const OUT = path.join(DATI, "tg"), OGNI = 4;
+if (process.argv.includes("--scaduto")) {
+  let r = null, e = null;
+  try { r = JSON.parse(fs.readFileSync(path.join(DATI, "ultimo.json"), "utf8")).round; } catch (x) { /* niente */ }
+  try { e = JSON.parse(fs.readFileSync(path.join(OUT, "edizione-it.json"), "utf8")).round; } catch (x) { /* niente */ }
+  const serve = r == null || e == null || r - e >= OGNI || r < e;
+  console.log(`tg-audio: turno ${r}, ultima edizione ${e}: ${serve ? "nuova edizione" : "va bene quella che c'è"}`);
+  process.exit(serve ? 0 : 1);
+}
 const VOCI = { it: { f: "it-IT-IsabellaNeural", m: "it-IT-DiegoNeural" }, en: { f: "en-GB-SoniaNeural", m: "en-GB-RyanNeural" } };
 const TIPI = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".woff2": "font/woff2" };
 const CHROME = process.env.CHROME || [
@@ -42,33 +55,44 @@ async function copione(browser, porta, lang) {
 }
 
 function audio(testo, voce, file) {
-  execFileSync(process.env.PYTHON || "python3", ["-m", "edge_tts", "--voice", voce, "--rate", "+4%", "--text", testo, "--write-media", file], { stdio: "pipe", timeout: 60000 });
-  if (!fs.existsSync(file) || fs.statSync(file).size < 2000) throw new Error("audio vuoto");
+  return new Promise((ok, ko) => execFile(process.env.PYTHON || "python3", ["-m", "edge_tts", "--voice", voce, "--rate", "+4%", "--text", testo, "--write-media", file], { timeout: 60000 }, (err) => {
+    if (err) return ko(err);
+    if (!fs.existsSync(file) || fs.statSync(file).size < 2000) return ko(new Error("audio vuoto"));
+    ok();
+  }));
 }
 
 (async () => {
   if (!fs.existsSync(path.join(DIST, "index.html"))) { console.log("tg-audio: manca dist/, niente TG"); return; }
   if (!CHROME) { console.log("tg-audio: Chrome non trovato, niente TG"); return; }
   const puppeteer = require("puppeteer-core");
-  fs.mkdirSync(OUT, { recursive: true });
+  const NUOVA = OUT + ".nuova";
+  fs.rmSync(NUOVA, { recursive: true, force: true }); fs.mkdirSync(NUOVA, { recursive: true });
   const srv = await servi(), porta = srv.address().port;
   const browser = await puppeteer.launch({ executablePath: CHROME, headless: "new", args: ["--no-sandbox", "--autoplay-policy=no-user-gesture-required"] });
+  let fatte = 0;
   try {
-    for (const lang of ["it", "en"]) {
-      try {
-        const c = await copione(browser, porta, lang), voce = VOCI[lang][c.genere === "m" ? "m" : "f"];
-        let n = 0;
-        for (const v of c.voci) {
-          if (!v.voce) continue;
-          const h = crypto.createHash("sha1").update(voce + "|" + v.voce).digest("hex").slice(0, 16);
-          const f = path.join(OUT, h + ".mp3");
-          try { if (!fs.existsSync(f)) audio(v.voce, voce, f); v.mp3 = "tg/" + h + ".mp3"; n++; } catch (e) { console.log(`tg-audio ${lang}: audio non riuscito (${e.message.slice(0, 120)})`); }
-        }
-        if (!n) { console.log(`tg-audio ${lang}: nessun audio, resta la voce del dispositivo`); continue; }
-        c.voceNeurale = voce; c.fatto = new Date().toISOString();
-        fs.writeFileSync(path.join(OUT, `edizione-${lang}.json`), JSON.stringify(c));
-        console.log(`tg-audio ${lang}: round ${c.round}, ${n} audio con ${voce}`);
-      } catch (e) { console.log(`tg-audio ${lang}: ${e.message}`); }
+    const copioni = await Promise.all(["it", "en"].map((lang) => copione(browser, porta, lang).then((c) => ({ lang, c })).catch((e) => { console.log(`tg-audio ${lang}: ${e.message}`); return null; })));
+    for (const x of copioni) {
+      if (!x) continue;
+      const { lang, c } = x, voce = VOCI[lang][c.genere === "m" ? "m" : "f"];
+      // tutte le notizie in parallelo (pochi secondi invece di un minuto)
+      const esiti = await Promise.all(c.voci.map(async (v) => {
+        if (!v.voce) return 0;
+        const h = crypto.createHash("sha1").update(voce + "|" + v.voce).digest("hex").slice(0, 16);
+        try { await audio(v.voce, voce, path.join(NUOVA, h + ".mp3")); v.mp3 = "tg/" + h + ".mp3"; return 1; } catch (e) { console.log(`tg-audio ${lang}: audio non riuscito (${String(e.message).slice(0, 120)})`); return 0; }
+      }));
+      const n = esiti.reduce((a, b) => a + b, 0);
+      if (!n) { console.log(`tg-audio ${lang}: nessun audio, resta la voce del dispositivo`); continue; }
+      c.voceNeurale = voce; c.fatto = new Date().toISOString();
+      fs.writeFileSync(path.join(NUOVA, `edizione-${lang}.json`), JSON.stringify(c));
+      console.log(`tg-audio ${lang}: round ${c.round}, ${n} audio con ${voce}`);
+      fatte++;
     }
   } finally { await browser.close(); srv.close(); }
+  if (!fatte) { fs.rmSync(NUOVA, { recursive: true, force: true }); return; }
+  // l'edizione nuova sostituisce la vecchia nel ramo dati e va subito nel sito
+  fs.rmSync(OUT, { recursive: true, force: true }); fs.renameSync(NUOVA, OUT);
+  fs.rmSync(path.join(DIST, "tg"), { recursive: true, force: true }); fs.mkdirSync(path.join(DIST, "tg"), { recursive: true });
+  for (const f of fs.readdirSync(OUT)) fs.copyFileSync(path.join(OUT, f), path.join(DIST, "tg", f));
 })().catch((e) => { console.log("tg-audio:", e.message); });

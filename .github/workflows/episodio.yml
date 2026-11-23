@@ -75,15 +75,18 @@ jobs:
         run: node build/web-build.js --dati dati
 
       # TG con voci neurali (Andrea 23/11): copione dal sito appena preparato (Chrome senza schermo) + mp3 con edge-tts.
-      # Se non riesce, il sito usa la voce del dispositivo: il passo non blocca mai la pubblicazione.
+      # Se non riesce, il sito usa la voce del dispositivo: il passo non blocca mai la pubblicazione. Va prima di "Salva lo stato".
       - name: Audio del TG
         if: steps.ep.outputs.fatto == '1' || steps.ep.outputs.pubblica == '1'
         continue-on-error: true
         timeout-minutes: 6
         run: |
-          python3 -m pip install --quiet --upgrade edge-tts
-          (cd build && npm ci --no-audit --no-fund --silent)
-          node build/tg-audio.js
+          # edizione nuova ogni 4 turni (minuti di Actions contati); nei turni in mezzo resta online quella salvata in dati/tg
+          if node build/tg-audio.js --dati dati --scaduto; then
+            python3 -m pip install --quiet --upgrade edge-tts
+            (cd build && npm ci --no-audit --no-fund --silent)
+            node build/tg-audio.js --dati dati
+          fi
 
       - name: Salva lo stato (ramo dati)
         if: steps.ep.outputs.fatto == '1'

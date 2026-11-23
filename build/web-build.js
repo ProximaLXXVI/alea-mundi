@@ -93,6 +93,13 @@ if (fs.existsSync(path.join(DATI, "ultimo.json"))) {
   }
   console.log(`bandiere composte dell'episodio: ${nb}`);
 }
+// TG con voci neurali (build/tg-audio.js): l'ultima edizione salvata nel ramo dati
+if (fs.existsSync(path.join(DATI, "tg"))) {
+  fs.mkdirSync(path.join(DIST, "tg"), { recursive: true });
+  let n = 0;
+  for (const f of fs.readdirSync(path.join(DATI, "tg"))) if (/^([0-9a-f]{16}\.mp3|edizione-(it|en)\.json)$/.test(f)) { fs.copyFileSync(path.join(DATI, "tg", f), path.join(DIST, "tg", f)); n++; }
+  console.log(`TG: ${n} file`);
+}
 
 // regole di sicurezza per Cloudflare Pages (le stesse di build/web-serve.js)
 fs.writeFileSync(path.join(DIST, "_headers"), `/*
