@@ -28,10 +28,13 @@
 //   POST /api/diretta/voto       { id, k, f }               voto per il fronte dello scontro k (fino al suo inizio)
 //   POST /api/diretta/sostegno   { id, f, lato }            sostegno all'attacco ("a") o alla difesa ("d") di un fronte (punti gratuiti)
 //   GET  /api/diretta/turno      sfondamenti e pressione per il server che gioca il turno
+//   POST /api/proposta           { id, chiave, tipo, da, invitati:[territori] }  coalizione/patto/unione con più invitati, una conferma
+//   GET  /api/proposte[?id=]     proposte e risposte di ogni invitato (attesa / si / no) · GET /api/proposte/coda per il turno
 // Accelerare (Andrea 23/11: "tramite monete velocizzo il tempo") avvia il workflow di GitHub: serve il segreto GH_TOKEN
 // nelle impostazioni di Pages (token fine-grained SOLO per alea-mundi, permesso Actions: read and write). Senza, è spento.
 import INT from "../../server/interventi.js";
 import DIR from "../../server/diretta.js";
+import PROP from "../../server/proposte.js";
 
 const BENVENUTO = 1000; // punti di partenza (Andrea 23/11: 1000; il 22/11 erano 5000, prima 20). I saldi già fatti restano
 const REGALO = { k: "benvenuto5000", punti: 5000 }; // regalo una tantum ai giocatori già iscritti (Andrea 22/11)
@@ -570,6 +573,79 @@ async function diretta(ctx, via, DB, url) {
   return json({ errore: "non trovato" }, 404);
 }
 
+
+// ---------- proposte con più invitati (coalizione, patto difensivo, unione; Andrea 23/11) ----------
+// Una conferma, un addebito, inviti tutti insieme. "chiave" scelta dal browser: ripetere la richiesta dopo un errore di rete
+// non crea una seconda proposta né un secondo addebito. Le risposte arrivano col turno (ultimo.json → proposte).
+let propostePronte = false;
+async function schemaProposte(DB) {
+  if (propostePronte) return;
+  await DB.batch([
+    DB.prepare("CREATE TABLE IF NOT EXISTS proposte (n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL, chiave TEXT NOT NULL UNIQUE, tipo TEXT NOT NULL, da TEXT NOT NULL, invitati TEXT NOT NULL, costo INTEGER NOT NULL, stato TEXT NOT NULL, ep TEXT NOT NULL, creato TEXT NOT NULL)"),
+    DB.prepare("CREATE INDEX IF NOT EXISTS proposte_stato ON proposte (stato)"),
+  ]);
+  propostePronte = true;
+}
+// risposte del turno appena pubblicato: una volta sola (stato 'attesa' → 'partita'/'fallita'); se nessuno accetta, metà punti resi
+async function segnaProposte(DB, u) {
+  for (const x of (u && Array.isArray(u.proposte) ? u.proposte : []).slice(0, 40)) {
+    if (!x || !Number.isInteger(x.n) || !["partita", "fallita"].includes(x.stato)) continue;
+    const r = await DB.prepare("UPDATE proposte SET stato = ?, invitati = ? WHERE n = ? AND stato = 'attesa'").bind(x.stato, JSON.stringify(x.invitati || []), x.n).run();
+    if (r.meta && r.meta.changes && x.stato === "fallita") {
+      const p = await DB.prepare("SELECT id, costo FROM proposte WHERE n = ?").bind(x.n).first();
+      if (p) await DB.prepare("UPDATE giocatori SET punti = punti + ? WHERE id = ?").bind(Math.floor(p.costo / 2), p.id).run();
+    }
+    if (r.meta && r.meta.changes && x.stato === "partita") {
+      const p = await DB.prepare("SELECT id FROM proposte WHERE n = ?").bind(x.n).first();
+      if (p) await influenza(DB, p.id, INFL.ESEGUITO);
+    }
+  }
+}
+const vistaProposta = (x) => ({ n: x.n, tipo: x.tipo, da: x.da, invitati: JSON.parse(x.invitati), stato: x.stato, creato: x.creato });
+async function proposte(ctx, via, DB, url) {
+  const { request } = ctx;
+  await schemaProposte(DB);
+  const u = await ultimo(ctx);
+  await segnaProposte(DB, u);
+  if (request.method === "GET" && via === "proposte/coda") {
+    const { results } = await DB.prepare("SELECT n, tipo, da, invitati FROM proposte WHERE stato = 'attesa' ORDER BY n LIMIT 20").all();
+    return json({ coda: (results || []).map((x) => ({ n: x.n, tipo: x.tipo, da: x.da, invitati: JSON.parse(x.invitati).map((y) => y.o) })) });
+  }
+  if (request.method === "GET" && via === "proposte") {
+    const id = url.searchParams.get("id") || "";
+    const q = ID_RE.test(id) ? DB.prepare("SELECT * FROM proposte WHERE id = ? ORDER BY n DESC LIMIT 10").bind(id) : DB.prepare("SELECT * FROM proposte ORDER BY n DESC LIMIT 10");
+    const { results } = await q.all();
+    return json({ proposte: (results || []).map(vistaProposta) });
+  }
+  if (request.method === "POST" && via === "proposta") {
+    const b = await corpo(request);
+    const T = b && Object.prototype.hasOwnProperty.call(PROP.TIPI, b.tipo) ? PROP.TIPI[b.tipo] : null;
+    if (!b || !ID_RE.test(String(b.id || "")) || !T || !/^[A-Za-z0-9_-]{8,40}$/.test(String(b.chiave || ""))) return json({ errore: "richiesta non valida" }, 400);
+    const gia = await DB.prepare("SELECT * FROM proposte WHERE chiave = ?").bind(String(b.chiave)).first();
+    if (gia) return gia.id === b.id ? json({ ok: true, proposta: vistaProposta(gia), ripetuta: true }) : json({ errore: "richiesta non valida" }, 400);
+    if (!u || !u.mappa || u.stagioneFinita) return json({ errore: "turno non disponibile" }, 400);
+    // si toccano territori: valgono gli imperi che li possiedono adesso
+    const TERR = /^[A-Za-z0-9_-]{1,12}$/;
+    if (!TERR.test(String(b.da || "")) || !Array.isArray(b.invitati)) return json({ errore: "richiesta non valida" }, 400);
+    const da = u.mappa[b.da];
+    const inv = [...new Set(b.invitati.filter((t) => TERR.test(String(t))).map((t) => u.mappa[t]).filter((o) => o != null && o !== da))];
+    if (da == null || inv.length < T.min || inv.length > T.max) return json({ errore: `da ${T.min} a ${T.max} paesi invitati, diversi da chi propone` }, 400);
+    const g = await giocatore(ctx, b.id, false);
+    if (!g) return json({ errore: "profilo sconosciuto" }, 400);
+    const aperte = await DB.prepare("SELECT COUNT(*) AS c FROM proposte WHERE id = ? AND stato = 'attesa'").bind(b.id).first();
+    if (aperte.c >= 2) return json({ errore: "hai già 2 proposte in attesa di risposta" }, 400);
+    const c = PROP.costo(b.tipo, inv.length);
+    const pay = await DB.prepare("UPDATE giocatori SET punti = punti - ? WHERE id = ? AND punti >= ?").bind(c, b.id, c).run();
+    if (!pay.meta || !pay.meta.changes) return json({ errore: "punti insufficienti" }, 400);
+    const invitati = JSON.stringify(inv.map((o) => ({ o, stato: "attesa" })));
+    const r = await DB.prepare("INSERT OR IGNORE INTO proposte (id, chiave, tipo, da, invitati, costo, stato, ep, creato) VALUES (?, ?, ?, ?, ?, ?, 'attesa', ?, ?)").bind(b.id, String(b.chiave), b.tipo, da, invitati, c, u.id, new Date().toISOString()).run();
+    if (!r.meta || !r.meta.changes) { await DB.prepare("UPDATE giocatori SET punti = punti + ? WHERE id = ?").bind(c, b.id).run(); const x = await DB.prepare("SELECT * FROM proposte WHERE chiave = ?").bind(String(b.chiave)).first(); return json({ ok: true, proposta: x && vistaProposta(x), ripetuta: true }); }
+    const x = await DB.prepare("SELECT * FROM proposte WHERE n = ?").bind(r.meta.last_row_id).first();
+    return json({ ok: true, punti: g.punti - c, proposta: vistaProposta(x) });
+  }
+  return json({ errore: "non trovato" }, 404);
+}
+
 export async function onRequest(ctx) {
   const { request, env, params } = ctx;
   if (!env.DB) return json({ errore: "archivio non ancora collegato" }, 503);
@@ -577,6 +653,7 @@ export async function onRequest(ctx) {
   try {
     await schema(DB);
     if (via === "diretta" || via.startsWith("diretta/")) return await diretta(ctx, via, DB, url);
+    if (via === "proposta" || via === "proposte" || via.startsWith("proposte/")) return await proposte(ctx, via, DB, url);
     if (request.method === "GET" && via === "coda") {
       const u = await ultimo(ctx);
       await segnaEseguiti(DB, u);
