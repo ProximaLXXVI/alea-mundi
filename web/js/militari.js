@@ -143,7 +143,7 @@
     const vis = (ll) => { const l = ll[0] * rad, p = ll[1] * rad, cP = Math.cos(p); return cP * Math.cos(l) * cx + cP * Math.sin(l) * cy + Math.sin(p) * cz > 0.04; };
     const P = (ll) => (vis(ll) ? proj(ll) : null);
     const kz = Math.max(0.4, Math.min(1.6, 0.15 + R / 700)), I = imm(); // piccoli da lontano, crescono con lo zoom (23/11)
-    const A0 = ctx.fight ? 0.35 : 1;
+    const scalaMezzi = kz * 0.5, A0 = ctx.fight ? 0.35 : 1;
     X.save(); X.lineCap = "round"; X.lineJoin = "round";
     // linea di una rotta (archi sul globo), fino a e (0-1)
     const linea = (gi, n, e0, e1) => { X.beginPath(); let su = false; for (let i = 0; i <= n; i++) { const t = e0 + ((e1 - e0) * i) / n, q = P(gi(t)); if (!q) { su = false; continue; } if (su) X.lineTo(q[0], q[1]); else { X.moveTo(q[0], q[1]); su = true; } } X.stroke(); };
@@ -168,7 +168,7 @@
           const q = P(m.gi(t)); if (!q) continue;
           const f = Math.min(1, t / 0.06, (1 - t) / 0.06);
           X.globalAlpha = A0 * f;
-          const ang = verso(m.gi, t), w = 9 * kz, h = 4.5 * kz;
+          const ang = verso(m.gi, t), w = 9 * scalaMezzi, h = 4.5 * scalaMezzi;
           X.save(); X.translate(q[0], q[1]); X.rotate(ang);
           X.fillStyle = "rgba(0,0,0,0.3)"; X.fillRect(-w / 2 + 0.8, -h / 2 + 1, w, h);
           X.drawImage(I.camion, -w / 2, -h / 2, w, h); X.restore();
@@ -179,7 +179,7 @@
         if (t > 0.92) continue; // tra un volo e l'altro
         const e = t / 0.92, q = P(m.gi(e)); if (!q) continue;
         const f = Math.min(1, e / 0.05, (1 - e) / 0.05), alt = Math.min(1, e / 0.15, (1 - e) / 0.15) * 14 * kz;
-        const ang = verso(m.gi, e), L = 18 * kz;
+        const ang = verso(m.gi, e), L = 18 * scalaMezzi;
         X.globalAlpha = A0 * f * 0.3; X.save(); X.translate(q[0] + alt * 0.4, q[1] + alt * 0.6); X.rotate(ang); X.drawImage(I.trasO, -L / 2, -L / 2, L, L); X.restore();
         X.globalAlpha = A0 * f; X.save(); X.translate(q[0], q[1] - alt * 0.3); X.rotate(ang); X.drawImage(I.tras, -L / 2, -L / 2, L, L); X.restore();
       }
@@ -199,14 +199,14 @@
       X.setLineDash([]); X.strokeStyle = "rgba(255,230,160,0.35)"; X.lineWidth = 1.2; if (e > 0) linea(gi, n, 0, e);
       const q = P(gi(e)); if (!q) continue;
       const ang = e > 0 && e < 1 ? verso(gi, e) : verso(gi, e <= 0 ? 0.01 : 0.99);
-      const quota = e <= 0 || e >= 1 ? 0 : Math.min(1, e / 0.12, (1 - e) / 0.12), alt = quota * 22 * kz, L = 30 * kz;
+      const quota = e <= 0 || e >= 1 ? 0 : Math.min(1, e / 0.12, (1 - e) / 0.12), alt = quota * 22 * kz, L = 30 * scalaMezzi;
       // in pista: anello che pulsa
       if (e <= 0 || e >= 1) { const k = (now % 1600) / 1600; X.strokeStyle = `rgba(255,206,90,${(0.8 * (1 - k)).toFixed(2)})`; X.lineWidth = 1.5; X.beginPath(); X.arc(q[0], q[1], (6 + 14 * k) * kz, 0, TAU); X.stroke(); }
       // ombra a terra, scorta e aereo
       X.globalAlpha = A0 * 0.3; X.save(); X.translate(q[0] + alt * 0.4, q[1] + alt * 0.6); X.rotate(ang); X.drawImage(I.presO, -L / 2, -L * 0.45, L, L * 0.9); X.restore();
       const yq = q[1] - alt * 0.3;
       if (quota > 0.05) for (const lato of [-1, 1]) {
-        const Lc = 11 * kz, ox = -L * 0.55, oy = lato * L * 0.55 + Math.sin(now / 900 + lato) * 1.5 * kz;
+        const Lc = 11 * scalaMezzi, ox = -L * 0.55, oy = lato * L * 0.55 + Math.sin(now / 900 + lato) * 1.5 * kz;
         X.globalAlpha = A0 * quota; X.save(); X.translate(q[0], yq); X.rotate(ang); X.translate(ox, oy);
         X.globalCompositeOperation = "lighter"; X.fillStyle = "rgba(255,170,80,0.7)"; X.beginPath(); X.arc(-Lc / 2, 0, 1.3 * kz, 0, TAU); X.fill(); X.globalCompositeOperation = "source-over";
         X.drawImage(I.caccia, -Lc / 2, -Lc * 0.4, Lc, Lc * 0.8); X.restore();

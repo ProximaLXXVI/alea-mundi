@@ -95,3 +95,10 @@ I numeri di A sono in [live-finali-simulazioni.md](./live-finali-simulazioni.md)
 Per il sito usare `node build/web-build.js --dati <cartella-dati-live>` e `node build/live-serve.mjs 8380`. La prova Chrome ha usato la porta 8388, con database SQLite isolato tramite `ALEA_LIVE_LOCAL_DIR`. Per B, C ed E sono stati verificati desktop 1600×900 e touch 390×844, includendo registro esterno, conferma, inviti con risposte al rientro e replay. Per F sono stati eseguiti `node build/test-lanci.mjs`, `node build/test-api-locale.mjs` e la prova Chrome con il server locale.
 
 Resta l’integrazione sul ramo di Claude Code e la verifica con la diretta veloce e l’API proposte nello stesso checkout. Per applicare al mondo gli esiti già registrati di F, il turno deve chiamare `applicaAlTurno` come indicato nel [dettaglio dei lanci](./live-compiti-codex-3.md).
+
+## Consegna G e H
+
+- G. Guida live in cinque passi, disponibile anche per chi aveva già completato la versione precedente. Il riflettore si sospende quando si apre il menu azioni e riprende dallo stesso passo.
+- H. Aerei, navi, treni e convogli sono disegnati al 50% a ogni zoom. Le coordinate usate per selezionare i voli e le rotte restano quelle originali.
+- Prova locale. Generare i dati e la build, quindi avviare `node build/live-serve.mjs 8390`. Su Chrome PC 1600×900 e touch 390×844 sono stati verificati i cinque passi, il menu azioni, la migrazione e la riapertura della guida. `node --check` sui tre script. Per H sono stati verificati la misura dello sprite presidenziale e un tocco sul bordo della sua area a tre zoom. La prova H ha rilevato zero errori JavaScript.
+- Gli screenshot PC e telefono della guida e dei mezzi sono in `build/shots`.

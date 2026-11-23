@@ -169,7 +169,8 @@
   // f > 0 schiarisce verso il bianco, f < 0 scurisce verso il nero
   const tone = (h, f) => "rgb(" + [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)).map((v) => Math.round(f >= 0 ? v + (255 - v) * f : v * (1 + f))).join(",") + ")";
   const SPR = {}, OMBRA = {}, SC = 4;
-  const LUNG = { aria: 30, mare: 30, terra: 46, nero: 16 }; // lunghezza sullo schermo in pixel
+  const LUNG = { aria: 30, mare: 30, terra: 46, nero: 16 };
+  const SCALA_MEZZI = 0.5;
   let tNow = 0; // tempo del fotogramma (luci che lampeggiano)
   function grad(X, y0, y1, c0, c1) { const g = X.createLinearGradient(0, y0, 0, y1); g.addColorStop(0, c0); g.addColorStop(1, c1); return g; }
   // pezzo "cilindrico" visto dall'alto: bordi scuri, riflesso verso l'alto (luce da sinistra-alto)
@@ -347,13 +348,13 @@
   // k: scala del disegno (mappa piatta = zoom; globo = 1 / ingrandimento dei mezzi). nero = contrabbando
   // alt (solo aerei, 0–1): quota. A terra l'ombra è sotto l'aereo, in crociera si stacca e si allontana.
   function vehicle(X, kind, x, y, ang, k, alt, sk) {
-    let L = LUNG[kind] || 24;
+    let L = (LUNG[kind] || 24) * SCALA_MEZZI;
     if (kind === "aria") L *= 0.86 + 0.14 * (alt == null ? 1 : alt);
     const H = L / 2;
     X.save(); X.translate(x, y); X.scale(1 / k, 1 / k);
     if (kind === "aria") {
       const a = alt == null ? 1 : alt;
-      X.save(); X.translate(1.5 + 6 * a, 2 + 8 * a); X.rotate(ang); X.globalAlpha *= 0.75 - 0.3 * a;
+      X.save(); X.translate((1.5 + 6 * a) * SCALA_MEZZI, (2 + 8 * a) * SCALA_MEZZI); X.rotate(ang); X.globalAlpha *= 0.75 - 0.3 * a;
       const so = 0.94 - 0.08 * a; X.drawImage(sprite("aria", true), (-L / 2) * so, (-H / 2) * so, L * so, H * so); X.restore();
     } else if (kind === "mare" || kind === "nero") {
       // scia di Kelvin: schiuma stretta dietro la poppa e due onde a V (≈ 20° per lato) che si aprono e svaniscono;
@@ -406,13 +407,13 @@
       return;
     }
     // treno: ogni carro e la locomotiva sul binario al suo posto e girati come il binario lì
-    const H = Lp / 2, spr = sprite("terra" + ((typeof conv === "number" ? conv : 0) % 3));
+    const L = Lp * SCALA_MEZZI, H = L / 2, spr = sprite("terra" + ((typeof conv === "number" ? conv : 0) % 3));
     for (const [a, b] of PEZZI) {
-      const sc = s + dir * (((a + b) / 2 - 50) / 100) * Lp * u, p = pos(lim(sc));
+      const sc = s + dir * (((a + b) / 2 - 50) / 100) * L * u, p = pos(lim(sc));
       if (!p) continue;
       const ang = head(sc, Lp * 0.1 * u);
       if (ang == null) continue;
-      const w = ((b - a) / 100) * Lp;
+      const w = ((b - a) / 100) * L;
       X.save(); X.translate(p[0], p[1]); X.scale(1 / k, 1 / k); X.rotate(ang);
       X.drawImage(spr, a * SC, 0, (b - a) * SC, 50 * SC, -w / 2, -H / 2, w, H);
       X.restore();
