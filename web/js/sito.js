@@ -796,7 +796,17 @@
     }
     applyPatch(p.patch);
     for (const e of p.eventi || []) if (!e.minor) feed(p.round || G.state.round, [T(e.text)], "ev");
+    // Andrea 23/11: "3 nucleari lanciate, tutte intercettate, senza animazioni": missili, testate e attentati arrivati
+    // mentre non guardavi (scheda aperta, altra finestra, sito chiuso da meno di 3 ore) si rivedono appena torni, una volta
+    if (m.at > Date.now() - 3 * 3600e3) (p.eventi || []).forEach((e, j) => {
+      const fx = (e.lancio && (e.lancio.k === "nucleare" || e.lancio.k === "missile")) || e.type === "nucleare" || e.type === "attentato" || e.abbattuto;
+      const key = `${ep.at}|${m.i}|${j}`;
+      if (fx && !fxVisti().includes(key) && !daRivedere.some((x) => x.key === key)) daRivedere.push({ key, e });
+    });
   }
+  const daRivedere = [];
+  function fxVisti() { try { return JSON.parse(localStorage.getItem("alea.fx.visti") || "[]"); } catch (e) { return []; } }
+  function fxVisto(key) { try { const v = fxVisti(); v.push(key); localStorage.setItem("alea.fx.visti", JSON.stringify(v.slice(-60))); } catch (e) { /* niente */ } }
   function mondoAggiornato() { G.buildAdj(); M.rebuild(); updateBoard(); setMeta(); }
   // un momento in onda: lo scontro con i dadi, oppure le notizie (una alla volta, ognuna al suo orario)
   async function inOnda(m) {
@@ -845,6 +855,14 @@
       return;
     }
     if (cambiato) mondoAggiornato();
+    // testate e missili che non hai visto: in onda adesso (stesso cartello e stessa animazione della diretta)
+    if (daRivedere.length && guardando() && !dir.occ) {
+      const x = daRivedere.shift();
+      fxVisto(x.key);
+      if (!(x.e.ids || []).some((id) => G.state.owner[id] != null)) return;
+      dir.occ = true;
+      try { await news(Object.assign({}, x.e, { kk: L("Mentre eri via · ", "While you were away · ") + ((EN ? KEN : KIT)[x.e.type] || L("Notizia", "News")) })); } catch (err) { console.error(err); } finally { dir.occ = false; }
+    }
   }
   // data del mondo (Andrea 17/11): l'anno è quello del motore, il mese scorre con la mezz'ora
   const MESI = L(["Gennaio", "Febbraio", "Marzo", "Aprile", "Maggio", "Giugno", "Luglio", "Agosto", "Settembre", "Ottobre", "Novembre", "Dicembre"], ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]);
