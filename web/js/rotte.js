@@ -726,16 +726,37 @@
   }
   // tratte nate da poco: la linea si disegna da un capo all'altro (Andrea 23/11: animazione della rotta)
   const nate = new Map(); let primoGiro = true;
+  let rotteVisibili = [], puntoRotta = null;
+
+  function rottaIn(x, y, soglia = 6) {
+    let scelta = null, migliore = soglia * soglia;
+    for (const [rotta, punti, n] of rotteVisibili) {
+      let p = null;
+      for (let i = 0; i < n; i++) {
+        const q = puntoRotta(punti[i]);
+        if (p && q) {
+          const dx = q[0] - p[0], dy = q[1] - p[1];
+          const t = Math.max(0, Math.min(1, ((x - p[0]) * dx + (y - p[1]) * dy) / (dx * dx + dy * dy || 1)));
+          const d = (x - p[0] - dx * t) ** 2 + (y - p[1] - dy * t) ** 2;
+          if (d <= migliore) { migliore = d; scelta = rotta; }
+        }
+        p = q;
+      }
+    }
+    return scelta;
+  }
 
   // ctx: { proj, c: centro della vista [lon, lat], R: raggio in pixel, now, fight }
   function drawGlobe(X, ctx) {
     const st = G.state, e = st && st.eco;
+    rotteVisibili = [];
     if (!on || !e || !e.r.length) return;
     budgetLL = 3; tNow = ctx.now;
     const { proj, now, fight } = ctx;
     const cl = ctx.c[0] * rad, cp = ctx.c[1] * rad, cx = Math.cos(cp) * Math.cos(cl), cy = Math.cos(cp) * Math.sin(cl), cz = Math.sin(cp);
     const vis = (ll) => { const l = ll[0] * rad, p = ll[1] * rad, cP = Math.cos(p); return cP * Math.cos(l) * cx + cP * Math.sin(l) * cy + Math.sin(p) * cz > 0.04; };
     const P = (ll) => (vis(ll) ? proj(ll) : null);
+    puntoRotta = P;
     const pxU = (ctx.R * rad) / UG; // pixel per unità mappa al centro
     const pxDeg = ctx.R * rad; // pixel per grado al centro
     const kz = Math.max(0.4, Math.min(1.5, 0.15 + ctx.R / 700)); // Andrea 23/11: mezzi piccoli da lontano (telefono), crescono con lo zoom
@@ -765,6 +786,7 @@
         if (dv) g = dv;
       }
       const lw = 1 + Math.min(2.6, t.v / 35);
+      rotteVisibili.push([t, g.ll, Math.min(g.ll.length, Math.max(2, Math.ceil(g.ll.length * (ok ? cres : 1))))]);
       const linea = (gg, fino) => { X.beginPath(); let su = false; const nmax = Math.max(2, Math.ceil(gg.ll.length * (fino == null ? 1 : fino))); for (let i = 0; i < nmax; i++) { const q = P(gg.ll[i]); if (!q) { su = false; continue; } if (su) X.lineTo(q[0], q[1]); else { X.moveTo(q[0], q[1]); su = true; } } X.stroke(); };
       if (!ok) {
         X.setLineDash(s === "guerra" ? [1, 4] : [4, 4]);
@@ -853,7 +875,7 @@
   window.GD_ROTTE = {
     hot(id, col) { hot.push({ id, t0: performance.now(), dur: 2600, col: col || "rgba(255,95,80,1)" }); M.render(); },
     set(v) { on = !!v; M.render(); },
-    drawGlobe,
+    drawGlobe, rottaIn,
     sprite, // per le prove (build/shot-mezzi): i modelli dei mezzi
     pericoli: () => pericoli().slice(), // cicloni e fronti aggirati dalle rotte (anche per il TG: meteo)
     get on() { return on; },

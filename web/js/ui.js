@@ -137,6 +137,7 @@
   const desc = (k) => { const T = ATT(k) ? INTV.ATTACCHI[k] : INTV.TIPI[k]; return T ? (EN ? T.en : T.it) : ""; };
   function moneta(n) { const s = el("span", "coin"); s.append(el("i"), document.createTextNode(String(n))); return s; }
 
+
   function passo1() {
     corpo.dataset.passo = "1";
     const kids = [];
@@ -550,4 +551,222 @@
     setTimeout(() => x.classList.add("via"), 4200);
     setTimeout(() => x.remove(), 5000);
   }
+  // Le azioni del motore e quelle aggiunte da altri moduli condividono la stessa scheda.
+  const azioniMappa = new Map(), dettagliMappa = new WeakMap();
+  const gruppiMappa = {
+    fronte: L("Fronte", "Front"), crisi: L("Crisi", "Crisis"), diplomazia: L("Diplomazia", "Diplomacy"),
+    paese: L("Paese", "Country"), rotta: L("Rotta", "Route"), missili: L("Missili", "Missiles"),
+  };
+
+  function registra(azione) {
+    if (!azione || typeof azione.id !== "string" || !Object.hasOwn(gruppiMappa, azione.gruppo)) return;
+    if (!["quando", "titolo", "costo", "anteprima", "conferma"].every((k) => typeof azione[k] === "function")) return;
+    azioniMappa.set(azione.id, azione);
+  }
+
+  function apriContesto(ctx, azioneId) {
+    if (!ctx?.stato || ctx.o == null || window.GD_SITO?.libera?.()) return false;
+    const disponibili = [...azioniMappa.values()].filter((x) => x.quando(ctx));
+    if (!disponibili.length) return false;
+    const diretta = azioneId && disponibili.find((a) => a.id === azioneId);
+    if (diretta && !diretta.bersagli) { confermaContesto(ctx, diretta, []); return true; }
+    if (!box) crea();
+    corpo.dataset.passo = "contesto";
+    const h = el("div", "aghead");
+    h.append(el("h2", null, G.name(ctx.o)), moneta(punti()));
+    const figli = [h];
+    for (const gruppo of Object.keys(gruppiMappa)) {
+      const scelte = disponibili.filter((x) => x.gruppo === gruppo);
+      if (!scelte.length) continue;
+      figli.push(el("h3", "aggr bene", gruppiMappa[gruppo]));
+      const griglia = el("div", "aggrid");
+      for (const azione of scelte) {
+        const b = el("button", "agcard bene");
+        b.type = "button";
+        b.dataset.azione = azione.id;
+        b.append(el("b", null, azione.titolo(ctx)), moneta(azione.costo(ctx)));
+        b.onclick = () => {
+          if (azione.bersagli) selezionaContesto(ctx, azione);
+          else confermaContesto(ctx, azione, []);
+        };
+        griglia.append(b);
+      }
+      figli.push(griglia);
+    }
+    const scheda = el("button", "agmb", L("Scheda del paese", "Country details"));
+    scheda.type = "button";
+    scheda.onclick = () => { chiudi(); window.GD_SITO?.openScheda(ctx.o); };
+    corpo.replaceChildren(...figli, scheda);
+    box.classList.remove("hidden");
+    corpo.querySelector("button")?.focus();
+    return true;
+  }
+
+  function selezionaContesto(ctx, azione, iniziali = []) {
+    const sito = window.GD_SITO;
+    if (!sito?.mira) return;
+    const scelti = iniziali.slice(), multipli = !!azione.bersagli.multipli;
+    const max = multipli ? Math.max(1, Number(azione.bersagli.max) || 1) : 1;
+    if (!bar) { bar = el("div", "agmira hidden"); bar.setAttribute("role", "status"); document.body.append(bar); }
+    const titolo = el("strong", null, azione.titolo(ctx));
+    const testo = el("span", "agmt", multipli ? L("Tocca i paesi da invitare", "Tap the countries to invite") : L("Tocca l’altro paese", "Tap the other country"));
+    const elenco = el("span", "agmbs");
+    const avanti = el("button", "agmb", L("Continua", "Continue"));
+    const annulla = el("button", "agmb", L("Annulla", "Cancel"));
+    avanti.type = annulla.type = "button";
+    const aggiorna = () => {
+      elenco.replaceChildren(...scelti.map((id) => {
+        const b = el("button", "agmb", G.name(id) + " ×");
+        b.type = "button";
+        b.setAttribute("aria-label", L("Rimuovi ", "Remove ") + G.name(id));
+        b.onclick = () => { scelti.splice(scelti.indexOf(id), 1); aggiorna(); };
+        return b;
+      }));
+      avanti.disabled = !scelti.length;
+    };
+    const termina = () => { miraFine(); confermaContesto(ctx, azione, scelti); };
+    avanti.onclick = termina;
+    annulla.onclick = () => { miraFine(); apriContesto(ctx); };
+    bar.replaceChildren(titolo, testo, elenco, avanti, annulla);
+    aggiorna();
+    bar.classList.remove("hidden");
+    chiudi();
+    sito.mira((id) => {
+      const o = id && G.state.owner[id];
+      if (o == null || o === ctx.o) { testo.textContent = L("Scegli un paese diverso", "Choose a different country"); return; }
+      if (!multipli) { scelti.splice(0, scelti.length, o); termina(); return; }
+      const i = scelti.indexOf(o);
+      if (i >= 0) scelti.splice(i, 1);
+      else if (scelti.length < max) scelti.push(o);
+      else { testo.textContent = L(`Massimo ${max} paesi`, `Up to ${max} countries`); return; }
+      aggiorna();
+    });
+  }
+
+  function confermaContesto(ctx, azione, scelti) {
+    if (!box) crea();
+    corpo.dataset.passo = "contesto-conferma";
+    const { coinvolti, effetto } = azione.anteprima(ctx);
+    const paesi = [...new Set([...(coinvolti || []), ...scelti])].filter((o) => o != null);
+    const costoAzione = azione.costo(ctx), titolo = azione.titolo(ctx);
+    const h = el("div", "aghead");
+    h.append(el("h2", null, titolo), moneta(costoAzione));
+    const messaggio = el("p", "agmsg");
+    messaggio.setAttribute("role", "status");
+    const ok = el("button", "agok", L(`Conferma · ${costoAzione} punti`, `Confirm · ${costoAzione} points`));
+    const modifica = el("button", "agmb", azione.bersagli ? L("Cambia paesi", "Change countries") : L("Indietro", "Back"));
+    ok.type = modifica.type = "button";
+    modifica.onclick = () => azione.bersagli ? selezionaContesto(ctx, azione, scelti) : apriContesto(ctx);
+    let invio = false;
+    const invia = async () => {
+      if (invio) return;
+      if (punti() < costoAzione) { messaggio.textContent = L("Punti insufficienti", "Not enough points"); return; }
+      invio = true; ok.disabled = modifica.disabled = true;
+      messaggio.textContent = L("Invio in corso", "Sending");
+      try {
+        const esito = await azione.conferma(ctx, scelti.slice());
+        const stato = {
+          inviata: L("Azione inviata", "Action sent"),
+          "in attesa": L("In attesa del turno", "Waiting for the turn"),
+          accettato: L("Azione accettata", "Action accepted"),
+        }[esito?.stato];
+        if (!stato || esito?.ok === false) throw new Error(esito?.errore || L("Azione non riuscita", "Action failed"));
+        messaggio.textContent = stato;
+        const fine = el("button", "agok", L("Torna al globo", "Back to the globe"));
+        fine.type = "button"; fine.onclick = chiudi;
+        ok.replaceWith(fine); modifica.remove(); fine.focus();
+        U()?.load(); window.GD_ADESSO?.aggiorna();
+      } catch (errore) {
+        messaggio.textContent = errore.message || L("Azione non riuscita", "Action failed");
+        invio = false; ok.disabled = modifica.disabled = false;
+      }
+    };
+    ok.onclick = () => {
+      const u = U();
+      if (!u || u.stato === "disservizio") { messaggio.textContent = L("Interventi temporaneamente sospesi", "Interventions temporarily unavailable"); return; }
+      if (u.pronto()) invia();
+      else u.richiedi(invia);
+    };
+    corpo.replaceChildren(h, el("p", "agsub", paesi.map((o) => G.name(o)).join(" · ")), el("p", "agsub", effetto), messaggio, ok, modifica);
+    box.classList.remove("hidden");
+    ok.focus();
+  }
+
+  window.AM_AZIONI = Object.assign(window.AM_AZIONI || {}, { registra, apri: apriContesto });
+
+  window.addEventListener("alea:tocco-globo", (event) => {
+    if (!window.GD_SITO?.diretta?.() || window.GD_SITO?.libera?.()) return;
+    const { id, fronte: f, volo, rotta } = event.detail, stato = G.state;
+    const o = stato?.owner[volo?.a || id || rotta?.a];
+    if (o == null) return;
+    const fronte = f && (stato.owner[f.a] === o || stato.owner[f.d] === o) ? f : undefined;
+    const crisi = (stato.crisi || []).find((x) => x.a === o || x.b === o);
+    const d = fronte ? stato.owner[stato.owner[fronte.a] === o ? fronte.d : fronte.a] :
+      crisi ? (crisi.a === o ? crisi.b : crisi.a) : undefined;
+    const ctx = { o, d, fronte, volo: volo || undefined, stato };
+    dettagliMappa.set(ctx, { id, rotta, crisi });
+    if (apriContesto(ctx)) event.preventDefault();
+  });
+
+  // Adatta i contratti esistenti al registro senza duplicare il flusso di conferma.
+  function registraTipo(k, gruppo, quando, titolo) {
+    const T = INTV.ATTACCHI[k] || INTV.TIPI[k];
+    if (!T) return;
+    registra({
+      id: k, gruppo, quando,
+      titolo: titolo || (() => NOME[k] || k),
+      costo: () => T.costo,
+      anteprima: (ctx) => {
+        const r = dettagliMappa.get(ctx)?.rotta;
+        const q = r && ROTTA(k) ? [ctx.stato.owner[r.a], ctx.stato.owner[r.b]] : [ctx.o, T.due && k !== "alleanza" ? ctx.d : null].filter((o) => o != null);
+        return { coinvolti: q, effetto: desc(k) };
+      },
+      bersagli: DA(k) || (T.due && k === "alleanza") ? { multipli: false, max: 1 } : undefined,
+      async conferma(ctx, scelti) {
+        const v = dettagliMappa.get(ctx), u = U();
+        const a = capOf(ctx.o), secondo = scelti[0] ?? ctx.d, b = secondo == null ? null : capOf(secondo);
+        const payload = { id: u.id, tipo: k, a };
+        if (ATT(k)) { payload.da = v?.id || a; payload.a = b; }
+        else if (ROTTA(k)) payload.a = String(v.rotta.id);
+        else if (T.due) payload.b = b;
+        if (!payload.a || (T.due && !payload.b)) throw new Error(L("Bersaglio non più disponibile", "Target unavailable"));
+        const res = await u.api(ATT(k) ? "attacco" : "intervento", payload);
+        if (!res?.ok) throw new Error(res?.errore || L("Azione non riuscita", "Action failed"));
+        return { ...res, stato: res.stato || "in attesa" };
+      },
+    });
+  }
+
+  const sullaRotta = (c) => !!dettagliMappa.get(c)?.rotta;
+  const sulPaese = (c) => !sullaRotta(c) && !c.volo;
+  registraTipo("sostegno", "fronte", (c) => !!c.fronte || sulPaese(c), (c) =>
+    !c.fronte ? NOME.sostegno : c.stato.owner[c.fronte.d] === c.o ? L("Rinforza la difesa", "Reinforce the defence") : L("Sostieni l’offensiva", "Back the offensive"));
+  registraTipo("tregua", "fronte", (c) => !!c.fronte && G.atWar(c.o, c.d));
+  registraTipo("mediazione", "crisi", (c) => !c.fronte && !!dettagliMappa.get(c)?.crisi);
+  registraTipo("incidente", "crisi", (c) => !c.fronte && !!dettagliMappa.get(c)?.crisi, () => L("Spingi verso la guerra", "Push towards war"));
+  registraTipo("alleanza", "diplomazia", sulPaese);
+  registraTipo("opposizione", "paese", sulPaese);
+  registraTipo("ricostruzione", "paese", sulPaese);
+  registraTipo("sabotaggio", "rotta", (c) => sullaRotta(c) && G.routeLive(dettagliMappa.get(c).rotta));
+  registraTipo("denuncia", "rotta", (c) => dettagliMappa.get(c)?.rotta?.k === "nero");
+  for (const k of ["missile", "nucleare", "scudo"]) registraTipo(k, "missili", sulPaese);
+
+  for (const [lato, titolo] of [["dif", L("Rinforza la difesa", "Reinforce defence")], ["att", L("Rinforza il lancio", "Reinforce launch")]]) {
+    registra({
+      id: "rinforzo-" + lato, gruppo: "missili",
+      quando: (c) => c.volo?.n != null,
+      titolo: () => titolo, costo: () => 10,
+      anteprima: (c) => ({
+        coinvolti: [c.o, c.d].filter(Boolean),
+        effetto: lato === "dif" ? L("Aumenta la possibilità di intercettare il lancio", "Increases the chance to intercept") :
+          L("Aumenta la possibilità che il lancio raggiunga il bersaglio", "Increases the chance to reach the target"),
+      }),
+      async conferma(c) {
+        const u = U(), res = await u.api("rinforzo", { id: u.id, n: c.volo.n, lato, punti: 10 });
+        if (!res?.ok) throw new Error(res?.errore || L("Rinforzo non riuscito", "Reinforcement failed"));
+        return { ...res, stato: "accettato" };
+      },
+    });
+  }
+
 })();

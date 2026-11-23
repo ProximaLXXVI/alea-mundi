@@ -508,6 +508,9 @@
   }
   function avviso(t) { if (msg) { msg.textContent = t; clearTimeout(avviso.t); avviso.t = setTimeout(() => (msg.textContent = ""), 5000); } }
   function rinforza(n, lato) {
+    const volo = (dati?.volo || []).find((x) => x.n === n), stato = G.state;
+    const o = volo && stato?.owner[volo.a], d = volo && stato?.owner[volo.da];
+    if (o != null && window.AM_AZIONI?.apri({ o, d, volo, stato }, "rinforzo-" + lato)) return;
     return confermaSpesa(L("Modifica forze in volo", "Change forces in flight"), 10, async () => {
     const r = await api("rinforzo", { id: myId, n, lato, punti: 10 });
     if (r && r.ok && window.AM_UTENTE) window.AM_UTENTE.load(); // punti nel badge

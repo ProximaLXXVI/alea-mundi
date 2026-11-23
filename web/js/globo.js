@@ -36,6 +36,212 @@
   let onClick = null, onHover = null;
   const reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+
+  // Effetti delle azioni live. Il registro usa gli identificativi del server; il disegno usa il tempo assoluto.
+  const lanciLive = new Map(), esitiLive = new Map(), scudiLive = new Map(), deviazioniLive = new Map();
+  const invitiLive = new Map(), unioniLive = new Map(), sostegniLive = new Map();
+  let fronteLive = null;
+  const orarioLive = (v) => typeof v === "number" ? v : Date.parse(v);
+  const territorioLive = (id) => id == null ? null : G.capital?.(id) || (CEN[id] ? id : null);
+  const terraLive = (id) => CEN[id] || CEN[territorioLive(id)];
+  const chiaveVoloLive = (v) => [v.r, v.da, v.a].join(":");
+  const nuovoFX = window.GD_FX || (window.GD_FX = {});
+  const lancioPrecedente = nuovoFX.lancio;
+
+  function esitoLancioLive(id, esito) {
+    if (id == null || !["colpito", "intercettato"].includes(esito)) return;
+    const k = String(id), precedente = esitiLive.get(k);
+    if (precedente?.esito === esito) return;
+    const volo = lanciLive.get(k), at = Date.now();
+    const avanzamento = volo ? Math.max(0.08, Math.min(0.96, (at - volo.parte) / (volo.arriva - volo.parte))) : 0.8;
+    const ll = volo && (esito === "colpito" ? volo.target : volo.gi(avanzamento));
+    esitiLive.set(k, { esito, at, ll });
+    if (volo && esito === "colpito" && volo.tipo === "nucleare") nuovoFX.nucleare?.(volo.a, ll);
+    if (volo && esito === "intercettato") {
+      const o = G.state?.owner[volo.a] ?? volo.a, scudo = scudiLive.get(o);
+      if (scudo) scudo.luce = at;
+    }
+    render();
+  }
+
+  Object.assign(nuovoFX, {
+    lancio(ordine, ...legacy) {
+      if (!ordine || typeof ordine !== "object") return lancioPrecedente?.call(this, ordine, ...legacy);
+      const { id, da, a, tipo } = ordine;
+      const parte = orarioLive(ordine.parte), arriva = orarioLive(ordine.arriva);
+      const origine = terraLive(da), target = terraLive(a);
+      if (id == null || !origine || !target || !Number.isFinite(parte) || !(arriva > parte) || !["missile", "nucleare"].includes(tipo)) return;
+      const k = String(id), prima = lanciLive.get(k);
+      if (prima?.da === da && prima.a === a && prima.parte === parte && prima.arriva === arriva && prima.tipo === tipo) return;
+      lanciLive.set(k, { da, a, parte, arriva, tipo, target, gi: d3.geoInterpolate(origine, target) });
+      const esito = esitiLive.get(k);
+      if (esito && !esito.ll) {
+        esitiLive.delete(k);
+        esitoLancioLive(id, esito.esito);
+      }
+      render();
+    },
+    esitoLancio: esitoLancioLive,
+    scudo(o, attivo) {
+      if (o == null || scudiLive.has(o) === !!attivo) return;
+      if (attivo) scudiLive.set(o, { luce: 0 });
+      else scudiLive.delete(o);
+      render();
+    },
+    deviaVolo(idVolo, nuovaMeta) {
+      if (idVolo == null || !terraLive(nuovaMeta)) return;
+      const k = String(idVolo);
+      if (deviazioniLive.get(k)?.meta === nuovaMeta) return;
+      deviazioniLive.set(k, { meta: nuovaMeta, at: Date.now() });
+      render();
+    },
+    inviti(da, risposte) {
+      if (da == null || !Array.isArray(risposte)) return;
+      const lista = new Map(risposte.filter((x) => x && x.o != null).map(({ o, stato }) => [o, stato]));
+      if (lista.size) invitiLive.set(da, lista);
+      else invitiLive.delete(da);
+      render();
+    },
+    unione({ membri, bandiera, nome } = {}) {
+      if (!Array.isArray(membri) || !membri.length) return;
+      const elenco = [...new Set(membri)].sort();
+      const k = elenco.join("|"), precedente = unioniLive.get(k);
+      if (precedente?.bandiera === bandiera && precedente.nome === nome) return;
+      const unita = Object.entries(G.state?.nations || {}).find(([o, n]) =>
+        elenco.every((m) => (n.parts || []).some((p) => p.o === m)) && G.ownedBy(o).length);
+      const ids = unita ? G.ownedBy(unita[0]) : elenco.flatMap((o) => G.ownedBy(o));
+      unioniLive.set(k, { ids, membri: elenco, bandiera, nome, at: Date.now() });
+      render();
+    },
+    sostegno(a, d, lato) {
+      if (!terraLive(a) || !terraLive(d)) return;
+      const k = a + "|" + d, at = Date.now(), prima = sostegniLive.get(k);
+      if (prima?.lato === lato && at - prima.at < 4500) return;
+      sostegniLive.set(k, { a, d, lato, at });
+      render();
+    },
+    vista(v) {
+      if (v && Number.isFinite(v.lat) && Number.isFinite(v.lon) && Math.abs(v.lat) <= 90) return versoCoordinate([[v.lon, v.lat]], 650, 2);
+      const t = territorioLive(v);
+      if (t) verso([t], 650, 2);
+    },
+  });
+
+  function voliLive(X, ctx, at) {
+    const militari = window.GD_MILITARI;
+    if (!militari) return;
+    const ripristina = [];
+    for (const v of militari.voli?.() || []) {
+      const rec = deviazioniLive.get(String(v.id)) || deviazioniLive.get(chiaveVoloLive(v));
+      const a = terraLive(v.da), b = terraLive(v.a), meta = rec && terraLive(rec.meta);
+      if (!a || !b || !meta) continue;
+      const parte = orarioLive(v.parte), arriva = orarioLive(v.arriva);
+      if (!(arriva > parte) || at > arriva + 180000) continue;
+      const originale = v._gi || d3.geoInterpolate(a, b);
+      const cambio = Math.max(0, Math.min(0.99, (rec.at - parte) / (arriva - parte)));
+      const devia = d3.geoInterpolate(originale(cambio), meta);
+      ripristina.push([v, v._gi]);
+      v._gi = (t) => t < cambio ? originale(t) : devia((t - cambio) / (1 - cambio));
+    }
+    try { militari.drawGlobe(X, ctx); } finally {
+      for (const [v, gi] of ripristina) { if (gi) v._gi = gi; else delete v._gi; }
+    }
+  }
+
+  function disegnaAzioniLive(proj, path, at) {
+    if (!(lanciLive.size || esitiLive.size || scudiLive.size || deviazioniLive.size ||
+          invitiLive.size || unioniLive.size || sostegniLive.size)) return;
+    const P = (ll) => punto(proj, ll);
+    const contorno = (ids, colore, riempi = false) => {
+      X.beginPath();
+      for (const id of ids) if (feats[id]) path(feats[id]);
+      X.strokeStyle = colore; X.lineWidth = 2;
+      if (riempi) { X.fillStyle = colore; X.globalAlpha = 0.17; X.fill(); X.globalAlpha = 1; }
+      X.stroke();
+    };
+    const cerchio = (q, r, col) => {
+      if (!q) return;
+      X.beginPath(); X.arc(q[0], q[1], r, 0, 2 * Math.PI); X.strokeStyle = col; X.lineWidth = 2; X.stroke();
+    };
+    const arco = (a, b, col, tratto = []) => {
+      if (!a || !b) return;
+      X.beginPath(); path({ type: "LineString", coordinates: [a, b] });
+      X.setLineDash(tratto); X.lineWidth = 2; X.strokeStyle = col; X.stroke(); X.setLineDash([]);
+    };
+    X.save();
+    for (const [o, scudo] of scudiLive) {
+      const ids = G.ownedBy(o);
+      if (!ids.length) continue;
+      contorno(ids, at - scudo.luce < 2200 ? "#b6f7ff" : "#62bfff");
+      cerchio(P(terraLive(territorioLive(o))), at - scudo.luce < 2200 ? 18 : 10, "#62bfff");
+    }
+    for (const [da, lista] of invitiLive) for (const [o, stato] of lista) {
+      if (stato === "no") continue;
+      arco(terraLive(territorioLive(da)), terraLive(territorioLive(o)), stato === "si" ? "#73e7bc" : "#ffd782", stato === "attesa" ? [5, 4] : []);
+    }
+    for (const rec of unioniLive.values()) {
+      if (at - rec.at >= 8000) continue;
+      const ids = rec.ids.length ? rec.ids : rec.membri.flatMap((o) => G.ownedBy(o));
+      contorno(ids, "#9ff1c8", true);
+      const q = ids.map((id) => P(CEN[id])).find(Boolean);
+      if (!q) continue;
+      const src = window.FLAG_DATA?.[rec.bandiera] || rec.bandiera;
+      const flag = src && M.flagEntry(src);
+      if (flag?.ready) X.drawImage(flag.img, q[0] - 14, q[1] - 30, 28, 18);
+      if (rec.nome) { X.font = "bold 12px system-ui"; X.textAlign = "center"; X.fillStyle = "#e4fff0"; X.fillText(rec.nome, q[0], q[1] - 34); }
+    }
+    for (const [k, rec] of sostegniLive) {
+      if (at - rec.at >= 4500) { sostegniLive.delete(k); continue; }
+      const latoD = ["d", "dif", "difesa", "difensore", "defender", rec.d, G.state.owner[rec.d]].includes(rec.lato);
+      const t = latoD ? rec.d : rec.a, coord = terraLive(t), opposto = terraLive(latoD ? rec.a : rec.d);
+      const col = latoD ? "#70dcff" : "#ffae78";
+      contorno([t], col, true);
+      arco(coord, d3.geoInterpolate(coord, opposto)(0.43), col);
+    }
+    for (const rec of deviazioniLive.values()) {
+      if (at - rec.at > 15000) continue;
+      cerchio(P(terraLive(rec.meta)), 12, "#ffdb75");
+    }
+    for (const [id, rec] of lanciLive) {
+      const esito = esitiLive.get(id);
+      if (esito || at < rec.parte || at > rec.arriva) continue;
+      const p = Math.min(1, (at - rec.parte) / (rec.arriva - rec.parte)), q = P(rec.gi(p));
+      const col = rec.tipo === "nucleare" ? "#ffd073" : "#ff9470";
+      arco(rec.gi(Math.max(0, p - 0.21)), rec.gi(p), col);
+      if (!q) continue;
+      const prima = P(rec.gi(Math.max(0, p - 0.015)));
+      X.save(); X.translate(q[0], q[1]);
+      if (prima && p > 0) X.rotate(Math.atan2(q[1] - prima[1], q[0] - prima[0]));
+      X.fillStyle = col; X.beginPath(); X.moveTo(7, 0); X.lineTo(-5, 3); X.lineTo(-3, 0); X.lineTo(-5, -3); X.closePath(); X.fill();
+      X.restore();
+      const secondi = Math.max(0, Math.ceil((rec.arriva - at) / 1000));
+      const label = Math.floor(secondi / 60) + ":" + String(secondi % 60).padStart(2, "0");
+      X.font = "600 12px system-ui"; X.textAlign = "center"; X.lineWidth = 3; X.strokeStyle = "#101525"; X.strokeText(label, q[0], q[1] - 10);
+      X.fillStyle = col; X.fillText(label, q[0], q[1] - 10);
+    }
+    for (const rec of esitiLive.values()) {
+      const f = (at - rec.at) / 2200;
+      if (!rec.ll || f >= 1) continue;
+      X.globalAlpha = 1 - f;
+      cerchio(P(rec.ll), 6 + 23 * f, rec.esito === "intercettato" ? "#94ecff" : "#ffaf78");
+    }
+    X.restore();
+  }
+
+  setInterval(() => {
+    const at = Date.now();
+    for (const [id, rec] of lanciLive) if (at > rec.arriva + 3600000) lanciLive.delete(id);
+    for (const [id, esito] of esitiLive) if (at - esito.at > 3600000) esitiLive.delete(id);
+    for (const [id, rec] of deviazioniLive) if (at - rec.at > 3600000) deviazioniLive.delete(id);
+    for (const [id, rec] of unioniLive) if (at - rec.at > 3600000) unioniLive.delete(id);
+    if (document.hidden || !on) return;
+    const vivo = [...lanciLive].some(([id, v]) => !esitiLive.has(id) && at >= v.parte && at <= v.arriva + 300) ||
+      [...esitiLive.values()].some((v) => at - v.at < 2500) ||
+      [...unioniLive.values()].some((v) => at - v.at < 8300) ||
+      [...deviazioniLive.values()].some((v) => at - v.at < 15300) || sostegniLive.size;
+    if (vivo) render();
+  }, reduce ? 250 : 80);
+
   // territori come geometrie (una volta sola), uniti per impero quando cambia la partita
   function geo() {
     if (feats) return;
@@ -495,7 +701,8 @@ void main(){
     } else disegna2d(now, R, proj, path, fw);
     // tratte commerciali sul globo (web/js/rotte.js): navi, aerei, convogli; quelli dietro la Terra non si vedono
     if (window.GD_ROTTE && window.GD_ROTTE.drawGlobe) { const c = proj.invert([CX, CY]); if (c) window.GD_ROTTE.drawGlobe(X, { proj, c, R, now, fight: !!fw, livelli }); }
-    if (window.GD_MILITARI) { const c = proj.invert([CX, CY]); if (c) window.GD_MILITARI.drawGlobe(X, { proj, c, R, now, fight: !!fw, livelli }); } // rotte militari e voli presidenziali
+    const cVoli = proj.invert([CX, CY]), at = Date.now();
+    if (cVoli) voliLive(X, { proj, c: cVoli, R, now, fight: !!fw, livelli }, at);
     // simboli (monumenti da vicino, trincee, stretti chiusi, Mondiali): stesse regole della mappa piatta
     if (window.GD_SIMBOLI) window.GD_SIMBOLI.draw(X, 1, now, !!fw, (ll) => punto(proj, ll), Math.max(1, zoom * 1.4));
     // effetti della battaglia (web/js/battaglia.js): artiglieria, fumo, fuoco, truppe
@@ -508,9 +715,10 @@ void main(){
       X.restore();
     }
     const fx = window.GD_FX;
-    if (fx && fx.attivo()) fx.draw(X, (ll) => punto(proj, ll), now, R);
+    if (fx?.attivo?.()) fx.draw(X, (ll) => punto(proj, ll), now, R);
+    disegnaAzioniLive(proj, path, at);
     const fermo = now - lastTouch > 160;
-    const vivo = anim || zoomVa || cyVa || (!gl && !fermo) || dragging || (fx && fx.attivo());
+    const vivo = anim || zoomVa || cyVa || (!gl && !fermo) || dragging || fx?.attivo?.();
     if (vivo) render();
     else { if (!gl && !fermo) setTimeout(render, 170); forseDettaglio(); }
   }
@@ -568,8 +776,15 @@ void main(){
       // dito, 5 col mouse) o se è rimasto giù più di 0,6 s
       const soglia = e.pointerType === "touch" ? 12 : 5;
       if (e.type === "pointerup" && drag && !drag.multi && drag.moved < soglia && performance.now() - drag.t0 < 600 && pts.size === 0) {
-        const v = livelli.voli && !window.GD_SITO?.inMira?.() && window.GD_MILITARI?.voloIn(e.clientX, e.clientY);
-        if (!(v && window.GD_ADESSO?.apriVolo(v)) && onClick) onClick(bandieraIn(e.clientX, e.clientY) || trova(e.clientX, e.clientY), e);
+        const bandiera = bandieraIn(e.clientX, e.clientY), id = bandiera || trova(e.clientX, e.clientY);
+        let gestito = false, v;
+        if (!window.GD_SITO?.inMira?.()) {
+          v = livelli.voli && window.GD_MILITARI?.voloIn(e.clientX, e.clientY);
+          const rotta = !bandiera && !v && window.GD_ROTTE?.rottaIn(e.clientX, e.clientY, e.pointerType === "touch" ? 10 : 6);
+          const evento = new CustomEvent("alea:tocco-globo", { cancelable: true, detail: { id, rotta, volo: v, fronte: fronteLive } });
+          gestito = !window.dispatchEvent(evento);
+        }
+        if (!gestito && !(v && window.GD_ADESSO?.apriVolo(v)) && onClick) onClick(id, e);
       }
       if (!pts.size) { drag = null; dragging = false; }
       lastTouch = performance.now(); render();
@@ -887,7 +1102,9 @@ void main(){
 
   // gira il globo verso dei territori (battaglie, notizie, scheda dell'impero)
   function verso(ids, dur = 900, z) {
-    const pts = (ids || []).map((id) => CEN[id]).filter(Boolean);
+    versoCoordinate((ids || []).map((id) => CEN[id]).filter(Boolean), dur, z);
+  }
+  function versoCoordinate(pts, dur, z) {
     if (!pts.length) return;
     const c = d3.geoCentroid({ type: "MultiPoint", coordinates: pts });
     let spread = 0;
@@ -934,7 +1151,8 @@ void main(){
     // nuova interfaccia (Andrea 17/11): solo il globo, la mappa piatta resta sotto come riserva
     set(true);
   };
-  const focus0 = M.focus, render0 = M.render, home0 = M.home, spot0 = M.setSpot;
+  const focus0 = M.focus, render0 = M.render, home0 = M.home, spot0 = M.setSpot, setFight0 = M.setFight;
+  M.setFight = function (f) { fronteLive = f; return setFight0.call(M, f); };
   M.focus = function (ids, dur, opts) { if (on) verso(ids, dur || 900); return focus0.call(M, ids, dur, opts); };
   M.home = function (dur) { if (on) { anim = { t0: performance.now(), dur: dur || 900, r0: rot.slice(), r1: [rot[0], -20, 0], z0: zoom, z1: 1 }; render(); } return home0.call(M, dur); };
   // con il globo acceso la mappa piatta (nascosta sotto) non si ridisegna: niente lavoro inutile 25 volte al secondo
