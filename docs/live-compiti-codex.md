@@ -29,13 +29,12 @@ File condivisi (`web/index.html` per i tag script, `web/js/en.js` per le traduzi
 
 Dal documento di base, sezione "Come finisce la stagione". Due regole insieme.
 
-1. **Pressione sul fronte.** Nel motore (`js/game.js`, `apply`/`pickFight`): ogni vittoria dell'attaccante sullo stesso confine senza conquista aumenta `state.pressione["a|d"]` (attaccante|difensore). Oltre una soglia lo scontro successivo è uno **sfondamento** (conquista garantita se vince, o bonus forte). Una vittoria difensiva o il sostegno di un alleato la abbassa. La pressione decade se il fronte resta fermo.
+1. **Pressione sul fronte.** La calcola la **diretta veloce di Claude Code** (`server/diretta.js`, scontri ogni 15 s): vittorie ripetute dell'attaccante sullo stesso confine alzano la pressione, una vittoria difensiva o un sostegno la abbassano, a 1 c'è lo **sfondamento** (un territorio di confine passa di mano). A ogni turno `server/episodio.js` applica gli sfondamenti e mette in `state.pressione` i valori correnti (`{ "oA|oD": 0..1 }`, chiave = impero attaccante|impero difensore). **Compito di Codex:** nel motore (`js/game.js`, `apply`/`pickFight`) usare `state.pressione` nelle battaglie decisive del turno (con pressione alta meno stallo e fronte scelto più spesso), e misurarne l'effetto nelle simulazioni (lì puoi simulare la pressione con una funzione finta).
 2. **Vittoria per controllo regionale.** Macroregioni (proposta: continenti/subcontinenti, ~8–10). Un impero o una coalizione che tiene la maggioranza in N macroregioni per T turni vince. Si aggiunge ai finali già esistenti (`checkEnd` in `js/potenze.js`: pace, equilibrio, impero, limite 400).
 3. **Soglie scelte con simulazioni** (`build/sim.js`, `build/stagioni.js`): misura quanto spesso il finale nasce dalla partita, quanto dura la fase in cui si può ribaltare, se la difesa ha margine. Scrivi i numeri in `docs/live-finali-simulazioni.md`.
 4. **Funzione esposta per il sito (contratto con Claude):**
    ```js
    GD.game.POT.corsaVittoria()  // → [{ o, nome, regioni:[{id,quota}], servono, turniTenuti, turniServono, dove:[idTerritorio] }]
-   state.pressione               // { "a|d": { v: 0..1, sfondamento: bool, r: ultimoRound } }
    ```
    `dove` = territori dove intervenire per fermarlo. Claude Code li mostra sul globo e nella diretta.
 5. Finale simulato verificabile: `node build/test-finali.js` deve produrre almeno una stagione chiusa per controllo regionale.
