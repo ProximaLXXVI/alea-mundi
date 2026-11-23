@@ -354,6 +354,7 @@
       m *= this.bonus(o);
       for (const md of this.activeMods(o)) m *= md.m;
       if (this.ecoMod) m *= this.ecoMod(o); // commercio (js/economia.js, solo con l economia accesa)
+      if (this.risMod && this.ecoOn && this.ecoOn()) m *= this.risMod(o); // risorse strategiche (js/risorse.js): +3% per tipo
       if (role === "d") m *= s.defenseBonus;
       return Math.round(m * 100) / 100;
     },
@@ -403,7 +404,7 @@
           const k = o + "|" + q;
           (edges[k] = edges[k] || []).push([a, d]);
         }
-        const keys = Object.keys(edges);
+        const keys = Object.keys(edges), risOn = !!(this.risW && this.ecoOn && this.ecoOn()); // risorse (js/risorse.js)
         if (keys.length) {
           const dr = {}, wt = {};
           const W2 = (k) => {
@@ -411,11 +412,11 @@
             if (dr[o] == null) dr[o] = this.drive(o, agg[o].ids.length);
             if (!wt[o]) wt[o] = this.wants(o);
             const lost = edges[k].some(([, d]) => wt[o][d] === 4) ? 3 : edges[k].some(([, d]) => wt[o][d]) ? 1.8 : 1;
-            return dr[o] * this.prey(o, q, agg[o].pop, agg[q].pop) * (dipOn && this.atWar(o, q) ? 6 : 1) * (this.rival(o, q) ? RIV_W : 1) * lost * Math.sqrt(edges[k].length) * (this.ecoGrudge ? this.ecoGrudge(o, q) : 1) * (this.ecoBond ? this.ecoBond(o, q) : 1) * (this.pairW ? this.pairW(o, q, edges[k]) : 1);
+            return dr[o] * this.prey(o, q, agg[o].pop, agg[q].pop) * (dipOn && this.atWar(o, q) ? 6 : 1) * (this.rival(o, q) ? RIV_W : 1) * lost * Math.sqrt(edges[k].length) * (this.ecoGrudge ? this.ecoGrudge(o, q) : 1) * (this.ecoBond ? this.ecoBond(o, q) : 1) * (this.pairW ? this.pairW(o, q, edges[k]) : 1) * (risOn ? this.risW(o, edges[k]) : 1);
           };
           const k = pickWeighted(keys, W2), o = k.slice(0, k.indexOf("|")), want = wt[o] || this.wants(o);
           const ew = this.edgeW ? this.edgeW(o, own[edges[k][0][1]]) : null; // coalizioni sulla capitale, piani di conquista
-          const [a, d] = pickWeighted(edges[k], ([x, y]) => (this.isLand(x, y) ? 3 : 1) * (want[y] || 1) * (ew ? ew(y) : 1));
+          const [a, d] = pickWeighted(edges[k], ([x, y]) => (this.isLand(x, y) ? 3 : 1) * (want[y] || 1) * (ew ? ew(y) : 1) * (risOn ? this.risT(o, y) : 1));
           return { a, d, ao: o, do: own[d], why: this.why(o, own[d], [[a, d]], want, agg) };
         }
       }
@@ -743,6 +744,8 @@
       if (cb) return cb;
       const pw = this.potWhy && this.potWhy(o, q, ed); // coalizione, piano di conquista, paura, guerra diversiva (js/potenze.js)
       if (pw) return pw;
+      const rw = this.risWhy && this.ecoOn && this.ecoOn() && this.risWhy(o, q, ed); // corsa a una risorsa (js/risorse.js)
+      if (rw) return rw;
       const rv = this.rival(o, q);
       if (rv && Math.random() < 0.6) return any([`Rivalità storica: ${N}`, `Nemico giurato: ${N}`, `Resa dei conti: ${N}`]);
       if (this.atWar(o, q)) return any([`Ostilità in corso: ${N}`, `Riapertura del fronte: ${N}`, `Nuova offensiva: ${N}`]);
@@ -1569,6 +1572,7 @@
         this.rollNs(ev, used, mkAgg()); this.rollLeaders(ev, used, mkAgg()); this.rollCoalitions(ev, used, mkAgg()); this.rollPace(ev, used, mkAgg());
       }
       if (E.economy && this.rollTrade) this.rollTrade(ev); // tratte commerciali (js/economia.js)
+      if (E.economy && this.rollRisorse) this.rollRisorse(ev); // scoperte di giacimenti (js/risorse.js)
       if (this.settings.epidemie && this.rollEpidemie) this.rollEpidemie(ev); // epidemie lungo le tratte (js/economia.js)
       for (const e of ev) if (e.from && e.from !== e.o && !this.ownedBy(e.from).length) st.eliminated[e.from] = { round: st.round, by: e.o };
       for (const e of ev) { if (e.from) this.updateTitle(e.from, true); if (e.o && e.type !== "coup") this.updateTitle(e.o, true); }

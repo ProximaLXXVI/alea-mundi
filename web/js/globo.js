@@ -490,7 +490,7 @@ void main(){
       if (hovO != null && hovO !== spot && !inFw(hovO)) evidenzia(hovO, "rgba(255,255,255,0.95)", "rgba(255,255,255,0.12)", 2);
       if (spot != null && !inFw(spot)) evidenzia(spot, "#ffd36b", "rgba(255,211,107,0.16)", 3);
       if (fw) { bordo(fw[0], "#ff9466", 2.4); bordo(fw[1], "#62d9e0", 2.4); }
-      if (fisica && terraOk) bandierine(proj, R, now); else colpi = [];
+      if (risVista && G.risorse) { colpi = []; risorseGlobo(proj, R); } else if (fisica && terraOk) bandierine(proj, R, now); else colpi = [];
       satelliti(now);
     } else disegna2d(now, R, proj, path, fw);
     // tratte commerciali sul globo (web/js/rotte.js): navi, aerei, convogli; quelli dietro la Terra non si vedono
@@ -597,6 +597,14 @@ void main(){
       v.onclick = () => cambiaVista(!fisica);
       b.append(v);
     }
+    // vista Risorse (23/11)
+    if (G.risorse) {
+      const rv = document.createElement("button"); rv.type = "button"; rv.id = "bRisorse"; rv.setAttribute("aria-pressed", "false");
+      if (window.GD_ICO) rv.append(window.GD_ICO.el("pacco")); else rv.textContent = "◆";
+      const lab = en ? "Resources" : "Risorse"; rv.title = lab; rv.setAttribute("aria-label", lab);
+      rv.onclick = cambiaRisorse;
+      b.append(rv);
+    }
     document.body.append(b);
   }
   // territorio sotto il puntatore
@@ -622,6 +630,69 @@ void main(){
       const f = bandieraIn(e.clientX, e.clientY);
       cv.style.cursor = f ? "pointer" : "grab";
     });
+  }
+
+  // ---------- vista Risorse (Andrea 23/11: "magari cliccando da qualche parte una vista dedicata") ----------
+  // Al posto delle bandierine, sopra ogni territorio le sue risorse (js/risorse.js) come piccoli dischi colorati con un
+  // simbolo; legenda in basso con il filtro per risorsa. Si accende dal pulsante sotto lo zoom.
+  let risVista = false, risFiltro = null, risLeg = null;
+  function glifo(k, x, y, r) {
+    X.save(); X.translate(x, y); X.fillStyle = "#fff"; X.strokeStyle = "#fff"; X.lineWidth = Math.max(1, r * 0.18);
+    const s = r * 0.55;
+    X.beginPath();
+    if (k === "petrolio" || k === "acqua") { X.moveTo(0, -s); X.quadraticCurveTo(s * 0.95, s * 0.2, 0, s); X.quadraticCurveTo(-s * 0.95, s * 0.2, 0, -s); X.fill(); }
+    else if (k === "gas") { X.moveTo(0, -s); X.quadraticCurveTo(s, 0, s * 0.45, s); X.lineTo(-s * 0.45, s); X.quadraticCurveTo(-s, 0, 0, -s); X.fill(); }
+    else if (k === "cereali") { X.moveTo(0, s); X.lineTo(0, -s); X.stroke(); for (const t of [-0.5, 0, 0.5]) { X.beginPath(); X.ellipse(-s * 0.32, t * s, s * 0.28, s * 0.16, -0.6, 0, 7); X.ellipse(s * 0.32, t * s, s * 0.28, s * 0.16, 0.6, 0, 7); X.fill(); } }
+    else if (k === "uranio") { X.arc(0, 0, s * 0.22, 0, 7); X.fill(); for (let i = 0; i < 3; i++) { const a = (i * 2 * Math.PI) / 3 - Math.PI / 2; X.beginPath(); X.moveTo(0, 0); X.arc(0, 0, s, a - 0.45, a + 0.45); X.closePath(); X.fill(); } }
+    else { X.moveTo(0, -s); X.lineTo(s * 0.75, 0); X.lineTo(0, s); X.lineTo(-s * 0.75, 0); X.closePath(); X.fill(); }
+    X.restore();
+  }
+  function risorseGlobo(proj, R) {
+    geo();
+    if (!ordine) ordine = Object.keys(feats).filter((id) => CEN[id]).sort((a, b) => d3.geoArea(feats[b]) - d3.geoArea(feats[a]));
+    const T = G.RISORSE, r = Math.max(6, Math.min(12, R * 0.02)), presi = [];
+    for (const id of ordine) {
+      if (G.state.owner[id] == null) continue;
+      let ks = G.risorse(id);
+      if (risFiltro) ks = ks.filter((k) => k === risFiltro);
+      if (!ks.length) continue;
+      const p = punto(proj, CEN[id]);
+      if (!p) continue;
+      const w = ks.length * r * 2.1, x0 = p[0] - w / 2 + r, box = [x0 - r - 2, p[1] - r - 2, x0 + w + 2, p[1] + r + 2];
+      if (presi.some((b) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) continue;
+      presi.push(box);
+      ks.forEach((k, i) => {
+        const x = x0 + i * r * 2.1;
+        X.fillStyle = "rgba(0,0,0,0.45)"; X.beginPath(); X.arc(x + 0.8, p[1] + 1.2, r, 0, 7); X.fill();
+        X.fillStyle = T[k].col; X.beginPath(); X.arc(x, p[1], r, 0, 7); X.fill();
+        X.strokeStyle = "rgba(255,255,255,0.85)"; X.lineWidth = 1; X.stroke();
+        glifo(k, x, p[1], r);
+      });
+    }
+  }
+  function legendaRisorse() {
+    const en = (() => { try { return (localStorage.getItem("alea.lang") || (/^it/i.test(navigator.language || "") ? "it" : "en")) === "en"; } catch (e) { return false; } })();
+    if (!risLeg) { risLeg = document.createElement("div"); risLeg.className = "rileg"; document.body.append(risLeg); }
+    risLeg.hidden = !risVista;
+    if (!risVista) return;
+    const conta = {};
+    for (const id in G.state.owner) if (G.state.owner[id] != null) for (const k of G.risorse(id)) conta[k] = (conta[k] || 0) + 1;
+    const kids = [];
+    for (const k in G.RISORSE) {
+      const b = document.createElement("button"); b.type = "button"; b.setAttribute("aria-pressed", String(risFiltro === k));
+      const c = document.createElement("canvas"); c.width = c.height = 36; c.className = "rigl";
+      const x = c.getContext("2d"); x.fillStyle = G.RISORSE[k].col; x.beginPath(); x.arc(18, 18, 16, 0, 7); x.fill();
+      const salva = X; X = x; glifo(k, 18, 18, 16); X = salva;
+      b.append(c, document.createTextNode(`${en ? G.RISORSE[k].en : G.RISORSE[k].it} · ${conta[k] || 0}`));
+      b.onclick = () => { risFiltro = risFiltro === k ? null : k; legendaRisorse(); render(); };
+      kids.push(b);
+    }
+    risLeg.replaceChildren(...kids);
+  }
+  function cambiaRisorse() {
+    risVista = !risVista; risFiltro = null;
+    const b = document.getElementById("bRisorse"); if (b) { b.setAttribute("aria-pressed", String(risVista)); b.classList.toggle("on", risVista); }
+    legendaRisorse(); render();
   }
 
   // bandierine (Andrea 22/11): sopra ogni territorio la bandiera attuale di chi lo possiede ("se la Russia conquista l'Italia

@@ -291,7 +291,7 @@
     // attentato all'aereo presidenziale (Andrea 23/11: "rarissimi movimenti segnalati dei presidenti, fuga di notizie, con
     // token far ammazzare il presidente"): solo su un volo trapelato (pianificaViaggi), la scorta difende
     attentato: { costo: 1000, turni: 1, base: 600, bonus: 1, da: 1, viaggio: 1, it: "Attentato all'aereo presidenziale: se riesce il presidente muore e il paese cade nel caos (nuovo regime, forza −25% per 5 round, a volte guerra civile). La scorta lo difende", en: "Attack on the presidential plane: if it succeeds the president dies and the country falls into chaos (new regime, strength −25% for 5 rounds, sometimes civil war). The escort defends it" },
-    nucleare: { costo: 1500, turni: 1, base: 300, m: 0.5, durata: 8, stab: 30, bonus: 1, da: 1, it: "Programma nucleare: scegli chi lancia e il bersaglio. Entro mezz'ora il leader decide se premere il bottone (un pacifista può rifiutare). Chi lancia si ritrova il mondo contro", en: "Nuclear programme: pick the launcher and the target. Within half an hour the leader decides whether to press the button (a pacifist may refuse). Whoever launches turns the world against them" },
+    nucleare: { costo: 1500, turni: 1, base: 300, m: 0.5, durata: 8, stab: 30, bonus: 1, da: 1, it: "Programma nucleare: scegli chi lancia e il bersaglio. Serve uranio (suo o di un alleato). Entro mezz'ora il leader decide se premere il bottone (un pacifista può rifiutare). Chi lancia si ritrova il mondo contro", en: "Nuclear programme: pick the launcher and the target. It needs uranium (its own or an ally's). Within half an hour the leader decides whether to press the button (a pacifist may refuse). Whoever launches turns the world against them" },
   };
   // probabilità che un leader prema il bottone, per carattere (js/potenze.js)
   const LANCIA = { conq: 0.95, para: 0.85, opp: 0.65, prud: 0.35, paci: 0.08 };
@@ -361,6 +361,8 @@
         if (!nemici.length) for (const id of G.ownedBy(o)) for (const d of G.adj[id] || []) { const q = own[d]; if (q != null && q !== o && !nemici.includes(q) && !(st.ispez && st.ispez[q] >= r) && !(G.rel && G.rel(o, q) && G.rel(o, q).t === "ally")) nemici.push(q); }
         const q = qs != null ? qs : nemici.sort((a, b) => (LANCIA[car(b)] || 0.5) - (LANCIA[car(a)] || 0.5))[0];
         if (q == null) { eventi.push({ type: "difesa", o, ids: [x.a], text: `Programma nucleare fermo: nessun nemico ${G.pa ? G.pa("di", G.name(o)) : "di " + G.name(o)} può lanciare la testata finanziata da ${chi}` }); risolti.push({ n: x.n, tipo: x.tipo, esito: "fermo" }); continue; }
+        // risorse (Andrea 23/11): senza uranio, proprio o di un alleato, la testata non si costruisce (punti restituiti)
+        if (G.haRisorsa && G.ecoOn && G.ecoOn() && !G.haRisorsa(q, "uranio", true)) { eventi.push({ type: "difesa", o, ids: [x.a], text: `Programma nucleare fermo: ${G.sog ? G.sog(G.name(q)) : G.name(q)} non ha uranio, né alleati che glielo diano` }); risolti.push({ n: x.n, tipo: x.tipo, esito: "fermo" }); continue; }
         const capo = capoDi(q);
         if (Math.random() >= (LANCIA[car(q)] || 0.5)) { eventi.push({ type: "difesa", o, ids: [x.a], text: `Il bottone resta intatto: ${capo} si rifiuta di lanciare la testata su ${dove}` }); risolti.push({ n: x.n, tipo: x.tipo, esito: "rifiutato" }); continue; }
         if (G.setRel && !G.atWar(q, o)) G.setRel(q, o, { t: "war", n: 0, s: {} });

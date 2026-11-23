@@ -653,3 +653,18 @@ body:has(.fight:not(.hidden)) #adesso { bottom: 280px; max-height: calc(100vh - 
 .cufeed li { display: flex; gap: 8px; padding: 6px 8px; border-radius: 8px; background: rgba(255, 255, 255, 0.04); }
 .cufeed .r { opacity: 0.6; font: 600 11px var(--sans); min-width: 38px; }
 .tab[hidden] { display: none !important; }
+/* vista Risorse (23/11): legenda filtrabile in basso al centro */
+.rileg { position: fixed; left: 50%; transform: translateX(-50%); bottom: 18px; z-index: 6; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; max-width: min(760px, calc(100vw - 32px)); padding: 8px 10px; background: var(--glass); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--glass-shadow); }
+.rileg[hidden] { display: none; }
+.rileg button { display: flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.05); color: var(--text); border-radius: 999px; padding: 4px 10px 4px 4px; font: 600 12px var(--sans); cursor: pointer; }
+.rileg button[aria-pressed="true"] { border-color: var(--brass); background: rgba(255, 211, 107, 0.14); }
+.rileg .rigl { width: 18px; height: 18px; }
+.zoomb button.on { color: var(--brass); }
+@media (max-width: 760px) {
+  .rileg { left: 10px; right: 10px; transform: none; max-width: none; bottom: calc(76px + env(safe-area-inset-bottom, 0px)); gap: 4px; padding: 6px; }
+  .rileg button { font-size: 11px; padding: 3px 8px 3px 3px; }
+  body:has(.rileg:not([hidden])) #adesso { display: none; }
+}
+.risch { display: flex; flex-wrap: wrap; gap: 6px; }
+.risp { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px 2px 4px; border-radius: 999px; border: 1px solid var(--line); font-size: 12px; }
+.risp i { width: 10px; height: 10px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.6); }

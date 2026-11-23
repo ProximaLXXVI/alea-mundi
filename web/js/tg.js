@@ -28,7 +28,7 @@
     rise: L("NUOVO STATO", "NEW STATE"), secession: L("INDIPENDENZA", "INDEPENDENCE"), election: L("ELEZIONI", "ELECTIONS"), leader: L("AL POTERE", "IN POWER"), crisis: L("CALAMITÀ", "DISASTER"),
     plan: L("PIANO DI CONQUISTA", "CONQUEST PLAN"), rival: L("RIVALITÀ", "RIVALRY"), trade: L("ECONOMIA", "ECONOMY"), embargo: L("EMBARGO", "EMBARGO"), blockade: L("BLOCCO NAVALE", "NAVAL BLOCKADE"),
     scienza: L("SCIENZA", "SCIENCE"), spazio: L("SPAZIO", "SPACE"), medicina: L("MEDICINA", "MEDICINE"), salute: L("SALUTE", "HEALTH"), meteo: L("METEO", "WEATHER"), economia: L("ECONOMIA", "ECONOMY"),
-    cultura: L("CULTURA", "CULTURE"), sport: L("SPORT", "SPORT"), ambiente: L("AMBIENTE", "ENVIRONMENT"), archeo: L("SCOPERTE", "DISCOVERIES"),
+    scoperta: L("SCOPERTE", "DISCOVERIES"), cultura: L("CULTURA", "CULTURE"), sport: L("SPORT", "SPORT"), ambiente: L("AMBIENTE", "ENVIRONMENT"), archeo: L("SCOPERTE", "DISCOVERIES"),
   };
   const PESO = { attentato: 10, leak: 9, nucleare: 9, elim: 8, coup: 7, civil: 7, war: 6, attacco: 6, fall: 6, rise: 5, peace: 5, epidemia: 5, coal: 5, truce: 4, ally: 4, secession: 4, election: 3, leader: 3, crisis: 3, plan: 3 };
 
@@ -126,12 +126,13 @@
     const grande = (c) => top.has(c.o) || picco(c.o) >= 10;
     const SEMPRE = new Set(["nucleare", "attentato"]);
     const DURE = new Set(["nucleare", "attentato", "attacco", "war", "elim", "fall", "coup", "civil", "epidemia"]);
-    const BUONE = new Set(["peace", "truce", "ally", "coal", "rise", "secession", "election", "reborn"]);
+    const BUONE = new Set(["peace", "truce", "ally", "coal", "rise", "secession", "election", "reborn", "scoperta"]);
     const ok = (c) => {
       if (c.k === "leak" || c.k === "nome" || c.k === "unrest") return false;
       if (SEMPRE.has(c.k)) return true;
       if (c.k === "elim") { const m = /fino a (\d+) territori/.exec(c.t || ""); return (m ? +m[1] : 0) >= 10; }
       if (DURE.has(c.k)) return grande(c);
+      if (c.k === "scoperta") return true; // scoperte di giacimenti: buone notizie anche dai paesi piccoli
       if (BUONE.has(c.k)) return grande(c) && c.k !== "election";
       return (PESO[c.k] || 0) >= 4 && grande(c);
     };

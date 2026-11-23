@@ -340,13 +340,14 @@
   // (alea.visto = { s: stagione, r: round }). Filtri per tipo; un tocco porta il globo sul paese e ne apre la scheda.
   // Le battaglie dell'ultimo turno si rivedono da qui. I controlli di riproduzione compaiono solo mentre si rivede.
   const SITO = () => window.GD_SITO;
-  const KI = { elim: "spade", fall: "rovina", rival: "fuoco", civil: "esplosione", coup: "medaglia", rise: "germoglio", exit: "forbici", reborn: "colomba", merge: "stretta", plan: "mappa", coal: "scudo", leader: "persona", eq: "fiocco", war: "spade", attacco: "missile", viewer: "dado", epidemia: "virus", nome: "corona", nucleare: "nucleare", leak: "occhio", attentato: "teschio", fed: "stretta", election: "persona", govcrisis: "fuoco", crisis: "fuoco" };
+  const KI = { scoperta: "lente", elim: "spade", fall: "rovina", rival: "fuoco", civil: "esplosione", coup: "medaglia", rise: "germoglio", exit: "forbici", reborn: "colomba", merge: "stretta", plan: "mappa", coal: "scudo", leader: "persona", eq: "fiocco", war: "spade", attacco: "missile", viewer: "dado", epidemia: "virus", nome: "corona", nucleare: "nucleare", leak: "occhio", attentato: "teschio", fed: "stretta", election: "persona", govcrisis: "fuoco", crisis: "fuoco" };
   const FILTRI = [
     ["tutte", L("Tutte", "All"), null],
     ["guerre", L("Guerre", "Wars"), ["elim", "fall", "rival", "civil", "war", "attacco", "nucleare"]],
     ["stati", L("Nuovi stati", "New states"), ["rise", "exit", "reborn", "merge", "fed", "nome"]],
     ["politica", L("Politica", "Politics"), ["coup", "leader", "plan", "coal", "eq", "election", "govcrisis", "viewer"]],
     ["epidemie", L("Calamità", "Disasters"), ["epidemia", "crisis"]],
+    ["scoperte", L("Scoperte", "Discoveries"), ["scoperta"]],
     ["battaglie", L("Battaglie", "Battles"), "feed"], // il vecchio Registro (Andrea 23/11: un solo flusso di notizie)
   ];
   // mondo sempre acceso: la base del conteggio si legge una volta all'apertura (quello che è successo mentre eri via);
