@@ -16,7 +16,7 @@
   let myId = null;
   try { myId = localStorage.getItem("alea.id"); } catch (e) { /* niente */ }
 
-  let dati = null, box = null, lista = null, msg = null, attivo = false, viaggi = [];
+  let dati = null, box = null, lista = null, msg = null, attivo = false, viaggi = [], prossimo = null, epId = null;
   const el = (t, c, txt) => { const e = document.createElement(t); if (c) e.className = c; if (txt != null) e.textContent = txt; return e; };
 
   async function api(path, body) {
@@ -31,12 +31,20 @@
   function crea() {
     box = el("section"); box.id = "adesso"; box.setAttribute("aria-label", L("Adesso: azioni in volo", "Now: actions in flight")); box.hidden = true;
     const head = el("div", "head");
-    head.append(el("span", "tit", L("● ADESSO", "● NOW")));
+    const tit = el("span", "tit", L("● ADESSO", "● NOW")), apri = el("button", "apri"); apri.type = "button";
+    head.append(tit, apri);
+    // si chiude e si riapre toccando il titolo (sul telefono parte chiusa); la scelta resta nel browser
+    let chiuso = window.innerWidth < 760;
+    try { const v = localStorage.getItem("alea.adesso"); if (v) chiuso = v === "chiuso"; } catch (e) { /* niente */ }
+    const metti = () => { box.classList.toggle("chiuso", chiuso); apri.textContent = chiuso ? L(`mostra (${lista ? lista.children.length : 0})`, `show (${lista ? lista.children.length : 0})`) : L("nascondi", "hide"); apri.setAttribute("aria-expanded", String(!chiuso)); };
+    head.onclick = () => { chiuso = !chiuso; try { localStorage.setItem("alea.adesso", chiuso ? "chiuso" : "aperto"); } catch (e) { /* niente */ } metti(); };
+    box.metti = metti;
     const b = el("button", "lancia"); b.append(ICO("missile"), L("Lancia un missile", "Launch a missile")); b.type = "button"; b.onclick = scegli;
     head.append(b);
     lista = el("ul"); msg = el("div", "msg");
     msg.setAttribute("role", "status");
     box.append(head, lista, msg);
+    box.metti();
     document.body.append(box);
   }
 
@@ -50,6 +58,7 @@
     const volo = (dati && dati.volo) || [];
     box.hidden = !attivo;
     lista.replaceChildren();
+    pronostico();
     // voli presidenziali trapelati (Andrea 23/11): si seguono sul globo e si può organizzare un attentato
     const ora = Date.now();
     for (const v of viaggi) {
@@ -100,7 +109,52 @@
       else li.textContent = x.esito === "colpito" ? L(`Ultimo impatto: il missile di ${x.nome} ha colpito ${nomeT(x.a)}`, `Last impact: ${x.nome}'s missile hit ${nomeT(x.a)}`) : L(`Ultimo missile: ${x.nome} su ${nomeT(x.a)}, intercettato`, `Last missile: ${x.nome} on ${nomeT(x.a)}, intercepted`);
       lista.append(li);
     }
+    if (box.metti) box.metti();
     if (window.GD_SIMBOLI && window.GD_SIMBOLI.setMirini) window.GD_SIMBOLI.setMirini(volo.map((x) => ({ a: x.a, quando: x.quando })));
+  }
+  // ---------- pronostico live (Andrea 23/11): chi guadagna più territori nel prossimo turno ----------
+  // Una riga compatta: 5 bandiere (i più grandi); scelto, resta solo la scelta col conto alla rovescia. Esito dal server
+  // (functions/api: 100 punti se giusto + bonus serie, 25 se cresciuto) appena esce il turno.
+  let esitoVisto = null;
+  function pronostico() {
+    const U = window.AM_UTENTE, io = U && U.io;
+    if (!io || !G.state || !G.ranking) return;
+    const li = el("li", "pron"), r = el("div", "riga");
+    const x = io.esito;
+    if (x && esitoVisto !== x.ep + x.o) {
+      const nm = EN && window.GD_EN ? window.GD_EN.nome(x.n) || x.n : x.n, gs = (x.crescita > 0 ? "+" : "") + x.crescita;
+      const es = el("div", "pesito" + (x.giusto ? " ok" : ""));
+      es.textContent = x.giusto ? L(`Indovinato! ${nm} è cresciuto più di tutti (${gs}): +${x.punti} punti`, `Spot on! ${nm} grew the most (${gs}): +${x.punti} points`)
+        : x.punti ? L(`${nm} è cresciuto (${gs}) ma non è il primo: +${x.punti} punti`, `${nm} grew (${gs}) but not the most: +${x.punti} points`)
+        : L(`${nm}: ${gs} territori, niente punti stavolta`, `${nm}: ${gs} territories, no points this time`);
+      li.append(es);
+      setTimeout(() => { esitoVisto = x.ep + x.o; }, 20000);
+    }
+    const scelta = io.attesa && io.ep === epId ? io.attesa.o : null;
+    const t = el("b"); t.append(ICO("coppa"), L("Pronostico", "Prediction")); r.append(t);
+    if (scelta != null) {
+      r.append(document.createTextNode(L(` · ${nomeO(scelta)}: esito tra`, ` · ${nomeO(scelta)}: result in`)));
+      if (prossimo) { const cd = el("span", "cd", conta(prossimo)); cd.dataset.q = prossimo; r.append(cd); }
+      const cambia = el("button", "pcambia", L("cambia", "change")); cambia.type = "button"; cambia.onclick = () => { io.attesa = null; disegna(); };
+      r.append(cambia);
+      li.append(r); lista.append(li); return;
+    }
+    r.append(document.createTextNode(L(" · chi guadagna più territori nella prossima mezz'ora? +100", " · who gains the most territory in the next half hour? +100")));
+    const bt = el("div", "pscelta");
+    for (const q of G.ranking("count").slice(0, 5)) {
+      const b = el("button"); b.type = "button"; b.title = nomeO(q.o);
+      const src = G.flagSrc ? G.flagSrc(q.o) : null;
+      if (src) { const im = el("img"); im.src = src; im.alt = ""; b.append(im); }
+      b.append(el("span", null, nomeO(q.o)));
+      b.onclick = async () => {
+        const res = await api("pronostico", { id: myId, o: q.o, n: G.name(q.o) });
+        if (res && res.ok) { io.attesa = { o: q.o, n: G.name(q.o) }; io.ep = epId; avviso(L(`Pronostico su ${nomeO(q.o)}: esito al prossimo turno`, `Prediction on ${nomeO(q.o)}: result next turn`)); }
+        else avviso(L("Non riuscito: ", "Failed: ") + ((res && res.errore) || "rete"));
+        disegna();
+      };
+      bt.append(b);
+    }
+    li.append(r, bt); lista.append(li);
   }
   function tic() {
     if (!box || box.hidden) return;
@@ -113,7 +167,7 @@
   async function aggiorna() {
     const j = await api("attacchi");
     let live = false;
-    try { const u = await (await fetch("dati/ultimo.json", { cache: "no-store" })).json(); live = !!(u && u.live && !u.stagioneFinita); viaggi = Array.isArray(u && u.viaggi) ? u.viaggi.filter((v) => v && v.da && v.a && v.parte && v.arriva) : []; } catch (e) { /* niente */ }
+    try { const u = await (await fetch("dati/ultimo.json", { cache: "no-store" })).json(); live = !!(u && u.live && !u.stagioneFinita); prossimo = u && u.prossimo; if (epId && u && u.id !== epId && window.AM_UTENTE) window.AM_UTENTE.load(); epId = u && u.id; /* turno nuovo: esito del pronostico */ viaggi = Array.isArray(u && u.viaggi) ? u.viaggi.filter((v) => v && v.da && v.a && v.parte && v.arriva) : []; } catch (e) { /* niente */ }
     attivo = !!(j && !j.errore && live && myId);
     dati = attivo ? j : null;
     disegna();
@@ -151,6 +205,7 @@
     crea();
     aggiorna();
     setInterval(tic, 1000);
+    if (window.AM_UTENTE) window.AM_UTENTE.on(() => disegna()); // profilo caricato: pronostico ed esito
     setInterval(() => { if (!document.hidden) aggiorna(); }, 30000);
     document.addEventListener("visibilitychange", () => { if (!document.hidden) aggiorna(); });
   }

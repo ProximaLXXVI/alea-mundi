@@ -384,6 +384,13 @@ button { font: inherit; color: inherit; }
 #adesso .esito { opacity: .8; font-size: 12px; }
 #adesso .scegli { margin-top: 6px; background: rgba(8,14,30,.95); border: 1px solid rgba(255,255,255,.2); border-radius: 12px; padding: 10px; display: grid; gap: 8px; }
 #adesso select { width: 100%; padding: 8px; border-radius: 8px; background: #0e1730; color: #f3ead6; border: 1px solid rgba(255,255,255,.25); font-size: 14px; }
+#adesso li.pron { border-color: rgba(255,211,107,.5); }
+#adesso .pscelta { display: flex; gap: 5px; overflow-x: auto; scrollbar-width: none; }
+#adesso .pscelta button { display: flex; align-items: center; gap: 5px; flex: 0 0 auto; border: 1px solid rgba(255,255,255,.22); background: rgba(255,255,255,.06); color: #f3ead6; border-radius: 999px; padding: 5px 10px 5px 6px; cursor: pointer; font-size: 12px; white-space: nowrap; }
+#adesso .pscelta button:hover { border-color: #ffd36b; }
+#adesso .pscelta img { width: 20px; height: 14px; object-fit: cover; border-radius: 2px; }
+#adesso .pcambia { background: none; border: 0; color: #9fb4d8; text-decoration: underline; cursor: pointer; font-size: 12px; padding: 0; }
+#adesso .pesito { font-size: 13px; color: #f3ead6; } #adesso .pesito.ok { color: #7fe0a0; font-weight: 700; }
 @media (max-width: 700px) { #adesso { top: 96px; } #adesso li { padding: 7px 8px; } }
 
 /* ---------- profilo dello spettatore (web/js/utente.js, Andrea 17/11): badge in alto e scheda personale ---------- */

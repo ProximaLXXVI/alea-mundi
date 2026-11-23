@@ -19,12 +19,17 @@
 //   POST /api/rinforzo           { id, n, lato, punti }     punti alla difesa ("dif") o all'attacco ("att") di un'azione in volo
 import INT from "../../server/interventi.js";
 
-const BENVENUTO = 5000; // punti di partenza (Andrea 22/11: 5000 a chi entra; prima 20)
+const BENVENUTO = 1000; // punti di partenza (Andrea 23/11: 1000; il 22/11 erano 5000, prima 20). I saldi già fatti restano
 const REGALO = { k: "benvenuto5000", punti: 5000 }; // regalo una tantum ai giocatori già iscritti (Andrea 22/11)
 const NUOVI_PER_IP = 5; // codici nuovi al giorno dallo stesso indirizzo (contro chi ne crea a migliaia)
 const ID_RE = /^[0-9a-f]{32}$/;
 const POSTA_MIN = 10, POSTA_MAX = 500; // punti per scommessa
-const GIORNALIERO = 5; // punti per ogni giorno in cui si torna sul sito (giorno italiano)
+const GIORNALIERO = 50; // punti per ogni giorno in cui si torna sul sito (giorno italiano; Andrea 23/11: da 5 a 50, "più semplice guadagnare")
+// pronostici live (Andrea 23/11): chi guadagna più territori nel prossimo turno (mezz'ora). Giusto = 100 + 25 per ogni
+// pronostico giusto di fila prima di questo (massimo +100); cresciuto ma non primo = 25
+const PRON = { GIUSTO: 100, CRESCIUTO: 25, SERIE: 25, SERIE_MAX: 4 };
+// azioni a tempo (missili, testate, attentati): chi ha rinforzato o difeso dalla parte giusta riceve il doppio dei punti messi
+const PREMIO_RINFORZO = 2;
 const oggi = () => new Date().toLocaleDateString("sv", { timeZone: "Europe/Rome" }); // "2026-11-17"
 
 const json = (v, status = 200) => new Response(JSON.stringify(v), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
@@ -106,6 +111,9 @@ async function schema(DB) {
     DB.prepare("CREATE INDEX IF NOT EXISTS giocatori_punti ON giocatori (punti DESC)"),
     DB.prepare("CREATE TABLE IF NOT EXISTS attacchi (n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL, tipo TEXT NOT NULL, a TEXT NOT NULL, stagione INTEGER NOT NULL, impatto INTEGER NOT NULL, att INTEGER NOT NULL, dif INTEGER NOT NULL DEFAULT 0, nd INTEGER NOT NULL DEFAULT 0, na INTEGER NOT NULL DEFAULT 0, stato TEXT NOT NULL, creato TEXT NOT NULL)"),
     DB.prepare("CREATE INDEX IF NOT EXISTS attacchi_stato ON attacchi (stato)"),
+    // 23/11: chi ha rinforzato o difeso un'azione in volo (per il premio quando arriva)
+    DB.prepare("CREATE TABLE IF NOT EXISTS rinforzi (x INTEGER NOT NULL, id TEXT NOT NULL, lato TEXT NOT NULL, punti INTEGER NOT NULL, pagato INTEGER NOT NULL DEFAULT 0)"),
+    DB.prepare("CREATE INDEX IF NOT EXISTS rinforzi_x ON rinforzi (x)"),
   ]);
   // colonne aggiunte il 17/11 (profilo): nome scelto e ultimo giorno del bonus; su un archivio già creato si aggiungono qui
   const { results: col } = await DB.prepare("PRAGMA table_info(giocatori)").all();
@@ -152,6 +160,17 @@ async function segnaEseguiti(DB, u) {
   for (const x of (Array.isArray(u.attacchi) ? u.attacchi : []).slice(0, 30)) {
     if (!x || !Number.isInteger(x.n) || !["colpito", "intercettato", "scartato", "rifiutato", "fermo"].includes(x.esito)) continue;
     const fatto = await DB.prepare("UPDATE attacchi SET stato = ? WHERE n = ? AND stato = 'attivo'").bind(x.esito, x.n).run();
+    // premio ai rinforzi (Andrea 23/11: "più semplice guadagnare"): colpito → chi ha rinforzato l'attacco, intercettato →
+    // chi ha difeso, il doppio dei punti messi; lancio mai partito → punti resi a tutti. Una volta sola (pagato)
+    if (fatto.meta && fatto.meta.changes) {
+      const vince = x.esito === "colpito" ? "att" : x.esito === "intercettato" ? "dif" : null;
+      const { results: rf } = await DB.prepare("SELECT rowid AS r, id, lato, punti FROM rinforzi WHERE x = ? AND pagato = 0").bind(x.n).all();
+      for (const q of rf || []) {
+        const pt = vince ? (q.lato === vince ? q.punti * PREMIO_RINFORZO : 0) : q.punti;
+        const ok = await DB.prepare("UPDATE rinforzi SET pagato = 1 WHERE rowid = ? AND pagato = 0").bind(q.r).run();
+        if (pt && ok.meta && ok.meta.changes) await DB.prepare("UPDATE giocatori SET punti = punti + ? WHERE id = ?").bind(pt, q.id).run();
+      }
+    }
     // lancio che non è partito (nessuno poteva lanciare, o il leader scelto ha rifiutato): i punti tornano a chi l'aveva pagato
     if ((x.esito === "fermo" || x.esito === "rifiutato") && fatto.meta && fatto.meta.changes) {
       const v = await DB.prepare("SELECT id, tipo FROM attacchi WHERE n = ?").bind(x.n).first();
@@ -189,9 +208,13 @@ async function giocatore(ctx, id, crea) {
 async function valuta(ctx, g, u) {
   const { DB } = ctx.env;
   const p = await DB.prepare("SELECT * FROM pronostici WHERE id = ? AND esito IS NULL ORDER BY ep DESC LIMIT 1").bind(g.id).first();
-  if (!p || !dopo(p.ep, u) || !u.crescita) return null;
-  const cr = u.crescita, best = Math.max(0, ...Object.values(cr)), gn = cr[p.o] || 0;
-  const giusto = gn > 0 && gn === best, pt = giusto ? 10 : gn > 0 ? 3 : 0;
+  if (!p || !u) return null;
+  // il turno dopo quello del pronostico: dall'elenco degli ultimi turni (si può tornare anche ore dopo), altrimenti l'ultimo
+  const m = /^S(\d+)E(\d+)$/.exec(p.ep || ""), dopoId = m ? `S${m[1]}E${String(+m[2] + 1).padStart(3, "0")}` : null;
+  const cr = u.crescite && dopoId && u.crescite[dopoId] ? u.crescite[dopoId] : dopo(p.ep, u) ? u.crescita : null;
+  if (!cr) return null;
+  const best = Math.max(0, ...Object.values(cr)), gn = cr[p.o] || 0;
+  const giusto = gn > 0 && gn === best, pt = giusto ? PRON.GIUSTO + PRON.SERIE * Math.min(PRON.SERIE_MAX, g.serie || 0) : gn > 0 ? PRON.CRESCIUTO : 0;
   const ok = await DB.prepare("UPDATE pronostici SET esito = ? WHERE id = ? AND ep = ? AND esito IS NULL").bind(pt, g.id, p.ep).run();
   if (!ok.meta || !ok.meta.changes) return null; // già valutato da un'altra richiesta
   await DB.prepare("UPDATE giocatori SET punti = punti + ?, giuste = giuste + ?, serie = CASE WHEN ? THEN serie + 1 ELSE 0 END WHERE id = ?").bind(pt, giusto ? 1 : 0, giusto ? 1 : 0, g.id).run();
@@ -480,6 +503,7 @@ export async function onRequest(ctx) {
       const pay = await DB.prepare("UPDATE giocatori SET punti = punti - ? WHERE id = ? AND punti >= ?").bind(pt, b.id, pt).run();
       if (!pay.meta || !pay.meta.changes) return json({ errore: "punti insufficienti" }, 400);
       await DB.prepare(lato === "att" ? "UPDATE attacchi SET att = att + ?, na = na + 1 WHERE n = ?" : "UPDATE attacchi SET dif = dif + ?, nd = nd + 1 WHERE n = ?").bind(pt, n).run();
+      await DB.prepare("INSERT INTO rinforzi (x, id, lato, punti) VALUES (?, ?, ?, ?)").bind(n, b.id, lato, pt).run();
       return json({ ok: true, punti: g.punti - pt });
     }
     return json({ errore: "non trovato" }, 404);

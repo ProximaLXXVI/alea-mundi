@@ -1175,8 +1175,8 @@
     es.classList.add("hidden"); es.classList.remove("ok");
     if (x) {
       const nm = EN ? EN.nome(x.n) : x.n, gs = (x.crescita > 0 ? "+" : "") + x.crescita;
-      es.textContent = x.giusto ? L(`Indovinato! ${nm} è l'impero cresciuto di più (${gs}): +10 punti.`, `Spot on! ${nm} grew the most (${gs}): +10 points.`)
-        : x.punti ? L(`${nm} è cresciuto (${gs}) ma non è il primo: +3 punti.`, `${nm} grew (${gs}) but was not the top: +3 points.`)
+      es.textContent = x.giusto ? L(`Indovinato! ${nm} è l'impero cresciuto di più (${gs}): +${x.punti} punti.`, `Spot on! ${nm} grew the most (${gs}): +${x.punti} points.`)
+        : x.punti ? L(`${nm} è cresciuto (${gs}) ma non è il primo: +${x.punti} punti.`, `${nm} grew (${gs}) but was not the top: +${x.punti} points.`)
         : L(`${nm}: ${gs} territori. Nessun punto questa volta.`, `${nm}: ${gs} territories. No points this time.`);
       es.classList.toggle("ok", !!x.giusto); es.classList.remove("hidden");
     }

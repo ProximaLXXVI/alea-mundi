@@ -649,7 +649,7 @@ void main(){
     if (!ordine) ordine = Object.keys(feats).filter((id) => CEN[id]).sort((a, b) => d3.geoArea(feats[b]) - d3.geoArea(feats[a]));
     const fh0 = Math.max(7, Math.min(15, R * 0.02)), presi = [], disegna = [];
     let manca = false;
-    const own = G.state.owner;
+    const own = G.state.owner, stessi = new Map();
     for (const id of ordine) {
       // regioni indipendentiste ancora dentro il paese madre (Scozia, Padania…): niente bandierina finché non si staccano
       const m = META[id];
@@ -661,7 +661,12 @@ void main(){
       if (!img) { manca = true; continue; }
       const su = id === hovF, fh = fh0 * (su ? 1.35 : 1), fw = fh * (img.width / img.height), asta = fh * 2.1;
       const x0 = p[0] - 1, y0 = p[1] - asta, box = [x0 - 2, y0 - 3, x0 + fw + 3, p[1] + 2];
-      if (!su && presi.some((r) => box[0] < r[2] + 2 && box[2] > r[0] - 2 && box[1] < r[3] && box[3] > r[1])) continue;
+      if (!su && presi.some((r) => box[0] < r[2] + 6 && box[2] > r[0] - 6 && box[1] < r[3] + 4 && box[3] > r[1] - 4)) continue;
+      // Andrea 23/11 ("tutto sovrapposto"): lo stesso impero non ripete la bandiera a meno di ~120 px (avvicinando ne
+      // compaiono di più, perché i territori si allontanano sullo schermo)
+      const mie = stessi.get(own[id]);
+      if (!su && mie && mie.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 120)) continue;
+      if (mie) mie.push(p); else stessi.set(own[id], [p]);
       presi.push(box);
       disegna.push({ id, p, img, fh, fw, asta, su, box });
     }
