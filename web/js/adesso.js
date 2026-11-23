@@ -71,7 +71,7 @@
     mostraProposte();
     missioneDifesa();
     pronostico();
-    accelera();
+    // Andrea 23/11 ("a cosa mi serve la questione dei turni?"): il turno resta dietro le quinte, l'acceleratore non si mostra
     pianiDaFinanziare();
     // voli presidenziali trapelati (Andrea 23/11): si seguono sul globo e si può organizzare un attentato
     const ora = Date.now();
@@ -120,7 +120,7 @@
   async function confermaSpesa(titolo, costo, azione) {
     const U = window.AM_UTENTE;
     if (!U.pronto()) { U.richiedi(() => confermaSpesa(titolo, costo, azione)); return; }
-    const testo = L(`Costo: ${costo} punti. Effetto dal prossimo turno.`, `Cost: ${costo} points. Takes effect from the next turn.`);
+    const testo = L(`Costo: ${costo} punti. Effetto entro mezz'ora.`, `Cost: ${costo} points. Takes effect within half an hour.`);
     if (await U.conferma(titolo, testo, L("Conferma", "Confirm"))) await azione();
   }
 
@@ -342,7 +342,7 @@
       r.append(cambia);
       li.append(r); lista.append(li); return;
     }
-    r.append(document.createTextNode(L(" · chi guadagna più territori tra questi candidati al prossimo turno? +100", " · which of these candidates gains the most territory next turn? +100")));
+    r.append(document.createTextNode(L(" · chi guadagna più territori nella prossima mezz'ora? +100", " · who gains the most territory in the next half hour? +100")));
     const bt = el("div", "pscelta");
     for (const q of candidati) {
       const label = EN && window.GD_EN ? window.GD_EN.nome(q.n) || q.n : q.n;
@@ -353,7 +353,7 @@
       const atteso = epId;
       b.onclick = () => U.richiedi(async () => {
         const res = await api("pronostico", { id: myId, o: q.o, n: G.name(q.o), ep: atteso });
-        if (res && res.ok) { U.io.attesa = { o: q.o, n: G.name(q.o) }; U.io.ep = atteso; avviso(L(`Pronostico su ${nomeO(q.o)}: esito al prossimo turno`, `Prediction on ${nomeO(q.o)}: result next turn`)); }
+        if (res && res.ok) { U.io.attesa = { o: q.o, n: G.name(q.o) }; U.io.ep = atteso; avviso(L(`Pronostico su ${nomeO(q.o)}: esito tra mezz'ora`, `Prediction on ${nomeO(q.o)}: result next turn`)); }
         else avviso(L("Non riuscito: ", "Failed: ") + ((res && res.errore) || "rete"));
         disegna();
       });

@@ -1136,13 +1136,11 @@
   const pctP = (p) => Math.round((p || 0) * 100) + "%";
   function lampoTesto(s) {
     const f = s.f, x = s.tiro, nA = f.na, nD = f.nd;
-    if (s.sfondamento && s.sfondamento.contro) return [L("Controffensiva", "Counteroffensive"), L(`${cap(nD)} contrattacca e prende ${nomeT(s.sfondamento.t)}`, `${cap(nD)} strikes back and takes ${nomeT(s.sfondamento.t)}`)];
-    if (s.sfondamento) return [L("Sfondamento", "Breakthrough"), L(`${cap(nA)} sfonda e prende ${nomeT(s.sfondamento.t)}`, `${cap(nA)} breaks through and takes ${nomeT(s.sfondamento.t)}`)];
-    // linea del fronte: verso chi avanza, a 100% un territorio di confine cambia padrone
-    const linea = (p) => (p > 0.02 ? L(`fronte ${pctP(p)} verso ${nD}`, `front ${pctP(p)} into ${nD}`) : p < -0.02 ? L(`fronte ${pctP(-p)} verso ${nA}`, `front ${pctP(-p)} into ${nA}`) : L("fronte fermo", "front holds"));
-    if (x.vince === "a") return [L(`${cap(nA)} avanza`, `${cap(nA)} advances`), L(`${cap(linea(s.p))}: a 100% il confine cede`, `${cap(linea(s.p))}: at 100% the border gives way`)];
-    if (x.vince === "d") return [L(`${cap(nD)} respinge e avanza`, `${cap(nD)} repels and advances`), L(`${cap(linea(s.p))}: a 100% scatta la controffensiva`, `${cap(linea(s.p))}: at 100% the counteroffensive starts`)];
-    return [L("Parità al fronte", "Deadlock on the front"), L(`Nessuno avanza: ${linea(s.p)}`, `No one advances: ${linea(s.p)}`)];
+    if (s.sfondamento && s.sfondamento.contro) return [L(`${cap(nD)} contrattacca`, `${cap(nD)} strikes back`), L(`Conquista ${nomeT(s.sfondamento.t)}`, `Takes ${nomeT(s.sfondamento.t)}`)];
+    if (s.sfondamento) return [L(`Vittoria ${G.pa("di", nA)}`, `${cap(nA)} wins`), L(`Conquista ${nomeT(s.sfondamento.t)}`, `Takes ${nomeT(s.sfondamento.t)}`)];
+    if (x.vince === "d") return [L(`${cap(nD)} respinge l'attacco`, `${cap(nD)} repels the attack`), L("Il confine regge", "The border holds")];
+    if (x.vince === "a") return [L(`Vittoria ${G.pa("di", nA)}`, `${cap(nA)} wins`), L("Il confine regge", "The border holds")];
+    return [L("Parità", "Draw"), L("Nessuno avanza", "No one advances")];
   }
   // due fronti proposti per lo scontro dopo: voto (uno spettatore = la sua scelta; più spettatori = il più votato;
   // nessun voto = l'ordine del mondo) e, accanto a ogni fronte, il sostegno
@@ -1159,7 +1157,7 @@
       const b = el("button", null, `${cap(f.na)} → ${cap(f.nd)}`); b.type = "button";
       b.setAttribute("aria-pressed", String(r.mioVoto === f.k));
       const n = conta[f.k] || 0;
-      b.append(el("small", null, (n ? L(`${n} vot${n > 1 ? "i" : "o"}`, `${n} vote${n > 1 ? "s" : ""}`) : L("nessun voto", "no votes")) + (Math.abs(f.p || 0) > 0.02 ? " · " + L("fronte ", "front ") + pctP(Math.abs(f.p)) : "")));
+      b.append(el("small", null, n ? L(`${n} vot${n > 1 ? "i" : "o"}`, `${n} vote${n > 1 ? "s" : ""}`) : L("nessun voto", "no votes")));
       b.onclick = () => lampoVota(f.k);
       opz.append(b);
     }

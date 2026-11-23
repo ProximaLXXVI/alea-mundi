@@ -25,7 +25,9 @@
   }
 
   function esitoAllaScadenza(lancio, rinforzi, scudi) {
-    const forze = { att: lancio.costo, dif: lancio.base };
+    // Andrea 23/11 ("il missile che ho pagato è stato intercettato da solo"): senza difensori né scudo la difesa del paese
+    // conta poco (un quarto della base: missile ~89% a segno, testata ~95%); a intercettare sono gli spettatori e gli scudi
+    const forze = { att: lancio.costo, dif: Math.round(lancio.base * 0.25) };
     for (const r of rinforzi) if (r.creato < lancio.arriva && r.creato >= lancio.parte) forze[r.lato] += r.punti;
     const protetto = lancio.scudoFino > lancio.arriva ||
       scudi.some((s) => s.o === lancio.bersaglio && s.creato <= lancio.arriva && s.fino > lancio.arriva);

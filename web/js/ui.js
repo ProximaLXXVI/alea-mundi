@@ -92,6 +92,16 @@
     { t: L("Commercio", "Trade"), s: L("rotte, contrabbando e blocchi", "routes, smuggling and blockades"), c: "male", k: ["sabotaggio", "contrabbando", "blocco"] },
     { t: L("Esplora", "Explore"), s: L("cerca giacimenti: se li trovi guadagni punti", "hunt for deposits: find one and earn points"), c: "bene", k: ["spedizione"] },
   ];
+  // Andrea 23/11 ("non so qual è una cosa buona e qual è una cattiva"): ogni azione ha il suo colore. Verde = aiuta il
+  // paese, rosso = lo danneggia, blu = diplomazia (accordi, il paese decide), ottone = traffici e affari.
+  const NATURA = {
+    bene: ["aiuti", "sostegno", "vaccino", "scudo", "ricostruzione", "mediazione", "tregua", "ispettori", "spedizione", "diretta-sostegno", "rinforzo-dif", "protezione"],
+    male: ["crisi", "epidemia", "golpe", "guerracivile", "missile", "nucleare", "incidente", "sabotaggio", "blocco", "opposizione", "fuga", "attentato", "deviazione", "escalation", "rinforzo-att"],
+    dipl: ["alleanza", "proposta-coalizione", "proposta-patto", "proposta-unione", "piano"],
+  };
+  const natura = (k) => (NATURA.bene.includes(k) ? "bene" : NATURA.male.includes(k) ? "male" : NATURA.dipl.includes(k) ? "dipl" : "affari");
+  const ETICHETTA = { bene: L("Aiuta", "Helps"), male: L("Danneggia", "Harms"), dipl: L("Diplomazia", "Diplomacy"), affari: L("Affari", "Business") };
+  const etichetta = (k) => el("i", "agtag " + natura(k), ETICHETTA[natura(k)]);
   const MALE = ["missile", "incidente", "crisi", "sabotaggio", "contrabbando", "fuga", "opposizione"];
   const BENE = ["sostegno", "aiuti", "tregua", "mediazione", "mercenari", "denuncia"];
   const bA = $("#bAgisci");
@@ -167,8 +177,8 @@
       kids.push(h3);
       const g = el("div", "aggrid");
       for (const k of lista) {
-        const c = costo(k), forte = MALE_B.includes(k) || BENE_B.includes(k), b = el("button", "agcard " + gr.c + (forte ? " forte" : "")); b.type = "button";
-        b.append(icona(k, "agic"), el("b", null, NOME[k] || k), el("small", null, desc(k)), moneta(c));
+        const c = costo(k), forte = MALE_B.includes(k) || BENE_B.includes(k), b = el("button", "agcard " + natura(k) + (forte ? " forte" : "")); b.type = "button";
+        b.append(etichetta(k), icona(k, "agic"), el("b", null, NOME[k] || k), el("small", null, desc(k)), moneta(c));
         b.disabled = punti() < c;
         if (b.disabled) b.title = L(`Servono ${c} punti`, `You need ${c} points`);
         b.onclick = () => passo2(k);
@@ -601,10 +611,10 @@
       figli.push(el("h3", "aggr bene", gruppiMappa[gruppo]));
       const griglia = el("div", "aggrid");
       for (const azione of scelte) {
-        const b = el("button", "agcard bene");
+        const b = el("button", "agcard " + natura(azione.id));
         b.type = "button";
         b.dataset.azione = azione.id;
-        b.append(el("b", null, azione.titolo(ctx)), moneta(azione.costo(ctx)));
+        b.append(etichetta(azione.id), el("b", null, azione.titolo(ctx)), moneta(azione.costo(ctx)));
         b.onclick = () => {
           if (azione.bersagli) selezionaContesto(ctx, azione);
           else confermaContesto(ctx, azione, []);

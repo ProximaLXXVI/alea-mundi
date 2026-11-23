@@ -786,3 +786,21 @@ body:has(.fight:not(.hidden)) #adesso { bottom: 280px; max-height: calc(100vh - 
 @media (max-width: 640px) { .corsa { top: 98px; flex-wrap: nowrap; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: calc(100% - 96px); left: 16px; transform: none; justify-content: flex-start; font-size: 11.5px; padding: 4px 10px; } .corsa .ck { display: none; } }
 /* menu delle azioni sopra il globo: vetro più coprente, il bordo luminoso del globo non deve attraversare le carte (23/11) */
 .agbox .box { background: rgba(12, 17, 27, 0.95); backdrop-filter: blur(14px); }
+
+/* colori delle azioni (23/11): verde aiuta, rosso danneggia, blu diplomazia, ottone affari */
+.agcard { position: relative; }
+.agcard.bene { border-color: rgba(93, 211, 158, 0.55); background: linear-gradient(180deg, rgba(93, 211, 158, 0.14), rgba(93, 211, 158, 0.03)); }
+.agcard.male { border-color: rgba(255, 110, 90, 0.6); background: linear-gradient(180deg, rgba(255, 110, 90, 0.15), rgba(255, 110, 90, 0.03)); box-shadow: inset 0 2px 0 rgba(255, 110, 90, 0.6); }
+.agcard.dipl { border-color: rgba(110, 170, 255, 0.55); background: linear-gradient(180deg, rgba(110, 170, 255, 0.14), rgba(110, 170, 255, 0.03)); box-shadow: inset 0 2px 0 rgba(110, 170, 255, 0.55); }
+.agcard.affari { border-color: rgba(240, 181, 74, 0.5); background: linear-gradient(180deg, rgba(240, 181, 74, 0.12), rgba(240, 181, 74, 0.03)); box-shadow: inset 0 2px 0 rgba(240, 181, 74, 0.5); }
+.agcard.bene .agic { color: #5dd39e; } .agcard.male .agic { color: #ff7a64; } .agcard.dipl .agic { color: #7fb4ff; } .agcard.affari .agic { color: var(--brass); }
+.agtag { align-self: center; margin-bottom: 2px; font: 700 9.5px/1 var(--sans); font-style: normal; letter-spacing: 0.06em; text-transform: uppercase; padding: 3px 6px; border-radius: 999px; }
+.agtag.bene { color: #0f2a1e; background: #5dd39e; } .agtag.male { color: #2c0f0b; background: #ff7a64; } .agtag.dipl { color: #0e1b33; background: #7fb4ff; } .agtag.affari { color: #2b1f08; background: var(--brass); }
+.agcard:disabled .agtag { opacity: 0.6; }
+/* 23/11 (screenshot di Andrea): "Adesso" non deve finire sotto la colonna dei pulsanti a destra né salire sopra di loro */
+@media (min-width: 761px) {
+  #adesso { right: 84px; max-height: calc(100vh - 96px - 110px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+}
+/* il bollino LIVE resta leggibile sopra le bandierine del globo */
+.top { z-index: 8; }
+.live { background: rgba(28, 10, 16, 0.92); }

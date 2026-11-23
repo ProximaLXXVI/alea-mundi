@@ -92,7 +92,7 @@ try {
   const x = p.lanci.find((i) => i.n === n);
   assert.deepEqual(x, q.lanci.find((i) => i.n === n));
   assert.equal(x.esito, "intercettato");
-  assert.equal(x.dif, 430);
+  assert.equal(x.dif, 415); // base ridotta a un quarto (5) + scudo 400 + difesa 10
   assert.equal(punti(B), 5010);
   await get("lanci");
   assert.equal(punti(B), 5010);
