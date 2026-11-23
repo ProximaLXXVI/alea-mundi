@@ -977,6 +977,7 @@
     battito();
     setInterval(battito, 1000);
     setInterval(lampoBattito, 250); // diretta veloce: uno scontro ogni 15 secondi
+    setInterval(() => { registraAzioniDiretta(); corsaAggiorna(); }, 5000); setTimeout(() => { registraAzioniDiretta(); corsaAggiorna(); }, 1500);
     window.GD_SITO.lampo = () => ({ giocato: LP.giocato, dati: LP.dati, busy: LP.busy }); // per le prove (build/test-diretta.js)
   }
   // un momento senza animazione: cambia il mondo e lascia la riga nel registro
@@ -1247,6 +1248,86 @@
     M.setFight(null);
     if (window.GD_FX) window.GD_FX.stop();
     LP.busy = false;
+  }
+  // ---------- corsa alla vittoria (Andrea 23/11: "chi si sta avvicinando, cosa gli manca, dove intervenire") ----------
+  // Regola del motore (js/potenze.js, corsaVittoria): maggioranza in REG_N macroregioni tenuta per REG_T turni.
+  const NOMI_REG = { europa: ["Europa", "Europe"], "america-settentrionale": ["Nord America", "North America"], "america-centrale": ["America centrale", "Central America"], "america-meridionale": ["Sud America", "South America"], "africa-nord": ["Nord Africa", "North Africa"], "africa-subsahariana": ["Africa subsahariana", "Sub-Saharan Africa"], "asia-occidentale": ["Asia occidentale", "Western Asia"], "asia-orientale": ["Asia orientale", "East Asia"], oceania: ["Oceania", "Oceania"] };
+  const nomeReg = (id) => (NOMI_REG[id] ? L(NOMI_REG[id][0], NOMI_REG[id][1]) : id);
+  let corsaBox = null, corsaFirma = "";
+  function corsaAggiorna() {
+    const POT = G.POT;
+    if (!POT || !POT.corsaVittoria || !G.state || libera) { if (corsaBox) corsaBox.hidden = true; return; }
+    let c = null;
+    try { c = POT.corsaVittoria()[0]; } catch (e) { c = null; }
+    if (!corsaBox) {
+      corsaBox = el("button", "corsa"); corsaBox.type = "button"; corsaBox.id = "corsa"; corsaBox.hidden = true;
+      corsaBox.onclick = () => { const x = corsaBox._c; if (x && x.dove && x.dove.length) M.focus(x.dove, 650, { maxZoom: 6 }); if (x && window.AM_AZIONI && x.dove && x.dove[0]) { const o = G.state.owner[x.dove[0]]; if (o != null) window.AM_AZIONI.apri({ o, stato: G.state }); } };
+      document.body.append(corsaBox);
+    }
+    if (!c) { corsaBox.hidden = true; return; }
+    const N = POT.REG_N || 3, prese = (c.regioni || []).filter((r) => r.quota > (POT.REG_QUOTA || 0.5));
+    const firma = JSON.stringify([c.o, prese.map((r) => r.id), c.turniTenuti, c.servono]);
+    corsaBox._c = c;
+    if (firma === corsaFirma && !corsaBox.hidden) return;
+    corsaFirma = firma;
+    const manca = c.servono > 0 ? L(`gli mancano ${c.servono} ${c.servono > 1 ? "aree" : "area"}`, `${c.servono} more region${c.servono > 1 ? "s" : ""} needed`) : L(`tiene ${N} aree da ${c.turniTenuti} turni su ${c.turniServono}`, `holding ${N} regions for ${c.turniTenuti} of ${c.turniServono} turns`);
+    corsaBox.replaceChildren(el("span", "ck", L("Corsa alla vittoria", "Race to victory")), B(cap(c.nome)), el("span", null, ` · ${prese.map((r) => nomeReg(r.id)).join(", ") || "—"} · ${manca}`), el("span", "cf", L("Fermalo", "Stop it")));
+    corsaBox.title = L("Tocca per vedere dove intervenire", "Tap to see where to intervene");
+    corsaBox.hidden = false;
+  }
+  // azioni della diretta nel menu del globo (web/js/ui.js, registro di Codex): sostegno su un fronte veloce, patto difensivo,
+  // proposta di unione. La coalizione con più invitati la registra web/js/ui.js (compito E).
+  let azioniRegistrate = false;
+  function registraAzioniDiretta() {
+    const A = window.AM_AZIONI, U = () => window.AM_UTENTE;
+    if (azioniRegistrate || !A || !A.registra) return;
+    azioniRegistrate = true;
+    const fronteDi = (c) => {
+      const F = (LP.dati && LP.dati.fronti) || [];
+      const tutti = F.filter((f) => f.a === c.o || f.d === c.o);
+      return tutti.find((f) => c.d != null && (f.a === c.d || f.d === c.d)) || tutti.sort((x, y) => (y.p || 0) - (x.p || 0))[0] || null;
+    };
+    A.registra({
+      id: "diretta-sostegno", gruppo: "fronte",
+      quando: (c) => !!fronteDi(c),
+      titolo: (c) => { const f = fronteDi(c); return f && f.d === c.o ? L("Rinforza la difesa · diretta", "Reinforce the defence · live") : L("Sostieni l’offensiva · diretta", "Back the offensive · live"); },
+      costo: () => 20,
+      anteprima: (c) => { const f = fronteDi(c); return { coinvolti: f ? [f.a, f.d] : [c.o], effetto: L("Un dado in più nel prossimo scontro di questo fronte (entro un minuto). Il fronte entra tra i due proposti.", "One extra die in this front’s next battle (within a minute). The front joins the two proposed.") }; },
+      async conferma(c) {
+        const f = fronteDi(c), u = U();
+        if (!f) throw new Error(L("Fronte non più attivo", "Front no longer active"));
+        const r = await u.api("diretta/sostegno", { id: u.id, f: f.k, lato: f.d === c.o ? "d" : "a" });
+        if (!r || !r.ok) throw new Error((r && r.errore) || L("Sostegno non riuscito", "Support failed"));
+        const cp = f.coppie && f.coppie[0];
+        if (cp && window.GD_FX && window.GD_FX.sostegno) window.GD_FX.sostegno(cp[0], cp[1], f.d === c.o ? "d" : "a");
+        return { ...r, stato: "accettato" };
+      },
+    });
+    const chiave = () => [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, "0")).join("");
+    const capOf = (o) => G.capital(o) || G.ownedBy(o)[0];
+    const proposta = (tipo) => async (c, scelti) => {
+      const u = U();
+      const r = await u.api("proposta", { id: u.id, chiave: tipo + "-" + chiave(), tipo, da: capOf(c.o), invitati: scelti.map(capOf) });
+      if (!r || !r.ok) throw new Error((r && r.errore) || L("Proposta non riuscita", "Proposal failed"));
+      if (window.GD_FX && window.GD_FX.inviti) window.GD_FX.inviti(c.o, (r.proposta.invitati || []).map((x) => ({ o: x.o, stato: x.stato })));
+      return { ...r, stato: "inviata" };
+    };
+    A.registra({
+      id: "patto", gruppo: "diplomazia", quando: (c) => G.ownedBy(c.o).length > 0,
+      titolo: () => L("Proponi un patto difensivo", "Propose a defence pact"), costo: () => 40,
+      anteprima: (c) => ({ coinvolti: [c.o], effetto: L("I governi invitati rispondono al prossimo turno. Il patto dura 12 turni: se un membro è attaccato, gli altri lo difendono. 40 punti + 10 per invitato.", "Invited governments answer next turn. The pact lasts 12 turns: if a member is attacked, the others defend it. 40 points + 10 per invitee.") }),
+      bersagli: { multipli: true, max: 6 }, conferma: proposta("patto"),
+    });
+    A.registra({
+      id: "unione", gruppo: "diplomazia",
+      quando: (c) => G.allies(c.o).length > 0 && (!G.POT || !G.POT.idoneaUnione || !!(G.POT.idoneaUnione([c.o, ...G.allies(c.o)]) || {}).ok),
+      titolo: () => L("Proponi unione", "Propose a union"), costo: () => 150,
+      anteprima: (c) => {
+        const r = G.POT && G.POT.idoneaUnione ? G.POT.idoneaUnione([c.o, ...G.allies(c.o)]) : null;
+        return { coinvolti: [c.o, ...G.allies(c.o)], effetto: r && r.nome ? L(`Nascerebbe ${r.nome} (${terr((r.territori || []).length)}) con una bandiera comune. I governi decidono al prossimo turno.`, `${r.nome} would be born (${terr((r.territori || []).length)}) with a common flag. Governments decide next turn.`) : L("Gli alleati scelti possono fondersi in un solo stato. I governi decidono al prossimo turno.", "The chosen allies may merge into one state. Governments decide next turn.") };
+      },
+      bersagli: { multipli: true, max: 5 }, conferma: proposta("unione"),
+    });
   }
   function lampoBattito() {
     if (!dir || libera || !ep || !ep.live) return;

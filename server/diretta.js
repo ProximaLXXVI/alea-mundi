@@ -88,7 +88,9 @@
     if (!vivi.length) return [];
     const peso = (f) => f.peso * (1 + 2 * (press[f.k] || 0)) * (attesa[f.k] ? 6 : 1);
     const pesca = (L) => { const tot = L.reduce((s, f) => s + peso(f), 0); let x = R() * tot; for (const f of L) { x -= peso(f); if (x <= 0) return f; } return L[L.length - 1]; };
-    const p1 = pesca(vivi);
+    // chi ha sostenuto un fronte lo vede proposto subito, come prima scelta (il voto può ancora preferire l'altro)
+    const sostenuti = vivi.filter((f) => attesa[f.k]).sort((x, y) => attesa[y.k] - attesa[x.k] || y.peso - x.peso);
+    const p1 = sostenuti.length ? sostenuti[0] : pesca(vivi);
     const resto = vivi.filter((f) => f.k !== p1.k);
     if (!resto.length) return [p1.k];
     const lontani = resto.filter((f) => km(f.c, p1.c) >= P.LONTANO_KM);

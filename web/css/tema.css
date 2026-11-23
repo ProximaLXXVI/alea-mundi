@@ -778,3 +778,9 @@ body:has(.fight:not(.hidden)) #adesso { bottom: 280px; max-height: calc(100vh - 
 .lampo-inciso { flex-basis: 100%; margin: 0; font-size: 12.5px; color: #9fe0ff; }
 #frontiLive small { display: block; font-weight: 500; opacity: 0.75; }
 @media (max-width: 640px) { .lampo-azioni button { flex: 1 1 45%; } }
+/* corsa alla vittoria (23/11) */
+.corsa { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); z-index: 30; max-width: calc(100% - 32px); display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; justify-content: center; padding: 6px 12px; border: 1px solid var(--brass); border-radius: 999px; background: rgba(14, 20, 30, 0.88); color: var(--text); font: 500 12.5px/1.35 var(--sans); cursor: pointer; }
+.corsa .ck { color: var(--brass); font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; font-size: 11px; }
+.corsa .cf { color: #ffb4a0; font-weight: 700; }
+.corsa[hidden] { display: none; }
+@media (max-width: 640px) { .corsa { top: 98px; flex-wrap: nowrap; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: calc(100% - 96px); left: 16px; transform: none; justify-content: flex-start; font-size: 11.5px; padding: 4px 10px; } .corsa .ck { display: none; } }
