@@ -1128,7 +1128,7 @@
     helpers(f) {
       const E = this.ev();
       if (!E.on || !E.diplomacy || !this.state.dip || !f || !f.d) return [];
-      const own = this.state.owner, al = new Set(this.allies(f.do));
+      const own = this.state.owner, al = new Set([...this.allies(f.do), ...(this.alleatiDifesa?.(f.do) || [])]);
       if (!al.size) return [];
       const out = new Set();
       for (const n of this.adj[f.d] || []) if (al.has(own[n]) && own[n] !== f.ao) out.add(own[n]);
@@ -1170,7 +1170,8 @@
       r.n = (r.n || 0) + 1; r.last = st.round; r.s = r.s || {}; r.s[win] = (r.s[win] || 0) + taken.length;
       const joined = [];
       const fallen = !this.ownedBy(ao).length || !this.ownedBy(d0).length; // guerra già decisa: nessun intervento
-      for (const al of fallen ? [] : this.allies(d0)) {
+      const difesa = new Set([...this.allies(d0), ...(this.alleatiDifesa?.(d0) || [])]);
+      for (const al of fallen ? [] : difesa) {
         if (al === ao || st.eliminated[al]) continue;
         const x = this.rel(al, ao);
         if (x) continue; // già in guerra, oppure legato anche all'aggressore (alleanza, pace): resta neutrale
@@ -1259,7 +1260,7 @@
 
     // blocco di alleati (alleanze da almeno 20 round, governi compatibili) che si fonde in un unico stato
     federate(ev, used, agg) {
-      const st = this.state, r = st.round, f = this.ev().freq, P = window.GD_POLITICA, FD = window.FLAG_DATA || {};
+      const st = this.state, r = st.round, f = this.ev().freq;
       const d = st.dip || {}, adj = {};
       for (const k in d) {
         const x = d[k];
@@ -1281,47 +1282,57 @@
         if (!bloc.every((o) => this.compat(li, this.ideo(o)))) continue;
         const enemy = bloc.some((o) => this.wars(o).length);
         if (Math.random() >= 0.12 * f * (enemy ? 1.5 : 1)) continue;
-        // nome e bandiera secondo la regione e chi guida
-        const ids = bloc.flatMap((o) => agg[o]), cnt = ids.length;
-        const share = (fn) => ids.filter(fn).length / cnt;
-        const cs = {}, ss = {};
-        for (const x of ids) { cs[META[x].cont] = (cs[META[x].cont] || 0) + 1; ss[META[x].sub] = (ss[META[x].sub] || 0) + 1; }
-        const top = (o) => Object.entries(o).sort((p, q) => q[1] - p[1])[0];
-        const [sb, sn] = top(ss), [cn, cc] = top(cs);
-        const reg = sn / cnt >= 0.55 ? P.SUB[sb] : P.CONT[cn] || P.SUB[sb];
-        const arab = share((x) => P.CULT[x] === "ar" || P.CULT[x] === "mg") >= 0.6;
-        const dem = ["lib", "con", "soc"].includes(li);
-        const fl = (k) => (FD[k] ? k : null);
-        let n, flag = null;
-        if (li === "com") n = "Unione delle Repubbliche Socialiste " + reg;
-        else if (li === "isl") n = arab ? "Califfato Arabo" : "Unione Islamica " + reg;
-        else if (arab) { n = "Unione Araba"; flag = fl("b-arab"); }
-        else if (cn === "Europe" && cc / cnt >= 0.6) { n = dem ? "Unione Europea" : "Confederazione Europea"; if (dem) flag = fl("b-eu"); }
-        else if (cn === "Africa" && cc / cnt >= 0.6) { n = "Unione Africana"; flag = this.mapOk("b-af", ids) ? fl("b-af") : null; }
-        else if (cn === "South America" && cc / cnt >= 0.6) n = "Unione delle Nazioni Sudamericane";
-        else if (sb === "Central America" && sn / cnt >= 0.6) n = "Repubblica Federale del Centro America";
-        else if (sb === "Caribbean" && sn / cnt >= 0.6) n = "Federazione delle Indie Occidentali";
-        else n = (dem ? "Unione " : "Confederazione ") + reg;
-        const taken = new Set(Object.keys(agg).filter((o) => !bloc.includes(o)).map((o) => this.name(o)));
-        if (taken.has(n)) n = (dem ? "Confederazione " : "Lega ") + reg;
-        const names = bloc.map((o) => this.name(o));
-        const home = this.home(lead);
-        const nid = this.newNation("fed", n, flag || "=" + home, home);
-        const gv = this.gov(lead);
-        st.nations[nid].gov = dem ? "F" : gv;
-        st.nations[nid].fed = true;
-        st.nations[nid].parts = bloc.map((o) => ({ o, ids: agg[o].slice() }));
-        st.pol = st.pol || {};
-        st.pol[nid] = { ideo: li, since: r, next: dem ? r + this.ts(10 + rnd(10)) : 0, stab: 65, won: 0, lost: 0 };
-        // le guerre dei membri passano alla nuova unione
-        for (const o of bloc) for (const w of this.wars(o)) if (!bloc.includes(w) && !this.rel(nid, w)) this.setRel(nid, w, { t: "war", n: 0, s: {} });
-        for (const id of ids) st.owner[id] = nid;
-        for (const o of bloc) { st.eliminated[o] = { round: r, by: nid }; used.add(o); }
-        used.add(nid);
-        ev.push({ type: "fed", ids, o: nid, text: any([`${listIt(names)} proclamano l'unione: nasce ${n}`, `Unificazione: ${listIt(names)} formano ${n}`]) });
+        ev.push(this.applicaFederazione(this.descriviFederazione(bloc, agg, li), agg, used));
         return true;
       }
       return false;
+    },
+
+    descriviFederazione(bloc, agg, li) {
+      const P = window.GD_POLITICA, FD = window.FLAG_DATA || {};
+      // nome e bandiera secondo la regione e chi guida
+      const ids = bloc.flatMap((o) => agg[o]), cnt = ids.length;
+      const share = (fn) => ids.filter(fn).length / cnt;
+      const cs = {}, ss = {};
+      for (const x of ids) { cs[META[x].cont] = (cs[META[x].cont] || 0) + 1; ss[META[x].sub] = (ss[META[x].sub] || 0) + 1; }
+      const top = (o) => Object.entries(o).sort((p, q) => q[1] - p[1])[0];
+      const [sb, sn] = top(ss), [cn, cc] = top(cs);
+      const reg = sn / cnt >= 0.55 ? P.SUB[sb] : P.CONT[cn] || P.SUB[sb];
+      const arab = share((x) => P.CULT[x] === "ar" || P.CULT[x] === "mg") >= 0.6;
+      const dem = ["lib", "con", "soc"].includes(li);
+      const fl = (k) => (FD[k] ? k : null);
+      let n, flag = null;
+      if (li === "com") n = "Unione delle Repubbliche Socialiste " + reg;
+      else if (li === "isl") n = arab ? "Califfato Arabo" : "Unione Islamica " + reg;
+      else if (arab) { n = "Unione Araba"; flag = fl("b-arab"); }
+      else if (cn === "Europe" && cc / cnt >= 0.6) { n = dem ? "Unione Europea" : "Confederazione Europea"; if (dem) flag = fl("b-eu"); }
+      else if (cn === "Africa" && cc / cnt >= 0.6) { n = "Unione Africana"; flag = this.mapOk("b-af", ids) ? fl("b-af") : null; }
+      else if (cn === "South America" && cc / cnt >= 0.6) n = "Unione delle Nazioni Sudamericane";
+      else if (sb === "Central America" && sn / cnt >= 0.6) n = "Repubblica Federale del Centro America";
+      else if (sb === "Caribbean" && sn / cnt >= 0.6) n = "Federazione delle Indie Occidentali";
+      else n = (dem ? "Unione " : "Confederazione ") + reg;
+      const taken = new Set(Object.keys(agg).filter((o) => !bloc.includes(o)).map((o) => this.name(o)));
+      if (taken.has(n)) n = (dem ? "Confederazione " : "Lega ") + reg;
+      return { membri: bloc, lead: bloc[0], li, dem, nome: n, flag, territori: ids };
+    },
+
+    applicaFederazione(piano, agg, used) {
+      const { membri: bloc, lead, li, dem, nome: n, flag, territori: ids } = piano;
+      const st = this.state, r = st.round, home = this.home(lead);
+      const names = bloc.map((o) => this.name(o));
+      const nid = this.newNation("fed", n, flag || "=" + home, home);
+      const gv = this.gov(lead);
+      st.nations[nid].gov = dem ? "F" : gv;
+      st.nations[nid].fed = true;
+      st.nations[nid].parts = bloc.map((o) => ({ o, ids: agg[o].slice() }));
+      st.pol = st.pol || {};
+      st.pol[nid] = { ideo: li, since: r, next: dem ? r + this.ts(10 + rnd(10)) : 0, stab: 65, won: 0, lost: 0 };
+      // le guerre dei membri passano alla nuova unione
+      for (const o of bloc) for (const w of this.wars(o)) if (!bloc.includes(w) && !this.rel(nid, w)) this.setRel(nid, w, { t: "war", n: 0, s: {} });
+      for (const id of ids) st.owner[id] = nid;
+      for (const o of bloc) { st.eliminated[o] = { round: r, by: nid }; used.add(o); }
+      used.add(nid);
+      return { type: "fed", ids, o: nid, text: any([`${listIt(names)} proclamano l'unione: nasce ${n}`, `Unificazione: ${listIt(names)} formano ${n}`]) };
     },
 
     // ---------- guerre civili e rivolte: fazioni con un'ideologia ----------
