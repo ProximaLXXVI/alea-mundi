@@ -288,6 +288,9 @@
     // nucleare (azione bonus): programma finanziato anche a quote (rinforzi); al turno dopo (22/11, Andrea: tolta l'attesa di
     // 3 ore "così vediamo subito l'animazione") il leader di un impero nemico decide se premere il bottone, secondo il
     // carattere; chi lancia si ritrova il mondo contro
+    // attentato all'aereo presidenziale (Andrea 23/11: "rarissimi movimenti segnalati dei presidenti, fuga di notizie, con
+    // token far ammazzare il presidente"): solo su un volo trapelato (pianificaViaggi), la scorta difende
+    attentato: { costo: 1000, turni: 1, base: 600, bonus: 1, da: 1, viaggio: 1, it: "Attentato all'aereo presidenziale: se riesce il presidente muore e il paese cade nel caos (nuovo regime, forza −25% per 5 round, a volte guerra civile). La scorta lo difende", en: "Attack on the presidential plane: if it succeeds the president dies and the country falls into chaos (new regime, strength −25% for 5 rounds, sometimes civil war). The escort defends it" },
     nucleare: { costo: 1500, turni: 1, base: 300, m: 0.5, durata: 8, stab: 30, bonus: 1, da: 1, it: "Programma nucleare: scegli chi lancia e il bersaglio. Entro mezz'ora il leader decide se premere il bottone (un pacifista può rifiutare). Chi lancia si ritrova il mondo contro", en: "Nuclear programme: pick the launcher and the target. Within half an hour the leader decides whether to press the button (a pacifist may refuse). Whoever launches turns the world against them" },
   };
   // probabilità che un leader prema il bottone, per carattere (js/potenze.js)
@@ -311,6 +314,29 @@
       const qs = x.da != null ? own[x.da] : undefined;
       // territorio da cui parte il lancio, per l'animazione sul sito (Andrea 22/11): quello scelto, altrimenti uno di chi lancia
       const daQ = (q) => (x.da != null && own[x.da] === q ? x.da : G.ownedBy(q)[0]);
+      if (x.tipo === "attentato") {
+        // il volo deve essere uno di quelli trapelati (stato.viaggi); il presidente è di chi viaggia, non di chi ospita
+        const v = (st.viaggi || []).find((y) => String(y.a) === String(x.a) && String(y.da) === String(x.da));
+        if (!v || !G.ownedBy(v.o).length) { eventi.push({ type: "difesa", o, ids: [x.a], text: `Attentato annullato: il volo presidenziale verso ${dove} non c'era più` }); risolti.push({ n: x.n, tipo: x.tipo, esito: "fermo" }); continue; }
+        const q = v.o, capo = v.capo ? `${v.capo}, presidente ${G.pa ? G.pa("di", G.name(q)) : "di " + G.name(q)}` : capoDi(q), di = G.pa ? G.pa("di", G.name(q)) : "di " + G.name(q);
+        if (!colpito) {
+          eventi.push({ type: "difesa", o: q, ids: [x.da, x.a], text: `Attentato sventato: la scorta ${di} abbatte gli aggressori e ${capo} arriva illeso a destinazione (${dove}). L'operazione era finanziata da ${chi}`, abbattuto: { da: x.da, a: x.a, ok: 0 } });
+          risolti.push({ n: x.n, tipo: x.tipo, esito: "intercettato", p: Math.round(p * 100) });
+          continue;
+        }
+        st.mods = st.mods || {};
+        (st.mods[q] = st.mods[q] || []).push({ m: 0.75, until: r + 4, label: "Presidente ucciso" });
+        if (G.pol) G.pol(q).stab = Math.max(0, G.pol(q).stab - 40);
+        const rc = G.regimeChange ? G.regimeChange(q, true, "Attentato") : null;
+        const testo = `Attentato: l'aereo di ${capo} è stato abbattuto in volo (destinazione ${dove}). Il paese è nel caos: forza −25% per 5 round` + (rc && rc.text ? `. ${rc.text}` : "");
+        eventi.push({ type: "attentato", o: q, ids: G.ownedBy(q), text: testo, abbattuto: { da: x.da, a: x.a, ok: 1 } });
+        if (G.chron) G.chron(q, testo, "attentato");
+        // a volte il paese si spacca
+        if (Math.random() < 0.15 && G.civilWar) { const agg = {}; for (const id in own) (agg[own[id]] = agg[own[id]] || []).push(id); if ((agg[q] || []).length >= 4) { const e = G.civilWar(q, agg); if (e) eventi.push(e); } }
+        st.viaggi = (st.viaggi || []).filter((y) => y !== v);
+        risolti.push({ n: x.n, tipo: x.tipo, esito: "colpito", p: Math.round(p * 100) });
+        continue;
+      }
       if (x.da != null && (qs == null || qs === o)) { eventi.push({ type: "difesa", o, ids: [x.a], text: `Lancio annullato: chi doveva lanciare su ${dove} non può più farlo` }); risolti.push({ n: x.n, tipo: x.tipo, esito: "fermo" }); continue; }
       if (x.tipo === "nucleare" && qs != null && st.ispez && st.ispez[qs] >= r) { eventi.push({ type: "difesa", o, ids: [x.a], text: `Programma nucleare fermo: gli ispettori internazionali bloccano ${G.sog ? G.sog(G.name(qs)) : G.name(qs)}` }); risolti.push({ n: x.n, tipo: x.tipo, esito: "fermo" }); continue; }
       if (x.tipo === "missile" && qs != null) {
@@ -364,7 +390,37 @@
     reazioni(G, eventi);
     return { eventi, risolti };
   }
-  const api = { TIPI, MAX_EPISODIO, MAX_GIOCATORE, MAX_BERSAGLIO, REAZIONE, probReazione, applica, ATTACCHI, MAX_ATTACCHI, MAX_SU_BERSAGLIO, RINFORZO, risolviAttacchi };
+  // ---- viaggi dei presidenti (Andrea 23/11): raramente un presidente vola (da un alleato, al fronte, in un suo
+  // territorio) e la notizia trapela. Il volo avviene durante il turno appena pubblicato (parte/arriva, orari veri); chi
+  // vuole può organizzare un attentato (azione a tempo "attentato"), che si risolve al turno dopo.
+  const VIAGGIO_P = 0.2;
+  function pianificaViaggi(G, ora) {
+    const st = G.state, own = st.owner, r = st.round, out = [];
+    st.viaggi = (st.viaggi || []).filter((v) => v.r >= r - 2);
+    if (Math.random() >= VIAGGIO_P) return out;
+    const owners = (G.owners ? G.owners() : []).filter((o) => G.ownedBy(o).length && G.capital && G.capital(o) != null);
+    if (!owners.length) return out;
+    let tot = 0; const pesi = owners.map((o) => (tot += Math.sqrt(G.ownedBy(o).length)));
+    const x0 = Math.random() * tot, o = owners[pesi.findIndex((w) => w >= x0)];
+    const cap = G.capital(o), mete = [];
+    for (const q of G.allies ? G.allies(o) : []) { const c = G.capital && G.capital(q); if (c != null && own[c] === q) mete.push({ a: c, scopo: "alleato", q }); }
+    const nemici = new Set(G.wars ? G.wars(o).map(String) : []);
+    for (const id of G.ownedBy(o)) if (id !== cap && (G.adj[id] || []).some((d) => nemici.has(String(own[d])))) mete.push({ a: id, scopo: "fronte" });
+    for (const id of G.ownedBy(o)) if (id !== cap && mete.length < 40) mete.push({ a: id, scopo: "visita" });
+    if (!mete.length) return out;
+    const pref = mete.filter((m) => m.scopo !== "visita"), pool = pref.length && Math.random() < 0.7 ? pref : mete, m = pool[Math.floor(Math.random() * pool.length)];
+    const capo = st.lead && st.lead[o] ? st.lead[o].n : null;
+    const parte = new Date(ora.getTime() + (300 + Math.random() * 900) * 1000), arriva = new Date(parte.getTime() + (420 + Math.random() * 480) * 1000);
+    const v = { r, o, da: cap, a: m.a, scopo: m.scopo, capo: capo || undefined, ospite: m.q != null ? m.q : undefined, parte: parte.toISOString(), arriva: arriva.toISOString() };
+    st.viaggi.push({ r, o, da: cap, a: m.a, capo: capo || undefined });
+    out.push(v);
+    const chi = capo ? `${capo}, presidente ${G.pa ? G.pa("di", G.name(o)) : "di " + G.name(o)}` : `Il presidente ${G.pa ? G.pa("di", G.name(o)) : "di " + G.name(o)}`;
+    const dove = G.origName ? G.origName(m.a) : m.a;
+    const perche = m.scopo === "alleato" ? "per un vertice con l'alleato" : m.scopo === "fronte" ? "per visitare le truppe al fronte" : "per una visita ufficiale";
+    if (G.chron) G.chron(o, `Fuga di notizie: ${chi} partirà in aereo con destinazione ${dove}, ${perche}`, "leak");
+    return out;
+  }
+  const api = { pianificaViaggi, TIPI, MAX_EPISODIO, MAX_GIOCATORE, MAX_BERSAGLIO, REAZIONE, probReazione, applica, ATTACCHI, MAX_ATTACCHI, MAX_SU_BERSAGLIO, RINFORZO, risolviAttacchi };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.GD_INTERVENTI = api;
 })(typeof window !== "undefined" ? window : this);

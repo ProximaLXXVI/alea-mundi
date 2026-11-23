@@ -157,6 +157,9 @@ async function main() {
   const c0 = conta(inizio.owner), c1 = conta(G.state.owner), crescita = {};
   for (const o of new Set([...Object.keys(c0), ...Object.keys(c1)])) { const d = (c1[o] || 0) - (c0[o] || 0); if (d) crescita[o] = d; }
   const r0 = round[0];
+  // viaggi dei presidenti che trapelano (Andrea 23/11): solo nel mondo live, durante il turno appena giocato
+  const viaggi = LIVE ? INT.pianificaViaggi(G, new Date()) : [];
+  if (viaggi.length) console.log(`viaggio presidenziale: ${viaggi.map((v) => v.o + " " + v.da + "→" + v.a).join(", ")}`);
 
   partita.episodio++;
   partita.state = G.state;
@@ -166,6 +169,7 @@ async function main() {
   const episodio = {
     v: VERSIONE, id, stagione: partita.stagione, episodio: partita.episodio, at: ora.toISOString(), live: LIVE || undefined,
     round, inizio, passi, classifica: classifica(G), fine, interventi: fatti.eseguiti, scartati: fatti.scartati, attacchi: impatti.risolti,
+    viaggi: viaggi.length ? viaggi : undefined,
   };
   if (LIVE) orari(passi);
   // bandiere composte degli stati nati in partita, disegnate qui (il sito non scarica le figure araldiche)
@@ -185,7 +189,7 @@ async function main() {
     scrivi("albo.json", albo);
   }
   scrivi("stato.json", partita);
-  scrivi("ultimo.json", { id, file: `episodi/${id}.json`, at: ora.toISOString(), prossimo: LIVE ? prossimoTurno(ora) : prossimoOrario(ora), stagione: partita.stagione, episodio: partita.episodio, live: LIVE || undefined, round: G.state.round, attacchi: impatti.risolti, stagioneFinita: !!fine, vincitore, quote, crescita, interventi: fatti.eseguiti, scartati: fatti.scartati });
+  scrivi("ultimo.json", { id, file: `episodi/${id}.json`, at: ora.toISOString(), prossimo: LIVE ? prossimoTurno(ora) : prossimoOrario(ora), stagione: partita.stagione, episodio: partita.episodio, live: LIVE || undefined, round: G.state.round, attacchi: impatti.risolti, viaggi, stagioneFinita: !!fine, vincitore, quote, crescita, interventi: fatti.eseguiti, scartati: fatti.scartati });
 
   const scontri = passi.filter((p) => p.k === "scontro").length;
   if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, "fatto=1\n");

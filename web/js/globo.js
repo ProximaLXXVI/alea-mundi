@@ -495,6 +495,7 @@ void main(){
     } else disegna2d(now, R, proj, path, fw);
     // tratte commerciali sul globo (web/js/rotte.js): navi, aerei, convogli; quelli dietro la Terra non si vedono
     if (window.GD_ROTTE && window.GD_ROTTE.drawGlobe) { const c = proj.invert([CX, CY]); if (c) window.GD_ROTTE.drawGlobe(X, { proj, c, R, now, fight: !!fw }); }
+    if (window.GD_MILITARI) { const c = proj.invert([CX, CY]); if (c) window.GD_MILITARI.drawGlobe(X, { proj, c, R, now, fight: !!fw }); } // rotte militari e voli presidenziali
     // simboli (monumenti da vicino, trincee, stretti chiusi, Mondiali): stesse regole della mappa piatta
     if (window.GD_SIMBOLI) window.GD_SIMBOLI.draw(X, 1, now, !!fw, (ll) => punto(proj, ll), Math.max(1, zoom * 1.4));
     // effetti della battaglia (web/js/battaglia.js): artiglieria, fumo, fuoco, truppe

@@ -79,6 +79,10 @@ def lavori():
     out.append(("fx-fumo-1", f"two tall columns of dense dark smoke from burning buildings drifting slightly to the left, {fx}, isolated on a pure flat white background, vertical composition"))
     out.append(("fx-fuoco", f"a wide row of bright orange flames and sparks from burning ruins, seen from far away, {fx}, isolated on a pure flat black background, horizontal composition"))
     out.append(("fx-fungo", f"a huge nuclear mushroom cloud with a glowing orange-lit stem and fiery underside, {fx}, isolated on a pure flat black background, vertical composition"))
+    # TG (Andrea 23/11: "un vero e proprio TG"): studio con conduttori inventati, stesso stile
+    tg = "painterly strategy-game art style, fictional people, no text, no logos, no letters on screens"
+    out.append(("tg-0", f"a wide 16:9 illustration of a modern TV news studio: a fictional female news anchor in her forties in a dark blazer sits at a sleek desk on the left third, looking at the camera; behind her a large video wall shows a glowing world globe and world map, blue and red studio lights, {tg}"))
+    out.append(("tg-1", f"a wide 16:9 illustration of a modern TV news studio: a fictional male news anchor in his fifties with grey hair in a navy suit sits at a sleek desk on the left third, looking at the camera; behind him a large video wall shows a glowing world globe and world map, blue and red studio lights, {tg}"))
     return out
 
 FOTO = {}
@@ -102,7 +106,7 @@ def genera(chiave, descr):
         files = sorted(glob.glob(os.path.join(GEN, m.group(1), "*.png")), key=os.path.getmtime) if m else []
         if not files: continue
         im = Image.open(files[-1]).convert("RGB")
-        W, H = (640, 360) if not chiave.startswith("fx-") else (round(512 * im.width / max(im.width, im.height)), round(512 * im.height / max(im.width, im.height)))
+        W, H = (960, 540) if chiave.startswith("tg-") else (640, 360) if not chiave.startswith("fx-") else (round(512 * im.width / max(im.width, im.height)), round(512 * im.height / max(im.width, im.height)))
         r = max(W / im.width, H / im.height)
         im = im.resize((max(W, round(im.width * r)), max(H, round(im.height * r))), Image.LANCZOS)
         x, y = (im.width - W) // 2, (im.height - H) // 2

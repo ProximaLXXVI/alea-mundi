@@ -459,6 +459,8 @@ export async function onRequest(ctx) {
       if (via === "attacco") {
         const T = Object.prototype.hasOwnProperty.call(INT.ATTACCHI, b.tipo) ? INT.ATTACCHI[b.tipo] : null;
         if (!T || !/^[A-Za-z0-9_-]{1,12}$/.test(String(b.a || "")) || (b.da != null && (!/^[A-Za-z0-9_-]{1,12}$/.test(String(b.da)) || String(b.da) === String(b.a)))) return json({ errore: "azione non valida" }, 400);
+        // attentato: solo su un volo presidenziale trapelato e non ancora atterrato (ultimo.json, server/interventi.js)
+        if (T.viaggio) { const v = (Array.isArray(u.viaggi) ? u.viaggi : []).find((y) => y && String(y.a) === String(b.a) && String(y.da) === String(b.da)); if (!v || Date.now() > new Date(v.arriva).getTime()) return json({ errore: "nessun volo presidenziale in corso su questa rotta" }, 400); }
         const mio = await DB.prepare("SELECT COUNT(*) AS c FROM attacchi WHERE id = ? AND stato = 'attivo'").bind(b.id).first();
         if (mio.c >= 1) return json({ errore: "hai già un'azione in volo: aspetta l'impatto" }, 400);
         const tot = await DB.prepare("SELECT COUNT(*) AS c FROM attacchi WHERE stato = 'attivo'").first();

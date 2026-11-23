@@ -1,5 +1,6 @@
 // Striscia "Adesso" (Andrea 16/11): azioni a tempo in volo con il conto alla rovescia all'impatto, chi le ha lanciate e i
 // pulsanti per difendere o rinforzare; pulsante per lanciarne una. Sulla mappa e sul globo un mirino sul bersaglio.
+// Voli presidenziali trapelati (23/11): "Segui" sul globo e "Attentato" (azione a tempo, esito al turno dopo).
 // Usa l'API degli spettatori (functions/api): senza archivio o fuori dal mondo live la striscia non compare.
 (function () {
   "use strict";
@@ -15,7 +16,7 @@
   let myId = null;
   try { myId = localStorage.getItem("alea.id"); } catch (e) { /* niente */ }
 
-  let dati = null, box = null, lista = null, msg = null, attivo = false;
+  let dati = null, box = null, lista = null, msg = null, attivo = false, viaggi = [];
   const el = (t, c, txt) => { const e = document.createElement(t); if (c) e.className = c; if (txt != null) e.textContent = txt; return e; };
 
   async function api(path, body) {
@@ -49,9 +50,36 @@
     const volo = (dati && dati.volo) || [];
     box.hidden = !attivo;
     lista.replaceChildren();
+    // voli presidenziali trapelati (Andrea 23/11): si seguono sul globo e si può organizzare un attentato
+    const ora = Date.now();
+    for (const v of viaggi) {
+      if (ora > new Date(v.arriva).getTime()) continue;
+      const preso = volo.some((x) => x.tipo === "attentato" && String(x.a) === String(v.a) && String(x.da) === String(v.da));
+      const li = el("li", "leak"), r = el("div", "riga"), parte = new Date(v.parte).getTime() > ora;
+      r.append((() => { const t = el("b"); t.append(ICO("occhio"), L("Fuga di notizie", "Leak")); return t; })(), document.createTextNode(` · ${v.capo || L("il presidente", "the president")} (${nomeO(v.o)}): ${nomeT(v.da)} → ${nomeT(v.a)}`));
+      const cd = el("span", "cd", conta(parte ? v.parte : v.arriva)); cd.dataset.q = parte ? v.parte : v.arriva; cd.title = parte ? L("al decollo", "to take-off") : L("all'atterraggio", "to landing");
+      r.append(cd);
+      const bt = el("div", "bt");
+      const seg = el("button", "dif"); seg.append(ICO("occhio"), L("Segui", "Follow")); seg.type = "button"; seg.onclick = () => { if (window.GD_GLOBO) window.GD_GLOBO.verso([v.da, v.a], 900); };
+      bt.append(seg);
+      if (!preso) {
+        const T = (dati && dati.tipi && dati.tipi.attentato) || { costo: 1000 };
+        const a = el("button", "att"); a.append(ICO("teschio"), L(`Attentato (${T.costo})`, `Assassination (${T.costo})`)); a.type = "button"; a.title = T[EN ? "en" : "it"] || "";
+        a.onclick = async () => {
+          if (a.dataset.ok !== "1") { a.dataset.ok = "1"; a.replaceChildren(ICO("teschio"), L(`Confermi? ${T.costo} punti`, `Confirm? ${T.costo} points`)); setTimeout(() => { if (a.isConnected) { a.dataset.ok = ""; a.replaceChildren(ICO("teschio"), L(`Attentato (${T.costo})`, `Assassination (${T.costo})`)); } }, 4000); return; }
+          const res = await api("attacco", { id: myId, tipo: "attentato", a: v.a, da: v.da });
+          if (res && res.ok && window.AM_UTENTE) window.AM_UTENTE.load();
+          avviso(res && res.ok ? L(`Attentato organizzato: esito al prossimo turno. Ti restano ${res.punti} punti.`, `Assassination set up: outcome next turn. ${res.punti} points left.`) : L("Non riuscito: ", "Failed: ") + ((res && res.errore) || "rete"));
+          aggiorna();
+        };
+        bt.append(a);
+      }
+      li.append(r, bt);
+      lista.append(li);
+    }
     for (const x of volo) {
       const li = el("li"), r = el("div", "riga"), o = G.state && G.state.owner[x.a];
-      r.append((() => { const t = el("b"); t.append(ICO(x.tipo === "nucleare" ? "nucleare" : "missile"), x.nome); return t; })(), document.createTextNode((x.da && G.state.owner[x.da] != null ? ` · ${nomeO(G.state.owner[x.da])}` : "") + ` → ${nomeT(x.a)}` + (o != null ? ` (${nomeO(o)})` : "")));
+      r.append((() => { const t = el("b"); t.append(ICO(x.tipo === "nucleare" ? "nucleare" : x.tipo === "attentato" ? "teschio" : "missile"), x.nome); return t; })(), document.createTextNode((x.da && G.state.owner[x.da] != null ? ` · ${nomeO(G.state.owner[x.da])}` : "") + ` → ${nomeT(x.a)}` + (o != null ? ` (${nomeO(o)})` : "")));
       const cd = el("span", "cd", x.quando ? conta(x.quando) : "—"); cd.dataset.q = x.quando || "";
       r.append(cd);
       const tot = x.att + x.dif, bar = el("div", "bar"), i = el("i");
@@ -67,7 +95,8 @@
     const es = (dati && dati.esiti) || [];
     if (!volo.length && es.length) {
       const x = es[0], li = el("li", "esito");
-      if (x.tipo === "nucleare") li.textContent = L(`Ultima testata (${x.nome}) su ${nomeT(x.a)}: ${{ colpito: "colpito", intercettato: "intercettata", rifiutato: "il leader si è rifiutato di lanciare", fermo: "nessuno poteva lanciarla" }[x.esito] || x.esito}`, `Last warhead (${x.nome}) on ${nomeT(x.a)}: ${{ colpito: "hit", intercettato: "intercepted", rifiutato: "the leader refused to launch", fermo: "nobody could launch it" }[x.esito] || x.esito}`);
+      if (x.tipo === "attentato") li.textContent = x.esito === "colpito" ? L(`Ultimo attentato (${x.nome}) sul volo verso ${nomeT(x.a)}: riuscito`, `Last assassination attempt (${x.nome}) on the flight to ${nomeT(x.a)}: succeeded`) : L(`Ultimo attentato (${x.nome}) sul volo verso ${nomeT(x.a)}: sventato dalla scorta`, `Last assassination attempt (${x.nome}) on the flight to ${nomeT(x.a)}: foiled by the escort`);
+      else if (x.tipo === "nucleare") li.textContent = L(`Ultima testata (${x.nome}) su ${nomeT(x.a)}: ${{ colpito: "colpito", intercettato: "intercettata", rifiutato: "il leader si è rifiutato di lanciare", fermo: "nessuno poteva lanciarla" }[x.esito] || x.esito}`, `Last warhead (${x.nome}) on ${nomeT(x.a)}: ${{ colpito: "hit", intercettato: "intercepted", rifiutato: "the leader refused to launch", fermo: "nobody could launch it" }[x.esito] || x.esito}`);
       else li.textContent = x.esito === "colpito" ? L(`Ultimo impatto: il missile di ${x.nome} ha colpito ${nomeT(x.a)}`, `Last impact: ${x.nome}'s missile hit ${nomeT(x.a)}`) : L(`Ultimo missile: ${x.nome} su ${nomeT(x.a)}, intercettato`, `Last missile: ${x.nome} on ${nomeT(x.a)}, intercepted`);
       lista.append(li);
     }
@@ -84,7 +113,7 @@
   async function aggiorna() {
     const j = await api("attacchi");
     let live = false;
-    try { const u = await (await fetch("dati/ultimo.json", { cache: "no-store" })).json(); live = !!(u && u.live && !u.stagioneFinita); } catch (e) { /* niente */ }
+    try { const u = await (await fetch("dati/ultimo.json", { cache: "no-store" })).json(); live = !!(u && u.live && !u.stagioneFinita); viaggi = Array.isArray(u && u.viaggi) ? u.viaggi.filter((v) => v && v.da && v.a && v.parte && v.arriva) : []; } catch (e) { /* niente */ }
     attivo = !!(j && !j.errore && live && myId);
     dati = attivo ? j : null;
     disegna();
