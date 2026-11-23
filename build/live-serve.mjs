@@ -12,7 +12,7 @@ import { onRequest } from "../functions/api/[[path]].js";
 const QUI = path.dirname(fileURLToPath(import.meta.url));
 const DIST = path.join(QUI, "..", "dist");
 const PORTA = +(process.argv[2] || 8380);
-const CART = path.join(QUI, "live-locale");
+const CART = process.env.ALEA_LIVE_LOCAL_DIR || path.join(QUI, "live-locale");
 fs.mkdirSync(CART, { recursive: true });
 const sql = new DatabaseSync(path.join(CART, "d1.sqlite"));
 function stmt(q, args = []) {

@@ -77,3 +77,21 @@ window.AM_AZIONI.registra({
 1. Diretta veloce: 4 battaglie al minuto, dadi che si fermano insieme, due fronti proposti durante il lancio, voto se più spettatori, un intervento che cambia davvero lo scontro successivo (strato veloce sul server/API, stesso esito per tutti).
 2. Coalizione con invito multiplo (Italia → Germania, Francia, Svizzera, Austria), patto difensivo, rafforza i vicini, Proponi unione.
 3. Missili 3 min / testata 6–8 (max 10) dal lancio effettivo, intercettazione, scudi, risoluzione con i browser chiusi; Segui il lancio; al rientro l'esito dell'ultima azione con Rivedi sul globo.
+
+
+## Consegna Codex del 23 novembre 2026
+
+| Compito | Commit locale | Risultato |
+| --- | --- | --- |
+| A | `dca7169` | Pressione direzionale nei combattimenti decisivi, finale per tre macroregioni tenute dodici turni e dati per la corsa sul globo. |
+| B | `ae5b947` | Otto funzioni di animazione live su `GD_FX`, compatibilità con il lancio precedente e selezione delle rotte sul globo. |
+| C | `0dcbc40` | Azioni contestuali con costo, anteprima, conferma e stato. Il registro `AM_AZIONI.registra` accetta azioni esterne e selezione multipla. |
+| D | `f06d1de` | Risposte dei governi, coalizione compatibile, patto difensivo, fusione con anteprima e rinforzo del vicino sul prossimo scontro difensivo. |
+| E | `8ca3b3c` | Proposte multiple con chiave stabile al retry, stato per invitato, primo esito al rientro, «Rivedi sul globo» e «Segui il lancio». |
+| F | Commit locale F | Lanci brevi, scudi, rinforzi, esito e accrediti idempotenti, con integrazione grafica in Adesso. |
+
+I numeri di A sono in [live-finali-simulazioni.md](./live-finali-simulazioni.md). La prova mirata è `node build/test-finali.js --regionale`. Il comando storico `node build/test-finali.js` include la stessa prova. Per D usare `node build/test-coalizioni.js`.
+
+Per il sito usare `node build/web-build.js --dati <cartella-dati-live>` e `node build/live-serve.mjs 8380`. La prova Chrome ha usato la porta 8388, con database SQLite isolato tramite `ALEA_LIVE_LOCAL_DIR`. Per B, C ed E sono stati verificati desktop 1600×900 e touch 390×844, includendo registro esterno, conferma, inviti con risposte al rientro e replay. Per F sono stati eseguiti `node build/test-lanci.mjs`, `node build/test-api-locale.mjs` e la prova Chrome con il server locale.
+
+Resta l’integrazione sul ramo di Claude Code e la verifica con la diretta veloce e l’API proposte nello stesso checkout. Per applicare al mondo gli esiti già registrati di F, il turno deve chiamare `applicaAlTurno` come indicato nel [dettaglio dei lanci](./live-compiti-codex-3.md).

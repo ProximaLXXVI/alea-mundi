@@ -134,7 +134,16 @@
     } else u?.richiedi(apriAgisci);
   };
   const costo = (k) => (ATT(k) ? INTV.ATTACCHI[k].costo : INTV.TIPI[k].costo);
-  const desc = (k) => { const T = ATT(k) ? INTV.ATTACCHI[k] : INTV.TIPI[k]; return T ? (EN ? T.en : T.it) : ""; };
+  const azioneRapida = (k) => ["missile", "nucleare", "scudo"].includes(k) && window.GD_ADESSO?.lanciRapidi?.();
+  const desc = (k) => {
+    if (azioneRapida(k) && ATT(k)) return k === "missile" ?
+      L("Il leader decide al lancio. Se accetta, il missile arriva in tre minuti.", "The leader decides at launch. If accepted, the missile arrives in three minutes.") :
+      L("Serve uranio. Se il leader accetta, la testata arriva in sei–otto minuti.", "Requires uranium. If the leader accepts, the warhead arrives in six to eight minutes.");
+    const T = ATT(k) ? INTV.ATTACCHI[k] : INTV.TIPI[k];
+    return T ? (EN ? T.en : T.it) : "";
+  };
+  const rifiutoLancio = () => L("Il leader ha rifiutato il lancio. Punti restituiti.", "The leader refused the launch. Points refunded.");
+  const testoLancioRapido = (r) => r.stato === "in volo" ? L("Lancio in volo", "Launch in flight") : L("Scudo attivo", "Shield active");
   function moneta(n) { const s = el("span", "coin"); s.append(el("i"), document.createTextNode(String(n))); return s; }
 
 
@@ -378,7 +387,16 @@
     ok.disabled = true;
     const id = U().id;
     let r;
-    if (ATT(k)) r = await U().api("attacco", scelto.da != null ? { id, tipo: k, a: scelto.v, da: scelto.da } : { id, tipo: k, a: scelto.v });
+    if (azioneRapida(k)) {
+      r = await U().api(k === "scudo" ? "lanci/scudo" : "lanci", k === "scudo" ?
+        { id, o: G.state.owner[scelto.v] } : { id, tipo: k, a: scelto.v, da: scelto.da });
+      if (r?.ok) {
+        msg.textContent = r.stato === "rifiutato" ? rifiutoLancio() : testoLancioRapido(r);
+        await U().load();
+        window.GD_ADESSO?.aggiornaLanciRapidi();
+        return;
+      }
+    } else if (ATT(k)) r = await U().api("attacco", scelto.da != null ? { id, tipo: k, a: scelto.v, da: scelto.da } : { id, tipo: k, a: scelto.v });
     else { const [a, b2] = INTV.TIPI[k].due ? String(scelto.v).split("|") : [String(scelto.v), null]; r = await U().api("intervento", { id, tipo: k, a, b: b2 }); }
     if (!r || !r.ok) { msg.textContent = L("Non riuscito: ", "Failed: ") + ((r && r.errore) || ""); ok.disabled = false; return; }
     chiudi();
@@ -572,6 +590,8 @@
     if (diretta && !diretta.bersagli) { confermaContesto(ctx, diretta, []); return true; }
     if (!box) crea();
     corpo.dataset.passo = "contesto";
+    const dettagli = dettagliMappa.get(ctx);
+    if (dettagli) delete dettagli.scelti;
     const h = el("div", "aghead");
     h.append(el("h2", null, G.name(ctx.o)), moneta(punti()));
     const figli = [h];
@@ -646,7 +666,10 @@
   function confermaContesto(ctx, azione, scelti) {
     if (!box) crea();
     corpo.dataset.passo = "contesto-conferma";
-    const { coinvolti, effetto } = azione.anteprima(ctx);
+    let dettagli = dettagliMappa.get(ctx);
+    if (!dettagli) { dettagli = {}; dettagliMappa.set(ctx, dettagli); }
+    dettagli.scelti = scelti.slice();
+    const { coinvolti, effetto, bandiera } = azione.anteprima(ctx);
     const paesi = [...new Set([...(coinvolti || []), ...scelti])].filter((o) => o != null);
     const costoAzione = azione.costo(ctx), titolo = azione.titolo(ctx);
     const h = el("div", "aghead");
@@ -671,7 +694,7 @@
           accettato: L("Azione accettata", "Action accepted"),
         }[esito?.stato];
         if (!stato || esito?.ok === false) throw new Error(esito?.errore || L("Azione non riuscita", "Action failed"));
-        messaggio.textContent = stato;
+        messaggio.textContent = esito.dettaglio || stato;
         const fine = el("button", "agok", L("Torna al globo", "Back to the globe"));
         fine.type = "button"; fine.onclick = chiudi;
         ok.replaceWith(fine); modifica.remove(); fine.focus();
@@ -687,12 +710,71 @@
       if (u.pronto()) invia();
       else u.richiedi(invia);
     };
-    corpo.replaceChildren(h, el("p", "agsub", paesi.map((o) => G.name(o)).join(" · ")), el("p", "agsub", effetto), messaggio, ok, modifica);
+    const dettagliAnteprima = [el("p", "agsub", paesi.map((o) => G.name(o)).join(" · ")), el("p", "agsub", effetto)];
+    if (bandiera) {
+      const img = el("img", "flag");
+      img.alt = L("Anteprima bandiera comune", "Common flag preview"); img.src = bandiera; img.width = 40; img.height = 27;
+      dettagliAnteprima.push(img);
+    }
+    corpo.replaceChildren(h, ...dettagliAnteprima, messaggio, ok, modifica);
     box.classList.remove("hidden");
     ok.focus();
   }
 
-  window.AM_AZIONI = Object.assign(window.AM_AZIONI || {}, { registra, apri: apriContesto });
+
+  // Costi del contratto server/proposte.js. Usa il modulo condiviso quando presente.
+  const tariffeProposte = { coalizione: [60, 15, 6], patto: [40, 10, 6], unione: [150, 30, 5] };
+  const nomiProposte = {
+    coalizione: L("Proponi coalizione", "Propose coalition"),
+    patto: L("Proponi patto difensivo", "Propose defence pact"),
+    unione: L("Proponi unione", "Propose union"),
+  };
+  function datiProposta(ctx) {
+    let dati = dettagliMappa.get(ctx);
+    if (!dati) { dati = {}; dettagliMappa.set(ctx, dati); }
+    return dati;
+  }
+
+  for (const [tipo, [base, perPaese, max]] of Object.entries(tariffeProposte)) {
+    const unione = tipo === "unione";
+    registra({
+      id: "proposta-" + tipo, gruppo: "diplomazia",
+      quando: (c) => !c.volo && !sullaRotta(c) && (!unione || G.allies(c.o).length >= 2),
+      titolo: () => nomiProposte[tipo],
+      costo(c) {
+        const n = Math.max(unione ? 2 : 1, datiProposta(c).scelti?.length || 0);
+        return window.GD_PROPOSTE?.costo?.(tipo, n) ?? base + perPaese * n;
+      },
+      anteprima(c) {
+        const scelti = datiProposta(c).scelti || [];
+        if (unione && scelti.length) {
+          const p = G.POT?.idoneaUnione?.([c.o, ...scelti]);
+          return { coinvolti: [c.o, ...scelti], effetto: p?.ok ? p.nome + " · " + p.territori.length + L(" territori", " territories") :
+            p?.motivo || L("I governi valuteranno la fusione", "The governments will consider merging"), bandiera: p?.bandiera };
+        }
+        return { coinvolti: [c.o], effetto: tipo === "coalizione" ?
+          L("Gli inviti partono insieme. Ogni governo risponde al prossimo turno utile.", "All invitations go out together. Each government replies on the next available turn.") :
+          L("Se accettano, i governi si difendono a vicenda quando un membro viene attaccato.", "If they agree, the governments defend one another when a member is attacked.") };
+      },
+      bersagli: { multipli: true, max },
+      async conferma(ctx, scelti) {
+        if (unione) {
+          const p = G.POT?.idoneaUnione?.([ctx.o, ...scelti]);
+          if (p && !p.ok) throw new Error(p.motivo);
+        }
+        const dati = datiProposta(ctx), u = U(), da = capOf(ctx.o);
+        const invitati = scelti.map((o) => capOf(o));
+        if (!da || invitati.some((i) => !i)) throw new Error(L("Un paese non è più disponibile", "A country is no longer available"));
+        const chiavi = (dati.chiaviProposte ||= new Map()), k = [tipo, da, ...invitati.slice().sort()].join("|");
+        if (!chiavi.has(k)) chiavi.set(k, crypto.randomUUID());
+        const res = await u.api("proposta", { id: u.id, chiave: chiavi.get(k), tipo, da, invitati });
+        if (!res?.ok) throw new Error(res?.errore || L("Proposta non inviata", "Proposal not sent"));
+        return { ...res, stato: res.proposta?.stato === "partita" ? "accettato" : "inviata" };
+      },
+    });
+  }
+
+  window.AM_AZIONI = Object.assign(window.AM_AZIONI || {}, { registra, apri: apriContesto, mira: passo2 });
 
   window.addEventListener("alea:tocco-globo", (event) => {
     if (!window.GD_SITO?.diretta?.() || window.GD_SITO?.libera?.()) return;
@@ -730,6 +812,15 @@
         else if (ROTTA(k)) payload.a = String(v.rotta.id);
         else if (T.due) payload.b = b;
         if (!payload.a || (T.due && !payload.b)) throw new Error(L("Bersaglio non più disponibile", "Target unavailable"));
+        if (azioneRapida(k)) {
+          const r = await u.api(k === "scudo" ? "lanci/scudo" : "lanci", k === "scudo" ? { id: u.id, o: ctx.o } : payload);
+          if (!r?.ok || r.stato === "rifiutato") {
+            if (r?.stato === "rifiutato") { U().load(); window.GD_ADESSO?.aggiornaLanciRapidi(); }
+            throw new Error(r?.stato === "rifiutato" ? rifiutoLancio() : r?.errore || L("Azione non riuscita", "Action failed"));
+          }
+          window.GD_ADESSO?.aggiornaLanciRapidi();
+          return { ...r, stato: "accettato", dettaglio: testoLancioRapido(r) };
+        }
         const res = await u.api(ATT(k) ? "attacco" : "intervento", payload);
         if (!res?.ok) throw new Error(res?.errore || L("Azione non riuscita", "Action failed"));
         return { ...res, stato: res.stato || "in attesa" };
@@ -762,7 +853,8 @@
           L("Aumenta la possibilità che il lancio raggiunga il bersaglio", "Increases the chance to reach the target"),
       }),
       async conferma(c) {
-        const u = U(), res = await u.api("rinforzo", { id: u.id, n: c.volo.n, lato, punti: 10 });
+        const u = U(), via = c.volo.rapido ? (lato === "dif" ? "lanci/difendi" : "lanci/rinforza") : "rinforzo";
+        const res = await u.api(via, { id: u.id, n: c.volo.n, lato, punti: 10 });
         if (!res?.ok) throw new Error(res?.errore || L("Rinforzo non riuscito", "Reinforcement failed"));
         return { ...res, stato: "accettato" };
       },
