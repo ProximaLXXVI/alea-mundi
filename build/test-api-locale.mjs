@@ -235,5 +235,19 @@ if (missione) {
     premio.punti === primaDifesa.punti - INT.TIPI.sostegno.costo + INT.PREMIO_CONFINE, "premio frontiera esatto e idempotente");
 }
 
+// La scommessa impegna i punti una sola volta e paga al risultato della stagione.
+const E = rid();
+U = { ...U, id: "S1E017", quote: { FRA: { n: "Francia", t: 30, q: 2.5 } }, stagioneFinita: false };
+const primaPuntata = (await api("io?id=" + E))[1];
+const puntata = { id: E, o: "FRA", posta: 20 };
+ok((await api("scommessa", { ...puntata, posta: 5000 }))[0] === 400, "posta fuori limite rifiutata");
+const [statoPuntata, rispostaPuntata] = await api("scommessa", puntata);
+ok(statoPuntata === 200 && rispostaPuntata.punti === primaPuntata.punti - 20, "scommessa addebitata");
+ok((await api("scommessa", puntata))[0] === 400, "seconda scommessa nella stessa stagione rifiutata");
+U = { ...U, id: "S1E018", stagioneFinita: true, vincitore: { o: "FRA", nome: "Francia" } };
+const vinta = (await api("io?id=" + E))[1], vintaDopo = (await api("io?id=" + E))[1];
+ok(vinta.scommessaEsito?.vinta && vinta.punti === primaPuntata.punti + 30 &&
+  vintaDopo.punti === vinta.punti, "vincita stagionale pagata una volta");
+
 console.log(errori ? `\n${errori} prove non riuscite` : "\ntutto ok");
 process.exit(errori ? 1 : 0);

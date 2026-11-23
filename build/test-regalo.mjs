@@ -1,4 +1,4 @@
-// Prova dei punti di partenza (5000), del regalo una tantum ai giocatori già iscritti (+5000, una volta sola) e
+// Prova dei punti di partenza (1000), del regalo una tantum ai giocatori già iscritti (+5000, una volta sola) e
 // delle 3 azioni in attesa per episodio (Andrea 22/11). L'API gira in Node con SQLite al posto di D1.
 // Uso: node build/test-regalo.mjs
 import fs from "node:fs";
@@ -39,11 +39,11 @@ db.prepare("INSERT INTO giocatori (id, punti, creato) VALUES (?, 20, '2026-11-18
 const on1 = await api("?v=1");
 await call(on1, "io", null, "?id=" + C); // primo accesso dopo il rilascio: nuovo giocatore
 ok(punti(A) === 5020 && punti(B) === 12620, `regalo ai già iscritti: ${punti(A)} e ${punti(B)} (attesi 5020 e 12620)`);
-ok(punti(C) === 5000, `nuovo giocatore parte con ${punti(C)} punti (attesi 5000)`);
+ok(punti(C) === 1000, `nuovo giocatore parte con ${punti(C)} punti (attesi 1000)`);
 
 const on2 = await api("?v=2"); // altra istanza del server: il regalo non si ripete
 await call(on2, "io", null, "?id=" + rid());
-ok(punti(A) === 5020 && punti(B) === 12620 && punti(C) === 5000, "il regalo non si ripete su un'altra istanza");
+ok(punti(A) === 5020 && punti(B) === 12620 && punti(C) === 1000, "il regalo non si ripete su un'altra istanza");
 
 // 3 azioni in attesa per episodio, la quarta no
 for (let i = 1; i <= 3; i++) { const r = await call(on2, "intervento", { id: C, tipo: "sabotaggio", a: "ITA" }); ok(r.ok, `azione ${i} accettata`); }

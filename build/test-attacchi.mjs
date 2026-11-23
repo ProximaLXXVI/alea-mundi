@@ -47,8 +47,8 @@ ok(!r.ok, "tipo sconosciuto rifiutato");
 let v = await call("attacchi");
 const n = v.volo[0] && v.volo[0].n;
 ok(v.volo.length === 1 && v.volo[0].a === "BRA" && v.volo[0].att === 40 && v.volo[0].dif === 20, "in volo: attacco 40, difesa di base 20");
-const atteso = new Date(new Date(u0.prossimo).getTime() + 3 * 30 * 60e3).toISOString();
-ok(v.volo[0].quando === atteso, `impatto previsto ${v.volo[0].quando} (tra 4 turni)`);
+const atteso = u0.prossimo;
+ok(v.volo[0].quando === atteso, `impatto previsto ${v.volo[0].quando} (al prossimo turno)`);
 r = await call("rinforzo", { id: B, n, lato: "dif", punti: 100 });
 r = await call("rinforzo", { id: C, n, lato: "dif", punti: 100 });
 r = await call("rinforzo", { id: A, n, lato: "att", punti: 10 });
@@ -57,23 +57,19 @@ ok(v.volo[0].att === 50 && v.volo[0].dif === 220 && v.volo[0].nd === 2 && v.volo
 r = await call("rinforzo", { id: B, n, lato: "dif", punti: 500 });
 ok(!r.ok, "rinforzo oltre il massimo rifiutato");
 
-// i turni passano: l'attacco non deve colpire prima del quarto
+// La risoluzione del turno seguente è riflessa nel bollettino, nel diario e nel profilo.
 const coda = path.join(DATI, "attacchi.json");
-for (let t = 2; t <= 5; t++) {
-  const u = JSON.parse(fs.readFileSync(path.join(DATI, "ultimo.json"), "utf8"));
-  const due = await call("attacchi", null, "?impatto=" + u.round);
-  fs.writeFileSync(coda, JSON.stringify(due));
-  const out = turno(["--attacchi-file", coda]);
-  const u2 = JSON.parse(fs.readFileSync(path.join(DATI, "ultimo.json"), "utf8"));
-  console.log(`turno ${t}:`, out, "· risolti:", JSON.stringify(u2.attacchi));
-  if (t < 5) ok(!u2.attacchi.length, `turno ${t}: il missile è ancora in volo`);
-  else {
-    ok(u2.attacchi.length === 1 && ["colpito", "intercettato"].includes(u2.attacchi[0].esito), `turno ${t}: impatto risolto (${u2.attacchi[0] && u2.attacchi[0].esito}, probabilità ${u2.attacchi[0] && u2.attacchi[0].p}%)`);
-    const ep = JSON.parse(fs.readFileSync(path.join(DATI, u2.file), "utf8"));
-    const ev = ep.passi.find((p) => p.k === "spettatori");
-    ok(ev && ev.eventi.some((e) => /^(Impatto|Intercettato)/.test(e.text)), "notizia in onda: " + (ev && ev.eventi.map((e) => e.text).join(" | ")));
-  }
-}
+const primaDellImpatto = await call("attacchi", null, "?impatto=" + (u0.round - 1));
+ok(primaDellImpatto.attacchi?.length === 0, "il missile non anticipa il turno");
+const due = await call("attacchi", null, "?impatto=" + u0.round);
+ok(due.attacchi?.[0]?.n === n, "il missile è pronto al turno previsto");
+fs.writeFileSync(coda, JSON.stringify(due));
+console.log("turno 2:", turno(["--attacchi-file", coda]));
+const u2 = JSON.parse(fs.readFileSync(path.join(DATI, "ultimo.json"), "utf8"));
+ok(u2.attacchi.length === 1 && ["colpito", "intercettato"].includes(u2.attacchi[0].esito), "impatto risolto al turno seguente");
+const ep = JSON.parse(fs.readFileSync(path.join(DATI, u2.file), "utf8"));
+const ev = ep.passi.find((p) => p.k === "spettatori");
+ok(ev?.eventi.some((e) => /^(Impatto|Intercettato)/.test(e.text)), "notizia in onda: " + (ev && ev.eventi.map((e) => e.text).join(" | ")));
 v = await call("attacchi");
 ok(!v.volo.length && v.esiti.length === 1, "dopo l'impatto: niente in volo, esito nell'elenco");
 r = await call("attacco", { id: A, tipo: "missile", a: "ITA" });
