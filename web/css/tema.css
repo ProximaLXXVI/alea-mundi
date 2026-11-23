@@ -741,3 +741,29 @@ body:has(.fight:not(.hidden)) #adesso { bottom: 280px; max-height: calc(100vh - 
   #schedaVolo { margin: auto auto 0; width: 100%; max-height: 80dvh; border-radius: 18px 18px 0 0; padding-bottom: max(18px, env(safe-area-inset-bottom)); }
   #schedaVolo button, #livelliMappa label { min-height: 44px; }
 }
+
+/* Andrea 23/11: anteprima della guerra a tre e scelta del fronte in onda. */
+.scheda-azione { width: min(445px, calc(100% - 28px)); max-height: calc(100dvh - 28px); padding: 18px; box-sizing: border-box; border: 1px solid var(--line); border-radius: 18px; background: #111925; color: var(--text); box-shadow: var(--glass-shadow); }
+.scheda-azione::backdrop { background: rgba(2, 6, 14, 0.45); }
+.scheda-azione header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.scheda-azione h2 { margin: 0; font: 700 18px/1.2 var(--sans); }
+.scheda-azione button, .scheda-azione select, #frontiLive button { min-height: 36px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 9px; background: #202b3c; color: var(--text); font: 600 13px/1.3 var(--sans); }
+.scheda-azione select { width: 100%; }
+.scheda-azione .info { margin: 12px 0 5px; color: var(--muted); font-size: 13px; }
+.scheda-azione .guerre-previste { padding-left: 18px; margin: 0 0 12px; line-height: 1.55; }
+.scheda-azione .corpo { display: flex; flex-wrap: wrap; gap: 8px; }
+.scheda-azione .principale, #frontiLive button[aria-pressed="true"] { color: #ffe4a0; border-color: var(--brass); }
+.scheda-azione .messaggio { margin: 8px 0 0; color: var(--brass); font-size: 13px; }
+.scheda-azione .messaggio:empty { display: none; }
+#frontiLive { display: grid; gap: 6px; }
+#frontiLive[hidden] { display: none; }
+#frontiLive strong { font: 600 13px/1.2 var(--sans); color: var(--brass); }
+#frontiLive .opzioni { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+#frontiLive p { margin: 0; color: var(--text); font-size: 13px; }
+#frontiLive small { display: block; font-weight: 400; color: var(--muted); }
+#fight.fronti-scelta > :not(#frontiLive) { display: none; }
+@media (max-width: 640px) {
+  .scheda-azione { margin: auto auto 0; width: 100%; max-height: 80dvh; border-radius: 18px 18px 0 0; padding-bottom: max(18px, env(safe-area-inset-bottom)); }
+  .scheda-azione button, #frontiLive button { min-height: 44px; }
+  #frontiLive button { padding: 4px 6px; font-size: 12px; }
+}

@@ -19,10 +19,25 @@
     }
     const r0 = G.state.round;
     for (let r = 0; r < round && !G.state.over; r++) {
+      // Andrea 23/11: i fronti spontanei restano occasionali, mentre l'offensiva a tre ha precedenza.
+      const frontiSpontanei = s.frontiSimultanei && Math.random() < 1 / 3;
+      let coppiaGiocata = false;
       while (G.state.fight < s.fightsPerRound && !G.state.over) {
-        const f = G.pickFight();
+        const puoiAccoppiare = s.frontiSimultanei && !coppiaGiocata && s.fightsPerRound - G.state.fight >= 2;
+        const congiunti = s.frontiSimultanei ? frontiCongiunti(G) : null;
+        const f = congiunti ? congiunti[0] : G.pickFight();
         if (!f && G.calmRound && G.calmRound()) break; // nessuno vuole rompere i trattati: round di pace
         if (!f) { G.state.over = { winner: G.owners()[0], round: G.state.round, total: G.state.total }; break; }
+        const coppia = puoiAccoppiare && (congiunti ? congiunti.length === 2 && congiunti : frontiSpontanei && secondoFronte(G, f));
+        if (coppia) {
+          // Andrea 23/11: prepara posta e dadi sullo stesso mondo, poi registra una patch sola.
+          const fronti = coppia.map((x) => ({ ...x, locale: true, posta: G.postaFronte(x) }));
+          const lanci = fronti.map(lancia);
+          const [primo, secondo] = fronti.map((x, i) => concludi(x, lanci[i]));
+          passi.push({ ...primo, altroFronte: secondo, patch: differenza() });
+          coppiaGiocata = true;
+          continue;
+        }
         const out = gioca(f);
         // secondo attacco (Andrea 22/11: "se un paese attacca, c'è la remota possibilità che faccia subito un secondo
         // attacco"): raramente chi ha appena attaccato incalza subito lo stesso nemico, se ci confina ancora; scontro in più
@@ -40,8 +55,8 @@
         passi.push({ k: "fineRound", round: G.state.round - 1, eventi, patch: differenza() });
       }
     }
-    // uno scontro: dadi (i pareggi si rilanciano), esito, passo registrato con le sole differenze
-    function gioca(f) {
+    // I pareggi si rilanciano, per entrambi i fronti valgono le regole normali dei dadi.
+    function lancia(f) {
       const lanci = [];
       let res;
       for (;;) {
@@ -50,15 +65,21 @@
         if (res.winner !== "tie") break;
         if (s.tieRule !== "reroll" || lanci.length >= 10) { res.winner = s.tieRule === "attacker" ? "a" : "d"; break; }
       }
-      const out = G.apply(f, res);
-      passi.push({
+      return lanci;
+    }
+    function concludi(f, lanci) {
+      const out = G.apply(f, lanci.at(-1));
+      return {
         k: "scontro",
-        f: { a: f.a, d: f.d, ao: f.ao, do: f.do, breach: f.breach || undefined, why: f.why || undefined, bis: f.bis || undefined, altro: f.altro || undefined },
-        lanci, // tutti i lanci (i pareggi si rilanciano): l'ultimo è quello che conta
+        f: { a: f.a, d: f.d, ao: f.ao, do: f.do, breach: f.breach || undefined, why: f.why || undefined, bis: f.bis || undefined, altro: f.altro || undefined, locale: f.locale || undefined, posta: f.posta },
+        lanci,
         out: { win: out.win, lose: out.lose, taken: out.taken, prev: out.prev, elim: out.elim, asc: out.asc, dip: out.dip, fall: out.fall || undefined, hold: out.hold },
-        patch: differenza(),
-      });
-      return out;
+      };
+    }
+    function gioca(f) {
+      const passo = concludi(f, lancia(f));
+      passi.push({ ...passo, patch: differenza() });
+      return passo.out;
     }
     // cambi dopo l'ultimo passo (fine della partita: contatori) dentro l'ultimo passo, così lo stato finale si ricostruisce
     if (passi.length && Object.keys(P.diff(base, G.state)).length) passi[passi.length - 1].patch = P.diff(base0, G.state);
@@ -67,6 +88,42 @@
     const fine = ov ? { vincitore: ov.winner, nome: G.name(ov.winner), round: ov.round, tipo: ov.kind || "impero", podio: ov.podio ? ov.podio.map((o) => ({ o, nome: G.name(o) })) : undefined } : null;
     const r1 = G.state.over && passi.length && passi[passi.length - 1].k === "scontro" ? G.state.round : G.state.round - 1;
     return { inizio, passi, round: [r0, r1], fine };
+  }
+  // Due fronti con almeno un paese in comune e quattro territori distinti. I mercenari
+  // valgono per un solo scontro: una battaglia che li usa conserva la risoluzione singola.
+  const mercenari = (G, o) => (G.state.merc?.[o] || 0) >= G.state.round;
+  function fronteLocale(G, f) {
+    return !f.breach && G.atWar(f.ao, f.do) && G.isLand(f.a, f.d) &&
+      G.capital(f.do) !== f.d && !mercenari(G, f.ao) && !mercenari(G, f.do);
+  }
+  const distinti = (f, g) => f.a !== g.a && f.a !== g.d && f.d !== g.a && f.d !== g.d;
+  function frontiCongiunti(G) {
+    const j = G.state.guerratre;
+    if (!j || j.r !== G.state.round || G.state.fight !== 0) return null;
+    const fronti = (o) => G.atWar(o, j.b) ? G.frontier(o).filter(([a, d]) => G.state.owner[d] === j.b && G.isLand(a, d))
+      .map(([a, d]) => ({ a, d, ao: o, do: j.b })) : [];
+    const primi = fronti(j.a), secondi = fronti(j.c), locali = secondi.filter((f) => fronteLocale(G, f));
+    for (const f of primi.filter((f) => fronteLocale(G, f))) {
+      const g = locali.find((x) => distinti(f, x));
+      if (g) return [f, g];
+    }
+    // Se le due ali puntano allo stesso territorio, il secondo alleato sostiene lo stesso scontro con i suoi dadi.
+    const comune = primi.find((f) => secondi.some((g) => g.d === f.d)) || primi[0] || secondi[0];
+    return comune ? [comune] : null;
+  }
+  function secondoFronte(G, f) {
+    if (!fronteLocale(G, f)) return null;
+    const own = G.state.owner;
+    const partecipanti = new Set([f.ao, f.do, ...G.wars(f.ao), ...G.wars(f.do)]);
+    for (const o of partecipanti) {
+      for (const [a, d] of G.frontier(o)) {
+        const q = own[d];
+        if (o !== f.ao && o !== f.do && q !== f.ao && q !== f.do) continue;
+        const g = { a, d, ao: o, do: q };
+        if (distinti(f, g) && fronteLocale(G, g)) return [f, g];
+      }
+    }
+    return null;
   }
   genera.BIS = 0.04; // probabilità del secondo attacco subito dopo uno scontro non vinto (stesso nemico)
   genera.BIS_VINTO = 0.12; // dopo una vittoria con conquista: stesso nemico o un altro vicino
@@ -118,6 +175,7 @@
     genera.regole(G);
     const s = G.settings, L = genera.LIVE;
     s.fightsPerRound = L.SCONTRI;
+    s.frontiSimultanei = true;
     s.stallo = L.STALLO; // 55% delle vittorie dell'attaccante senza sfondamento (build/tara-live.js: mediana ~6,7 giorni)
     if (G.POT) G.POT.FINE_MAX = L.FINE_MAX;
   };

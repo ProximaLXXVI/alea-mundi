@@ -10,14 +10,20 @@ if (process.argv[2] === "--figlio") {
   const { caricaMotore } = require(R + "/server/motore"), genera = require(R + "/server/genera"), P = require(R + "/server/patch");
   if (process.env.STALLO) genera.LIVE.STALLO = +process.env.STALLO; // prove di taratura: STALLO=0.45 node build/test-live.js
   const G = caricaMotore(); G.newGame("storia"); genera.regoleLive(G);
-  let scontri = 0, stalli = 0, err = null;
+  let scontri = 0, stalli = 0, coppie = 0, err = null;
   try {
     while (!G.state.over && G.state.round < 2000) {
       const ep = genera(G, P, 1);
-      for (const p of ep.passi) if (p.k === "scontro") { scontri++; if (p.out.hold) stalli++; }
+      for (const p of ep.passi) if (p.k === "scontro") {
+        if (p.altroFronte) coppie++;
+        for (const f of p.altroFronte ? [p, p.altroFronte] : [p]) {
+          scontri++;
+          if (f.out.hold) stalli++;
+        }
+      }
     }
   } catch (e) { err = String(e && e.stack || e); }
-  process.send({ kind: (G.state.over && G.state.over.kind) || "impero", round: G.state.round, scontri, stalli, err });
+  process.send({ kind: (G.state.over && G.state.over.kind) || "impero", round: G.state.round, scontri, stalli, coppie, err });
   process.exit(0);
 }
 
@@ -55,7 +61,7 @@ if (require.main === module) {
     const k = {}; res.forEach((r) => (k[r.kind] = (k[r.kind] || 0) + 1));
     const errori = res.filter((r) => r.err);
     const sc = res.reduce((s, r) => s + r.scontri, 0), st = res.reduce((s, r) => s + r.stalli, 0);
-    console.log(`Stagioni live: ${res.length} · finali ${JSON.stringify(k)} · giorni mediana ${g(rs[rs.length >> 1])} (min ${g(rs[0])}, max ${g(rs[rs.length - 1])}) · scontri a stagione ~${Math.round(sc / res.length)} · stalli ${Math.round((st / sc) * 100)}% degli scontri · errori ${errori.length}`);
+    console.log(`Stagioni live: ${res.length} · finali ${JSON.stringify(k)} · giorni mediana ${g(rs[rs.length >> 1])} (min ${g(rs[0])}, max ${g(rs[rs.length - 1])}) · scontri a stagione ~${Math.round(sc / res.length)} · stalli ${Math.round((st / sc) * 100)}% degli scontri · ${res.reduce((s, r) => s + r.coppie, 0)} coppie simultanee · errori ${errori.length}`);
     for (const e of errori.slice(0, 3)) console.log(e.err);
     const okR = provaReazione();
     process.exit(errori.length || !okR ? 1 : 0);

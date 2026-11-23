@@ -9,6 +9,7 @@
   const mosseVolo = (mosse) => Array.isArray(mosse) && mosse.length === 3 && mosse.every((m) => typeof m === "string" && Object.hasOwn(MOSSE_VOLO, m));
   const idVolo = (v) => [v.r, v.da, v.a].join(":");
   const TIPI = {
+    escalation: { costo: 120, tre: 1, due: 1, it: "Allarga il conflitto", en: "Escalate the conflict" },
     deviazione: { costo: 90, volo: 1, it: "Deviazione del volo", en: "Flight diversion" },
     protezione: { costo: 60, volo: 1, it: "Protezione del volo", en: "Flight protection" },
     sostegno: { costo: 30, m: 1.15, round: 5, it: "Sostegno a un impero: forza +15% per 5 round", en: "Back an empire: strength +15% for 5 rounds" },
@@ -192,6 +193,29 @@
     }
   }
 
+  // Andrea 23/11: da una crisi aperta due imperi che confinano con il bersaglio possono schierarsi insieme.
+  function frontiContro(G, a, b) {
+    return G.frontier(a).filter(([da, d]) => G.state.owner[d] === b && G.isLand(da, d));
+  }
+  function puoAllargare(G, a, b, c) {
+    if (!a || !b || !c || new Set([a, b, c]).size !== 3) return false;
+    const crisi = crisiTra(G, a, b), rapporto = G.rel(a, c);
+    if (!crisi || crisi.until <= G.state.round || G.rel(a, b) || G.rel(c, b) || (rapporto && rapporto.t !== "ally")) return false;
+    return frontiContro(G, a, b).length > 0 && frontiContro(G, c, b).length > 0;
+  }
+  function opzioniEscalation(G) {
+    const opzioni = [];
+    for (const crisi of G.state.crisi || []) {
+      for (const [a, b] of [[crisi.a, crisi.b], [crisi.b, crisi.a]]) {
+        if (!G.ownedBy(a).length || !G.ownedBy(b).length) continue;
+        for (const c of vicini(G, b)) {
+          if (puoAllargare(G, a, b, c)) opzioni.push({ a: G.capital(a), b: G.capital(b), c: G.capital(c) });
+        }
+      }
+    }
+    return opzioni;
+  }
+
   // Andrea 23/11: si risolvono prima le protezioni, poi le deviazioni sulla stessa tratta.
   function risolviVoli(G, coda, eseguiti, scartati, esiti, eventi) {
     const st = G.state, risultati = [];
@@ -252,6 +276,22 @@
       if (T?.volo) continue;
       let o = null, ev = null, aspetta = false;
       if (!T) { /* tipo sconosciuto: scartato */ }
+      else if (T.tre) {
+        const a = own[iv.a], b = own[iv.b], c = own[iv.c];
+        if (st.guerratre?.r !== r && puoAllargare(G, a, b, c)) {
+          o = b;
+          for (const q of [a, c]) {
+            const crisi = crisiTra(G, q, b);
+            if (crisi) chiudiCrisi(G, crisi);
+            G.setRel(q, b, { t: "war", n: 0, s: {} });
+          }
+          if (!G.rel(a, c)) G.setRel(a, c, { t: "ally", until: r + (G.ts ? G.ts(20) : 20) });
+          st.guerratre = { r, a, b, c };
+          const text = `Intervento degli spettatori: ${G.name(a)} e ${G.name(c)} dichiarano guerra ${G.pa("a", G.name(b))}`;
+          ev = { type: "war", o: b, ids: [iv.a, iv.b, iv.c], text };
+          if (G.chron) G.chron(b, text, "war");
+        }
+      }
       else if (iv.tipo === "spedizione") {
         o = own[iv.a];
         if (o != null && G.cercabili && G.cercabili(iv.a).length) {
@@ -641,7 +681,7 @@
     const pieno = tipi.reduce((a, t) => a + TIPI[t].costo, 0);
     return { pieno, costo: Math.round(pieno * (1 - PIANO.SCONTO[tipi.length])), sconto: PIANO.SCONTO[tipi.length], favore: PIANO.FAVORE.includes(tipi[0]) };
   }
-  const api = { MOSSE_VOLO, mosseVolo, idVolo, PIANO, costoPiano, pianificaViaggi, TIPI, MAX_EPISODIO, MAX_GIOCATORE, MAX_BERSAGLIO, REAZIONE, probReazione, applica, ATTACCHI, MAX_ATTACCHI, MAX_SU_BERSAGLIO, RINFORZO, risolviAttacchi };
+  const api = { MOSSE_VOLO, mosseVolo, idVolo, opzioniEscalation, PIANO, costoPiano, pianificaViaggi, TIPI, MAX_EPISODIO, MAX_GIOCATORE, MAX_BERSAGLIO, REAZIONE, probReazione, applica, ATTACCHI, MAX_ATTACCHI, MAX_SU_BERSAGLIO, RINFORZO, risolviAttacchi };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.GD_INTERVENTI = api;
 })(typeof window !== "undefined" ? window : this);

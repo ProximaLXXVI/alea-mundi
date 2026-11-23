@@ -200,9 +200,9 @@ async function main() {
   crescite = Object.fromEntries(Object.entries(crescite).filter(([k]) => k.startsWith(id.slice(0, 4))).slice(-48));
   scrivi("stato.json", partita);
   // Andrea 23/11: la sincronizzazione dei punti legge i premi da ultimo.json.
-  scrivi("ultimo.json", { id, file: `episodi/${id}.json`, at: ora.toISOString(), prossimo: LIVE ? prossimoTurno(ora) : prossimoOrario(ora), stagione: partita.stagione, episodio: partita.episodio, live: LIVE || undefined, round: G.state.round, attacchi: impatti.risolti, viaggi, stagioneFinita: !!fine, vincitore, quote, crescita, crescite, mappa: G.state.owner, interventi: fatti.eseguiti, scartati: fatti.scartati, premi: fatti.premi || [], esiti });
+  scrivi("ultimo.json", { id, file: `episodi/${id}.json`, at: ora.toISOString(), prossimo: LIVE ? prossimoTurno(ora) : prossimoOrario(ora), stagione: partita.stagione, episodio: partita.episodio, live: LIVE || undefined, round: G.state.round, attacchi: impatti.risolti, viaggi, stagioneFinita: !!fine, vincitore, quote, crescita, crescite, mappa: G.state.owner, escalation: LIVE ? INT.opzioniEscalation(G) : undefined, interventi: fatti.eseguiti, scartati: fatti.scartati, premi: fatti.premi || [], esiti });
 
-  const scontri = passi.filter((p) => p.k === "scontro").length;
+  const scontri = passi.reduce((n, p) => n + (p.k === "scontro" ? (p.altroFronte ? 2 : 1) : 0), 0);
   if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, "fatto=1\n");
   console.log(`${id}: round ${r0}–${G.state.round - 1}, ${scontri} scontri, ${classifica(G).imperi} imperi` + (fine ? ` · STAGIONE FINITA, vince ${fine.nome}` : ""));
 }

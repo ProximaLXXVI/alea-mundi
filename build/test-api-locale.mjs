@@ -7,6 +7,8 @@ import { DatabaseSync } from "node:sqlite";
 import { onRequest } from "../functions/api/[[path]].js";
 import INT from "../server/interventi.js";
 import { caricaMotore } from "../server/motore.js";
+import genera from "../server/genera.js";
+import patch from "../server/patch.js";
 
 const sql = new DatabaseSync(":memory:");
 function stmt(q, args = []) {
@@ -150,6 +152,55 @@ const dopoVolo = (await api("io?id=" + A))[1];
 ok(dopoVolo.interventi.find((x) => x.volo === chiave)?.esito?.includes("deviato"), "l'esito del volo ritorna al profilo");
 [s, r] = await api("intervento", { ...devia, volo: INT.idVolo(rotta) });
 ok(s === 400 && r.codice === "volo_chiuso", "rotta deviata già conclusa per gli interventi");
+
+// Andrea 23/11: una guerra a tre si accoda una volta sola e risolve due fronti sullo stesso stato.
+const F = caricaMotore();
+F.newGame("storia");
+genera.regoleLive(F);
+F.settings.fightsPerRound = 2;
+F.settings.stallo = 0;
+F.state.owner.POL = F.state.owner.CZE = "DEU";
+F.buildAdj();
+F.state.crisi = [{ a: "SVK", b: "DEU", until: F.state.round + 3 }];
+const proposta = { a: "SVK", b: "DEU", c: "AUT" };
+U = { ...U, id: "S1E013", round: F.state.round, prossimo: new Date(Date.now() + 10 * 60e3).toISOString(),
+  escalation: INT.opzioniEscalation(F), interventi: [], esiti: [], scartati: [] };
+ok(U.escalation.some((z) => z.a === proposta.a && z.b === proposta.b && z.c === proposta.c), "schieramento con due confini pubblicato");
+[s, r] = await api("intervento", { id: A, tipo: "escalation", ...proposta, c: "JPN" });
+ok(s === 400 && r.codice === "schieramento", "un paese senza fronte non può partecipare");
+const richieste = await Promise.all([A, Bb].map((id) => api("intervento", { id, tipo: "escalation", ...proposta })));
+ok(richieste.map(([stato]) => stato).sort().join() === "200,409", "una sola guerra a tre in coda per turno");
+const codaTre = (await api("coda"))[1].coda.filter((x) => x.tipo === "escalation");
+ok(codaTre.length === 1 && codaTre[0].c === "AUT", "il terzo paese resta associato all'intervento");
+const statiAiDadi = [], tira = F.roll.bind(F);
+F.roll = (f) => {
+  statiAiDadi.push(JSON.stringify(F.state.owner));
+  return { ...tira(f), winner: "a" };
+};
+let fattoTre;
+const episodioTre = genera(F, patch, 1, { pre: () => (fattoTre = INT.applica(F, codaTre)).eventi });
+const gruppo = episodioTre.passi.find((p) => p.altroFronte);
+ok(!!gruppo && gruppo.f.ao === "SVK" && gruppo.altroFronte.f.ao === "AUT" && gruppo.f.do === "DEU" && gruppo.altroFronte.f.do === "DEU", "le due ali combattono nello stesso passo");
+ok(statiAiDadi.length === 2 && statiAiDadi[0] === statiAiDadi[1], "due lanci prima di cambiare i territori");
+ok(gruppo?.out.taken.length === 1 && gruppo.altroFronte.out.taken.length === 1 &&
+  F.state.owner.POL === "SVK" && F.state.owner.CZE === "AUT" && F.state.owner.DEU === "DEU", "obiettivi locali distinti e capitale intatta");
+ok(F.atWar("SVK", "DEU") && F.atWar("AUT", "DEU") && F.rel("SVK", "AUT")?.t === "ally", "due guerre e un fronte comune");
+const ricostruito = patch.clone(episodioTre.inizio);
+for (const p of episodioTre.passi) patch.apply(ricostruito, p.patch);
+ok(JSON.stringify(ricostruito) === JSON.stringify(F.state), "patch congiunta riproducibile");
+const giocatoreTre = richieste[0][0] === 200 ? A : Bb;
+U = { ...U, id: "S1E014", round: F.state.round, interventi: fattoTre.eseguiti, esiti: fattoTre.esiti, escalation: [] };
+const profiloTre = (await api("io?id=" + giocatoreTre))[1];
+ok(profiloTre.interventi.find((x) => x.tipo === "escalation")?.esito?.includes("dichiarano guerra"), "esito della guerra a tre nel profilo");
+
+// Se gli alleati puntano allo stesso territorio, si applicano i dadi del sostegno esistente.
+const S = caricaMotore();
+S.newGame("storia"); genera.regoleLive(S);
+S.settings.fightsPerRound = 1;
+S.state.crisi = [{ a: "AUT", b: "DEU", until: S.state.round + 3 }];
+const scontroComune = genera(S, patch, 1, { pre: () => INT.applica(S, [{ n: 99, tipo: "escalation", a: "AUT", b: "DEU", c: "CZE" }]).eventi }).passi.find((p) => p.k === "scontro");
+ok(scontroComune?.f.ao === "AUT" && scontroComune.f.d === "DEU" && !scontroComune.altroFronte &&
+  scontroComune.lanci[0].ahelp?.includes("CZE"), "stesso obiettivo: un solo scontro con dado dell'alleato");
 
 console.log(errori ? `\n${errori} prove non riuscite` : "\ntutto ok");
 process.exit(errori ? 1 : 0);

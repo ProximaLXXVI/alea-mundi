@@ -499,6 +499,14 @@ void main(){
     // simboli (monumenti da vicino, trincee, stretti chiusi, Mondiali): stesse regole della mappa piatta
     if (window.GD_SIMBOLI) window.GD_SIMBOLI.draw(X, 1, now, !!fw, (ll) => punto(proj, ll), Math.max(1, zoom * 1.4));
     // effetti della battaglia (web/js/battaglia.js): artiglieria, fumo, fuoco, truppe
+    if (anteprima.length) {
+      X.save(); X.strokeStyle = "#ff9b72"; X.lineWidth = 2.3; X.setLineDash([5, 4]);
+      for (const [a, b] of anteprima) {
+        if (!CEN[a] || !CEN[b]) continue;
+        X.beginPath(); path({ type: "LineString", coordinates: [CEN[a], CEN[b]] }); X.stroke();
+      }
+      X.restore();
+    }
     const fx = window.GD_FX;
     if (fx && fx.attivo()) fx.draw(X, (ll) => punto(proj, ll), now, R);
     const fermo = now - lastTouch > 160;
@@ -584,6 +592,8 @@ void main(){
   // zoom con obiettivo: il disegno ci arriva in modo morbido (anche dai pulsanti + e −)
   function zooma(z) { anim = null; zoomT = Math.max(ZMIN, Math.min(ZMAX, z)); lastTouch = performance.now(); render(); }
   // Andrea 23/11: i livelli del globo sono indipendenti e si ricordano su questo dispositivo.
+  let anteprima = [];
+  function anteprimaFronti(coppie) { anteprima = coppie; render(); }
   const predefiniti = { aria: true, mare: true, terra: true, voli: true, satelliti: true, militari: true };
   const livelli = { ...predefiniti };
   try {
@@ -946,5 +956,5 @@ void main(){
   // pulsante 🌍 e tasto G tolti con la nuova interfaccia (solo globo); pulsante() resta per un eventuale ritorno della mappa piatta
   void pulsante;
 
-  window.GD_GLOBO = { set, get on() { return on; }, verso, seguiVolo, livello: (k) => livelli[k] !== false, get gl() { return !!gl; } };
+  window.GD_GLOBO = { set, get on() { return on; }, verso, seguiVolo, anteprimaFronti, livello: (k) => livelli[k] !== false, get gl() { return !!gl; } };
 })();

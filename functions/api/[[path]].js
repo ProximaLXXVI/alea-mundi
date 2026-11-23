@@ -197,7 +197,7 @@ async function schema(DB) {
   const { results: colI } = await DB.prepare("PRAGMA table_info(interventi)").all();
   if (!(colI || []).some((x) => x.name === "piano")) await DB.prepare("ALTER TABLE interventi ADD COLUMN piano INTEGER").run(); // 23/11: azioni di un piano
   // Andrea 23/11: esito e scheda delle mosse del volo anche sui database già in uso.
-  for (const colonna of ["esito", "volo"]) {
+  for (const colonna of ["esito", "volo", "c"]) {
     if ((colI || []).some((x) => x.name === colonna)) continue;
     try { await DB.prepare(`ALTER TABLE interventi ADD COLUMN ${colonna} TEXT`).run(); }
     catch (err) {
@@ -410,8 +410,8 @@ export async function onRequest(ctx) {
     if (request.method === "GET" && via === "coda") {
       await segnaEseguiti(DB, await ultimo(ctx));
       // con il nome di chi agisce: le reazioni dei paesi lo citano (Andrea 23/11)
-      const { results } = await DB.prepare("SELECT i.n, i.tipo, i.a, i.b, i.piano, i.volo, i.id, g.nome FROM interventi i LEFT JOIN giocatori g ON g.id = i.id WHERE i.stato = 'coda' ORDER BY (i.volo IS NULL), (i.piano IS NULL), i.n LIMIT 40").all();
-      return json({ coda: results.map((x) => (x.piano == null ? { n: x.n, tipo: x.tipo, a: x.a, b: x.b, nome: nomeDi(x.id, x.nome), ...(x.volo ? { volo: JSON.parse(x.volo) } : {}) } : { n: x.n, tipo: x.tipo, a: x.a, b: x.b, piano: x.piano })) });
+      const { results } = await DB.prepare("SELECT i.n, i.tipo, i.a, i.b, i.c, i.piano, i.volo, i.id, g.nome FROM interventi i LEFT JOIN giocatori g ON g.id = i.id WHERE i.stato = 'coda' ORDER BY (i.volo IS NULL), (i.piano IS NULL), i.n LIMIT 40").all();
+      return json({ coda: results.map((x) => (x.piano == null ? { n: x.n, tipo: x.tipo, a: x.a, b: x.b, ...(x.c ? { c: x.c } : {}), nome: nomeDi(x.id, x.nome), ...(x.volo ? { volo: JSON.parse(x.volo) } : {}) } : { n: x.n, tipo: x.tipo, a: x.a, b: x.b, piano: x.piano })) });
     }
     if (request.method === "GET" && via === "classifica") {
       const { results } = await DB.prepare("SELECT id, nome, punti, giuste, influenza FROM giocatori ORDER BY influenza DESC, punti DESC LIMIT 20").all();
@@ -614,6 +614,24 @@ export async function onRequest(ctx) {
           DB.prepare("UPDATE giocatori SET punti = punti - ? WHERE id = ? AND changes() = 1").bind(T.costo, b.id),
         ]);
         if (!esito.meta?.changes) return json({ errore: "azione già inviata o coda piena", codice: "coda" }, 409);
+        return json({ ok: true });
+      }
+      if (T?.tre) {
+        // Andrea 23/11: accetta solo gli schieramenti pubblicati per questo turno e un'escalation per volta.
+        const valida = (Array.isArray(u.escalation) ? u.escalation : []).some((x) => x.a === b.a && x.b === b.b && x.c === b.c);
+        if (!u.live || u.stagioneFinita || !valida || !(Date.now() < (Date.parse(u.prossimo) || Infinity))) return json({ errore: "schieramento non disponibile", codice: "schieramento" }, 400);
+        if (g.punti < T.costo) return json({ errore: "punti insufficienti", codice: "punti" }, 400);
+        const [esito] = await DB.batch([
+          DB.prepare(`INSERT INTO interventi (id, ep, tipo, a, b, c, stato, creato)
+            SELECT ?, ?, ?, ?, ?, ?, 'coda', ? FROM giocatori WHERE id = ? AND punti >= ?
+            AND NOT EXISTS (SELECT 1 FROM interventi WHERE ep = ? AND tipo = ?)
+            AND (SELECT COUNT(*) FROM interventi WHERE id = ? AND stato = 'coda' AND piano IS NULL) < ?
+            AND (SELECT COUNT(*) FROM interventi WHERE stato = 'coda') < ?`)
+            .bind(b.id, u.id, b.tipo, b.a, b.b, b.c, new Date().toISOString(), b.id, T.costo,
+              u.id, b.tipo, b.id, INT.MAX_GIOCATORE, INT.MAX_EPISODIO * 2),
+          DB.prepare("UPDATE giocatori SET punti = punti - ? WHERE id = ? AND changes() = 1").bind(T.costo, b.id),
+        ]);
+        if (!esito.meta?.changes) return json({ errore: "escalation già in coda o coda piena", codice: "coda" }, 409);
         return json({ ok: true });
       }
       if (!T || !terr.test(String(b.a || "")) || (T.due && !terr.test(String(b.b || "")))) return json({ errore: "intervento non valido" }, 400);

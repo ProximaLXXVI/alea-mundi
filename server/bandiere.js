@@ -56,7 +56,7 @@ function bandiereEpisodio(G, P, ep, DATI) {
   const raccogli = () => { for (const o of G.owners()) { const c = chiave(G, o, META); if (c && !todo.has(c.k)) todo.set(c.k, c); } };
   try {
     G.state = P.clone(ep.inizio); G.buildAdj(); raccogli();
-    for (const p of ep.passi) { P.apply(G.state, p.patch); if (p.k === "fineRound" || (p.out && p.out.taken && p.out.taken.length)) G.buildAdj(); raccogli(); }
+    for (const p of ep.passi) { P.apply(G.state, p.patch); if (p.k === "fineRound" || (p.out?.taken?.length || p.altroFronte?.out.taken.length)) G.buildAdj(); raccogli(); }
   } finally { G.state = keep; G.buildAdj(); }
   if (!todo.size) return out;
   const C = generatore(), dir = path.join(DATI, "bandiere");

@@ -180,6 +180,13 @@
       const s = this.settings;
       return s.takes === "empire" && s.defTake !== "one" ? this.takeBlock(f.a, f.ao) : [f.a];
     },
+    // Andrea 23/11: sui fronti simultanei è in gioco soltanto il territorio di confine, mai la capitale.
+    postaFronte(f) {
+      return {
+        attacco: this.capital(f.do) === f.d ? [] : [f.d],
+        difesa: this.settings.defenderTakes && this.capital(f.ao) !== f.a ? [f.a] : [],
+      };
+    },
     // cosa si prende vincendo in modalità impero: il pezzo raggiungibile a piedi; se in quel pezzo c'è la capitale crolla tutto l'impero
     takeBlock(id, o) {
       const b = this.block(id, o);
@@ -488,14 +495,15 @@
       const win = r.winner === "a" ? f.ao : f.do;
       const lose = r.winner === "a" ? f.do : f.ao;
       let taken = [];
-      const capL = s.capitalFall === "real" && win !== lose ? this.capital(lose) : null; // capitale di chi perde, prima dello scontro
+      const capL = !f.locale && s.capitalFall === "real" && win !== lose ? this.capital(lose) : null; // capitale di chi perde, prima dello scontro
       // stallo al fronte (live, Andrea 16/11): l'attaccante vince la battaglia ma non sfonda, nessun territorio cambia padrone
       // Andrea 23/11 ("lo attacca e perde ma rimane tutto uguale"): con una vittoria netta lo stallo è raro (26 a 4 non
       // si ferma al fronte), e nello stallo il difensore non prende niente (prima cadeva nella controffensiva e "prendeva"
       // un territorio dell'attaccante, che restava suo: il sito raccontava un'annessione che non c'era)
       const netto = r.apts && r.dpts ? Math.max(0.15, Math.min(1, (1.5 * r.dpts) / r.apts)) : 1;
       const hold = r.winner === "a" && s.stallo > 0 && Math.random() < s.stallo * netto;
-      if (r.winner === "a" && !hold) taken = s.takes === "empire" ? this.takeBlock(f.d, f.do) : [f.d];
+      if (!hold && f.locale) taken = f.posta[r.winner === "a" ? "attacco" : "difesa"];
+      else if (r.winner === "a" && !hold) taken = s.takes === "empire" ? this.takeBlock(f.d, f.do) : [f.d];
       else if (!hold && s.defenderTakes) taken = this.repelTake(f);
       const prev = {};
       st.since = st.since || {};

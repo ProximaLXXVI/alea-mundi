@@ -16,7 +16,7 @@
   let myId = null;
   try { myId = localStorage.getItem("alea.id"); } catch (e) { /* niente */ }
 
-  let dati = null, box = null, lista = null, msg = null, attivo = false, viaggi = [], prossimo = null, epId = null, piani = [], acc = null;
+  let dati = null, box = null, lista = null, msg = null, attivo = false, viaggi = [], prossimo = null, epId = null, piani = [], acc = null, escalation = [];
   const el = (t, c, txt) => { const e = document.createElement(t); if (c) e.className = c; if (txt != null) e.textContent = txt; return e; };
 
   async function api(path, body) {
@@ -242,10 +242,64 @@
         };
         bt.append(tasto);
       }
+      const opzioni = escalation.filter((z) => (z.a === a && z.b === b) || (z.a === b && z.b === a));
+      if (opzioni.length) {
+        const allarga = tastoVolo(L("Allarga il conflitto", "Escalate the conflict"), () => scegliEscalation(opzioni), "att");
+        allarga.prepend(ICO("spade")); bt.append(allarga);
+      }
       li.append(r, bt);
       lista.append(li);
     }
   }
+  // Andrea 23/11: mostra entrambe le dichiarazioni prima di spendere i punti.
+  function scegliEscalation(opzioni) {
+    const T = window.GD_INTERVENTI.TIPI.escalation;
+    const d = el("dialog", "scheda-azione"); d.id = "schedaEscalation";
+    d.setAttribute("aria-labelledby", "titoloEscalation");
+    const header = el("header"), titolo = el("h2", null, L("Allarga il conflitto", "Escalate the conflict"));
+    titolo.id = "titoloEscalation";
+    const chiudi = tastoVolo("×", () => d.close()); chiudi.setAttribute("aria-label", L("Chiudi", "Close"));
+    header.append(titolo, chiudi);
+    const scegli = el("select"), guerre = el("ul", "guerre-previste"), stato = el("p", "messaggio");
+    stato.setAttribute("role", "status"); scegli.setAttribute("aria-label", L("Scegli lo schieramento", "Choose the sides"));
+    const nome = (t) => nomeO(G.state.owner[t]);
+    for (const [i, { a, b, c }] of opzioni.entries()) {
+      const o = el("option", null, L(`${nome(a)} e ${nome(c)} contro ${nome(b)}`, `${nome(a)} and ${nome(c)} vs ${nome(b)}`));
+      o.value = String(i); scegli.append(o);
+    }
+    const selezione = () => opzioni[Number(scegli.value)];
+    const anteprima = () => {
+      const { a, b, c } = selezione();
+      guerre.replaceChildren(el("li", null, `${nome(a)} ↔ ${nome(b)}`), el("li", null, `${nome(c)} ↔ ${nome(b)}`));
+      window.GD_GLOBO?.anteprimaFronti([[a, b], [c, b]]);
+    };
+    scegli.onchange = anteprima;
+    const inquadra = tastoVolo(L("Inquadra sul globo", "Show on the globe"), () => {
+      const { a, b, c } = selezione();
+      window.GD_GLOBO?.verso([a, b, c], 650);
+    });
+    const conferma = tastoVolo(L(`Conferma (${T.costo} punti)`, `Confirm (${T.costo} points)`), async () => {
+      conferma.disabled = true; scegli.disabled = true;
+      const res = await api("intervento", { id: myId, tipo: "escalation", ...selezione() });
+      if (res?.ok) {
+        d.close();
+        avviso(L("Guerra a tre in coda. Esito al prossimo turno.", "Joint offensive queued. Outcome next turn."));
+        window.AM_UTENTE?.load();
+        return;
+      }
+      stato.textContent = {
+        punti: L("Punti insufficienti.", "Not enough points."),
+        coda: L("C’è già un’escalation in coda o il turno è pieno.", "An escalation is already queued or the turn is full."),
+        schieramento: L("Questo schieramento non è più disponibile.", "These sides are no longer available."),
+      }[res?.codice] || L("Intervento non riuscito. Riprova.", "Intervention failed. Try again.");
+      conferma.disabled = false; scegli.disabled = false;
+    }, "principale");
+    d.addEventListener("close", () => { window.GD_GLOBO?.anteprimaFronti([]); d.remove(); }, { once: true });
+    const bottoni = el("div", "corpo"); bottoni.append(inquadra, conferma);
+    d.append(header, scegli, el("p", "info", L("Se la crisi è ancora aperta al prossimo turno, scoppiano queste due guerre.", "If the crisis is still open next turn, these two wars begin.")), guerre, bottoni, stato);
+    document.body.append(d); d.showModal(); anteprima();
+  }
+
   // Andrea 23/11: stessa scheda dal globo e da Adesso, tre scelte ai dadi per volo.
   let schedaVolo = null;
   const tastoVolo = (testo, azione, stile) => {
@@ -377,7 +431,7 @@
     acc = aj && !aj.errore ? aj : null;
     piani = pj && Array.isArray(pj.piani) ? pj.piani : [];
     let live = false;
-    try { const u = await (await fetch("dati/ultimo.json", { cache: "no-store" })).json(); live = !!(u && u.live && !u.stagioneFinita); prossimo = u && u.prossimo; if (epId && u && u.id !== epId && window.AM_UTENTE) window.AM_UTENTE.load(); epId = u && u.id; /* turno nuovo: esito del pronostico */ viaggi = Array.isArray(u && u.viaggi) ? u.viaggi.filter((v) => v && v.da && v.a && v.parte && v.arriva) : []; } catch (e) { /* niente */ }
+    try { const u = await (await fetch("dati/ultimo.json", { cache: "no-store" })).json(); live = !!(u && u.live && !u.stagioneFinita); prossimo = u && u.prossimo; if (epId && u && u.id !== epId && window.AM_UTENTE) window.AM_UTENTE.load(); epId = u && u.id; escalation = Array.isArray(u?.escalation) ? u.escalation : []; /* turno nuovo: esito del pronostico */ viaggi = Array.isArray(u && u.viaggi) ? u.viaggi.filter((v) => v && v.da && v.a && v.parte && v.arriva) : []; } catch (e) { /* niente */ }
     attivo = !!(j && !j.errore && live && myId);
     dati = attivo ? j : null;
     disegna();

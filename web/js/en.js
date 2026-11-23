@@ -358,6 +358,8 @@
   rule(`Volo presidenziale verso (.+?): scorta rinforzata \\((\\d+) ai dadi\\)`, (m) => `Presidential flight to ${P(m[1])}: escort reinforced (${m[2]} from the dice)`);
   rule(`Volo presidenziale deviato da (.+?) verso (.+?) \\((\\d+) ai dadi\\)`, (m) => `Presidential flight diverted from ${P(m[1])} to ${P(m[2])} (${m[3]} from the dice)`);
   rule(`Deviazione fallita: il volo presidenziale resta diretto a (.+?) \\((\\d+) ai dadi\\)`, (m) => `Diversion failed: the presidential flight remains bound for ${P(m[1])} (${m[2]} from the dice)`);
+  // Andrea 23/11: la guerra nasce tra due schieramenti.
+  rule(`Intervento degli spettatori: (.+?) e (.+?) dichiarano guerra ${A}(.+)`, (m) => `Viewers' intervention: ${P(m[1])} and ${P(m[2])} declare war on ${P(m[3])}`);
   // rivalità storiche
   rule(`Nasce una rivalità storica: (.+) contro (.+)`, (m) => `A historic rivalry is born: ${P(m[1])} vs ${P(m[2])}`);
   rule(`Nemici giurati: (.+) contro (.+) \\((\\d+) scontri dal round (\\d+)\\)`, (m) => `Sworn enemies: ${P(m[1])} vs ${P(m[2])} (${m[3]} clashes since round ${m[4]})`);
