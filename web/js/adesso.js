@@ -51,6 +51,7 @@
   const due = (n) => String(n).padStart(2, "0");
   function conta(q) {
     const s = Math.max(0, Math.round((new Date(q) - Date.now()) / 1000));
+    if (s <= 0) return L("in arrivo", "any moment"); // scaduto ma il turno non è ancora arrivato (Andrea 23/11: "tutto a zero")
     return s >= 3600 ? `${Math.floor(s / 3600)}:${due(Math.floor((s % 3600) / 60))}:${due(s % 60)}` : `${due(Math.floor(s / 60))}:${due(s % 60)}`;
   }
   function disegna() {
