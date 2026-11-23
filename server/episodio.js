@@ -17,6 +17,7 @@ const { bandiereEpisodio, pulisci } = require("./bandiere");
 const INT = require("./interventi");
 const DIR = require("./diretta");
 const PROP = require("./proposte");
+const LANCI = require("./lanci");
 
 // interventi degli spettatori in attesa (API del sito, functions/api). Con --interventi li chiede al sito pubblicato,
 // con --coda file.json li legge da un file (prove). Se il sito non risponde si gioca senza: la partita non si ferma mai.
@@ -65,6 +66,20 @@ async function leggiProposte() {
     const j = await r.json();
     return Array.isArray(j.coda) ? j.coda.filter((x) => x && Number.isInteger(x.n) && Array.isArray(x.invitati)) : [];
   } catch (e) { console.log("proposte non raggiungibili:", e.message); return []; }
+}
+
+// lanci brevi (server/lanci.js, Codex): esiti già decisi dall'API alla scadenza (anche a browser chiusi). Con --lanci-file da un file.
+async function leggiLanci(dal) {
+  const f = arg("lanci-file", null);
+  if (f) return JSON.parse(fs.readFileSync(f, "utf8")).lanci || [];
+  if (!process.argv.includes("--interventi")) return [];
+  const sito = process.env.ALEA_SITO || "https://aleamundi.pages.dev";
+  try {
+    const r = await fetch(sito + "/api/lanci?dal=" + dal, { signal: AbortSignal.timeout(10000), headers: { "user-agent": "alea-mundi-episodio" } });
+    if (!r.ok) return [];
+    const j = await r.json();
+    return Array.isArray(j.lanci) ? j.lanci : [];
+  } catch (e) { console.log("lanci non raggiungibili:", e.message); return []; }
 }
 
 // azioni a tempo arrivate all'impatto (missili…): GET /api/attacchi?impatto=round. Con --attacchi-file le legge da un file (prove).
@@ -184,6 +199,10 @@ async function main() {
   const coda = await leggiCoda();
   const diretta = LIVE ? await leggiDiretta() : null;
   const codaProposte = LIVE ? await leggiProposte() : [];
+  // lanci arrivati dall'ultimo turno (con un'ora di margine: applicaAlTurno salta quelli già applicati)
+  const ultPrima = leggi("ultimo.json", null);
+  const lanciBrevi = LIVE ? await leggiLanci((ultPrima && ultPrima.at ? new Date(ultPrima.at).getTime() : Date.now()) - 3600e3) : [];
+  let eventiLanci = [];
   let proposte = { esiti: [], eventi: [] };
   const attacchi = await leggiAttacchi(G.state.round);
   const esitiDifeseTurno = [];
@@ -192,10 +211,11 @@ async function main() {
   const { inizio, passi, round, fine: fineG } = genera(G, P, ROUND, { pre: () => {
     // prima gli sfondamenti della diretta (sono già successi, in diretta), poi gli interventi
     if (diretta) sfondamenti = DIR.applicaSfondamenti(G, diretta.presi, diretta.press);
+    if (lanciBrevi.length) eventiLanci = LANCI.applicaAlTurno(G, lanciBrevi, INT) || [];
     fatti = INT.applica(G, coda);
     proposte = PROP.risolvi(G, codaProposte);
     impatti = INT.risolviAttacchi(G, attacchi);
-    return [...sfondamenti.map((x) => ({ text: x.testo, o: x.o, type: "war", ids: [x.t] })), ...impatti.eventi, ...fatti.eventi, ...proposte.eventi];
+    return [...sfondamenti.map((x) => ({ text: x.testo, o: x.o, type: "war", ids: [x.t] })), ...eventiLanci, ...impatti.eventi, ...fatti.eventi, ...proposte.eventi];
   }, dopoTurno: () => esitiDifeseTurno.push(...INT.valutaDifese(G)) });
   if (attacchi.length) console.log(`azioni a tempo: ${impatti.risolti.map((x) => x.n + " " + x.esito).join(", ")}`);
   if (coda.length) console.log(`interventi degli spettatori: ${fatti.eseguiti.length} eseguiti, ${fatti.scartati.length} scartati, ${coda.length - fatti.eseguiti.length - fatti.scartati.length} rinviati`);
