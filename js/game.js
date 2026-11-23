@@ -376,6 +376,11 @@
       return pairs;
     },
 
+    pressioneFronte(a, d) {
+      const p = this.state.pressione?.[a + "|" + d];
+      return Number.isFinite(p) ? Math.max(0, Math.min(1, p)) : 0;
+    },
+
     pickFight(forced) {
       const own = this.state.owner;
       if (forced && own[forced.a] != null && own[forced.d] != null && own[forced.a] !== own[forced.d])
@@ -420,7 +425,7 @@
             if (dr[o] == null) dr[o] = this.drive(o, agg[o].ids.length);
             if (!wt[o]) wt[o] = this.wants(o);
             const lost = edges[k].some(([, d]) => wt[o][d] === 4) ? 3 : edges[k].some(([, d]) => wt[o][d]) ? 1.8 : 1;
-            return dr[o] * this.prey(o, q, agg[o].pop, agg[q].pop) * (dipOn && this.atWar(o, q) ? 6 : 1) * (this.rival(o, q) ? RIV_W : 1) * lost * Math.sqrt(edges[k].length) * (this.ecoGrudge ? this.ecoGrudge(o, q) : 1) * (this.ecoBond ? this.ecoBond(o, q) : 1) * (this.pairW ? this.pairW(o, q, edges[k]) : 1) * (risOn ? this.risW(o, edges[k]) : 1);
+            return dr[o] * this.prey(o, q, agg[o].pop, agg[q].pop) * (dipOn && this.atWar(o, q) ? 6 : 1) * (this.rival(o, q) ? RIV_W : 1) * lost * Math.sqrt(edges[k].length) * (1 + 2 * this.pressioneFronte(o, q)) * (this.ecoGrudge ? this.ecoGrudge(o, q) : 1) * (this.ecoBond ? this.ecoBond(o, q) : 1) * (this.pairW ? this.pairW(o, q, edges[k]) : 1) * (risOn ? this.risW(o, edges[k]) : 1);
           };
           const k = pickWeighted(keys, W2), o = k.slice(0, k.indexOf("|")), want = wt[o] || this.wants(o);
           const ew = this.edgeW ? this.edgeW(o, own[edges[k][0][1]]) : null; // coalizioni sulla capitale, piani di conquista
@@ -435,7 +440,7 @@
         if (fr.length) {
           const want = this.wants(o), pw = {};
           const pr = (y) => { const q = own[y]; if (!ST) return 1; if (pw[q] == null) pw[q] = this.prey(o, q, agg[o].pop, agg[q].pop); return pw[q]; };
-          const [a, d] = pickWeighted(fr, ([x, y]) => (this.isLand(x, y) ? 3 : 1) * (dipOn && this.atWar(o, own[y]) ? 6 : 1) * (this.rival(o, own[y]) ? RIV_W : 1) * (want[y] || 1) * pr(y));
+          const [a, d] = pickWeighted(fr, ([x, y]) => (this.isLand(x, y) ? 3 : 1) * (dipOn && this.atWar(o, own[y]) ? 6 : 1) * (this.rival(o, own[y]) ? RIV_W : 1) * (want[y] || 1) * pr(y) * (1 + 2 * this.pressioneFronte(o, own[y])));
           return { a, d, ao: o, do: own[d] };
         }
         for (const p of bl) blockedAll.push([o, p]);
@@ -501,7 +506,7 @@
       // si ferma al fronte), e nello stallo il difensore non prende niente (prima cadeva nella controffensiva e "prendeva"
       // un territorio dell'attaccante, che restava suo: il sito raccontava un'annessione che non c'era)
       const netto = r.apts && r.dpts ? Math.max(0.15, Math.min(1, (1.5 * r.dpts) / r.apts)) : 1;
-      const hold = r.winner === "a" && s.stallo > 0 && Math.random() < s.stallo * netto;
+      const hold = r.winner === "a" && s.stallo > 0 && Math.random() < s.stallo * netto * (1 - this.pressioneFronte(f.ao, f.do));
       if (!hold && f.locale) taken = f.posta[r.winner === "a" ? "attacco" : "difesa"];
       else if (r.winner === "a" && !hold) taken = s.takes === "empire" ? this.takeBlock(f.d, f.do) : [f.d];
       else if (!hold && s.defenderTakes) taken = this.repelTake(f);

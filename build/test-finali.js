@@ -1,3 +1,66 @@
+function verificaLive() {
+  const assert = require("node:assert/strict");
+  const { caricaMotore } = require("../server/motore");
+  const genera = require("../server/genera");
+
+  const G = caricaMotore();
+  G.newGame("storia");
+  genera.regoleLive(G);
+  const round = () => { const ev = []; G.checkEnd(ev); G.state.round++; return ev; };
+
+  // Su un salvataggio precedente la pressione assente equivale a zero.
+  assert.equal(G.pressioneFronte("ITA", "FRA"), 0);
+  G.state.pressione = { "ITA|FRA": 1, "FRA|ITA": 0.25 };
+  assert.equal(G.pressioneFronte("ITA", "FRA"), 1);
+  assert.equal(G.pressioneFronte("FRA", "ITA"), 0.25);
+  const scontro = { a: "ITA", d: "FRA", ao: "ITA", do: "FRA" };
+  const tiro = { winner: "a", apts: 18, dpts: 17 };
+  const originalRandom = Math.random;
+  try {
+    Math.random = () => 0.1;
+    const prima = JSON.parse(JSON.stringify(G.state));
+    delete G.state.pressione;
+    assert.equal(G.apply(scontro, tiro).hold, true);
+    G.state = prima;
+    assert.equal(Boolean(G.apply(scontro, tiro).hold), false);
+  } finally {
+    Math.random = originalRandom;
+  }
+
+  // Portiamo una coalizione alla maggioranza in tre aree, poi rompiamo l'alleanza.
+  G.newGame("storia");
+  genera.regoleLive(G);
+  const europe = ["ITA", "FRA", "DEU", "AUT", "CHE", "POL", "PRT", "ESP", "BEL", "NLD", "DNK", "SWE", "NOR", "UKR", "GRC", "ROU", "IRL", "GBR", "ISL", "SVK", "CZE", "SVN", "HRV", "BGR", "FIN", "EST", "LVA", "LTU", "ALB", "BIH", "SRB", "MKD", "MNE", "MDA", "AND", "LUX"];
+  const america = ["BRA", "ARG", "CHL", "PER", "COL", "BOL", "URY", "PRY", "ECU", "VEN", "GUY", "SUR"];
+  for (const id of europe) if (id in G.state.owner) G.state.owner[id] = "ITA";
+  for (const id of america) if (id in G.state.owner) G.state.owner[id] = "BRA";
+  for (const id of ["DZA", "EGY", "LBY", "MAR", "SDN", "TUN", "ESH"]) if (id in G.state.owner) G.state.owner[id] = "ITA";
+  G.setRel("ITA", "BRA", { t: "ally" });
+  round();
+  const posizione = G.POT.corsaVittoria().find((c) => c.servono === 0);
+  assert.ok(posizione);
+  assert.deepEqual(Object.keys(posizione), ["o", "nome", "regioni", "servono", "turniTenuti", "turniServono", "dove"]);
+  assert.equal(posizione.turniTenuti, 1);
+  assert.ok(posizione.dove.length > 0);
+  G.setRel("ITA", "BRA", { t: "peace" });
+  round();
+  assert.equal(G.POT.corsaVittoria().some((c) => c.servono === 0), false);
+  G.setRel("ITA", "BRA", { t: "ally" });
+  for (let i = 1; i < G.POT.REG_T; i++) {
+    round();
+    assert.ok(!G.state.over);
+    assert.equal(G.POT.corsaVittoria()[0].turniTenuti, i);
+  }
+  const finale = round();
+  assert.equal(G.state.over.kind, "regionale");
+  assert.deepEqual(Array.from(G.state.over.podio).sort(), ["BRA", "ITA"]);
+  assert.ok(finale.some((e) => e.type === "end"));
+  console.log("Stagione conclusa per controllo regionale:", G.state.over.podio.map((o) => G.name(o)).join(" + "));
+  console.log("Pressione direzionale, stallo, continuità, scioglimento e nuovo conteggio verificati.");
+}
+verificaLive();
+if (process.argv.includes("--regionale")) process.exit(0);
+
 // Stagioni simulate con leader, coalizioni e finali (js/potenze.js): come finiscono, quanto durano, quante coalizioni,
 // piani di conquista, round di pace. Uso: node build/test-finali.js [stagioni=10] [--testi 30]
 const { caricaMotore } = require("../server/motore");

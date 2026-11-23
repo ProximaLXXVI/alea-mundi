@@ -66,7 +66,102 @@
 
   // finali: numeri in round veri (non scalati), come li ha scelti Andrea
   // numeri tarati con le simulazioni (build/test-finali.js); G.POT si può cambiare per le prove
-  const K = (G.POT = { PACE_N: 10, EQ_N: 20, EQ_MIN: 0.07, EQ_SUM: 0.4, EQ_MAX: 0.45, FINE_MAX: 400, COAL_W: 2.5, COAL_B: 1.1, CAP_W: 2, FR_N: 4, FR_P: 0.03, THR: 0.25, DET: 0.2, COAL_P: 0.12, SFALDA: 0.5, NS_P: 0.008, PIANI: 1, PIANO_GAP: 20 });
+  const K = (G.POT = { PACE_N: 10, EQ_N: 20, EQ_MIN: 0.07, EQ_SUM: 0.4, EQ_MAX: 0.45, FINE_MAX: 400, REG_N: 3, REG_T: 12, REG_QUOTA: 0.5, COAL_W: 2.5, COAL_B: 1.1, CAP_W: 2, FR_N: 4, FR_P: 0.03, THR: 0.25, DET: 0.2, COAL_P: 0.12, SFALDA: 0.5, NS_P: 0.008, PIANI: 1, PIANO_GAP: 20 });
+
+  // Nove aree geografiche. I territori d'oltremare seguono la propria area fisica.
+  function regioneVittoria(id) {
+    const m = META[id];
+    if (!m) return null;
+    if (m.cont === "Africa" || / Africa$/.test(m.sub)) return m.sub === "Northern Africa" ? "africa-nord" : "africa-subsahariana";
+    if (m.cont === "Asia" || / Asia$/.test(m.sub)) return ["Western Asia", "Central Asia"].includes(m.sub) ? "asia-occidentale" : "asia-orientale";
+    if (m.cont === "North America") return m.sub === "Northern America" ? "america-settentrionale" : "america-centrale";
+    return { Europe: "europa", "South America": "america-meridionale", Oceania: "oceania", "Seven seas (open ocean)": "oceania" }[m.cont] || null;
+  }
+
+  function gruppiVittoria(gioco, domini) {
+    const gruppi = new Map();
+    function aggiungi(capi) {
+      const membri = [...new Set(capi)].filter((o) => domini.has(o)).sort();
+      if (!membri.length) return;
+      gruppi.set(membri.join("|"), membri);
+    }
+    const alleanze = new Map([...domini.keys()].map((o) => [o, new Set()]));
+    for (const [chiave, patto] of Object.entries(gioco.state.dip || {})) {
+      if (patto.t !== "ally" || patto.until < gioco.state.round) continue;
+      const [a, b] = chiave.split("|");
+      if (!alleanze.has(a) || !alleanze.has(b)) continue;
+      alleanze.get(a).add(b);
+      alleanze.get(b).add(a);
+    }
+    // Una catena di alleanze non crea controllo condiviso tra membri che non sono alleati.
+    for (const [o, alleati] of alleanze) {
+      aggiungi([o]);
+      for (const a of alleati) {
+        if (o >= a) continue;
+        const blocco = [o, a];
+        for (const b of [...alleati].sort()) {
+          if (b !== a && blocco.every((m) => alleanze.get(m).has(b))) blocco.push(b);
+        }
+        aggiungi(blocco);
+        aggiungi([o, a]);
+      }
+    }
+    for (const coal of Object.values(gioco.state.coal || {})) {
+      const membri = (coal.m || []).filter((o) => alleanze.has(o));
+      if (membri.every((o) => membri.every((a) => a === o || alleanze.get(o).has(a)))) aggiungi(membri);
+    }
+    return gruppi;
+  }
+
+  function controlloRegionale(gioco, aggiorna = false) {
+    if (!gioco.settings.frontiSimultanei || !gioco.state?.owner) return [];
+    const st = gioco.state, regioni = new Map(), domini = new Map(), geografia = new Map();
+    for (const [id, o] of Object.entries(st.owner)) {
+      const regione = regioneVittoria(id);
+      if (regione == null || o == null) continue;
+      if (!regioni.has(regione)) regioni.set(regione, []);
+      if (!domini.has(o)) domini.set(o, []);
+      geografia.set(id, regione);
+      regioni.get(regione).push(id);
+      domini.get(o).push(id);
+    }
+    const corse = [], precedente = st.corsaRegionale, serie = {};
+    for (const [chiave, membri] of gruppiVittoria(gioco, domini)) {
+      const insieme = new Set(membri);
+      const controllo = {};
+      for (const o of membri) for (const t of domini.get(o)) {
+        const area = geografia.get(t);
+        controllo[area] = (controllo[area] || 0) + 1;
+      }
+      const quote = Object.entries(controllo).map(([id, n]) => ({
+        id, quota: n / regioni.get(id).length,
+      })).sort((a, b) => b.quota - a.quota || a.id.localeCompare(b.id));
+      const controllate = quote.filter((r) => r.quota > K.REG_QUOTA);
+      if (!controllate.length) continue;
+      const prima = precedente?.serie?.[chiave];
+      const durate = Object.fromEntries(controllate.map(({ id }) => {
+        const tenuti = prima?.[id] || 0;
+        return [id, aggiorna && precedente?.round !== st.round ? (precedente?.round === st.round - 1 ? tenuti + 1 : 1) : tenuti];
+      }));
+      serie[chiave] = durate;
+      const turniTenuti = Object.values(durate).sort((a, b) => b - a)[K.REG_N - 1] || 0;
+      const o = membri.slice().sort((a, b) => domini.get(b).length - domini.get(a).length || a.localeCompare(b))[0];
+      const candidati = quote.slice(0, K.REG_N).flatMap(({ id }) => regioni.get(id).filter((t) => insieme.has(st.owner[t])));
+      const esposti = candidati.filter((t) => (gioco.adj?.[t] || []).some((v) => st.owner[v] != null && !insieme.has(st.owner[v])));
+      const dove = [...new Set([...esposti, ...candidati])].slice(0, 8);
+      corse.push({
+        o, nome: membri.map((m) => gioco.name(m)).join(" + "), regioni: quote.filter((r) => r.quota > 0),
+        servono: Math.max(0, K.REG_N - controllate.length), turniTenuti, turniServono: K.REG_T, dove,
+        membri,
+      });
+    }
+    if (aggiorna) st.corsaRegionale = { round: st.round, serie };
+    return corse.sort((a, b) => b.turniTenuti - a.turniTenuti || a.servono - b.servono ||
+      (b.regioni[K.REG_N - 1]?.quota || 0) - (a.regioni[K.REG_N - 1]?.quota || 0) ||
+      b.regioni[0].quota - a.regioni[0].quota || a.o.localeCompare(b.o));
+  }
+
+  K.corsaVittoria = () => controlloRegionale(G).map(({ membri, ...corsa }) => corsa);
 
   Object.assign(G, {
     // ---------- leader ----------
@@ -473,6 +568,11 @@
       } else {
         if (eq && this._dbg) { const why = !ok ? (top.length < 3 ? "poche" : top.length > 5 ? "troppe" : sum < K.EQ_SUM * T ? "somma" : "dominante") : "membro"; this._dbg[why] = (this._dbg[why] || 0) + 1; }
         delete st.eq;
+      }
+      const regionale = controlloRegionale(this, true).find((c) => c.turniTenuti >= K.REG_T);
+      if (regionale) {
+        const podio = [regionale.o, ...regionale.membri.filter((o) => o !== regionale.o)];
+        return end("regionale", podio, `${regionale.nome} vince la stagione per controllo regionale`);
       }
       // stagione troppo lunga: si chiude con il podio delle potenze
       if (r >= K.FINE_MAX && dom) end("impero", [rank[0]], `${N(rank[0])} domina il mondo: le ultime terre libere si sottomettono`);
