@@ -38,6 +38,7 @@
       const definizioni = [
         "CREATE TABLE IF NOT EXISTS lanci_live (n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL, tipo TEXT NOT NULL, da TEXT NOT NULL, a TEXT NOT NULL, bersaglio TEXT NOT NULL, stagione INTEGER NOT NULL, capo TEXT NOT NULL, parte INTEGER NOT NULL, arriva INTEGER NOT NULL DEFAULT 0, stato TEXT NOT NULL, costo INTEGER NOT NULL, base INTEGER NOT NULL, scudoFino INTEGER NOT NULL, att INTEGER NOT NULL, dif INTEGER NOT NULL, versione INTEGER NOT NULL DEFAULT 0, premio INTEGER NOT NULL, inflR INTEGER NOT NULL, inflC INTEGER NOT NULL)",
         "CREATE INDEX IF NOT EXISTS lanci_live_stato ON lanci_live (stato, arriva)",
+        "CREATE INDEX IF NOT EXISTS lanci_live_stagione ON lanci_live (stagione,n)",
         "CREATE TABLE IF NOT EXISTS lanci_live_rinforzi (x INTEGER NOT NULL, id TEXT NOT NULL, lato TEXT NOT NULL, punti INTEGER NOT NULL, creato INTEGER NOT NULL, PRIMARY KEY (x,id,lato))",
         "CREATE TABLE IF NOT EXISTS lanci_live_scudi (n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL, o TEXT NOT NULL, stagione INTEGER NOT NULL, costo INTEGER NOT NULL, creato INTEGER NOT NULL, fino INTEGER NOT NULL)",
         "CREATE INDEX IF NOT EXISTS lanci_live_scudi_mercato ON lanci_live_scudi (stagione,o,fino)",
@@ -105,8 +106,13 @@
     if (!PATCH || typeof u.file !== "string" || !/^episodi\/S\d+E\d+\.json$/.test(u.file)) return {};
     const r = await ctx.env.ASSETS.fetch(new Request(new URL("/dati/" + u.file, ctx.request.url)));
     if (!r.ok) return {};
-    const e = await r.json(), st = PATCH.clone(e.inizio || {});
-    for (const p of e.passi || []) if (p.patch) PATCH.apply(st, p.patch);
+    const e = await r.json(), campi = ["lead", "dip", "scudo", "ispez", "ris"], st = {};
+    for (const k of campi) if (Object.hasOwn(e.inizio || {}, k)) st[k] = e.inizio[k];
+    for (const p of e.passi || []) {
+      const aggiornamento = {};
+      for (const k of campi) if (Object.hasOwn(p.patch || {}, k)) aggiornamento[k] = p.patch[k];
+      PATCH.apply(st, aggiornamento);
+    }
     return st;
   }
 

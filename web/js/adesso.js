@@ -717,7 +717,14 @@
     crea();
     aggiorna();
     setInterval(tic, 1000);
-    setInterval(() => { if (!document.hidden && attivo) aggiornaLanciRapidi(); }, 5000);
+    let battitiLanci = 0;
+    setInterval(() => {
+      if (document.hidden || !attivo) return;
+      if (lanciRapidi?.lanci.some((x) => x.stato === "in volo") || ++battitiLanci >= 3) {
+        battitiLanci = 0;
+        aggiornaLanciRapidi();
+      }
+    }, 5000);
     if (window.AM_UTENTE) window.AM_UTENTE.on(() => disegna()); // profilo caricato: pronostico ed esito
     setInterval(() => { if (!document.hidden) aggiorna(); }, 30000);
     document.addEventListener("visibilitychange", () => { if (!document.hidden) aggiorna(); });
