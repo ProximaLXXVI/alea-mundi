@@ -126,13 +126,13 @@
     const grande = (c) => top.has(c.o) || picco(c.o) >= 10;
     const SEMPRE = new Set(["nucleare", "attentato", "stretto", "prezzo"]);
     const DURE = new Set(["nucleare", "attentato", "attacco", "war", "elim", "fall", "coup", "civil", "epidemia", "stretto"]);
-    const BUONE = new Set(["peace", "truce", "ally", "coal", "rise", "secession", "election", "reborn", "scoperta"]);
+    const BUONE = new Set(["peace", "truce", "ally", "coal", "rise", "secession", "election", "reborn", "scoperta", "scienza"]);
     const ok = (c) => {
       if (c.k === "leak" || c.k === "nome" || c.k === "unrest") return false;
       if (SEMPRE.has(c.k)) return true;
       if (c.k === "elim") { const m = /fino a (\d+) territori/.exec(c.t || ""); return (m ? +m[1] : 0) >= 10; }
       if (DURE.has(c.k)) return grande(c);
-      if (c.k === "scoperta") return true; // scoperte di giacimenti: buone notizie anche dai paesi piccoli
+      if (c.k === "scoperta" || c.k === "scienza") return true; // scoperte di giacimenti: buone notizie anche dai paesi piccoli
       if (BUONE.has(c.k)) return grande(c) && c.k !== "election";
       return (PESO[c.k] || 0) >= 4 && grande(c);
     };

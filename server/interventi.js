@@ -319,7 +319,9 @@
       const T = ATTACCHI[x.tipo], o = T ? own[x.a] : null;
       if (!T || o == null) { risolti.push({ n: x.n, esito: "scartato" }); continue; }
       const scudo = st.scudo && st.scudo[o] >= r ? (x.tipo === "nucleare" ? 6000 : 400) : 0; // scudo antimissile degli spettatori
-      const att = Math.max(1, +x.att || T.costo), dif = T.base + Math.max(0, +x.dif || 0) + scudo;
+      // tecnologie (js/tecnica.js, 23/11): satelliti +25% e costellazione di navigazione +25% alla difesa di base
+      const tec = G.tecHa && G.ecoOn && G.ecoOn() ? (G.tecHa(o, "satelliti") ? 0.25 : 0) + (G.tecHa(o, "gps") ? 0.25 : 0) : 0;
+      const att = Math.max(1, +x.att || T.costo), dif = T.base * (1 + tec) + Math.max(0, +x.dif || 0) + scudo;
       const p = att / (att + dif), chi = String(x.nome || "uno spettatore").slice(0, 40), dove = G.origName ? G.origName(x.a) : x.a;
       let colpito = Math.random() < p;
       const car = (q) => (st.lead && st.lead[q] ? st.lead[q].c : "opp");
@@ -355,6 +357,7 @@
       if (x.tipo === "nucleare" && qs != null && st.ispez && st.ispez[qs] >= r) { eventi.push({ type: "difesa", o, ids: [x.a], text: `Programma nucleare fermo: gli ispettori internazionali bloccano ${G.sog ? G.sog(G.name(qs)) : G.name(qs)}` }); risolti.push({ n: x.n, tipo: x.tipo, esito: "fermo" }); continue; }
       if (x.tipo === "missile" && qs != null) {
         const capo = capoDi(qs), dove2 = G.name(o) === dove ? dove : `${dove} (${G.name(o)})`;
+        if (G.tecHa && G.ecoOn && G.ecoOn() && !G.tecHa(qs, "missili")) colpito = Math.random() < p * 0.5; // senza missili balistici: mira peggiore
         if (Math.random() >= (LANCIA_M[car(qs)] || 0.6)) { eventi.push({ type: "difesa", o, ids: [x.a], text: `Missile rimasto a terra: ${capo} si rifiuta di colpire ${dove2}` }); risolti.push({ n: x.n, tipo: x.tipo, esito: "rifiutato" }); continue; }
         if (G.setRel && !G.atWar(qs, o)) G.setRel(qs, o, { t: "war", n: 0, s: {} }); // il lancio è un atto di guerra
         if (colpito) {

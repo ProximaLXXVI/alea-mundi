@@ -39,10 +39,11 @@
     return (cache.v[o] = p);
   }
   function di(o) {
+    if (G().tecDi) return G().tecDi(o); // nel motore (js/tecnica.js, 23/11): ricerca accumulata e terre rare
     const p = punteggio(o); let ideo = "lib"; try { ideo = G().ideo(o); } catch (e) { /* niente */ }
     return TECH.map((t) => ({ k: t.k, it: t.it, en: t.en, soglia: t.p, fatto: p + ((t.reg && t.reg[ideo]) || 0) >= t.p }));
   }
-  const livello = (o) => Math.max(0, Math.min(1, punteggio(o) / 60));
+  const livello = (o) => Math.max(0, Math.min(1, (G().tecPunti ? G().tecPunti(o) : punteggio(o)) / 60));
   const ha = (o, k) => di(o).some((t) => t.k === k && t.fatto);
   // satelliti: imperi con le comunicazioni via satellite (al massimo 28 in tutto, i più avanzati prima)
   function orbite() {
@@ -50,7 +51,7 @@
     const imp = [...new Set(Object.values(g.state.owner))].map((o) => ({ o, p: punteggio(o) })).filter((x) => ha(x.o, "satelliti")).sort((a, b) => b.p - a.p);
     const out = [];
     for (const { o, p } of imp) {
-      const n = Math.min(4, 1 + Math.floor((p - 17) / 8));
+      const n = Math.min(4, 1 + Math.floor(((G().tecPunti ? G().tecPunti(o) : p) - 17) / 8));
       let s = 0; for (let i = 0; i < o.length; i++) s = (s * 31 + o.charCodeAt(i)) >>> 0;
       for (let j = 0; j < n && out.length < 28; j++) {
         const h = (k) => { const x = Math.sin(s * 0.0001 + j * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); };

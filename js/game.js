@@ -355,6 +355,7 @@
       for (const md of this.activeMods(o)) m *= md.m;
       if (this.ecoMod) m *= this.ecoMod(o); // commercio (js/economia.js, solo con l economia accesa)
       if (this.risMod && this.ecoOn && this.ecoOn()) m *= this.risMod(o); // risorse strategiche (js/risorse.js): +3% per tipo
+      if (this.techMod && this.ecoOn && this.ecoOn()) m *= this.techMod(o); // tecnologie (js/tecnica.js): +1% ciascuna
       if (role === "d") m *= s.defenseBonus;
       return Math.round(m * 100) / 100;
     },
@@ -1573,6 +1574,7 @@
       }
       if (E.economy && this.rollTrade) this.rollTrade(ev); // tratte commerciali (js/economia.js)
       if (E.economy && this.rollRisorse) this.rollRisorse(ev); // scoperte di giacimenti (js/risorse.js)
+      if (E.economy && this.rollTech) this.rollTech(ev); // ricerca e scoperte tecnologiche (js/tecnica.js)
       if (this.settings.epidemie && this.rollEpidemie) this.rollEpidemie(ev); // epidemie lungo le tratte (js/economia.js)
       for (const e of ev) if (e.from && e.from !== e.o && !this.ownedBy(e.from).length) st.eliminated[e.from] = { round: st.round, by: e.o };
       for (const e of ev) { if (e.from) this.updateTitle(e.from, true); if (e.o && e.type !== "coup") this.updateTitle(e.o, true); }
