@@ -52,7 +52,7 @@
       }
       p.casa = c; own[c] = p.i; tr[c] = o.truppeIniz;
     }
-    return { v: 1, seed, turno: 1, turni: o.turni, modo: o.modo || "rapida", opz: o, own, tr, pl, tregue: [], fine: null, log: [] };
+    return { v: 1, seed, turno: 1, turni: o.modo === "capitali" ? 18 : o.turni, modo: o.modo || "rapida", opz: o, own, tr, pl, tregue: [], fine: null, log: [] };
   }
 
   // distanze in passi (BFS con cache)
@@ -152,6 +152,7 @@
   // risolve il turno con i piani di tutti (già validati o da validare): restituisce gli eventi in ordine, da mostrare
   function turno(s, mondo, piani) {
     const R = rng(s.seed + s.turno * 7919);
+    const capitali = s.modo === "capitali" ? new Set(s.pl.map((p) => p.casa)) : null;
     const ev = [], P = s.pl.map((p, i) => (p.fuori ? null : valida(s, mondo, i, piani[i])));
     const scudi = new Set(), prossimoSab = [];
     // 1. energia spesa e carte
@@ -182,7 +183,10 @@
       if (scudi.has(o.a)) { s.tr[o.da] += o.n; ev.push({ k: "scudo", p: o.p, da: o.da, a: o.a, q }); continue; }
       const b = battaglia(R, o.n, s.tr[o.a]);
       const e = { k: "attacco", p: o.p, q, da: o.da, a: o.a, n: o.n, difesa: s.tr[o.a], resta: b.att, restaD: b.dif, lanci: b.lanci, para: o.para, preso: b.dif <= 0 };
-      if (b.dif <= 0) { s.own[o.a] = o.p; s.tr[o.a] = b.att; } else s.tr[o.a] = b.dif;
+      if (b.dif <= 0) {
+        capitali?.delete(o.a);
+        s.own[o.a] = o.p; s.tr[o.a] = b.att;
+      } else s.tr[o.a] = b.dif;
       ev.push(e);
       if (q != null && !terrDi(s, q).length && !s.pl[q].fuori) { s.pl[q].fuori = s.turno; ev.push({ k: "eliminato", p: q, da: o.p }); }
     }
@@ -192,7 +196,7 @@
     s.tregue = s.tregue.filter((t) => t.fino > s.turno);
     s.log.push({ turno: s.turno, ev: ev.length });
     s.turno++;
-    s.fine = vincitore(s);
+    s.fine = vincitore(s, capitali);
     if (s.fine) ev.push({ k: "fine", ...s.fine });
     return ev;
   }
@@ -201,8 +205,19 @@
     return s.pl.map((p) => { const t = terrDi(s, p.i); return { p: p.i, terr: t.length, truppe: t.reduce((x, id) => x + s.tr[id], 0), fuori: p.fuori }; })
       .sort((a, b) => b.terr - a.terr || b.truppe - a.truppe);
   }
-  function vincitore(s) {
+  const contaCapitali = (s, i) => s.pl.filter((p) => s.own[p.casa] === i).length;
+  function vincitore(s, capitali) {
     const c = classifica(s), tot = Object.keys(s.own).length, vivi = c.filter((x) => !x.fuori);
+    if (s.modo === "capitali") {
+      const tenute = (i) => [...capitali].filter((id) => s.own[id] === i).length;
+      const vincitori = vivi.filter((x) => tenute(x.p) >= 2).sort((a, b) => tenute(b.p) - tenute(a.p));
+      if (vincitori.length) return { p: vincitori[0].p, perche: "capitali" };
+      if (s.turno > s.turni) {
+        vivi.sort((a, b) => contaCapitali(s, b.p) - contaCapitali(s, a.p));
+        return { p: vivi[0].p, perche: "tempoCapitali" };
+      }
+      return null;
+    }
     if (vivi.length === 1) return { p: vivi[0].p, perche: "eliminazione" };
     // rapida: maggioranza del mondo o più territori dopo 10 turni; classica: due terzi del mondo, eliminazione o 40 turni
     const quota = s.modo === "rapida" ? tot / 2 : (tot * 2) / 3, max = s.modo === "rapida" ? s.turni : s.opz.turniClassica || 40;
@@ -219,11 +234,16 @@
     for (const id in s.own) { const a = mondo.meta[id].sub; tot[a] = (tot[a] || 0) + 1; if (s.own[id] === i) mieA[a] = (mieA[a] || 0) + 1; }
     // valore di un bersaglio: debole, nell'area che sto completando, di un nemico che sta vincendo
     const lead = classifica(s)[0];
+    const obiettivi = s.modo === "capitali" ? s.pl.map((p) => p.casa).filter((id) => s.own[id] !== i) : [];
     const val = (t) => {
       const q = s.own[t], a = mondo.meta[t].sub;
       let v = 10 / (1 + s.tr[t]);
       v *= 1 + 2 * ((mieA[a] || 0) / tot[a]);
       if (q != null && q === lead.p && q !== i) v *= 1.5;
+      if (obiettivi.length && contaCapitali(s, i) < 2) {
+        const vicino = Math.min(...obiettivi.map((id) => dist(id, t) ?? 99));
+        v += vicino === 0 ? 22 : 6 / vicino;
+      }
       if (q != null && inTregua(s, i, q)) v = 0;
       return v * (0.8 + 0.4 * R());
     };
@@ -235,6 +255,10 @@
     let R0 = rinforzi(s, mondo, i);
     const tr = Object.assign({}, s.tr);
     let en = s.pl[i].energia;
+    if (s.modo === "capitali" && contaCapitali(s, i) >= 2 && en >= CARTE.scudo.costo) {
+      const t = s.pl.map((p) => p.casa).find((id) => s.own[id] === i && (mondo.adj[id] || []).some((q) => s.own[q] != null && s.own[q] !== i));
+      if (t) { piano.carte.push({ c: "scudo", t }); en -= CARTE.scudo.costo; }
+    }
     // carte: kamikaze sul bersaglio forte più appetibile, rinforzi se avanza energia, tregua con il più forte se è vicino
     const forte = opz.filter((x) => s.tr[x.a] >= 6).sort((x, y) => s.tr[y.a] - s.tr[x.a])[0];
     if (forte && en >= 4 && R() < 0.7 * forza) { piano.carte.push({ c: "kamikaze", t: forte.a }); en -= 4; tr[forte.a] = Math.max(1, tr[forte.a] - Math.ceil(tr[forte.a] / 2)); }

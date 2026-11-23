@@ -16,7 +16,7 @@
   let myId = null;
   try { myId = localStorage.getItem("alea.id"); } catch (e) { /* niente */ }
 
-  let dati = null, box = null, lista = null, msg = null, attivo = false, viaggi = [], prossimo = null, epId = null, piani = [], acc = null, escalation = [];
+  let ultimo = null, sospeso = false, dati = null, box = null, lista = null, msg = null, attivo = false, viaggi = [], prossimo = null, epId = null, piani = [], acc = null, escalation = [];
   const el = (t, c, txt) => { const e = document.createElement(t); if (c) e.className = c; if (txt != null) e.textContent = txt; return e; };
 
   async function api(path, body) {
@@ -57,12 +57,20 @@
   function disegna() {
     if (!box) return;
     const volo = (dati && dati.volo) || [];
-    box.hidden = !attivo;
+    box.hidden = (!attivo && !sospeso) || !!window.GD_SITO?.libera();
+    if (box.hidden) return;
     lista.replaceChildren();
+    if (sospeso || window.AM_UTENTE?.stato === "disservizio") {
+      const li = el("li", "esito", L("Le azioni live sono momentaneamente sospese. ", "Live actions are temporarily unavailable. "));
+      li.append(tastoVolo(L("Riprova", "Retry"), async () => { await window.AM_UTENTE.load(); aggiorna(); }, "dif"));
+      lista.append(li); box.metti(); return;
+    }
+    crisiAperte();
+    esitoPersonale();
+    missioneDifesa();
     pronostico();
     accelera();
     pianiDaFinanziare();
-    crisiAperte();
     // voli presidenziali trapelati (Andrea 23/11): si seguono sul globo e si può organizzare un attentato
     const ora = Date.now();
     for (const v of viaggi) {
@@ -107,22 +115,63 @@
   // ---------- pronostico live (Andrea 23/11): chi guadagna più territori nel prossimo turno ----------
   // Una riga compatta: 5 bandiere (i più grandi); scelto, resta solo la scelta col conto alla rovescia. Esito dal server
   // (functions/api: 100 punti se giusto + bonus serie, 25 se cresciuto) appena esce il turno.
+  async function confermaSpesa(titolo, costo, azione) {
+    const U = window.AM_UTENTE;
+    if (!U.pronto()) { U.richiedi(() => confermaSpesa(titolo, costo, azione)); return; }
+    const testo = L(`Costo: ${costo} punti. Effetto dal prossimo turno.`, `Cost: ${costo} points. Takes effect from the next turn.`);
+    if (await U.conferma(titolo, testo, L("Conferma", "Confirm"))) await azione();
+  }
+
+  function esitoPersonale() {
+    const x = window.AM_UTENTE?.io?.interventi?.find((iv) => iv.stato === "eseguito" || iv.stato === "scartato");
+    if (!x) return;
+    const r = el("li", "esito"), bt = el("div", "bt");
+    const azione = NOMI_AZ[x.tipo] || window.GD_INTERVENTI?.TIPI[x.tipo]?.[EN ? "en" : "it"] || x.tipo;
+    const esito = x.esito ? (window.GD_SITO?.T(x.esito) || x.esito) : x.stato === "eseguito" ? L("applicata", "resolved") : L("rimborsata", "refunded");
+    r.append(el("b", null, L("La tua ultima azione", "Your last action")), document.createTextNode(` · ${azione} · ${nomeT(x.a)} · ${esito}`));
+    bt.append(tastoVolo(L("Vai sulla mappa", "Show on map"), () => window.GD_SITO?.inquadra([x.a, x.b, x.c].filter(Boolean)), "dif"),
+      tastoVolo(L("Apri il diario", "Open log"), () => window.GD_SITO?.openPane("feedBox"), "dif"));
+    r.append(bt); lista.append(r);
+  }
+
+  function missioneDifesa() {
+    const m = window.AM_UTENTE?.io?.adozione?.confine;
+    if (!m) return;
+    const r = el("li", "piano"), bt = el("div", "bt"), luogo = nomeT(m.a);
+    r.append(el("b", null, L("Difendi il confine", "Defend the border")));
+    if (m.stato === "da_fare") {
+      const costo = window.GD_INTERVENTI.TIPI.sostegno.costo, premio = window.GD_INTERVENTI.PREMIO_CONFINE;
+      r.append(document.createTextNode(L(` · Mantieni ${luogo} per due turni. Premio ${premio} punti.`, ` · Hold ${luogo} for two turns. Reward ${premio} points.`)));
+      bt.append(tastoVolo(L(`Sostieni (${costo} punti)`, `Support (${costo} points)`), () => confermaSpesa(L(`Sostieni ${luogo}`, `Support ${luogo}`), costo, async () => {
+        const x = await api("intervento", { id: myId, tipo: "sostegno", a: m.a, missione: true });
+        avviso(x?.ok ? L("Missione in coda.", "Mission queued.") : x?.errore || L("Riprova tra poco.", "Try again shortly."));
+        await window.AM_UTENTE.load();
+      }), "att"));
+    } else {
+      const esiti = { coda: L("in coda", "queued"), eseguito: L("in corso", "in progress"), riuscita: L("riuscita", "succeeded"), fallita: L("fallita", "failed"), scartato: L("annullata", "cancelled") };
+      r.append(document.createTextNode(` · ${luogo} · ${esiti[m.stato] || m.stato}`));
+    }
+    bt.append(tastoVolo(L("Vai sulla mappa", "Show on map"), () => window.GD_SITO?.inquadra([m.a]), "dif"));
+    r.append(bt); lista.append(r);
+  }
+
   let esitoVisto = null;
   function pronostico() {
     const U = window.AM_UTENTE, io = U && U.io;
-    if (!io || !G.state || !G.ranking) return;
+    const candidati = window.GD_INTERVENTI?.candidatiPronostico(ultimo) || [];
+    if (!candidati.length || !G.state) return;
     const li = el("li", "pron"), r = el("div", "riga");
-    const x = io.esito;
+    const x = io?.esito;
     if (x && esitoVisto !== x.ep + x.o) {
       const nm = EN && window.GD_EN ? window.GD_EN.nome(x.n) || x.n : x.n, gs = (x.crescita > 0 ? "+" : "") + x.crescita;
       const es = el("div", "pesito" + (x.giusto ? " ok" : ""));
-      es.textContent = x.giusto ? L(`Indovinato! ${nm} è cresciuto più di tutti (${gs}): +${x.punti} punti`, `Spot on! ${nm} grew the most (${gs}): +${x.punti} points`)
+      es.textContent = x.giusto ? L(`Indovinato! ${nm} è cresciuto di più tra i candidati (${gs}): +${x.punti} punti`, `Spot on! ${nm} grew the most among the candidates (${gs}): +${x.punti} points`)
         : x.punti ? L(`${nm} è cresciuto (${gs}) ma non è il primo: +${x.punti} punti`, `${nm} grew (${gs}) but not the most: +${x.punti} points`)
         : L(`${nm}: ${gs} territori, niente punti stavolta`, `${nm}: ${gs} territories, no points this time`);
       li.append(es);
       setTimeout(() => { esitoVisto = x.ep + x.o; }, 20000);
     }
-    const scelta = io.attesa && io.ep === epId ? io.attesa.o : null;
+    const scelta = io?.attesa && io.ep === epId ? io.attesa.o : null;
     const t = el("b"); t.append(ICO("coppa"), L("Pronostico", "Prediction")); r.append(t);
     if (scelta != null) {
       r.append(document.createTextNode(L(` · ${nomeO(scelta)}: esito tra`, ` · ${nomeO(scelta)}: result in`)));
@@ -131,19 +180,21 @@
       r.append(cambia);
       li.append(r); lista.append(li); return;
     }
-    r.append(document.createTextNode(L(" · chi guadagna più territori nella prossima mezz'ora? +100", " · who gains the most territory in the next half hour? +100")));
+    r.append(document.createTextNode(L(" · chi guadagna più territori tra questi candidati al prossimo turno? +100", " · which of these candidates gains the most territory next turn? +100")));
     const bt = el("div", "pscelta");
-    for (const q of G.ranking("count").slice(0, 5)) {
-      const b = el("button"); b.type = "button"; b.title = nomeO(q.o);
+    for (const q of candidati) {
+      const label = EN && window.GD_EN ? window.GD_EN.nome(q.n) || q.n : q.n;
+      const b = el("button"); b.type = "button"; b.title = label;
       const src = G.flagSrc ? G.flagSrc(q.o) : null;
       if (src) { const im = el("img"); im.src = src; im.alt = ""; b.append(im); }
-      b.append(el("span", null, nomeO(q.o)));
-      b.onclick = async () => {
-        const res = await api("pronostico", { id: myId, o: q.o, n: G.name(q.o) });
-        if (res && res.ok) { io.attesa = { o: q.o, n: G.name(q.o) }; io.ep = epId; avviso(L(`Pronostico su ${nomeO(q.o)}: esito al prossimo turno`, `Prediction on ${nomeO(q.o)}: result next turn`)); }
+      b.append(el("span", null, label));
+      const atteso = epId;
+      b.onclick = () => U.richiedi(async () => {
+        const res = await api("pronostico", { id: myId, o: q.o, n: G.name(q.o), ep: atteso });
+        if (res && res.ok) { U.io.attesa = { o: q.o, n: G.name(q.o) }; U.io.ep = atteso; avviso(L(`Pronostico su ${nomeO(q.o)}: esito al prossimo turno`, `Prediction on ${nomeO(q.o)}: result next turn`)); }
         else avviso(L("Non riuscito: ", "Failed: ") + ((res && res.errore) || "rete"));
         disegna();
-      };
+      });
       bt.append(b);
     }
     li.append(r, bt); lista.append(li);
@@ -166,12 +217,12 @@
       for (const v of [50, manca]) {
         if (v <= 0 || (v === 50 && manca <= 50)) continue;
         const b = el("button", v === manca ? "att" : "dif"); b.type = "button"; b.append(ICO("fulmine"), v === manca ? L(`Riempi (${manca})`, `Fill (${manca})`) : "+50");
-        b.onclick = async () => {
+        b.onclick = () => confermaSpesa(L("Accelera il tempo", "Speed up time"), v, async () => {
           const res = await api("accelera", { id: myId, punti: v });
           if (res && res.ok && window.AM_UTENTE) window.AM_UTENTE.load();
           avviso(res && res.ok ? (res.acc && res.acc.stato === "avviato" ? L("Il tempo accelera: il prossimo turno parte ora!", "Time speeds up: the next turn starts now!") : res.acc && res.acc.raccolti >= res.acc.costo ? L("Salvadanaio pieno: il turno parte appena possibile.", "Pot full: the turn starts as soon as possible.") : L(`Messi ${res.messi} punti.`, `${res.messi} points added.`)) : L("Non riuscito: ", "Failed: ") + ((res && res.errore) || "rete"));
           aggiorna();
-        };
+        });
         bt.append(b);
       }
       li.append(bt);
@@ -198,15 +249,15 @@
         for (const v of [50, 200, manca]) {
           if (v <= 0 || (v === manca && manca <= 200)) continue;
           const b = el("button", "dif"); b.type = "button"; b.append(ICO("stretta"), v === manca ? L(`Completa (${manca})`, `Complete (${manca})`) : `+${v}`);
-          b.onclick = async () => {
+          b.onclick = () => confermaSpesa(p.nome, v, async () => {
             const res = await api("quota", { id: myId, n: p.n, punti: v });
             if (res && res.ok && window.AM_UTENTE) window.AM_UTENTE.load();
             avviso(res && res.ok ? (res.partito ? L("Piano completato: parte entro mezz'ora!", "Plan complete: it starts within half an hour!") : L(`Messi ${res.messi} punti nel piano.`, `${res.messi} points added to the plan.`)) : L("Non riuscito: ", "Failed: ") + ((res && res.errore) || "rete"));
             aggiorna();
-          };
+          });
           bt.append(b);
         }
-        if (manca > 0 && manca <= 200) { const b = el("button", "att"); b.type = "button"; b.append(ICO("stretta"), L(`Completa (${manca})`, `Complete (${manca})`)); b.onclick = async () => { const res = await api("quota", { id: myId, n: p.n, punti: manca }); if (res && res.ok && window.AM_UTENTE) window.AM_UTENTE.load(); avviso(res && res.ok ? L("Piano completato: parte entro mezz'ora!", "Plan complete: it starts within half an hour!") : L("Non riuscito: ", "Failed: ") + ((res && res.errore) || "rete")); aggiorna(); }; bt.append(b); }
+        if (manca > 0 && manca <= 200) { const b = el("button", "att"); b.type = "button"; b.append(ICO("stretta"), L(`Completa (${manca})`, `Complete (${manca})`)); b.onclick = () => confermaSpesa(p.nome, manca, async () => { const res = await api("quota", { id: myId, n: p.n, punti: manca }); if (res && res.ok && window.AM_UTENTE) window.AM_UTENTE.load(); avviso(res && res.ok ? L("Piano completato: parte entro mezz'ora!", "Plan complete: it starts within half an hour!") : L("Non riuscito: ", "Failed: ") + ((res && res.errore) || "rete")); aggiorna(); }); bt.append(b); }
         li.append(bt);
       } else li.append(el("div", "esito", L("Finanziato: parte entro mezz'ora", "Funded: starts within half an hour")));
       lista.append(li);
@@ -216,12 +267,16 @@
   function crisiAperte() {
     const stato = G.state;
     if (!stato || (window.GD_SITO && window.GD_SITO.libera())) return;
-    for (const c of stato.crisi || []) {
+    const mio = stato.owner[window.AM_UTENTE?.io?.adozione?.paese];
+    const riguarda = (c) => mio != null && [c.a, c.b].includes(mio);
+    const crisi = [...(stato.crisi || [])].sort((a, b) => Number(riguarda(b)) - Number(riguarda(a)) || a.until - b.until);
+    for (const c of crisi) {
       const turni = c.until - stato.round, a = G.capital(c.a), b = G.capital(c.b);
       if (turni <= 0 || !a || !b || stato.owner[a] !== c.a || stato.owner[b] !== c.b || G.rel(c.a, c.b)) continue;
       const li = el("li", "piano"), r = el("div", "riga"), titolo = el("b");
       const x = nomeO(c.a), y = nomeO(c.b);
       titolo.append(ICO("fuoco"), L(`Tensione tra ${x} e ${y}`, `Tension between ${x} and ${y}`));
+      if (riguarda(c)) r.append(el("span", "esito", L("Riguarda il tuo paese", "Involves your country")));
       r.append(titolo, document.createTextNode(L(` · ${turni} ${turni === 1 ? "turno" : "turni"}`, ` · ${turni} ${turni === 1 ? "turn" : "turns"}`)));
       const bt = el("div", "bt");
       const azioni = [
@@ -232,14 +287,14 @@
         const tasto = el("button", classe);
         tasto.type = "button";
         tasto.append(ICO(icona), testo);
-        tasto.onclick = async () => {
+        tasto.onclick = () => confermaSpesa(testo, window.GD_INTERVENTI.TIPI[tipo].costo, async () => {
           for (const t of bt.children) t.disabled = true;
           const id = window.AM_UTENTE ? window.AM_UTENTE.id : myId;
           const res = await api("intervento", { id, tipo, a, b });
           if (res && res.ok && window.AM_UTENTE) await window.AM_UTENTE.load();
           if (!res || !res.ok) for (const t of bt.children) t.disabled = false;
           avviso(res && res.ok ? L("Intervento in coda.", "Intervention queued.") : L("Intervento non riuscito. ", "Intervention failed. ") + ((res && res.errore) || L("Rete non raggiungibile.", "Network unreachable.")));
-        };
+        });
         bt.append(tasto);
       }
       const opzioni = escalation.filter((z) => (z.a === a && z.b === b) || (z.a === b && z.b === a));
@@ -253,6 +308,8 @@
   }
   // Andrea 23/11: mostra entrambe le dichiarazioni prima di spendere i punti.
   function scegliEscalation(opzioni) {
+    const U = window.AM_UTENTE;
+    if (!U.pronto()) { U.richiedi(() => scegliEscalation(opzioni)); return; }
     const T = window.GD_INTERVENTI.TIPI.escalation;
     const d = el("dialog", "scheda-azione"); d.id = "schedaEscalation";
     d.setAttribute("aria-labelledby", "titoloEscalation");
@@ -350,6 +407,8 @@
       if (!attivo) {
         const costo = window.GD_INTERVENTI.ATTACCHI.attentato.costo;
         const a = influenza(tastoVolo(L(`Attentato (${costo})`, `Assassination (${costo})`), async () => {
+          const U = window.AM_UTENTE;
+          if (!U.pronto()) { d.close(); U.richiedi(() => apriVolo(v)); return; }
           if (a.dataset.conferma !== "1") { a.dataset.conferma = "1"; a.textContent = L(`Conferma (${costo} punti)`, `Confirm (${costo} points)`); return; }
           a.disabled = true;
           const res = await api("attacco", { id: myId, tipo: "attentato", a: v.a, da: v.da });
@@ -366,6 +425,8 @@
       d.aggiornaTempo();
     }
     function gioca(tipo) {
+      const U = window.AM_UTENTE;
+      if (!U.pronto()) { d.close(); U.richiedi(() => apriVolo(v)); return; }
       const T = window.GD_INTERVENTI.TIPI[tipo], mosse = [];
       const passo = el("p", "passo"), scelte = el("div", "scelte"), scelta = tipo === "deviazione" ? el("select") : null;
       const retro = tastoVolo(L("Indietro", "Back"), mostraAzioni);
@@ -430,20 +491,25 @@
     const [pj, aj] = await Promise.all([api("piani"), api("accelera")]);
     acc = aj && !aj.errore ? aj : null;
     piani = pj && Array.isArray(pj.piani) ? pj.piani : [];
-    let live = false;
-    try { const u = await (await fetch("dati/ultimo.json", { cache: "no-store" })).json(); live = !!(u && u.live && !u.stagioneFinita); prossimo = u && u.prossimo; if (epId && u && u.id !== epId && window.AM_UTENTE) window.AM_UTENTE.load(); epId = u && u.id; escalation = Array.isArray(u?.escalation) ? u.escalation : []; /* turno nuovo: esito del pronostico */ viaggi = Array.isArray(u && u.viaggi) ? u.viaggi.filter((v) => v && v.da && v.a && v.parte && v.arriva) : []; } catch (e) { /* niente */ }
-    attivo = !!(j && !j.errore && live && myId);
+    let live = !!(ultimo?.live && !ultimo.stagioneFinita);
+    try { const u = await (await fetch("dati/ultimo.json", { cache: "no-store" })).json(); ultimo = u; live = !!(u && u.live && !u.stagioneFinita); prossimo = u && u.prossimo; if (epId && u && u.id !== epId && window.AM_UTENTE) window.AM_UTENTE.load(); epId = u && u.id; escalation = Array.isArray(u?.escalation) ? u.escalation : []; /* turno nuovo: esito del pronostico */ viaggi = Array.isArray(u && u.viaggi) ? u.viaggi.filter((v) => v && v.da && v.a && v.parte && v.arriva) : []; } catch (e) { /* niente */ }
+    sospeso = live && (!j || !!j.errore);
+    attivo = !!(live && !sospeso);
     dati = attivo ? j : null;
     disegna();
   }
   function avviso(t) { if (msg) { msg.textContent = t; clearTimeout(avviso.t); avviso.t = setTimeout(() => (msg.textContent = ""), 5000); } }
-  async function rinforza(n, lato) {
+  function rinforza(n, lato) {
+    return confermaSpesa(L("Modifica forze in volo", "Change forces in flight"), 10, async () => {
     const r = await api("rinforzo", { id: myId, n, lato, punti: 10 });
     if (r && r.ok && window.AM_UTENTE) window.AM_UTENTE.load(); // punti nel badge
     avviso(r && r.ok ? (lato === "dif" ? L(`Difesa rinforzata. Ti restano ${r.punti} punti.`, `Defence reinforced. ${r.punti} points left.`) : L(`Attacco rinforzato. Ti restano ${r.punti} punti.`, `Attack reinforced. ${r.punti} points left.`)) : L("Non riuscito: ", "Failed: ") + ((r && r.errore) || "rete"));
     aggiorna();
+    });
   }
   function scegli() {
+    const U = window.AM_UTENTE;
+    if (!U.pronto()) { U.richiedi(scegli); return; }
     const old = box.querySelector(".scegli");
     if (old) { old.remove(); return; }
     if (!G.state) return;
@@ -453,12 +519,16 @@
     const ids = Object.keys(G.state.owner).filter((id) => G.state.owner[id] != null).sort((a, b) => nomeT(a).localeCompare(nomeT(b), EN ? "en" : "it"));
     for (const id of ids) { const o = el("option", null, `${nomeT(id)} · ${nomeO(G.state.owner[id])}`); o.value = id; s.append(o); }
     const ok = el("button", "lancia", L(`Lancia (${T.costo} punti) · impatto entro mezz'ora`, `Launch (${T.costo} points) · impact within half an hour`)); ok.type = "button";
-    ok.onclick = async () => {
-      const r = await api("attacco", { id: myId, tipo: "missile", a: s.value });
+    ok.onclick = () => {
+      const a = s.value;
+      return confermaSpesa(L(`Lancia su ${nomeT(a)}`, `Launch at ${nomeT(a)}`), T.costo, async () => {
+      ok.disabled = true;
+      const r = await api("attacco", { id: myId, tipo: "missile", a });
       w.remove();
       if (r && r.ok && window.AM_UTENTE) window.AM_UTENTE.load(); // punti nel badge
       avviso(r && r.ok ? L(`Missile lanciato su ${nomeT(s.value)}! Ti restano ${r.punti} punti.`, `Missile launched at ${nomeT(s.value)}! ${r.punti} points left.`) : L("Non riuscito: ", "Failed: ") + ((r && r.errore) || "rete"));
       aggiorna();
+      });
     };
     w.append(el("div", null, L("Scegli il bersaglio: tutti vedranno il tuo lancio e potranno difenderlo o rinforzarlo.", "Pick the target: everyone will see your launch and can defend or reinforce it.")), s, ok);
     box.append(w);

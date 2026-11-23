@@ -147,12 +147,13 @@ async function main() {
   // i round si giocano con lo stesso codice della modalità libera del sito (server/genera.js)
   const coda = await leggiCoda();
   const attacchi = await leggiAttacchi(G.state.round);
+  const esitiDifeseTurno = [];
   let fatti = { eseguiti: [], scartati: [], premi: [] }, impatti = { eventi: [], risolti: [] };
   const { inizio, passi, round, fine: fineG } = genera(G, P, ROUND, { pre: () => {
     fatti = INT.applica(G, coda);
     impatti = INT.risolviAttacchi(G, attacchi);
     return [...impatti.eventi, ...fatti.eventi];
-  } });
+  }, dopoTurno: () => esitiDifeseTurno.push(...INT.valutaDifese(G)) });
   if (attacchi.length) console.log(`azioni a tempo: ${impatti.risolti.map((x) => x.n + " " + x.esito).join(", ")}`);
   if (coda.length) console.log(`interventi degli spettatori: ${fatti.eseguiti.length} eseguiti, ${fatti.scartati.length} scartati, ${coda.length - fatti.eseguiti.length - fatti.scartati.length} rinviati`);
   // crescita di ogni impero nell'episodio (per i pronostici): solo chi è cambiato
@@ -198,9 +199,13 @@ async function main() {
   try { crescite = JSON.parse(fs.readFileSync(path.join(DATI, "ultimo.json"), "utf8")).crescite || {}; } catch (e) { /* niente */ }
   crescite[id] = crescita;
   crescite = Object.fromEntries(Object.entries(crescite).filter(([k]) => k.startsWith(id.slice(0, 4))).slice(-48));
+  const esitiDifese = Object.fromEntries([
+    ...Object.entries(leggi("ultimo.json", {}).esitiDifese || {}),
+    ...esitiDifeseTurno,
+  ].slice(-480));
   scrivi("stato.json", partita);
   // Andrea 23/11: la sincronizzazione dei punti legge i premi da ultimo.json.
-  scrivi("ultimo.json", { id, file: `episodi/${id}.json`, at: ora.toISOString(), prossimo: LIVE ? prossimoTurno(ora) : prossimoOrario(ora), stagione: partita.stagione, episodio: partita.episodio, live: LIVE || undefined, round: G.state.round, attacchi: impatti.risolti, viaggi, stagioneFinita: !!fine, vincitore, quote, crescita, crescite, mappa: G.state.owner, escalation: LIVE ? INT.opzioniEscalation(G) : undefined, interventi: fatti.eseguiti, scartati: fatti.scartati, premi: fatti.premi || [], esiti });
+  scrivi("ultimo.json", { id, file: `episodi/${id}.json`, at: ora.toISOString(), prossimo: LIVE ? prossimoTurno(ora) : prossimoOrario(ora), stagione: partita.stagione, episodio: partita.episodio, live: LIVE || undefined, round: G.state.round, attacchi: impatti.risolti, viaggi, stagioneFinita: !!fine, vincitore, quote, crescita, crescite, mappa: G.state.owner, confini: LIVE && !fine ? INT.confiniDifesa(G) : undefined, esitiDifese, escalation: LIVE ? INT.opzioniEscalation(G) : undefined, interventi: fatti.eseguiti, scartati: fatti.scartati, premi: fatti.premi || [], esiti });
 
   const scontri = passi.reduce((n, p) => n + (p.k === "scontro" ? (p.altroFronte ? 2 : 1) : 0), 0);
   if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, "fatto=1\n");

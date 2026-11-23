@@ -31,7 +31,7 @@
   }
 
   const ascolta = [];
-  const U = (window.AM_UTENTE = { id, io: null, api, load, on: (fn) => ascolta.push(fn), visto, segnaVisto });
+  const U = (window.AM_UTENTE = { id, io: null, stato: "attesa", api, load, on: (fn) => ascolta.push(fn), visto, segnaVisto, pronto, richiedi, conferma, toast });
 
   // ---------- segno di "Mentre eri via" (Andrea 18/11: legato al profilo, non al browser) ----------
   // Nel profilo (D1) e una copia nel browser; vale il più avanti dei due nella stagione in corso (sg).
@@ -48,7 +48,7 @@
     try { localStorage.setItem("alea.visto", JSON.stringify(v)); } catch (e) { /* niente */ }
     if (U.io && U.io.visto && U.io.visto.s === sg && U.io.visto.r >= r) return; // il profilo è già avanti
     // al profilo solo quando cambia l'anno del mondo (una volta ogni mezz'ora circa)
-    if (!id || (inviato && inviato.s === sg && inviato.r === r)) return;
+    if (!id || !pronto() || (inviato && inviato.s === sg && inviato.r === r)) return;
     inviato = v;
     api("visto", { id, s: sg, r }).then((j) => { if (j && j.ok && j.visto && U.io) U.io.visto = j.visto; });
   }
@@ -80,7 +80,7 @@
     bNome = el("span", "menm");
     bPunti = el("b", "mept mono");
     badge.append(bAv, bNome, bPunti);
-    badge.onclick = apri;
+    badge.onclick = () => { if (pronto()) apri(); else richiedi(apri); };
     top.insertBefore(badge, document.getElementById("bMenu") || document.getElementById("bLang"));
   }
   function volo(testo, buono) {
@@ -92,8 +92,12 @@
   function disegnaBadge(prima) {
     const io = U.io;
     if (!badge) return;
-    badge.classList.toggle("hidden", !io);
-    if (!io) return;
+    badge.classList.toggle("hidden", U.stato === "attesa");
+    if (!pronto()) {
+      avatar(bAv, "?"); bNome.textContent = L("Ospite", "Guest"); bPunti.textContent = "";
+      badge.setAttribute("aria-label", L("Accedi o crea il profilo", "Sign in or create a profile"));
+      return;
+    }
     bNome.textContent = io.nome;
     bPunti.textContent = String(io.punti);
     avatar(bAv, io.nome);
@@ -104,20 +108,35 @@
 
   // una sola lettura alla volta: chi chiede mentre è in corso riceve la stessa risposta (niente bonus del giorno perso)
   let inVolo = null;
-  function load() {
-    if (!inVolo) inVolo = carica().finally(() => { inVolo = null; });
+  function load(crea = false) {
+    if (inVolo) return crea ? inVolo.then((io) => io || (U.stato === "ospite" ? load(true) : null)) : inVolo;
+    inVolo = carica(crea).finally(() => { inVolo = null; });
     return inVolo;
   }
-  async function carica() {
-    if (!id) return null;
-    const prima = U.io, j = await api("io?id=" + id);
-    U.io = j && !j.errore ? j : null;
+  function pronto() { return !!(U.stato === "profilo" && U.io?.scelto && (U.io.pin || U.io.google)); }
+  let dopoAccesso = null, accesso = null;
+  // Andrea 23/11: si può guardare come ospiti. Il profilo nasce quando si sceglie di partecipare.
+  function richiedi(dopo) {
+    if (pronto()) { dopo?.(); return; }
+    dopoAccesso = dopo || null;
+    if (accesso) return accesso;
+    accesso = load(true).then((io) => {
+      if (pronto()) { const fn = dopoAccesso; dopoAccesso = null; fn?.(); }
+      else if (io) primoAccesso();
+      else toast(L("Interventi temporaneamente sospesi. Riprova tra poco.", "Interventions are temporarily paused. Try again shortly."));
+    }).finally(() => { accesso = null; });
+    return accesso;
+  }
+  async function carica(crea) {
+    const prima = U.io, j = id ? await api(`io?id=${id}${crea ? "" : "&crea=0"}`) : null;
+    if (j && !j.errore) { U.io = j; U.stato = "profilo"; }
+    else if (j?.stato === 404) { U.io = null; U.stato = "ospite"; }
+    else { U.stato = "disservizio"; }
     disegnaBadge(prima);
     if (U.io && !prima && U.io.bonus) setTimeout(() => toast(L(`Bentornato! +${U.io.bonus} punti per oggi.`, `Welcome back! +${U.io.bonus} points for today.`)), 900);
     if (box && !box.classList.contains("hidden") && !modifica) scheda(); // mentre si scrive il nome la scheda non si ridisegna
     for (const fn of ascolta) { try { fn(U.io); } catch (e) { /* niente */ } }
-    if (U.io && (!U.io.scelto || (!U.io.pin && !U.io.google))) primoAccesso(); // serve un nome e un modo per ritrovarlo
-    return U.io;
+    return U.stato === "profilo" ? U.io : null;
   }
 
   // ---------- ritorno da "Entra con Google": ?google=ok|entra|annullato|errore|altro|spento (&t=biglietto) ----------
@@ -151,14 +170,27 @@
 
   // ---------- prima volta su questo browser (Andrea 18/11): nome + PIN, oppure "Ho già un profilo" ----------
   // Obbligatoria: senza nome e PIN il profilo resterebbe chiuso in questo browser. Il nome è unico (controllo sul server).
-  let pa = null;
+  let pa = null, primaDelProfilo = null;
+  const chiudiAccesso = () => { dopoAccesso = null; pa?.classList.add("hidden"); primaDelProfilo?.focus(); };
+  const completaAccesso = async () => {
+    pa?.classList.add("hidden");
+    const fn = dopoAccesso; dopoAccesso = null;
+    await load();
+    if (pronto()) fn?.();
+  };
   const campoPin = (ph) => { const i = el("input"); i.type = "password"; i.inputMode = "numeric"; i.autocomplete = "off"; i.maxLength = 6; i.pattern = "[0-9]*"; i.placeholder = ph; i.setAttribute("aria-label", ph); i.oninput = () => { i.value = i.value.replace(/[^0-9]/g, "").slice(0, 6); }; return i; };
   const campoNome = (v) => { const i = el("input"); i.type = "text"; i.maxLength = 24; i.value = v || ""; i.placeholder = L("Il tuo nome", "Your name"); i.setAttribute("aria-label", i.placeholder); i.autocomplete = "username"; i.spellcheck = false; return i; };
   function primoAccesso() {
+    primaDelProfilo = document.activeElement;
     if (pa) { pa.mostra(); pa.classList.remove("hidden"); return; }
     pa = el("div", "overlay mebox mebenv"); pa.id = "paBox"; pa.setAttribute("role", "dialog"); pa.setAttribute("aria-modal", "true"); pa.setAttribute("aria-label", L("Il tuo profilo", "Your profile"));
     const b = el("div", "box"), c = el("div");
-    b.append(c); pa.append(b);
+    const chiudi = el("button", "mex", "×"); chiudi.type = "button";
+    chiudi.setAttribute("aria-label", L("Continua come ospite", "Continue as a guest")); chiudi.onclick = chiudiAccesso;
+    b.append(chiudi, c); pa.append(b);
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !pa.classList.contains("hidden")) { e.stopPropagation(); chiudiAccesso(); }
+    }, true);
     document.body.append(pa);
     const nuovo = () => {
       const kids = [el("div", "k mono", L("BENVENUTO IN ALEA MUNDI", "WELCOME TO ALEA MUNDI")), el("h2", null, L("Scegli il tuo nome", "Choose your name")),
@@ -176,13 +208,14 @@
         if (p1.value !== p2.value) { msg.textContent = L("I due PIN non coincidono.", "The two PINs don't match."); p2.focus(); return; }
         ok.disabled = true; msg.textContent = "";
         const r = await api("profilo", { id, nome: nm.value, pin: p1.value });
-        if (r && r.ok) { pa.classList.add("hidden"); await load(); toast(L(`Ciao ${r.nome}! Ricorda il tuo PIN.`, `Hi ${r.nome}! Remember your PIN.`)); return; }
+        if (r && r.ok) { await completaAccesso(); toast(L(`Ciao ${r.nome}! Ricorda il tuo PIN.`, `Hi ${r.nome}! Remember your PIN.`)); return; }
         msg.textContent = (r && r.errore) || L("Non riuscito", "Failed"); ok.disabled = false;
       };
       ok.onclick = salva;
       for (const i of [nm, p1, p2]) i.onkeydown = (e) => { if (e.key === "Enter") salva(); };
       const gia = el("button", "lnk", L("Ho già un profilo", "I already have a profile")); gia.type = "button"; gia.onclick = esistente;
-      kids.push(riga, pins, msg, ok, gia);
+      const ospite = el("button", "lnk", L("Continua come ospite", "Continue as a guest")); ospite.type = "button"; ospite.onclick = chiudiAccesso;
+      kids.push(riga, pins, msg, ok, gia, ospite);
       if (U.io && U.io.googleAttivo) { const gg = el("button", "lnk", L("‹ Entra con Google", "‹ Sign in with Google")); gg.type = "button"; gg.onclick = vaiGoogle; kids.push(gg); }
       c.replaceChildren(...kids);
       setTimeout(() => nm.focus(), 50);
@@ -234,7 +267,7 @@
       const salva = async () => {
         ok.disabled = true; msg.textContent = "";
         const r = await api("nome", { id, nome: nm.value });
-        if (r && r.ok) { pa.classList.add("hidden"); await load(); toast(L(`Ciao ${r.nome}!`, `Hi ${r.nome}!`)); return; }
+        if (r && r.ok) { await completaAccesso(); toast(L(`Ciao ${r.nome}!`, `Hi ${r.nome}!`)); return; }
         msg.textContent = (r && r.errore) || L("Non riuscito", "Failed"); ok.disabled = false;
       };
       ok.onclick = salva; nm.onkeydown = (e) => { if (e.key === "Enter") salva(); };
@@ -252,6 +285,24 @@
     };
     pa.mostra = () => { if (U.io && U.io.google && !U.io.scelto) soloNome(); else if (U.io && U.io.googleAttivo) inizio(); else nuovo(); };
     pa.mostra();
+  }
+
+  // Andrea 23/11: stessa conferma per le spese rapide e per i salvataggi.
+  function conferma(titolo, testo, azione) {
+    if (document.getElementById("confermaAlea")) return Promise.resolve(false);
+    const d = el("dialog", "scheda-azione");
+    d.id = "confermaAlea"; d.setAttribute("aria-labelledby", "confermaAleaTitolo");
+    const h = el("h2", null, titolo); h.id = "confermaAleaTitolo";
+    const p = el("p", "info", testo), r = el("div", "corpo");
+    const annulla = el("button", null, L("Annulla", "Cancel")), ok = el("button", "principale", azione);
+    annulla.type = ok.type = "button"; annulla.autofocus = true;
+    annulla.onclick = () => d.close("no"); ok.onclick = () => d.close("si");
+    r.append(annulla, ok); d.append(h, p, r);
+    document.body.append(d);
+    return new Promise((res) => {
+      d.addEventListener("close", () => { d.remove(); res(d.returnValue === "si"); }, { once: true });
+      d.showModal();
+    });
   }
 
   function toast(t) {
@@ -444,7 +495,8 @@
     ritornoGoogle();
     load();
     setInterval(() => { if (!document.hidden) load(); }, 5 * 60 * 1000);
-    document.addEventListener("visibilitychange", () => { if (!document.hidden && U.io) load(); });
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
+    window.addEventListener("online", () => load());
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", avvia); else avvia();
 })();

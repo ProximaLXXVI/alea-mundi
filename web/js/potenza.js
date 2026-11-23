@@ -68,6 +68,7 @@
     preload().then(() => M.rebuild());
     $("#setup").classList.add("hidden"); $("#fine").classList.add("hidden");
     for (const x of ["#hud", "#bPronto", "#potList", "#carte"]) $(x).hidden = false;
+    listaCapitali.hidden = true; hCapitali.setAttribute("aria-expanded", "false");
     nuovoTurno();
     M.focus([s.pl[ME].casa, ...mondo.adj[s.pl[ME].casa]], 1200, { top: 90, bottom: 140, maxZoom: 6 });
   }
@@ -80,6 +81,7 @@
     piano = { metti: {}, ordini: [], carte: [] };
     sel = null; carta = null;
     $("#hTurno").textContent = s.modo === "rapida" ? L(`TURNO ${s.turno}/${s.turni}`, `TURN ${s.turno}/${s.turni}`) : L(`TURNO ${s.turno}`, `TURN ${s.turno}`);
+    if (s.modo === "capitali") $("#hTurno").textContent = L(`TURNO ${s.turno}/${s.turni}`, `TURN ${s.turno}/${s.turni}`);
     const sec = cfgTempo;
     clearInterval(timer);
     if (sec) {
@@ -106,6 +108,7 @@
   const disp = (id) => s.tr[id] + extra(id) - 1 - usciti(id);
 
   function render() {
+    renderCapitali();
     $("#hRinf").textContent = `+${rinfTot() - rinfUsati()}`;
     $("#hRinf").classList.toggle("todo", rinfTot() - rinfUsati() > 0);
     $("#hEnN").textContent = String(enLibera());
@@ -122,6 +125,24 @@
       row.append(sw, f, el("span", "pn", p.nome), (() => { const t = el("span", "pt mono"); if (p.fuori) t.append(ICO("teschio")); else t.textContent = `${r.terr} · ${r.truppe}`; return t; })());
       row.title = L(`${r.terr} territori su ${tot}, ${r.truppe} truppe`, `${r.terr} of ${tot} territories, ${r.truppe} troops`);
       box.append(row);
+    }
+  }
+  const hCapitali = $("#hCapitali"), listaCapitali = $("#listaCapitali");
+  hCapitali.onclick = () => {
+    listaCapitali.hidden = !listaCapitali.hidden;
+    hCapitali.setAttribute("aria-expanded", String(!listaCapitali.hidden));
+  };
+  function renderCapitali() {
+    hCapitali.hidden = s.modo !== "capitali";
+    if (hCapitali.hidden) { listaCapitali.hidden = true; return; }
+    const n = s.pl.filter((p) => s.own[p.casa] === ME).length;
+    hCapitali.textContent = L(`Capitali ${n}/2`, `Capitals ${n}/2`);
+    listaCapitali.replaceChildren(el("p", "prow", L("Mantieni due capitali per un turno intero. Al turno 18 contano prima le capitali, poi i territori.", "Hold two capitals for a full turn. At turn 18, capitals count first, then territories.")));
+    for (const p of s.pl) {
+      const b = el("button", "prow", `${NT(p.casa)} · ${s.pl[s.own[p.casa]]?.nome || L("Neutrale", "Neutral")}`);
+      b.type = "button";
+      b.onclick = () => { M.focus([p.casa], 650, { maxZoom: 4 }); };
+      listaCapitali.append(b);
     }
   }
   function renderCarte() {
@@ -289,7 +310,7 @@
   function fine() {
     clearInterval(timer);
     const c = POT.classifica(s), w = s.pl[s.fine.p], tot = Object.keys(s.own).length;
-    const perche = { maggioranza: L("ha conquistato la maggioranza del mondo", "has conquered most of the world"), tempo: L("ha più territori allo scadere", "holds the most territories at the end"), eliminazione: L("ha eliminato tutte le altre potenze", "has eliminated every other power") }[s.fine.perche] || "";
+    const perche = { capitali: L("ha difeso due capitali per un turno intero", "held two capitals for a full turn"), tempoCapitali: L("vince allo scadere per capitali e territori", "wins on capitals and territory at the turn limit"), maggioranza: L("ha conquistato la maggioranza del mondo", "has conquered most of the world"), tempo: L("ha più territori allo scadere", "holds the most territories at the end"), eliminazione: L("ha eliminato tutte le altre potenze", "has eliminated every other power") }[s.fine.perche] || "";
     $("#fK").textContent = s.fine.p === ME ? L("VITTORIA", "VICTORY") : L("FINE DELLA PARTITA", "GAME OVER");
     $("#fH").textContent = `${w.nome} ${perche}`;
     const ol = $("#fRank"); ol.replaceChildren();
@@ -410,7 +431,7 @@
     render();
   }
   $("#bRivincita").onclick = () => { if (ultimaCfg) avvia({ ...ultimaCfg, seed: Math.floor(Math.random() * 2 ** 31) }); };
-  $("#bNuova").onclick = () => { $("#fine").classList.add("hidden"); $("#setup").classList.remove("hidden"); for (const x of ["#hud", "#bPronto", "#potList", "#carte", "#selBox"]) $(x).hidden = true; hint(""); };
+  $("#bNuova").onclick = () => { $("#fine").classList.add("hidden"); $("#setup").classList.remove("hidden"); for (const x of ["#hud", "#bPronto", "#potList", "#listaCapitali", "#carte", "#selBox"]) $(x).hidden = true; hint(""); };
   $("#bPronto").onclick = () => { if (anim) { skip = true; return; } pronto(); };
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") { carta = null; sel = null; if (s) { hint(primoAiuto()); render(); } }
@@ -426,6 +447,7 @@
     set("#lNome", "Name of your power"); set("#lBand", "Flag"); set("#lUpl", "Upload your flag"); set("#lCasa", "Starting country"); set("#lBot", "Opponents (bots)");
     set("#lModo", "Game"); set("#lTempo", "Time per turn"); set("#bInizia", "Start the game"); set("#bIndietro", "Back to the menu"); set("#bCasa", "Menu");
     set("#sNote", "For now against bots, on your device. Coming soon: rooms with friends."); set("#bRivincita", "Rematch"); set("#bNuova", "New power"); set("#bPronto", "Ready ▶");
+    $("#fModo").options[2].text = "Capitals: capture two and hold them for a turn";
     $("#fModo").options[0].text = "Quick: 10 turns or majority"; $("#fModo").options[1].text = "Classic: two thirds of the world or elimination";
     $("#fTempo").options[0].text = "60 seconds"; $("#fTempo").options[1].text = "90 seconds"; $("#fTempo").options[2].text = "No limit";
     $("#fNome").placeholder = "Empire of Atlantis";

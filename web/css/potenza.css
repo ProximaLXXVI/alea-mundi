@@ -5,6 +5,10 @@
 .pot .logo { text-decoration: none; }
 .pot .sub { font-size: 11px; letter-spacing: 0.18em; color: var(--muted); }
 .hud { display: flex; gap: 14px; align-items: center; margin-left: auto; font-size: 14px; background: var(--panel); border: 1px solid var(--panel-line); border-radius: 99px; padding: 7px 16px; }
+#hCapitali { font: inherit; color: var(--accent); background: transparent; border: 1px solid var(--panel-line); border-radius: 12px; padding: 4px 8px; cursor: pointer; white-space: nowrap; }
+#listaCapitali { z-index: 4; max-height: 48vh; overflow: auto; }
+#listaCapitali p { margin: 0; }
+#listaCapitali button { color: inherit; background: var(--panel); border: 1px solid var(--panel-line); text-align: left; cursor: pointer; }
 .hud .tim { color: var(--accent); min-width: 2ch; text-align: right; }
 .hud .tim.poco { color: var(--danger); }
 .hud #hRinf.todo { color: var(--win); }

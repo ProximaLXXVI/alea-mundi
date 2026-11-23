@@ -52,6 +52,7 @@
       }
       if (!G.state.over) {
         const eventi = G.endRound();
+        opt?.dopoTurno?.();
         passi.push({ k: "fineRound", round: G.state.round - 1, eventi, patch: differenza() });
       }
     }
@@ -81,6 +82,7 @@
       passi.push({ ...passo, patch: differenza() });
       return passo.out;
     }
+    if (G.state.over) opt?.dopoTurno?.();
     // cambi dopo l'ultimo passo (fine della partita: contatori) dentro l'ultimo passo, così lo stato finale si ricostruisce
     if (passi.length && Object.keys(P.diff(base, G.state)).length) passi[passi.length - 1].patch = P.diff(base0, G.state);
     const ov = G.state.over;

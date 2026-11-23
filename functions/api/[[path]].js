@@ -52,14 +52,13 @@ const influenza = (DB, id, n) => (n > 0 && id ? DB.prepare("UPDATE giocatori SET
 const ADOZ = { DIVIDENDO: 15, CAMBIO: 6 * 3600e3, MISSIONI: [
   { k: "conquiste", premio: 150, it: "Il tuo impero conquista 3 territori nelle ultime 24 ore", en: "Your empire conquers 3 territories in the last 24 hours" },
   { k: "resisti", premio: 100, it: "Nessun territorio perso negli ultimi 12 turni (6 ore)", en: "No territory lost in the last 12 turns (6 hours)" },
-  { k: "potenza", premio: 100, it: "Il tuo impero è tra le prime 10 potenze", en: "Your empire is among the top 10 powers" },
 ] };
 const numEp = (id) => { const m = /E(\d+)$/.exec(id || ""); return m ? +m[1] : 0; };
 // dividendo e missioni del paese adottato: si incassano quando lo spettatore torna (una missione una volta al giorno)
 async function adozione(DB, g, u) {
   if (!g || !g.paese || !u || !u.mappa) return null;
   const o = u.mappa[g.paese];
-  if (o == null) return { paese: g.paese, sparito: true };
+  if (o == null) return { paese: g.paese, sparito: true, confine: await missioneConfine(DB, g, u, o) };
   const cr = u.crescite || {}, eps = Object.keys(cr).sort((a, b) => numEp(a) - numEp(b));
   let div = 0;
   for (const e of eps) if (numEp(e) > numEp(g.incassato)) div += Math.max(0, cr[e][o] || 0) * ADOZ.DIVIDENDO;
@@ -67,8 +66,7 @@ async function adozione(DB, g, u) {
   const ult = eps.slice(-48), ult12 = eps.slice(-12);
   const conq = ult.reduce((a, e) => a + Math.max(0, cr[e][o] || 0), 0);
   const perse = ult12.some((e) => (cr[e][o] || 0) < 0);
-  const rank = Object.entries(u.quote || {}).sort((a, b) => b[1].t - a[1].t).findIndex(([k]) => k === String(o));
-  const stato = { conquiste: [Math.min(3, conq), 3], resisti: [ult12.length >= 12 && !perse ? 1 : 0, 1], potenza: [rank >= 0 && rank < 10 ? 1 : 0, 1] };
+  const stato = { conquiste: [Math.min(3, conq), 3], resisti: [ult12.length >= 12 && !perse ? 1 : 0, 1] };
   let m = {}; try { m = JSON.parse(g.missioni || "{}"); } catch (e) { m = {}; }
   if (m.g !== oggi()) m = { g: oggi(), f: [] };
   let premio = 0; const nuove = [];
@@ -79,6 +77,7 @@ async function adozione(DB, g, u) {
   if (fatto && nuove.length) await influenza(DB, g.id, nuove.length * INFL.MISSIONE);
   const sost = await DB.prepare("SELECT COUNT(*) AS c FROM giocatori WHERE paese = ?").bind(g.paese).first();
   return { paese: g.paese, o, dividendo: fatto ? div : 0, premio: fatto ? premio : 0, nuove: fatto ? nuove : [], sostenitori: sost.c,
+    confine: await missioneConfine(DB, g, u, o),
     missioni: ADOZ.MISSIONI.map((x) => ({ k: x.k, it: x.it, en: x.en, premio: x.premio, fatta: m.f.includes(x.k), prog: stato[x.k] })) };
 }
 const ACC = { COSTO: 300, MIN_TURNO: 8 * 60e3, PAUSA: 10 * 60e3 };
@@ -88,6 +87,27 @@ const json = (v, status = 200) => new Response(JSON.stringify(v), { status, head
 const sha = async (s) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, "0")).join("");
 // soprannome anonimo dal codice (niente nomi scritti dagli utenti: niente da moderare)
 const NOMI = ["Stratega", "Cartografo", "Ammiraglio", "Console", "Ambasciatore", "Granduca", "Tribuno", "Viceré", "Pretore", "Navigatore"];
+// Andrea 23/11: la missione richiede un sostegno effettivo e paga una sola volta.
+async function missioneConfine(DB, g, u, o) {
+  const m = await DB.prepare("SELECT n, a, stato, missione, missione_esito FROM interventi WHERE id = ? AND missione IS NOT NULL ORDER BY n DESC LIMIT 1").bind(g.id).first();
+  if (m && m.stato !== "scartato" && !m.missione_esito) {
+    const esito = u.esitiDifese?.[m.n];
+    if (esito === "riuscita" || esito === "fallita") {
+      await DB.batch([
+        DB.prepare("UPDATE interventi SET missione_esito = ? WHERE n = ? AND missione_esito IS NULL").bind(esito, m.n),
+        DB.prepare("UPDATE giocatori SET punti = punti + ?, influenza = influenza + ? WHERE id = ? AND changes() = 1")
+          .bind(esito === "riuscita" ? INT.PREMIO_CONFINE : 0, esito === "riuscita" ? INFL.MISSIONE : 0, g.id),
+      ]);
+      m.missione_esito = esito;
+    }
+  }
+  if (m && (m.missione === oggi() || (!m.missione_esito && m.stato !== "scartato"))) {
+    return { a: m.a, stato: m.missione_esito || m.stato };
+  }
+  const a = o == null ? null : u.confini?.[o];
+  return a && u.mappa?.[a] === o ? { a, stato: "da_fare", premio: INT.PREMIO_CONFINE } : null;
+}
+
 const nick = (id) => `${NOMI[parseInt(id.slice(0, 4), 16) % NOMI.length]} ${parseInt(id.slice(4, 8), 16) % 9000 + 1000}`;
 // nome mostrato: quello scelto dallo spettatore, altrimenti il soprannome dal codice
 const nomeDi = (id, nome) => nome || nick(id);
@@ -194,10 +214,18 @@ async function schema(DB) {
   // passaggi a Google in corso (state, 10 minuti) e biglietti di ritorno (una sola volta)
   await DB.prepare("CREATE TABLE IF NOT EXISTS oauth (k TEXT PRIMARY KEY, id TEXT NOT NULL, tipo TEXT NOT NULL, creato INTEGER NOT NULL)").run();
   // 18/11: chi lancia (territorio scelto dallo spettatore) per missili e testate
+  const { results: colP } = await DB.prepare("PRAGMA table_info(pronostici)").all();
+  if (!colP.some((x) => x.name === "candidati")) {
+    try { await DB.prepare("ALTER TABLE pronostici ADD COLUMN candidati TEXT").run(); }
+    catch (err) {
+      const { results } = await DB.prepare("PRAGMA table_info(pronostici)").all();
+      if (!results.some((x) => x.name === "candidati")) throw err;
+    }
+  }
   const { results: colI } = await DB.prepare("PRAGMA table_info(interventi)").all();
   if (!(colI || []).some((x) => x.name === "piano")) await DB.prepare("ALTER TABLE interventi ADD COLUMN piano INTEGER").run(); // 23/11: azioni di un piano
   // Andrea 23/11: esito e scheda delle mosse del volo anche sui database già in uso.
-  for (const colonna of ["esito", "volo", "c"]) {
+  for (const colonna of ["esito", "volo", "c", "missione", "missione_esito"]) {
     if ((colI || []).some((x) => x.name === colonna)) continue;
     try { await DB.prepare(`ALTER TABLE interventi ADD COLUMN ${colonna} TEXT`).run(); }
     catch (err) {
@@ -366,7 +394,8 @@ async function valuta(ctx, g, u) {
   const m = /^S(\d+)E(\d+)$/.exec(p.ep || ""), dopoId = m ? `S${m[1]}E${String(+m[2] + 1).padStart(3, "0")}` : null;
   const cr = u.crescite && dopoId && u.crescite[dopoId] ? u.crescite[dopoId] : dopo(p.ep, u) ? u.crescita : null;
   if (!cr) return null;
-  const best = Math.max(0, ...Object.values(cr)), gn = cr[p.o] || 0;
+  const scelte = p.candidati ? JSON.parse(p.candidati) : null;
+  const best = Math.max(0, ...(scelte ? scelte.map((o) => cr[o] || 0) : Object.values(cr))), gn = cr[p.o] || 0;
   const giusto = gn > 0 && gn === best, pt = giusto ? PRON.GIUSTO + PRON.SERIE * Math.min(PRON.SERIE_MAX, g.serie || 0) : gn > 0 ? PRON.CRESCIUTO : 0;
   const ok = await DB.prepare("UPDATE pronostici SET esito = ? WHERE id = ? AND ep = ? AND esito IS NULL").bind(pt, g.id, p.ep).run();
   if (!ok.meta || !ok.meta.changes) return null; // già valutato da un'altra richiesta
@@ -410,8 +439,8 @@ export async function onRequest(ctx) {
     if (request.method === "GET" && via === "coda") {
       await segnaEseguiti(DB, await ultimo(ctx));
       // con il nome di chi agisce: le reazioni dei paesi lo citano (Andrea 23/11)
-      const { results } = await DB.prepare("SELECT i.n, i.tipo, i.a, i.b, i.c, i.piano, i.volo, i.id, g.nome FROM interventi i LEFT JOIN giocatori g ON g.id = i.id WHERE i.stato = 'coda' ORDER BY (i.volo IS NULL), (i.piano IS NULL), i.n LIMIT 40").all();
-      return json({ coda: results.map((x) => (x.piano == null ? { n: x.n, tipo: x.tipo, a: x.a, b: x.b, ...(x.c ? { c: x.c } : {}), nome: nomeDi(x.id, x.nome), ...(x.volo ? { volo: JSON.parse(x.volo) } : {}) } : { n: x.n, tipo: x.tipo, a: x.a, b: x.b, piano: x.piano })) });
+      const { results } = await DB.prepare("SELECT i.n, i.tipo, i.a, i.b, i.c, i.piano, i.volo, i.missione, i.id, g.nome FROM interventi i LEFT JOIN giocatori g ON g.id = i.id WHERE i.stato = 'coda' ORDER BY (i.volo IS NULL), (i.piano IS NULL), i.n LIMIT 40").all();
+      return json({ coda: results.map((x) => (x.piano == null ? { n: x.n, tipo: x.tipo, a: x.a, b: x.b, ...(x.c ? { c: x.c } : {}), ...(x.missione ? { missione: true } : {}), nome: nomeDi(x.id, x.nome), ...(x.volo ? { volo: JSON.parse(x.volo) } : {}) } : { n: x.n, tipo: x.tipo, a: x.a, b: x.b, piano: x.piano })) });
     }
     if (request.method === "GET" && via === "classifica") {
       const { results } = await DB.prepare("SELECT id, nome, punti, giuste, influenza FROM giocatori ORDER BY influenza DESC, punti DESC LIMIT 20").all();
@@ -438,7 +467,7 @@ export async function onRequest(ctx) {
       const adoz = await adozione(DB, await giocatore(ctx, id, false), u);
       const me = await giocatore(ctx, id, false);
       const att = u ? await DB.prepare("SELECT o, n FROM pronostici WHERE id = ? AND ep = ?").bind(id, u.id).first() : null;
-      const { results: miei } = await DB.prepare("SELECT n, tipo, a, b, stato, esito, json_extract(volo, '$.id') AS volo FROM interventi WHERE id = ? ORDER BY n DESC LIMIT 5").bind(id).all();
+      const { results: miei } = await DB.prepare("SELECT n, tipo, a, b, c, stato, esito, json_extract(volo, '$.id') AS volo FROM interventi WHERE id = ? ORDER BY n DESC LIMIT 5").bind(id).all();
       const coda = await DB.prepare("SELECT COUNT(*) AS c FROM interventi WHERE stato = 'coda'").first();
       const sc = u ? await DB.prepare("SELECT o, n, posta, quota, stagione FROM scommesse WHERE id = ? AND stagione = ? AND esito IS NULL").bind(id, u.stagione).first() : null;
       const sopra = await DB.prepare("SELECT COUNT(*) AS c FROM giocatori WHERE influenza > ? OR (influenza = ? AND punti > ?)").bind(me.influenza || 0, me.influenza || 0, me.punti).first();
@@ -591,11 +620,34 @@ export async function onRequest(ctx) {
       const g = await giocatore(ctx, b.id, false), u = await ultimo(ctx);
       if (!g || !u) return json({ errore: "giocatore o episodio sconosciuto" }, 400);
       if (via === "pronostico") {
+        if (b.ep && b.ep !== u.id) return json({ errore: "è iniziato un nuovo turno, aggiorna i candidati" }, 409);
         if (!/^[A-Za-z0-9_-]{1,12}$/.test(String(b.o || ""))) return json({ errore: "impero non valido" }, 400);
-        await DB.prepare("INSERT INTO pronostici (id, ep, o, n) VALUES (?, ?, ?, ?) ON CONFLICT (id, ep) DO UPDATE SET o = excluded.o, n = excluded.n WHERE esito IS NULL").bind(b.id, u.id, b.o, String(b.n || "").slice(0, 120)).run();
+        const candidati = INT.candidatiPronostico(u), scelto = candidati.find((x) => x.o === b.o);
+        if (!scelto) return json({ errore: "scegli uno dei candidati del turno" }, 400);
+        await DB.prepare("INSERT INTO pronostici (id, ep, o, n, candidati) VALUES (?, ?, ?, ?, ?) ON CONFLICT (id, ep) DO UPDATE SET o = excluded.o, n = excluded.n, candidati = excluded.candidati WHERE esito IS NULL")
+          .bind(b.id, u.id, scelto.o, scelto.n, JSON.stringify(candidati.map((x) => x.o))).run();
         return json({ ok: true });
       }
       const T = Object.hasOwn(INT.TIPI, b.tipo) ? INT.TIPI[b.tipo] : null, terr = /^[A-Za-z0-9_-]{1,12}$/;
+      if (b.missione === true) {
+        const o = g.paese && u.mappa?.[g.paese], a = o && u.confini?.[o];
+        if (b.tipo !== "sostegno" || !u.live || u.stagioneFinita || !a || b.a !== a || u.mappa[a] !== o)
+          return json({ errore: "il confine non è più disponibile", codice: "confine" }, 400);
+        const giorno = oggi();
+        const [esito] = await DB.batch([
+          DB.prepare(`INSERT INTO interventi (id, ep, tipo, a, b, stato, creato, missione)
+            SELECT ?, ?, 'sostegno', ?, ?, 'coda', ?, ? FROM giocatori WHERE id = ? AND punti >= ?
+            AND NOT EXISTS (SELECT 1 FROM interventi WHERE id = ? AND missione IS NOT NULL
+              AND (missione = ? OR (missione_esito IS NULL AND stato <> 'scartato')))
+            AND (SELECT COUNT(*) FROM interventi WHERE id = ? AND stato = 'coda' AND piano IS NULL) < ?
+            AND (SELECT COUNT(*) FROM interventi WHERE stato = 'coda') < ?`)
+            .bind(b.id, u.id, a, o, new Date().toISOString(), giorno, b.id, T.costo,
+              b.id, giorno, b.id, INT.MAX_GIOCATORE, INT.MAX_EPISODIO * 2),
+          DB.prepare("UPDATE giocatori SET punti = punti - ? WHERE id = ? AND changes() = 1").bind(T.costo, b.id),
+        ]);
+        if (!esito.meta?.changes) return json({ errore: "missione già avviata, punti insufficienti o coda piena", codice: "coda" }, 409);
+        return json({ ok: true });
+      }
       if (T?.volo) {
         const v = (Array.isArray(u.viaggi) ? u.viaggi : []).find((x) => x && INT.idVolo(x) === b.volo && Array.isArray(x.alternative));
         if (!u.live || u.stagioneFinita || !v || !(Date.now() < Math.min(Date.parse(v.arriva), Date.parse(u.prossimo) || Infinity))) return json({ errore: "volo chiuso", codice: "volo_chiuso" }, 400);

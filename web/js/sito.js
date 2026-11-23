@@ -658,6 +658,7 @@
   // Gioca tu, tra un round e l'altro: barra con il round successivo
   function freeBar() {
     if (!libera || playing) return;
+    if (libera.scenario) { scenarioBar(); return; }
     const R = G.state.over ? 1 : G.state.round;
     stepBar(L(`La tua partita · stagione ${libera.stagione}`, `Your game · season ${libera.stagione}`), L("Esplora la mappa quanto vuoi", "Explore the map as long as you like"),
       G.state.over ? L("▶ Nuovo mondo", "▶ New world") : L(`▶ Gioca il round ${R}`, `▶ Play round ${R}`), () => { stepHide(); freeNext(); });
@@ -806,6 +807,7 @@
     M.setFight(null); G.buildAdj(); M.rebuild();
     updateBoard(); setMeta(); setProgress(ep.passi.length); setPauseBtn();
     M.home(800);
+    if (libera?.scenario) { freeBar(); return; }
     const bo = bollettino();
     if (bo) await showBollettino(bo);
     showSummary();
@@ -873,6 +875,7 @@
     $("#fResume").onclick = () => freeStart("resume");
     $("#fCont").onclick = () => freeStart("cont");
     $("#fNew").onclick = () => freeStart("new");
+    $("#fScenario").onclick = () => freeStart("scenario");
     $("#bFreeNext").onclick = () => { $("#summary").classList.add("hidden"); freeNext(); };
     $("#bLive").onclick = () => location.reload();
     // barra laterale: clic sulla linguetta apre il pannello, di nuovo clic lo chiude; N apre/chiude (come in Blender)
@@ -920,7 +923,7 @@
   }
   // per la nuova interfaccia (web/js/ui.js): bersagli degli interventi, modalità libera, pannelli del menu
   window.GD_SITO = { bersagli: (t) => bersagli(t), libera: () => libera, openPane: (id) => openPane(id), pane: () => openPaneId, L,
-    openScheda: (o) => openScheda(o),
+    openScheda: (o) => openScheda(o), inquadra: (ids) => M.focus(ids, 650, { maxZoom: 6 }),
     // bandierina sul globo puntata col mouse: scheda senza girare il globo (non durante la mira o lo scontro)
     schedaFerma: (id) => { if (mira || (playing && !waiting)) return; const o = id && G.state.owner[id]; if (o != null && o !== schedaO) openScheda(o, id, { fermo: true }); }, playing: () => playing, stagione: () => ep && ep.stagione, T: (s) => T(s), guarda: () => { $("#intro").classList.add("hidden"); $("#summary").classList.add("hidden"); play(); }, diretta: () => !!dir, mese: () => meseMondo(), mira: (fn) => { mira = fn || null; }, inMira: () => !!mira };
   let mira = null; // Agisci (web/js/ui.js): il prossimo tocco sulla mappa sceglie il bersaglio invece di aprire la scheda
@@ -1321,7 +1324,7 @@
   function pronostico() {
     const box = $("#pron");
     if (libera || !ep || ep.fine) { box.classList.add("hidden"); return; }
-    if (io && io.ep === ep.id) return pronServer();
+    if (ultimo?.id === ep.id && INTV.candidatiPronostico(ultimo).length) return pronServer();
     const P0 = pronGet(), es = $("#pronEsito");
     es.classList.add("hidden"); es.classList.remove("ok");
     P0.punti = P0.punti || 0; P0.giuste = P0.giuste || 0; P0.serie = P0.serie || 0;
@@ -1359,7 +1362,7 @@
   }
   // pronostici sull'archivio (punti validi per la classifica e per gli interventi): esito calcolato dal server
   function pronServer() {
-    const box = $("#pron"), es = $("#pronEsito"), x = io.esito;
+    const box = $("#pron"), es = $("#pronEsito"), x = UT?.io?.esito;
     es.classList.add("hidden"); es.classList.remove("ok");
     if (x) {
       const nm = EN ? EN.nome(x.n) : x.n, gs = (x.crescita > 0 ? "+" : "") + x.crescita;
@@ -1369,14 +1372,19 @@
       es.classList.toggle("ok", !!x.giusto); es.classList.remove("hidden");
     }
     const opt = $("#pronOpt"); opt.replaceChildren();
-    const cur = io.attesa ? io.attesa.o : null;
-    const punti = () => { $("#pronPunti").textContent = L(`${io.nome} · ${io.punti} punti · pronostici giusti: ${io.giuste}${io.serie > 1 ? ` · serie: ${io.serie}` : ""}${io.attesa ? ` · scelta: ${G.name(io.attesa.o)}` : ""}`, `${io.nome} · ${io.punti} points · correct: ${io.giuste}${io.serie > 1 ? ` · streak: ${io.serie}` : ""}${io.attesa ? ` · pick: ${G.name(io.attesa.o)}` : ""}`); };
-    for (const r of G.ranking("count").slice(0, 5)) {
-      const b = el("button"); b.type = "button"; b.append(flagImg(r.o), G.name(r.o)); b.setAttribute("aria-pressed", String(r.o === cur));
-      b.onclick = async () => {
-        const res = await api("pronostico", { id: myId, o: r.o, n: nameIt(r.o) });
-        if (res && res.ok) { io.attesa = { o: r.o, n: nameIt(r.o) }; for (const y of opt.children) y.setAttribute("aria-pressed", String(y === b)); punti(); }
-      };
+    const cur = UT?.io?.attesa?.o;
+    const punti = () => {
+      const io = UT?.io;
+      if (!UT?.pronto()) { $("#pronPunti").textContent = L("Scegli tra i candidati del prossimo turno.", "Choose from the candidates for the next turn."); return; }
+      $("#pronPunti").textContent = L(`${io.nome} · ${io.punti} punti · pronostici giusti: ${io.giuste}${io.serie > 1 ? ` · serie: ${io.serie}` : ""}${io.attesa ? ` · scelta: ${G.name(io.attesa.o)}` : ""}`, `${io.nome} · ${io.punti} points · correct: ${io.giuste}${io.serie > 1 ? ` · streak: ${io.serie}` : ""}${io.attesa ? ` · pick: ${G.name(io.attesa.o)}` : ""}`); };
+    const atteso = ultimo.id;
+    for (const r of INTV.candidatiPronostico(ultimo)) {
+      const b = el("button"); b.type = "button"; b.append(flagImg(r.o), EN ? EN.nome(r.n) : r.n); b.setAttribute("aria-pressed", String(r.o === cur));
+      b.onclick = () => UT?.richiedi(async () => {
+        const res = await api("pronostico", { id: myId, o: r.o, ep: atteso });
+        if (res?.ok && UT.io) { UT.io.attesa = { o: r.o, n: r.n }; for (const y of opt.children) y.setAttribute("aria-pressed", String(y === b)); punti(); }
+        else UT.toast(L("Pronostico non salvato. Riprova.", "Prediction could not be saved. Try again."));
+      });
       opt.append(b);
     }
     punti();
@@ -1556,8 +1564,11 @@
     const upd = () => { const p = Math.floor(+posta.value || 0), q = Q[sel.value] ? Q[sel.value].q : 1; ok.textContent = L(`Scommetti ${p} punti (vincita ${Math.round(p * q)})`, `Bet ${p} points (pays ${Math.round(p * q)})`); ok.disabled = !(p >= pMin && p <= pMax && p <= io.punti); };
     posta.oninput = upd; upd();
     ok.onclick = async () => {
+      const o = sel.value, punti = Math.floor(+posta.value);
+      if (!await window.AM_UTENTE.conferma(L("Conferma la scommessa", "Confirm your bet"),
+        L(`Punti impegnati fino alla fine della stagione: ${punti}.`, `Points held until the season ends: ${punti}.`), L("Scommetti", "Place bet"))) return;
       ok.disabled = true;
-      const r = await api("scommessa", { id: myId, o: sel.value, posta: Math.floor(+posta.value) });
+      const r = await api("scommessa", { id: myId, o, posta: punti });
       if (r && r.ok) { scO = null; await spRender(true); return; }
       msg.textContent = L("Non riuscito: ", "Failed: ") + ((r && r.errore) || ""); ok.disabled = false;
     };
@@ -1634,6 +1645,7 @@
     if (!$("#mioBox").classList.contains("hidden")) mioMissioni();
   });
   async function mioSet(v) {
+    if (!libera && !window.AM_UTENTE?.pronto()) { window.AM_UTENTE?.richiedi(() => mioSet(v)); return; }
     if ((v || null) !== mio && !(await mioServer(v))) return;
     mio = v || null;
     try { if (mio) localStorage.setItem("alea.mio", mio); else localStorage.removeItem("alea.mio"); } catch (e) { /* senza memoria */ }
@@ -1670,7 +1682,10 @@
 
   // ---------- modalità libera ----------
   function freeLoad() { try { const s = JSON.parse(localStorage.getItem(FREE_KEY)); return s && s.state && s.state.owner ? s : null; } catch (e) { return null; } }
-  function freeSave() { try { localStorage.setItem(FREE_KEY, JSON.stringify({ stagione: libera.stagione, episodio: libera.episodio, state: G.state })); } catch (e) { /* memoria piena o bloccata: si gioca senza salvare */ } }
+  function freeSave() {
+    try { localStorage.setItem(FREE_KEY, JSON.stringify({ stagione: libera.stagione, episodio: libera.episodio, state: G.state })); }
+    catch (e) { window.AM_UTENTE?.toast(L("Salvataggio non riuscito. Il gioco resta aperto.", "Could not save. Your game stays open.")); }
+  }
   function freeMenu() {
     const s = freeLoad();
     $("#fResume").classList.toggle("hidden", !s);
@@ -1681,6 +1696,14 @@
   }
   async function freeStart(kind) {
     if (playing) return;
+    if (kind !== "resume" && kind !== "scenario" && freeLoad()) {
+      const ok = await window.AM_UTENTE.conferma(
+        L("Sostituire la partita salvata?", "Replace your saved game?"),
+        L("La nuova partita prenderà il posto del salvataggio attuale.", "The new game will replace your current save."),
+        L("Sostituisci", "Replace")
+      );
+      if (!ok || playing) return;
+    }
     if (kind === "resume") {
       const s = freeLoad(); if (!s) return;
       libera = { stagione: s.stagione, episodio: s.episodio }; G.state = s.state;
@@ -1691,28 +1714,78 @@
       libera = { stagione: ep.stagione, episodio: 0 };
     } else {
       G.newGame("storia"); libera = { stagione: 1, episodio: 0 };
+      if (kind === "scenario") {
+        const a = "ITA", b = "FRA";
+        const x = G.state.owner[a], y = G.state.owner[b];
+        libera.scenario = { a, b, ultimo: "" };
+        freeCoda = [];
+        G.setRel(x, y, { t: "war", n: 0, s: {} });
+        setMode(false, true);
+      }
     }
     $("#freeBox").classList.add("hidden");
     $("#live").classList.remove("on"); $("#liveTxt").textContent = L("GIOCHI TU", "YOU PLAY");
     const b = el("button", "newep", L("Torna alla diretta", "Back to the live show")); b.type = "button"; b.onclick = () => location.reload();
     $("#next").replaceChildren(b); $("#next").classList.remove("hidden");
+    if (libera.scenario) {
+      G.buildAdj(); M.rebuild(); M.home(650); updateBoard();
+      $("#epMeta").textContent = L("Allenamento sul mondo intero", "Practice on the full world");
+      window.GD_ADESSO?.ridisegna();
+      freeBar();
+      return;
+    }
     await freeNext();
   }
+
+  function scenarioBar() {
+    const s = libera.scenario, finito = libera.episodio >= 3 || G.state.over;
+    const x = G.state.owner[s.a], y = G.state.owner[s.b];
+    const padre = $("#sbGo").parentElement;
+    $("#scenarioExtra")?.remove();
+    const azioni = el("div", "btns"); azioni.id = "scenarioExtra";
+    padre.append(azioni);
+    const esito = x === y ? L("Un solo impero controlla entrambi i territori.", "One empire controls both territories.")
+      : G.atWar(x, y) ? L("Italia e Francia sono ancora in guerra.", "Italy and France are still at war.")
+        : L("La guerra tra Italia e Francia si è fermata.", "The war between Italy and France has stopped.");
+    const gioca = (tipo) => {
+      if (playing) return;
+      azioni.remove(); stepHide();
+      freeCoda = tipo ? [{ n: 0, tipo, a: s.a, b: s.b, nome: L("Allenamento", "Practice") }] : [];
+      freeNext();
+    };
+    const pulsante = (testo, azione) => { const b = el("button", null, testo); b.type = "button"; b.onclick = azione; azioni.append(b); };
+    if (finito) {
+      stepBar(L("Allenamento completato", "Practice complete"), [s.ultimo, esito].filter(Boolean).join(" "), L("Riprova", "Play again"), () => { azioni.remove(); freeStart("scenario"); });
+      pulsante(L("Torna alla diretta", "Back to the live show"), () => location.reload());
+      return;
+    }
+    stepBar(L(`Allenamento · turno ${libera.episodio + 1}/3`, `Practice · turn ${libera.episodio + 1}/3`),
+      [s.ultimo || esito, L("Prova a sostenere l’Italia o a proporre una pace.", "Try supporting Italy or proposing peace.")].join(" "),
+      L("Proponi la pace", "Propose peace"), () => gioca("mediazione"));
+    pulsante(L("Sostieni l’Italia (+15% forza)", "Support Italy (+15% strength)"), () => gioca("sostegno"));
+    pulsante(L("Osserva un turno", "Watch a turn"), () => gioca());
+  }
+
   async function freeNext() {
     if (playing) return;
     stepHide(); $("#summary").classList.add("hidden");
     if (G.state.over) { G.newGame("storia"); libera.stagione++; libera.episodio = 0; } // stagione finita: mondo nuovo
     G.settings.showNames = "never"; window.GD_GENERA[ultimo && ultimo.live && window.GD_GENERA.regoleLive ? "regoleLive" : "regole"](G);
+    if (libera.scenario) G.settings.fightsPerRound = 1;
     G.buildAdj();
     $("#epMeta").textContent = L("I dadi rotolano…", "Rolling the dice…");
     await Promise.race([loadGeneratore(), new Promise((r) => setTimeout(r, 15000))]); // bandiere composte come nell'app
     await new Promise((r) => setTimeout(r, 30)); // lascia disegnare la pagina prima dei calcoli
     const cq = freeCoda; freeCoda = [];
     // un round per volta (Andrea 14/11; prima 5)
-    const g = window.GD_GENERA(G, P, 1, { pre: () => (INTV && cq.length ? INTV.applica(G, cq).eventi : []) });
+    const g = window.GD_GENERA(G, P, 1, { pre: () => {
+      const eventi = INTV && cq.length ? INTV.applica(G, cq).eventi : [];
+      if (libera.scenario) libera.scenario.ultimo = eventi[0] ? T(eventi[0].text) : L("Hai osservato il turno.", "You watched the turn.");
+      return eventi;
+    } });
     libera.episodio++;
     ep = { v: 1, id: "libera", stagione: libera.stagione, episodio: libera.episodio, at: new Date().toISOString(), round: g.round, inizio: g.inizio, passi: g.passi, fine: g.fine };
-    freeSave(); // G.state qui è la fine dei cinque round: si riparte da lì
+    if (!libera.scenario) freeSave();
     await preloadFlags(3000);
     play();
   }
@@ -1746,7 +1819,7 @@
     set("#trade .legend span:last-child", "value in billions per year · T shows/hides");
     set("#introK", "LOADING…"); set("#intro h1", "The world turns without you");
     set("#introP", "Wars, epidemics, alliances: something is always happening. Sit back and watch, or stick your nose in.");
-    set("#bWatch", "▶ Replay the last turn"); set("#bMap", "Enter the world"); set("#introA", "Everyone's world"); set("#introB", "On your own");
+    set("#bWatch", "▶ Replay the last turn"); set("#bMap", "Watch now"); set("#introA", "Everyone's world"); set("#introB", "On your own");
     set("#sumK", "END OF EPISODE"); set("#sumH", "How the world has changed");
     const h3 = document.querySelectorAll("#summary h3"); if (h3[0]) h3[0].textContent = "Most territories"; if (h3[1]) h3[1].textContent = "Key moments";
     set("#bExplore", "Explore the map"); set("#tabSpect", "Viewers"); set("#spH", "Viewers"); set("#pronH", "Your prediction"); set("#pronQ", "Who will gain the most territories in the next half hour?"); set("#bShare", "Share"); set("#mioK", "YOUR COUNTRY"); set("#mioH", "Follow a country"); set("#mioOk", "Follow this country"); set("#mioNo", "Close");
@@ -1756,7 +1829,7 @@
     set("#freeP", "You roll the dice: one round at a time, played right here on your device. The official game does not change.");
     attr("#bMode", "aria-label", "Step by step or automatic");
     set("#tabLead", "Leaders"); set("#ldH", "Leaders"); set("#ldA", "In power"); set("#ldB", "The most feared of the season"); attr("#stepBar", "aria-label", "Next step");
-    set("#fCont", "Start from today's world"); set("#fNew", "New world"); set("#fBack", "Cancel");
+    set("#fCont", "Start from today's world"); set("#fNew", "New world"); set("#fScenario", "Practice · 3 turns"); set("#fBack", "Cancel");
   }
   // ---------- schermata iniziale (Andrea 17/11): alla prima visita si presenta Alea Mundi, poi "Bentornato" e una frase
   // che incuriosisce, presa da quello che è successo davvero nel mondo (senza svelarlo: lo scopri entrando) ----------
@@ -1848,6 +1921,9 @@
     } catch (e) {
       $("#introK").textContent = L("SEGNALE ASSENTE", "NO SIGNAL");
       $("#introP").textContent = L("Non riesco a caricare l'ultimo episodio. Riprovo da solo tra un minuto.", "The latest episode could not be loaded. Retrying automatically in a minute.");
+      const r = $("#bMap");
+      r.textContent = L("Riprova", "Retry"); r.disabled = false; r.onclick = () => location.reload();
+      r.focus();
       setTimeout(() => location.reload(), 60000);
       return;
     }

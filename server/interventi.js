@@ -8,6 +8,34 @@
   const MOSSE_VOLO = { prudente: [1, 1, 1, 1, 1, 1], bilanciata: [0, 0, 0, 3, 3, 3], audace: [-1, -1, -1, -1, 5, 5] };
   const mosseVolo = (mosse) => Array.isArray(mosse) && mosse.length === 3 && mosse.every((m) => typeof m === "string" && Object.hasOwn(MOSSE_VOLO, m));
   const idVolo = (v) => [v.r, v.da, v.a].join(":");
+  // Andrea 23/11: i candidati sono uguali per tutti per tutto il turno.
+  function candidatiPronostico(u) {
+    return Object.entries(u?.quote || {}).sort(([a, x], [b, y]) => y.t - x.t || a.localeCompare(b))
+      .slice(0, 5).map(([o, q]) => ({ o, n: q.n || o }));
+  }
+  const PREMIO_CONFINE = 100;
+  function confiniDifesa(G) {
+    const mappa = Object.create(null);
+    for (const o of G.owners()) {
+      const b = G.capital(o);
+      const fronti = G.frontier(o).filter(([a, d]) => G.isLand(a, d) && G.atWar(o, G.state.owner[d]));
+      const scelto = fronti.find(([a]) => a !== b) || fronti[0];
+      if (scelto) mappa[o] = scelto[0];
+    }
+    return mappa;
+  }
+  function valutaDifese(G) {
+    const st = G.state, esiti = [];
+    if (!st.difeseSpettatori) return esiti;
+    st.difeseSpettatori = st.difeseSpettatori.filter((m) => {
+      const tenuto = st.owner[m.a] === m.o;
+      if (tenuto && st.round < m.fine && !st.over) return true;
+      esiti.push([m.n, tenuto && st.round >= m.fine ? "riuscita" : "fallita"]);
+      return false;
+    });
+    if (!st.difeseSpettatori.length) delete st.difeseSpettatori;
+    return esiti;
+  }
   const TIPI = {
     escalation: { costo: 120, tre: 1, due: 1, it: "Allarga il conflitto", en: "Escalate the conflict" },
     deviazione: { costo: 90, volo: 1, it: "Deviazione del volo", en: "Flight diversion" },
@@ -274,6 +302,7 @@
       inPiano = !!iv.piano;
       const T = TIPI[iv.tipo];
       if (T?.volo) continue;
+      if (iv.missione && (iv.tipo !== "sostegno" || own[iv.a] !== iv.b)) { scartati.push(iv.n); continue; }
       let o = null, ev = null, aspetta = false;
       if (!T) { /* tipo sconosciuto: scartato */ }
       else if (T.tre) {
@@ -483,6 +512,9 @@
       colpiti[o] = (colpiti[o] || 0) + 1;
       eventi.push(ev);
       eseguiti.push(iv.n);
+      if (iv.missione && iv.tipo === "sostegno") {
+        (st.difeseSpettatori ||= []).push({ n: iv.n, a: iv.a, o, fine: r + 2 });
+      }
       if (iv.piano && o != null) { const p = (piani[iv.piano] = piani[iv.piano] || { o, tipi: [] }); p.tipi.push(iv.tipo); }
       segna(o, iv.tipo);
       const verso = FAVORE.has(iv.tipo) ? 1 : CONTRO.has(iv.tipo) && iv.tipo !== "incidente" ? -1 : 0;
@@ -681,7 +713,7 @@
     const pieno = tipi.reduce((a, t) => a + TIPI[t].costo, 0);
     return { pieno, costo: Math.round(pieno * (1 - PIANO.SCONTO[tipi.length])), sconto: PIANO.SCONTO[tipi.length], favore: PIANO.FAVORE.includes(tipi[0]) };
   }
-  const api = { MOSSE_VOLO, mosseVolo, idVolo, opzioniEscalation, PIANO, costoPiano, pianificaViaggi, TIPI, MAX_EPISODIO, MAX_GIOCATORE, MAX_BERSAGLIO, REAZIONE, probReazione, applica, ATTACCHI, MAX_ATTACCHI, MAX_SU_BERSAGLIO, RINFORZO, risolviAttacchi };
+  const api = { MOSSE_VOLO, mosseVolo, idVolo, opzioniEscalation, candidatiPronostico, confiniDifesa, valutaDifese, PREMIO_CONFINE, PIANO, costoPiano, pianificaViaggi, TIPI, MAX_EPISODIO, MAX_GIOCATORE, MAX_BERSAGLIO, REAZIONE, probReazione, applica, ATTACCHI, MAX_ATTACCHI, MAX_SU_BERSAGLIO, RINFORZO, risolviAttacchi };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.GD_INTERVENTI = api;
 })(typeof window !== "undefined" ? window : this);

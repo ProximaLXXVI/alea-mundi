@@ -1,9 +1,10 @@
 // "La tua potenza": partite tra bot sul mondo intero per tarare le regole (durata, vincitori, carte usate).
-// Uso: node build/test-potenza.js [partite=50] [giocatori=4] [--classica]
+// Uso: node build/test-potenza.js [partite=50] [giocatori=4] [--classica|--capitali]
 const fs = require("fs"), path = require("path"), vm = require("vm");
 const { caricaMotore } = require("../server/motore");
+const assert = require("node:assert/strict");
 const POT = require("../web/js/potenza-motore.js");
-const N = +(process.argv[2] || 50), NG = +(process.argv[3] || 4), MODO = process.argv.includes("--classica") ? "classica" : "rapida";
+const N = +(process.argv[2] || 50), NG = +(process.argv[3] || 4), MODO = process.argv.includes("--capitali") ? "capitali" : process.argv.includes("--classica") ? "classica" : "rapida";
 
 function mondo() {
   const G = caricaMotore(); G.newGame("classica"); G.buildAdj();
@@ -14,6 +15,16 @@ function mondo() {
   return { ids, adj, meta };
 }
 const W = mondo();
+const capitali = POT.nuova(W, [{ casa: "ITA" }, { casa: "SMR" }, { casa: "DEU" }], { modo: "capitali", seed: 11 });
+assert.equal(Object.keys(capitali.own).length, W.ids.length);
+capitali.tr.ITA = 50;
+capitali.tr.SMR = 1;
+POT.turno(capitali, W, [{ ordini: [{ da: "ITA", a: "SMR", n: 49 }] }]);
+assert.equal(capitali.own.SMR, 0);
+assert.equal(capitali.fine, null);
+POT.turno(capitali, W, []);
+assert.deepEqual(capitali.fine, { p: 0, perche: "capitali" });
+console.log("Capitali: la conquista non basta, vince dopo un turno intero di difesa.");
 console.log(`mondo: ${W.ids.length} territori, ${new Set(W.ids.map((id) => W.meta[id].sub)).size} aree, isolati ${W.ids.filter((id) => !W.adj[id].length).length}`);
 const perche = {}, turni = [], carte = {}, quote = [];
 let attacchi = 0, presi = 0;

@@ -224,6 +224,8 @@ button { font-family: var(--sans); }
 /* ---------- passo passo: testo centrato, pulsante sotto ---------- */
 .stepbar { bottom: 96px; flex-direction: column; align-items: center; gap: 10px; text-align: center; border: 1px solid var(--line); border-left: 1px solid var(--line); border-radius: 18px; background: var(--glass); box-shadow: var(--glass-shadow); padding: 14px 18px; }
 .stepbar .sbt { flex: none; width: 100%; }
+#scenarioExtra { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; }
+#scenarioExtra button { background: var(--glass); border: 1px solid var(--line); box-shadow: none; white-space: normal; }
 .stepbar .sbk { font-size: 10px; }
 .stepbar .sbi { font: 500 16px/1.35 var(--sans); }
 .stepbar button { background: var(--fire); box-shadow: var(--fire-glow); color: #fff; font: 700 14px var(--sans); text-transform: uppercase; letter-spacing: 0.1em; padding: 12px 22px; border-radius: 14px; }

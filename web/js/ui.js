@@ -99,7 +99,7 @@
   fetch("dati/ultimo.json", { cache: "no-store" }).then((r) => r.json()).then((u) => { live = !!(u && u.live && !u.stagioneFinita); }).catch(() => {});
   const U = () => window.AM_UTENTE;
   const punti = () => (U() && U().io ? U().io.punti : 0);
-  function mostra() { bA.classList.toggle("hidden", !(U() && U().io) && !(window.GD_SITO && window.GD_SITO.libera())); }
+  function mostra() { bA.classList.remove("hidden"); }
   if (U()) U().on(mostra);
   setInterval(mostra, 3000);
 
@@ -115,11 +115,22 @@
     document.body.append(box);
   }
   function chiudi() { if (box) box.classList.add("hidden"); bA.focus(); }
-  bA.onclick = () => {
+  function apriAgisci() {
     if (window.GD_SITO && window.GD_SITO.libera()) { apri(true); window.GD_SITO.openPane("spect"); titolo(); return; }
     if (!box) crea();
     passo1(); box.classList.remove("hidden");
     if (U()) U().load().then(() => { if (box && !box.classList.contains("hidden") && corpo.dataset.passo === "1") passo1(); });
+  };
+  bA.onclick = () => {
+    const u = U();
+    if (window.GD_SITO?.libera() || u?.pronto()) apriAgisci();
+    else if (u?.stato === "disservizio") {
+      if (!box) crea();
+      box.classList.remove("hidden");
+      const retry = el("button", "agok", L("Riprova", "Try again")); retry.type = "button";
+      retry.onclick = async () => { await u.load(); if (u.stato !== "disservizio") { chiudi(); bA.click(); } };
+      corpo.replaceChildren(el("h2", null, L("Interventi temporaneamente sospesi", "Interventions temporarily paused")), retry);
+    } else u?.richiedi(apriAgisci);
   };
   const costo = (k) => (ATT(k) ? INTV.ATTACCHI[k].costo : INTV.TIPI[k].costo);
   const desc = (k) => { const T = ATT(k) ? INTV.ATTACCHI[k] : INTV.TIPI[k]; return T ? (EN ? T.en : T.it) : ""; };

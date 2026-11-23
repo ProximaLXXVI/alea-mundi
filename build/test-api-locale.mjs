@@ -43,6 +43,7 @@ const ok = (c, m) => { console.log((c ? "ok   " : "NO   ") + m); if (!c) errori+
 const rid = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
 
 const A = rid(), Bb = rid(), C = rid();
+ok((await api("io?id=" + A + "&crea=0"))[0] === 404, "consultazione da ospite senza creare un profilo");
 let [s, io] = await api("io?id=" + A);
 ok(s === 200 && io.punti >= 1000, `profilo nuovo: ${io.punti} punti, influenza ${io.influenza}`);
 await api("io?id=" + Bb); await api("io?id=" + C);
@@ -50,6 +51,8 @@ await api("io?id=" + Bb); await api("io?id=" + C);
 // pronostico su FRA, poi il turno dopo FRA cresce di più
 [s] = await api("pronostico", { id: A, o: "FRA", n: "Francia" });
 ok(s === 200, "pronostico salvato");
+ok((await api("pronostico", { id: A, o: "JPN" }))[0] === 400, "impero fuori dalla lista condivisa rifiutato");
+ok((await api("pronostico", { id: A, o: "FRA", ep: "S1E009" }))[0] === 409, "pronostico del turno superato rifiutato");
 // intervento singolo
 let r;
 [s, r] = await api("intervento", { id: Bb, tipo: "sostegno", a: "DEU" });
@@ -90,7 +93,7 @@ const ns = coda.coda.map((x) => x.n);
 const sostegno = coda.coda.find((x) => x.tipo === "sostegno");
 ok(typeof sostegno.nome === "string" && sostegno.nome.length > 0, "nome dello spettatore in coda");
 const esitoSpettatore = "Reazione all'azione di Prova: il governo della Francia ringrazia: stabilità +5";
-U = Object.assign({}, U, { id: "S1E011", round: 11, at: new Date().toISOString(), crescita: { FRA: 3, DEU: -1 }, crescite: { S1E011: { FRA: 3, DEU: -1 } }, interventi: ns, esiti: [{ n: sostegno.n, it: esitoSpettatore }], premi: [{ n: coda.coda.find((x) => x.tipo === "spedizione").n, punti: 250 }] });
+U = Object.assign({}, U, { id: "S1E011", round: 11, at: new Date().toISOString(), crescita: { FRA: 3, DEU: -1 }, crescite: { S1E011: { FRA: 3, DEU: -1, JPN: 9 } }, interventi: ns, esiti: [{ n: sostegno.n, it: esitoSpettatore }], premi: [{ n: coda.coda.find((x) => x.tipo === "spedizione").n, punti: 250 }] });
 const pA0 = (await api("io?id=" + A))[1]; // prima lettura: paga pronostico, interventi e premio
 ok(pA0.punti >= 250 + 100, "spedizione trovata: +250 (punti " + pA0.punti + ")");
 ok(pA0.esito && pA0.esito.giusto, "pronostico giusto: " + JSON.stringify(pA0.esito));
@@ -201,6 +204,36 @@ S.state.crisi = [{ a: "AUT", b: "DEU", until: S.state.round + 3 }];
 const scontroComune = genera(S, patch, 1, { pre: () => INT.applica(S, [{ n: 99, tipo: "escalation", a: "AUT", b: "DEU", c: "CZE" }]).eventi }).passi.find((p) => p.k === "scontro");
 ok(scontroComune?.f.ao === "AUT" && scontroComune.f.d === "DEU" && !scontroComune.altroFronte &&
   scontroComune.lanci[0].ahelp?.includes("CZE"), "stesso obiettivo: un solo scontro con dado dell'alleato");
+
+// Confine pubblicato solo per l’impero adottato. Il premio è accreditato una volta.
+const D = rid();
+const frontiera = "FRA";
+F.state.owner.FRA = "FRA"; F.state.owner.ITA = "FRA";
+F.setRel("FRA", "DEU", { t: "war", n: 0, s: {} });
+F.buildAdj();
+ok(!!INT.confiniDifesa(F).FRA, "il motore pubblicizza un confine in guerra");
+U = { ...U, id: "S1E015", mappa: F.state.owner, confini: { FRA: frontiera }, interventi: [], esiti: [], scartati: [] };
+await api("io?id=" + D);
+await api("paese", { id: D, paese: "ITA" });
+const primaDifesa = (await api("io?id=" + D))[1];
+ok(primaDifesa.adozione?.confine?.a === frontiera, "missione di difesa per il paese adottato");
+const speseDifesa = await Promise.all([1, 2].map(() => api("intervento", { id: D, tipo: "sostegno", a: frontiera, missione: true })));
+ok(speseDifesa.map(([st]) => st).sort().join() === "200,409", "una sola missione e un solo addebito");
+const missione = (await api("coda"))[1].coda.find((x) => x.missione);
+ok(!!missione, "missione inclusa nella coda live");
+if (missione) {
+  const difesa = INT.applica(F, [missione]);
+  F.state.round++;
+  ok(INT.valutaDifese(F).length === 0, "primo turno di difesa senza premio");
+  F.state.round++;
+  const esitiDifese = Object.fromEntries(INT.valutaDifese(F));
+  ok(esitiDifese[missione.n] === "riuscita", "secondo turno di difesa rispettato");
+  U = { ...U, id: "S1E016", interventi: difesa.eseguiti, esitiDifese };
+  const profilo = () => api("io?id=" + D).then(([, j]) => j);
+  const premio = await profilo(), ripetuto = await profilo();
+  ok(premio.adozione?.confine?.stato === "riuscita" && premio.punti === ripetuto.punti &&
+    premio.punti === primaDifesa.punti - INT.TIPI.sostegno.costo + INT.PREMIO_CONFINE, "premio frontiera esatto e idempotente");
+}
 
 console.log(errori ? `\n${errori} prove non riuscite` : "\ntutto ok");
 process.exit(errori ? 1 : 0);
