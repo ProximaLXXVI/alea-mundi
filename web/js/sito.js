@@ -1324,31 +1324,7 @@
         return { ...r, stato: "accettato" };
       },
     });
-    const chiave = () => [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, "0")).join("");
-    const capOf = (o) => G.capital(o) || G.ownedBy(o)[0];
-    const proposta = (tipo) => async (c, scelti) => {
-      const u = U();
-      const r = await u.api("proposta", { id: u.id, chiave: tipo + "-" + chiave(), tipo, da: capOf(c.o), invitati: scelti.map(capOf) });
-      if (!r || !r.ok) throw new Error((r && r.errore) || L("Proposta non riuscita", "Proposal failed"));
-      if (window.GD_FX && window.GD_FX.inviti) window.GD_FX.inviti(c.o, (r.proposta.invitati || []).map((x) => ({ o: x.o, stato: x.stato })));
-      return { ...r, stato: "inviata" };
-    };
-    A.registra({
-      id: "patto", gruppo: "diplomazia", quando: (c) => G.ownedBy(c.o).length > 0,
-      titolo: () => L("Proponi un patto difensivo", "Propose a defence pact"), costo: () => 40,
-      anteprima: (c) => ({ coinvolti: [c.o], effetto: L("I governi invitati rispondono al prossimo turno. Il patto dura 12 turni: se un membro è attaccato, gli altri lo difendono. 40 punti + 10 per invitato.", "Invited governments answer next turn. The pact lasts 12 turns: if a member is attacked, the others defend it. 40 points + 10 per invitee.") }),
-      bersagli: { multipli: true, max: 6 }, conferma: proposta("patto"),
-    });
-    A.registra({
-      id: "unione", gruppo: "diplomazia",
-      quando: (c) => G.allies(c.o).length > 0 && (!G.POT || !G.POT.idoneaUnione || !!(G.POT.idoneaUnione([c.o, ...G.allies(c.o)]) || {}).ok),
-      titolo: () => L("Proponi unione", "Propose a union"), costo: () => 150,
-      anteprima: (c) => {
-        const r = G.POT && G.POT.idoneaUnione ? G.POT.idoneaUnione([c.o, ...G.allies(c.o)]) : null;
-        return { coinvolti: [c.o, ...G.allies(c.o)], effetto: r && r.nome ? L(`Nascerebbe ${r.nome} (${terr((r.territori || []).length)}) con una bandiera comune. I governi decidono al prossimo turno.`, `${r.nome} would be born (${terr((r.territori || []).length)}) with a common flag. Governments decide next turn.`) : L("Gli alleati scelti possono fondersi in un solo stato. I governi decidono al prossimo turno.", "The chosen allies may merge into one state. Governments decide next turn.") };
-      },
-      bersagli: { multipli: true, max: 5 }, conferma: proposta("unione"),
-    });
+    // patto difensivo, coalizione e unione con più invitati: li registra web/js/ui.js (Codex, proposta-*)
   }
   function lampoBattito() {
     if (!dir || libera || !ep || !ep.live) return;
