@@ -149,3 +149,9 @@ Resta l’integrazione sul ramo di Claude Code e la verifica con la diretta velo
 - Le nuove battaglie della diretta classica sommano i tre dadi di ciascuno e moltiplicano il totale per la forza effettiva del paese nel suo ruolo. Si usano risorse, tecnologia, prontezza e le altre modifiche già applicate dal motore. Ogni calcolo è riportato per intero. A parità il confine resta fermo. Le righe salvate con la differenza a coppie si leggono con la formula precedente.
 - Un clic sul territorio o sulla sua bandiera conserva lo zoom e centra la selezione nella parte di globo visibile accanto alla scheda. Un contorno evidenzia il territorio. Mostra tutti i territori inquadra l’intero dominio dalla Panoramica.
 - Nei Livelli mappa sono presenti sei campioni. Le tratte terrestri sono verdi, i voli presidenziali dorati, le orbite dei satelliti azzurro ghiaccio e le rotte militari lilla a puntini. Le tratte bloccate usano il rosso già previsto.
+
+## Animazioni del fronte e della conquista – 24 novembre 2026
+
+- Blindati, gruppi di fanteria e carri entrano in tempi sfalsati. Le unità terrestri lasciano spazio l’una all’altra anche quando la prospettiva stringe il fronte. Su fronti vicini il globo inquadra più da vicino. Un solo passaggio aereo per scontro, missili alternati e impatti brevi con onda e fumo.
+- Al verdetto il territorio acquisito si illumina. Il colore avanza dall’origine del vincitore. La controffensiva percorre il confine al contrario e usa l’azzurro del difensore. La bandiera del vincitore rimane evidenziata per alcuni secondi. La didascalia nomina chi conquista e il territorio. Il pareggio non attiva la transizione.
+- Con movimento ridotto il globo mostra subito il territorio evidenziato e la bandiera. Le modifiche riguardano la resa visiva e la dicitura del verdetto.

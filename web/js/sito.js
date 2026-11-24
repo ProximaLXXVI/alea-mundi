@@ -558,7 +558,7 @@
     const rects = M.snapshot(altro ? [f.a, f.d, altro.f.a, altro.f.d] : [f.a, f.d]);
     applyPatch(passo.patch);
     M.rebuild();
-    M.conquestFrom(esiti.flatMap((x) => x.taken), Object.assign({}, ...esiti.map((x) => x.prev)), rects, 1000 / speed);
+    M.conquestFrom(esiti.flatMap((x) => x.taken), Object.assign({}, ...esiti.map((x) => x.prev)), rects, 1000 / speed, { origine: wA ? f.a : f.d, contro: !wA });
     if (window.GD_FX) window.GD_FX.esito({ taken: o.taken, vinto: wA, elim: o.elim });
     const fb = $("#fight"); fb.classList.remove("colpo"); void fb.offsetWidth; fb.classList.add("colpo"); // il verdetto arriva con un colpo secco
     $("#cardA").classList.add(wA ? "win" : "lose"); $("#cardD").classList.add(wA ? "lose" : "win");
@@ -1174,8 +1174,10 @@
   function lampoTesto(s) {
     const f = s.f, x = s.tiro, nA = f.na, nD = f.nd;
     if (s.sfondamento?.resa) return [L(`${cap(s.sfondamento.contro ? nA : nD)} si arrende`, `${cap(s.sfondamento.contro ? nA : nD)} surrenders`), L(`${terrePrese(s.sfondamento).length} territori passano a ${s.sfondamento.contro ? nD : nA}`, `${terrePrese(s.sfondamento).length} territories go to ${s.sfondamento.contro ? nD : nA}`)];
-    if (s.sfondamento && s.sfondamento.contro) return [L(`${cap(nD)} contrattacca`, `${cap(nD)} strikes back`), L(`Conquista ${nomeT(s.sfondamento.t)}`, `Takes ${nomeT(s.sfondamento.t)}`)];
-    if (s.sfondamento) return [L(`Vittoria ${G.pa("di", nA)}`, `${cap(nA)} wins`), L(`Conquista ${nomeT(s.sfondamento.t)}`, `Takes ${nomeT(s.sfondamento.t)}`)];
+    if (s.sfondamento) {
+      const chi = cap(s.sfondamento.contro ? nD : nA), terra = nomeT(s.sfondamento.t);
+      return [L(`${chi} conquista ${terra}`, `${chi} captures ${terra}`), s.sfondamento.contro ? L("Vittoria del difensore", "Defender wins") : L("Vittoria dell’attaccante", "Attacker wins")];
+    }
     if (x.vince === "d") return [L(`${cap(nD)} respinge l'attacco`, `${cap(nD)} repels the attack`), L("Il confine regge", "The border holds")];
     if (x.vince === "a") return [L(`Vittoria ${G.pa("di", nA)}`, `${cap(nA)} wins`), L("Il confine regge", "The border holds")];
     return [L("Parità", "Draw"), L("Nessuno avanza", "No one advances")];
@@ -1306,7 +1308,9 @@
     M.setFight({ a: f.ta, d: f.td });
     const puntiFronte = window.GD_FX?.puntiConfine(f.ta, f.td).filter(Boolean);
     if (puntiFronte?.length === 2 && window.GD_GLOBO?.on && schedaO == null && Date.now() - toccata >= 12000) {
-      window.GD_GLOBO.versoCoordinate(puntiFronte, REDUCE ? 1 : 600);
+      const distanza = window.d3.geoDistance(...puntiFronte);
+      const zoomFronte = distanza < 0.026 ? Math.min(10, 0.13 / Math.max(distanza, 0.013)) : undefined;
+      window.GD_GLOBO.versoCoordinate(puntiFronte, REDUCE ? 1 : 600, zoomFronte);
     } else {
       fuoco([f.ta, f.td], REDUCE ? 0 : 600, { top: 100, bottom: Math.max(110, fr.offsetHeight + 25), maxZoom: 9 });
     }
@@ -1328,7 +1332,8 @@
       const prev = Object.fromEntries(terre.map((t) => [t, G.state.owner[t]]));
       if (lampoProprieta(terre.map((t) => [t, s.sfondamento.o]), classica)) {
         G.buildAdj(); M.rebuild();
-        M.conquestFrom(terre, prev, rects, 900);
+        const contro = s.tiro.vince === "d";
+        M.conquestFrom(terre, prev, rects, 900, { origine: contro ? f.td : f.ta, contro });
       }
     }
     LP.giocato = k;
