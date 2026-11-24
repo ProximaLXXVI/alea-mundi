@@ -638,7 +638,7 @@ body:has(.scheda:not(.hidden)) .tgb, body:has(.fight:not(.hidden)) .tgb { displa
 #adesso .cd { width: auto; margin-left: auto; font-size: 15px; }
 #adesso .bar { height: 3px; }
 #adesso .bt button { padding: 5px 6px; font-size: 12px; border-radius: 8px; }
-body:has(.fight:not(.hidden)) #adesso { bottom: 280px; max-height: calc(100vh - 400px); }
+
 #adesso .pscelta span { max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 760px) {
   #adesso { max-height: 34vh; bottom: calc(140px + env(safe-area-inset-bottom, 0px)); }
@@ -770,8 +770,28 @@ body:has(.fight:not(.hidden)) #adesso { bottom: 280px; max-height: calc(100vh - 
   #frontiLive button { padding: 4px 6px; font-size: 12px; }
 }
 
-/* diretta veloce (23/11): uno scontro ogni 15 secondi, voto sul prossimo fronte, sostegno */
+/* Diretta: voto, sostegno e un campo più libero durante gli scontri. */
 .fight.lampo .stage { color: var(--brass); }
+.lampo-toggle { display: none; }
+#frontiLive .lampo-contenuto { display: grid; gap: 6px; }
+@media (max-width: 760px) {
+  .fight.lampo { bottom: max(10px, env(safe-area-inset-bottom)); padding: 6px 8px; gap: 3px; max-height: 42dvh; overflow-y: auto; }
+  .fight.lampo .vs { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 5px; }
+  .fight.lampo .mid { grid-column: 2; grid-row: 1; }
+  .fight.lampo .card { display: flex; flex-direction: row; gap: 4px; min-width: 0; padding: 4px; }
+  .fight.lampo .card.def { flex-direction: row-reverse; }
+  .fight.lampo .card .flag { width: 21px; height: 14px; }
+  .fight.lampo .card .nm { min-width: 0; font-size: 11px; overflow-wrap: anywhere; }
+  .fight.lampo .duels { gap: 2px; }
+  .fight.lampo .drow2 { grid-template-columns: 16px; grid-template-rows: 16px 16px; gap: 2px; }
+  .fight.lampo .die { width: 16px; height: 16px; font-size: 10px; border-radius: 4px; }
+  .fight.lampo .cb, .fight.lampo .vs2 { font-size: 11px; }
+  .fight.lampo .verdict .vh, .fight.lampo .tally b { font-size: 13px; }
+  .fight.lampo .tally { gap: 4px; }
+  .fight.lampo .lampo-azioni { margin-top: 3px; gap: 3px; }
+  .fight.lampo .lampo-toggle { display: inline-block; min-height: 26px; padding: 3px 8px; font-size: 11px; }
+  #fight.lampo .lampo-toggle[aria-expanded="false"] + .lampo-contenuto { display: none; }
+}
 .lampo-azioni { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 8px; }
 .lampo-azioni button { min-height: 34px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 9px; background: #202b3c; color: var(--text); font: 600 12.5px/1.3 var(--sans); cursor: pointer; }
 .lampo-azioni button:hover { border-color: var(--brass); }
@@ -781,8 +801,39 @@ body:has(.fight:not(.hidden)) #adesso { bottom: 280px; max-height: calc(100vh - 
 /* corsa alla vittoria (23/11) */
 .corsa { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); z-index: 9; max-width: calc(100% - 32px); display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; justify-content: center; padding: 6px 12px; border: 1px solid var(--brass); border-radius: 999px; background: rgba(14, 20, 30, 0.88); color: var(--text); font: 500 12.5px/1.35 var(--sans); cursor: pointer; }
 .corsa .ck { color: var(--brass); font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; font-size: 11px; }
-.corsa .cf { color: #ffb4a0; font-weight: 700; }
+.corsa .cf { color: #ffb4a0; font-weight: 700; flex: none; }
+.corsa .corsa-dettaglio { min-width: 0; }
 .corsa[hidden] { display: none; }
-@media (max-width: 640px) { .corsa { top: 98px; flex-wrap: nowrap; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: calc(100% - 96px); left: 16px; transform: none; justify-content: flex-start; font-size: 11.5px; padding: 4px 10px; } .corsa .ck { display: none; } }
+@media (max-width: 760px) { .corsa { top: calc(98px + env(safe-area-inset-top, 0px)); flex-wrap: nowrap; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: calc(100% - 90px); left: 12px; transform: none; justify-content: flex-start; font-size: 11.5px; padding: 4px 10px; } .corsa .ck { display: none; } .corsa .corsa-dettaglio { display: none; } .corsa b { min-width: 0; overflow: hidden; text-overflow: ellipsis; } }
 /* menu delle azioni sopra il globo: vetro più coprente, il bordo luminoso del globo non deve attraversare le carte (23/11) */
 .agbox .box { background: rgba(12, 17, 27, 0.95); backdrop-filter: blur(14px); }
+
+/* colori delle azioni (23/11): verde aiuta, rosso danneggia, blu diplomazia, ottone affari */
+.agcard { position: relative; }
+.agcard.bene { border-color: rgba(93, 211, 158, 0.55); background: linear-gradient(180deg, rgba(93, 211, 158, 0.14), rgba(93, 211, 158, 0.03)); }
+.agcard.male { border-color: rgba(255, 110, 90, 0.6); background: linear-gradient(180deg, rgba(255, 110, 90, 0.15), rgba(255, 110, 90, 0.03)); box-shadow: inset 0 2px 0 rgba(255, 110, 90, 0.6); }
+.agcard.dipl { border-color: rgba(110, 170, 255, 0.55); background: linear-gradient(180deg, rgba(110, 170, 255, 0.14), rgba(110, 170, 255, 0.03)); box-shadow: inset 0 2px 0 rgba(110, 170, 255, 0.55); }
+.agcard.affari { border-color: rgba(240, 181, 74, 0.5); background: linear-gradient(180deg, rgba(240, 181, 74, 0.12), rgba(240, 181, 74, 0.03)); box-shadow: inset 0 2px 0 rgba(240, 181, 74, 0.5); }
+.agcard.bene .agic { color: #5dd39e; } .agcard.male .agic { color: #ff7a64; } .agcard.dipl .agic { color: #7fb4ff; } .agcard.affari .agic { color: var(--brass); }
+.agtag { align-self: center; margin-bottom: 2px; font: 700 9.5px/1 var(--sans); font-style: normal; letter-spacing: 0.06em; text-transform: uppercase; padding: 3px 6px; border-radius: 999px; }
+.agtag.bene { color: #0f2a1e; background: #5dd39e; } .agtag.male { color: #2c0f0b; background: #ff7a64; } .agtag.dipl { color: #0e1b33; background: #7fb4ff; } .agtag.affari { color: #2b1f08; background: var(--brass); }
+.agcard:disabled .agtag { opacity: 0.6; }
+.aghead .agtag { margin-inline-start: auto; }
+#adesso li.dipl { border-color: #7fb4ff; }
+#adesso li.dipl .riga b { color: #7fb4ff; }
+#adesso li.male { border-color: #ff7a64; }
+#adesso li.bene { border-color: #5dd39e; }
+#adesso .bt .dif, #schedaVolo .dif { border-color: #5dd39e; }
+#adesso .bt .att, #schedaVolo .att { border-color: #ff7a64; }
+#adesso li.piano.affari { border-color: var(--brass); }
+/* 23/11 (screenshot di Andrea): "Adesso" non deve finire sotto la colonna dei pulsanti a destra né salire sopra di loro */
+@media (min-width: 761px) {
+  #adesso { right: 84px; max-height: calc(100dvh - 96px - 110px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+  body:has(.fight:not(.hidden)) #adesso { bottom: max(96px, calc(30px + var(--altezza-battaglia, 0px))); max-height: max(32px, calc(100dvh - 140px - var(--altezza-battaglia, 0px))); }
+}
+/* il bollino LIVE resta leggibile sopra le bandierine del globo */
+.top { z-index: 8; }
+#map { z-index: 0; }
+.live.on { background: #281219; }
+.brand { position: relative; isolation: isolate; }
+.brand::before { content: ""; position: absolute; inset: -4px -5px; background: #0c111b; border-radius: 10px; z-index: -1; }

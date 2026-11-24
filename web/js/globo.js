@@ -207,12 +207,27 @@
       if (esito || at < rec.parte || at > rec.arriva) continue;
       const p = Math.min(1, (at - rec.parte) / (rec.arriva - rec.parte)), q = P(rec.gi(p));
       const col = rec.tipo === "nucleare" ? "#ffd073" : "#ff9470";
-      arco(rec.gi(Math.max(0, p - 0.21)), rec.gi(p), col);
+      // Andrea 23/11 ("il lancio non dev'essere una freccia ma un missile"): scia di fumo che sfuma, razzo con ogiva,
+      // alette e fiamma di coda; la testata è più grande, con fasce gialle e nere
+      for (let i = 14; i >= 1; i--) {
+        const s = P(rec.gi(Math.max(0, p - i * 0.012)));
+        if (!s) continue;
+        X.globalAlpha = 0.5 * (1 - i / 15);
+        X.fillStyle = i < 3 ? "#ffd9a8" : "#d9dde4";
+        X.beginPath(); X.arc(s[0], s[1], 1.2 + i * 0.35, 0, Math.PI * 2); X.fill();
+      }
+      X.globalAlpha = 1;
       if (!q) continue;
       const prima = P(rec.gi(Math.max(0, p - 0.015)));
+      const nuke = rec.tipo === "nucleare", L0 = nuke ? 15 : 11, r0 = nuke ? 3.4 : 2.5;
       X.save(); X.translate(q[0], q[1]);
       if (prima && p > 0) X.rotate(Math.atan2(q[1] - prima[1], q[0] - prima[0]));
-      X.fillStyle = col; X.beginPath(); X.moveTo(7, 0); X.lineTo(-5, 3); X.lineTo(-3, 0); X.lineTo(-5, -3); X.closePath(); X.fill();
+      const fl = 3 + Math.random() * 3; // fiamma che tremola
+      X.fillStyle = "#ffb347"; X.beginPath(); X.moveTo(-L0, 0); X.lineTo(-L0 - fl, -r0 * 0.8); X.lineTo(-L0 - fl * 1.6, 0); X.lineTo(-L0 - fl, r0 * 0.8); X.closePath(); X.fill();
+      X.fillStyle = "#3a3f4a"; X.beginPath(); X.moveTo(-L0 + 2, -r0); X.lineTo(-L0 - 1, -r0 * 2.4); X.lineTo(-L0 + 4, -r0); X.moveTo(-L0 + 2, r0); X.lineTo(-L0 - 1, r0 * 2.4); X.lineTo(-L0 + 4, r0); X.fill();
+      X.fillStyle = nuke ? "#f4f1e6" : "#e8ebf0"; X.fillRect(-L0, -r0, L0 * 1.5, r0 * 2);
+      if (nuke) { X.fillStyle = "#1c1c1c"; X.fillRect(-L0 + 3, -r0, 2, r0 * 2); X.fillStyle = "#f0c419"; X.fillRect(-L0 + 6, -r0, 2, r0 * 2); }
+      X.fillStyle = nuke ? "#f0c419" : "#d8423a"; X.beginPath(); X.moveTo(L0 * 0.5, -r0); X.lineTo(L0 * 0.5 + r0 * 2.6, 0); X.lineTo(L0 * 0.5, r0); X.closePath(); X.fill();
       X.restore();
       const secondi = Math.max(0, Math.ceil((rec.arriva - at) / 1000));
       const label = Math.floor(secondi / 60) + ":" + String(secondi % 60).padStart(2, "0");
@@ -1006,6 +1021,7 @@ void main(){
     geo();
     if (!ordine) ordine = Object.keys(feats).filter((id) => CEN[id]).sort((a, b) => d3.geoArea(feats[b]) - d3.geoArea(feats[a]));
     const fh0 = Math.max(7, Math.min(15, R * 0.02)), presi = [], disegna = [];
+    const brand = document.querySelector(".brand")?.getBoundingClientRect();
     let manca = false;
     const own = G.state.owner, stessi = new Map();
     for (const id of ordine) {
@@ -1019,6 +1035,7 @@ void main(){
       if (!img) { manca = true; continue; }
       const su = id === hovF, fh = fh0 * (su ? 1.35 : 1), fw = fh * (img.width / img.height), asta = fh * 2.1;
       const x0 = p[0] - 1, y0 = p[1] - asta, box = [x0 - 2, y0 - 3, x0 + fw + 3, p[1] + 2];
+      if (brand && box[0] < brand.right + 5 && box[2] > brand.left - 5 && box[1] < brand.bottom + 4 && box[3] > brand.top - 4) continue;
       if (!su && presi.some((r) => box[0] < r[2] + 6 && box[2] > r[0] - 6 && box[1] < r[3] + 4 && box[3] > r[1] - 4)) continue;
       // Andrea 23/11 ("tutto sovrapposto"): lo stesso impero non ripete la bandiera a meno di ~120 px (avvicinando ne
       // compaiono di più, perché i territori si allontanano sullo schermo)

@@ -406,18 +406,37 @@
     }
   }
   // bandiera caricata: ridisegnata 3:2 senza tagliare (bande ai lati del colore del bordo)
-  $("#fFile").addEventListener("change", (ev) => {
-    const f = ev.target.files && ev.target.files[0];
-    if (!f || f.size > 4e6) return;
-    const url = URL.createObjectURL(f), img = new Image();
-    img.onload = () => {
-      const W = 360, H = 240, cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+  $("#fFile").addEventListener("change", async ({ target }) => {
+    const f = target.files?.[0], status = $("#fFlagStatus");
+    status.textContent = "";
+    if (!f) return;
+    if (f.size > 4e6) {
+      status.textContent = L("Scegli un’immagine fino a 4 MB.", "Choose an image up to 4 MB.");
+      return;
+    }
+    try {
+      const url = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(f);
+      });
+      // La politica del sito consente data: per le immagini, comprese le bandiere incorporate.
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      if (target.files?.[0] !== f) return;
+      const W = 360, H = 240, cv = document.createElement("canvas");
+      cv.width = W; cv.height = H;
       const x = cv.getContext("2d"), sc = Math.min(W / img.width, H / img.height), w = img.width * sc, h = img.height * sc;
-      x.drawImage(img, 0, 0, 1, 1, 0, 0, W, H); // sfondo: colore dell'angolo
+      x.drawImage(img, 0, 0, 1, 1, 0, 0, W, H);
       x.drawImage(img, (W - w) / 2, (H - h) / 2, w, h);
-      bandiera = cv.toDataURL("image/png"); presetSel = -1; URL.revokeObjectURL(url); setup();
-    };
-    img.src = url;
+      bandiera = cv.toDataURL("image/png");
+      presetSel = -1;
+      setup();
+    } catch (e) {
+      if (target.files?.[0] === f) status.textContent = L("L’immagine non si apre. Prova un altro file.", "The image could not be opened. Try another file.");
+    }
   });
   const BOTN = [["Impero", "Empire"], ["Regno", "Kingdom"], ["Repubblica", "Republic"], ["Confederazione", "Confederation"], ["Dominio", "Dominion"], ["Unione", "Union"]];
   $("#bInizia").onclick = () => {

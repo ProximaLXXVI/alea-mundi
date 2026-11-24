@@ -502,7 +502,7 @@ async function direttaAvanza(DB, u, ora) {
     const voti = {};
     for (const v of vv || []) voti[v.f] = v.n;
     const { results: ss } = await DB.prepare("SELECT n, f AS k, lato FROM diretta_sostegni WHERE k IS NULL AND creato < ? ORDER BY n").bind(t0).all();
-    let riga = DIR.risolvi({ turno: u.id, F, prev, k, voti, sostegni: ss || [], effetti: effettiA(t0) });
+    let riga = DIR.risolvi({ turno: u.id, F, prev, k, voti, sostegni: ss || [], effetti: effettiA(t0), mondo: u.diretta.adj ? { mappa: u.mappa, adj: u.diretta.adj, cap: u.diretta.cap } : null });
     const ins = await DB.prepare("INSERT OR IGNORE INTO diretta (k, turno, riga, creato) VALUES (?, ?, ?, ?)").bind(k, u.id, JSON.stringify(riga), ora).run();
     if (ins.meta && ins.meta.changes) {
       for (const n of riga.usati || []) await DB.prepare("UPDATE diretta_sostegni SET k = ? WHERE n = ? AND k IS NULL").bind(k, n).run();

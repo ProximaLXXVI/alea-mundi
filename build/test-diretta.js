@@ -1,7 +1,7 @@
-// Prova del minuto di diretta veloce (Andrea 23/11): quattro battaglie in un minuto, dadi che si fermano insieme,
+// Prova della diretta veloce: uno scontro ogni 30 secondi, dadi che si fermano insieme,
 // due fronti proposti durante il lancio, voto, sostegno che entra nello scontro dopo, stesso esito per due spettatori.
 // Serve il server locale con l'API: node build/web-build.js --dati dati && node build/live-serve.mjs 8380
-// Uso: node build/test-diretta.js [porta=8380] [secondi=62] → build/shots/diretta-*.png
+// Uso: node build/test-diretta.js [porta=8380] [secondi=125] → build/shots/diretta-*.png
 const path = require("path"), fs = require("fs"), puppeteer = require("puppeteer-core");
 const PORT = process.argv[2] || 8380, SEC = +(process.argv[3] || 125);
 const BASE = `http://127.0.0.1:${PORT}/`;
@@ -37,26 +37,29 @@ async function apri(b, W, H, id) {
   await api(pc, "io?id=" + id1);
   // osserva un minuto: ogni scontro veloce andato in onda sul PC
   const visti = new Map(), t0 = Date.now();
-  let foto = 0, votato = false, sostegno = null;
+  let foto = 0, votato = false, sostegno = null, giocatoVotato;
   while (Date.now() - t0 < SEC * 1000) {
     const st = await pc.evaluate(() => {
       const f = document.querySelector("#fight"), L = window.GD_SITO.lampo();
       return { vis: f && !f.classList.contains("hidden") && f.classList.contains("lampo"), stage: f && f.dataset.stage, vh: document.querySelector("#vHead").textContent, giocato: L.giocato, dadi: [...document.querySelectorAll("#duels .die")].map((d) => d.textContent).join(""), voto: !document.querySelector("#frontiLive").hidden, prossimi: L.dati && L.dati.prossimi, vk: L.dati && L.dati.voti && L.dati.voti.k, scontri: L.dati && L.dati.scontri };
     });
+    if (votato && !giocatoVotato) giocatoVotato = st.scontri?.find((s) => s.k === votato.k);
     if (st.vis && st.stage === "3" && st.giocato >= 0 && !visti.has(st.giocato)) {
       visti.set(st.giocato, { vh: st.vh, dadi: st.dadi, t: Date.now() - t0 });
       if (foto < 2) { await pc.screenshot({ path: path.join(SHOTS, `diretta-pc-${foto}.png`) }); await tel.screenshot({ path: path.join(SHOTS, `diretta-tel-${foto}.png`) }); foto++; }
     }
-    // durante il primo lancio: voto per il secondo fronte proposto (non quello che il mondo sceglierebbe da sé)
-    if (!votato && st.voto && st.prossimi && st.prossimi.length > 1) {
-      const r = await api(pc, "diretta/voto", { id: id1, k: st.vk, f: st.prossimi[1].k });
-      votato = { k: st.vk, f: st.prossimi[1].k, ok: !!r.ok };
-    }
-    // sostegno all'attacco su un fronte proposto: deve entrare nello scontro dopo su quel fronte
-    if (votato && !sostegno && st.prossimi && st.prossimi.length) {
-      const f = st.prossimi[0].k;
-      const r = await api(pc, "diretta/sostegno", { id: id1, f, lato: "a" });
-      sostegno = { f, ok: !!r.ok, n: r.n, err: r.errore };
+    // Sostegno e voto puntano allo stesso fronte. Usa una lettura fresca per avere margine prima dello scontro.
+    if (!votato && st.voto && st.prossimi?.length > 1) {
+      const corrente = await api(pc, "diretta");
+      const k = corrente.voti?.k, f = corrente.prossimi?.[1]?.k;
+      if (f && k * corrente.slot - corrente.ora >= 6000) {
+        const voto = await api(pc, "diretta/voto", { id: id1, k, f });
+        if (voto.ok) {
+          votato = { k, f };
+          const r = await api(pc, "diretta/sostegno", { id: id1, f, lato: "a" });
+          sostegno = { ok: !!r.ok, n: r.n, err: r.errore };
+        }
+      }
     }
     await wait(200);
   }
@@ -65,14 +68,14 @@ async function apri(b, W, H, id) {
   console.log("scontri visti sul PC:", [...visti.entries()].map(([k, v]) => `${k}@${Math.round(v.t / 1000)}s ${v.vh} [${v.dadi}]`).join(" | "));
   ok(visti.size >= Math.floor(SEC / 30) - 1, `almeno ${Math.floor(SEC / 30) - 1} battaglie in ${SEC} secondi, una ogni 30 (${visti.size})`);
   ok([...visti.values()].every((v) => /^\d+$/.test(v.dadi) && v.dadi.length === 6), "dadi fermi tutti insieme (6 dadi con valore) al momento dell'esito");
-  ok(votato && votato.ok, "voto sul secondo fronte proposto accettato");
-  const giocatoVotato = (L.scontri || []).find((s) => s.k === votato.k);
-  ok(giocatoVotato && giocatoVotato.f && giocatoVotato.f.k === votato.f && giocatoVotato.voto, `lo scontro ${votato.k} si è giocato sul fronte votato`);
+  ok(!!votato, "voto sul secondo fronte proposto accettato");
+  giocatoVotato ||= (L.scontri || []).find((s) => s.k === votato?.k);
+  ok(giocatoVotato?.f?.k === votato?.f && giocatoVotato?.voto, `lo scontro ${votato?.k} si è giocato sul fronte votato`);
   ok(sostegno && sostegno.ok, "sostegno accettato" + (sostegno && sostegno.err ? " (" + sostegno.err + ")" : ""));
   // il sostegno è entrato in uno scontro? (dadi in più per l'attacco)
   const tutti = await api(pc, "diretta?id=" + id1);
-  const mio = (tutti.miei || []).find((x) => x.n === sostegno.n);
-  ok(mio && mio.k > 0, `il sostegno è entrato nello scontro ${mio && mio.k}`);
+  const mio = (tutti.miei || []).find((x) => x.n === sostegno?.n);
+  ok(!!mio && mio.k === votato?.k, `il sostegno è entrato nello scontro votato (${mio?.k})`);
   // stesso esito per tutti: PC e telefono vedono le stesse righe
   const per = (D) => Object.fromEntries((D.scontri || []).map((s) => [s.k, JSON.stringify(s.tiro)]));
   const a1 = per(L), a2 = per(L2), comuni = Object.keys(a1).filter((k) => a2[k]);

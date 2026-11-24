@@ -55,6 +55,13 @@
     if (s <= 0) return L("in arrivo", "any moment"); // scaduto ma il turno non è ancora arrivato (Andrea 23/11: "tutto a zero")
     return s >= 3600 ? `${Math.floor(s / 3600)}:${due(Math.floor((s % 3600) / 60))}:${due(s % 60)}` : `${due(Math.floor(s / 60))}:${due(s % 60)}`;
   }
+  function prossimoAggiornamento() {
+    const previsto = Date.parse(prossimo);
+    if (!Number.isFinite(previsto) || previsto <= Date.now()) return L("al prossimo aggiornamento del mondo", "at the next world update");
+    const ora = new Date(previsto).toLocaleTimeString(EN ? "en" : "it", { hour: "numeric", minute: "2-digit" });
+    return L(`all’aggiornamento del mondo previsto alle ${ora}`, `at the world update scheduled for ${ora}`);
+  }
+
   function disegna() {
     if (!box) return;
     const volo = voliAdesso();
@@ -71,7 +78,7 @@
     mostraProposte();
     missioneDifesa();
     pronostico();
-    accelera();
+    // Andrea 23/11 ("a cosa mi serve la questione dei turni?"): il turno resta dietro le quinte, l'acceleratore non si mostra
     pianiDaFinanziare();
     // voli presidenziali trapelati (Andrea 23/11): si seguono sul globo e si può organizzare un attentato
     const ora = Date.now();
@@ -89,8 +96,8 @@
       lista.append(li);
     }
     for (const x of volo) {
-      const li = el("li"), r = el("div", "riga"), o = G.state && G.state.owner[x.a];
-      r.append((() => { const t = el("b"); t.append(ICO(x.tipo === "nucleare" ? "nucleare" : x.tipo === "attentato" ? "teschio" : "missile"), x.nome); return t; })(), document.createTextNode((x.da && G.state.owner[x.da] != null ? ` · ${nomeO(G.state.owner[x.da])}` : "") + ` → ${nomeT(x.a)}` + (o != null ? ` (${nomeO(o)})` : "")));
+      const li = el("li", "male"), r = el("div", "riga"), o = G.state?.owner[x.a];
+      r.append((() => { const t = el("b"); t.append(ICO(x.tipo === "nucleare" ? "nucleare" : x.tipo === "attentato" ? "teschio" : "missile"), x.nome); return t; })(), document.createTextNode((x.da && G.state?.owner[x.da] != null ? ` · ${nomeO(G.state.owner[x.da])}` : "") + ` → ${nomeT(x.a)}` + (o != null ? ` (${nomeO(o)})` : "")));
       const cd = el("span", "cd", x.quando ? conta(x.quando) : "—"); cd.dataset.q = x.quando || "";
       r.append(cd);
       const tot = x.att + x.dif, bar = el("div", "bar"), i = el("i");
@@ -120,7 +127,7 @@
   async function confermaSpesa(titolo, costo, azione) {
     const U = window.AM_UTENTE;
     if (!U.pronto()) { U.richiedi(() => confermaSpesa(titolo, costo, azione)); return; }
-    const testo = L(`Costo: ${costo} punti. Effetto dal prossimo turno.`, `Cost: ${costo} points. Takes effect from the next turn.`);
+    const testo = L(`Costo: ${costo} punti.`, `Cost: ${costo} points.`);
     if (await U.conferma(titolo, testo, L("Conferma", "Confirm"))) await azione();
   }
 
@@ -176,13 +183,13 @@
 
   function mostraProposte() {
     for (const p of proposte.slice(0, 4)) {
-      const li = el("li", "piano"), riga = el("div", "riga");
+      const li = el("li", "piano dipl"), riga = el("div", "riga");
       const stato = p.stato === "partita" ? L("Partita", "Formed") : p.stato === "fallita" ? L("Rifiutata", "Declined") : L("Inviti in attesa", "Invites pending");
       riga.append(el("b", null, TITOLI_DIP[p.tipo]), document.createTextNode(` · ${nomeO(p.da)} · ${stato}`));
       li.append(riga);
       for (const i of p.invitati) {
         const r = el("div", "esito", `${nomeO(i.o)} · ${STATI_INVITO[i.stato] || STATI_INVITO.attesa}`);
-        if (i.motivo) r.append(document.createTextNode(" · " + i.motivo));
+        if (i.motivo) r.append(document.createTextNode(" · " + (EN ? window.GD_EN?.t(i.motivo) || i.motivo : i.motivo)));
         li.append(r);
       }
       const b = tastoVolo(L("Rivedi sul globo", "Replay on the globe"), () => rivediProposta(p), "dif");
@@ -299,11 +306,11 @@
   function missioneDifesa() {
     const m = window.AM_UTENTE?.io?.adozione?.confine;
     if (!m) return;
-    const r = el("li", "piano"), bt = el("div", "bt"), luogo = nomeT(m.a);
+    const r = el("li", "piano bene"), bt = el("div", "bt"), luogo = nomeT(m.a);
     r.append(el("b", null, L("Difendi il confine", "Defend the border")));
     if (m.stato === "da_fare") {
       const costo = window.GD_INTERVENTI.TIPI.sostegno.costo, premio = window.GD_INTERVENTI.PREMIO_CONFINE;
-      r.append(document.createTextNode(L(` · Mantieni ${luogo} per due turni. Premio ${premio} punti.`, ` · Hold ${luogo} for two turns. Reward ${premio} points.`)));
+      r.append(document.createTextNode(L(` · Mantieni ${luogo} per due aggiornamenti del mondo. Premio ${premio} punti.`, ` · Hold ${luogo} for two world updates. Reward ${premio} points.`)));
       bt.append(tastoVolo(L(`Sostieni (${costo} punti)`, `Support (${costo} points)`), () => confermaSpesa(L(`Sostieni ${luogo}`, `Support ${luogo}`), costo, async () => {
         const x = await api("intervento", { id: myId, tipo: "sostegno", a: m.a, missione: true });
         avviso(x?.ok ? L("Missione in coda.", "Mission queued.") : x?.errore || L("Riprova tra poco.", "Try again shortly."));
@@ -336,13 +343,17 @@
     const scelta = io?.attesa && io.ep === epId ? io.attesa.o : null;
     const t = el("b"); t.append(ICO("coppa"), L("Pronostico", "Prediction")); r.append(t);
     if (scelta != null) {
-      r.append(document.createTextNode(L(` · ${nomeO(scelta)}: esito tra`, ` · ${nomeO(scelta)}: result in`)));
-      if (prossimo) { const cd = el("span", "cd", conta(prossimo)); cd.dataset.q = prossimo; r.append(cd); }
+      r.append(document.createTextNode(" · " + nomeO(scelta)));
+      if (Number.isFinite(Date.parse(prossimo))) {
+        const cd = el("span", "cd", conta(prossimo));
+        cd.dataset.q = prossimo;
+        r.append(document.createTextNode(L(" · Esito previsto ", " · Expected result ")), cd);
+      } else r.append(document.createTextNode(L(" · Esito al prossimo aggiornamento", " · Result at the next update")));
       const cambia = el("button", "pcambia", L("cambia", "change")); cambia.type = "button"; cambia.onclick = () => { io.attesa = null; disegna(); };
       r.append(cambia);
       li.append(r); lista.append(li); return;
     }
-    r.append(document.createTextNode(L(" · chi guadagna più territori tra questi candidati al prossimo turno? +100", " · which of these candidates gains the most territory next turn? +100")));
+    r.append(document.createTextNode(L(" · chi guadagna più territori prima del prossimo aggiornamento? +100", " · who gains the most territory before the next update? +100")));
     const bt = el("div", "pscelta");
     for (const q of candidati) {
       const label = EN && window.GD_EN ? window.GD_EN.nome(q.n) || q.n : q.n;
@@ -353,7 +364,7 @@
       const atteso = epId;
       b.onclick = () => U.richiedi(async () => {
         const res = await api("pronostico", { id: myId, o: q.o, n: G.name(q.o), ep: atteso });
-        if (res && res.ok) { U.io.attesa = { o: q.o, n: G.name(q.o) }; U.io.ep = atteso; avviso(L(`Pronostico su ${nomeO(q.o)}: esito al prossimo turno`, `Prediction on ${nomeO(q.o)}: result next turn`)); }
+        if (res && res.ok) { U.io.attesa = { o: q.o, n: G.name(q.o) }; U.io.ep = atteso; avviso(L(`Pronostico su ${nomeO(q.o)}: esito ${prossimoAggiornamento()}`, `Prediction on ${nomeO(q.o)}: result ${prossimoAggiornamento()}`)); }
         else avviso(L("Non riuscito: ", "Failed: ") + ((res && res.errore) || "rete"));
         disegna();
       });
@@ -399,7 +410,7 @@
       const o = G.state && G.state.owner[p.a];
       if (o == null) continue;
       const fav = ["sostegno", "ricostruzione", "scudo", "ispettori"].includes(p.tipi[0]);
-      const li = el("li", "piano"), r = el("div", "riga");
+      const li = el("li", "piano affari"), r = el("div", "riga");
       const t = el("b"); t.append(ICO("stretta"), p.nome); r.append(t);
       r.append(document.createTextNode(L(` · piano ${fav ? "a favore" : "contro"} ${nomeO(o)}: ${p.tipi.map((k) => NOMI_AZ[k] || k).join(", ")}`, ` · plan ${fav ? "for" : "against"} ${nomeO(o)}: ${p.tipi.map((k) => NOMI_AZ[k] || k).join(", ")}`)));
       if (p.stato === "aperto" && p.scade) { const cd = el("span", "cd", conta(p.scade)); cd.dataset.q = p.scade; cd.title = L("scade", "expires"); r.append(cd); }
@@ -414,14 +425,14 @@
           b.onclick = () => confermaSpesa(p.nome, v, async () => {
             const res = await api("quota", { id: myId, n: p.n, punti: v });
             if (res && res.ok && window.AM_UTENTE) window.AM_UTENTE.load();
-            avviso(res && res.ok ? (res.partito ? L("Piano completato: parte entro mezz'ora!", "Plan complete: it starts within half an hour!") : L(`Messi ${res.messi} punti nel piano.`, `${res.messi} points added to the plan.`)) : L("Non riuscito: ", "Failed: ") + ((res && res.errore) || "rete"));
+            avviso(res && res.ok ? (res.partito ? L(`Piano completato. Parte ${prossimoAggiornamento()}.`, `Plan complete. It starts ${prossimoAggiornamento()}.`) : L(`Messi ${res.messi} punti nel piano.`, `${res.messi} points added to the plan.`)) : L("Non riuscito: ", "Failed: ") + ((res && res.errore) || "rete"));
             aggiorna();
           });
           bt.append(b);
         }
-        if (manca > 0 && manca <= 200) { const b = el("button", "att"); b.type = "button"; b.append(ICO("stretta"), L(`Completa (${manca})`, `Complete (${manca})`)); b.onclick = () => confermaSpesa(p.nome, manca, async () => { const res = await api("quota", { id: myId, n: p.n, punti: manca }); if (res && res.ok && window.AM_UTENTE) window.AM_UTENTE.load(); avviso(res && res.ok ? L("Piano completato: parte entro mezz'ora!", "Plan complete: it starts within half an hour!") : L("Non riuscito: ", "Failed: ") + ((res && res.errore) || "rete")); aggiorna(); }); bt.append(b); }
+        if (manca > 0 && manca <= 200) { const b = el("button", "att"); b.type = "button"; b.append(ICO("stretta"), L(`Completa (${manca})`, `Complete (${manca})`)); b.onclick = () => confermaSpesa(p.nome, manca, async () => { const res = await api("quota", { id: myId, n: p.n, punti: manca }); if (res && res.ok && window.AM_UTENTE) window.AM_UTENTE.load(); avviso(res && res.ok ? L(`Piano completato. Parte ${prossimoAggiornamento()}.`, `Plan complete. It starts ${prossimoAggiornamento()}.`) : L("Non riuscito: ", "Failed: ") + ((res && res.errore) || "rete")); aggiorna(); }); bt.append(b); }
         li.append(bt);
-      } else li.append(el("div", "esito", L("Finanziato: parte entro mezz'ora", "Funded: starts within half an hour")));
+      } else li.append(el("div", "esito", L(`Finanziato. Parte ${prossimoAggiornamento()}.`, `Funded. It starts ${prossimoAggiornamento()}.`)));
       lista.append(li);
     }
   }
@@ -439,7 +450,7 @@
       const x = nomeO(c.a), y = nomeO(c.b);
       titolo.append(ICO("fuoco"), L(`Tensione tra ${x} e ${y}`, `Tension between ${x} and ${y}`));
       if (riguarda(c)) r.append(el("span", "esito", L("Riguarda il tuo paese", "Involves your country")));
-      r.append(titolo, document.createTextNode(L(` · ${turni} ${turni === 1 ? "turno" : "turni"}`, ` · ${turni} ${turni === 1 ? "turn" : "turns"}`)));
+      r.append(titolo, document.createTextNode(L(` · ${turni} ${turni === 1 ? "aggiornamento" : "aggiornamenti"} alla chiusura`, ` · ${turni} ${turni === 1 ? "update" : "updates"} until it closes`)));
       const bt = el("div", "bt");
       const azioni = [
         ["incidente", "att", "spade", L("Spingi alla guerra (45)", "Push for war (45)")],
@@ -502,20 +513,20 @@
       const res = await api("intervento", { id: myId, tipo: "escalation", ...selezione() });
       if (res?.ok) {
         d.close();
-        avviso(L("Guerra a tre in coda. Esito al prossimo turno.", "Joint offensive queued. Outcome next turn."));
+        avviso(L(`Guerra a tre in coda. Esito ${prossimoAggiornamento()}.`, `Joint offensive queued. Outcome ${prossimoAggiornamento()}.`));
         window.AM_UTENTE?.load();
         return;
       }
       stato.textContent = {
         punti: L("Punti insufficienti.", "Not enough points."),
-        coda: L("C’è già un’escalation in coda o il turno è pieno.", "An escalation is already queued or the turn is full."),
+        coda: L("La coda è piena o contiene già un’escalation.", "The queue is full or already contains an escalation."),
         schieramento: L("Questo schieramento non è più disponibile.", "These sides are no longer available."),
       }[res?.codice] || L("Intervento non riuscito. Riprova.", "Intervention failed. Try again.");
       conferma.disabled = false; scegli.disabled = false;
     }, "principale");
     d.addEventListener("close", () => { window.GD_GLOBO?.anteprimaFronti([]); d.remove(); }, { once: true });
     const bottoni = el("div", "corpo"); bottoni.append(inquadra, conferma);
-    d.append(header, scegli, el("p", "info", L("Se la crisi è ancora aperta al prossimo turno, scoppiano queste due guerre.", "If the crisis is still open next turn, these two wars begin.")), guerre, bottoni, stato);
+    d.append(header, scegli, el("p", "info", L("Se la crisi è ancora aperta al prossimo aggiornamento del mondo, scoppiano queste due guerre.", "If the crisis is still open at the next world update, these two wars begin.")), guerre, bottoni, stato);
     document.body.append(d); d.showModal(); anteprima();
   }
 
@@ -561,10 +572,10 @@
       if (v.scopo === "deviazione") return;
       const { deviazione, protezione } = window.GD_INTERVENTI.TIPI;
       if (Array.isArray(v.alternative) && !presenti()) {
-        const d1 = influenza(tastoVolo(L(`Devia (${deviazione.costo})`, `Divert (${deviazione.costo})`), () => gioca("deviazione")));
-        const d2 = influenza(tastoVolo(L(`Proteggi (${protezione.costo})`, `Protect (${protezione.costo})`), () => gioca("protezione")));
+        const d1 = influenza(tastoVolo(L(`Devia (${deviazione.costo})`, `Divert (${deviazione.costo})`), () => gioca("deviazione"), "att"));
+        const d2 = influenza(tastoVolo(L(`Proteggi (${protezione.costo})`, `Protect (${protezione.costo})`), () => gioca("protezione"), "dif"));
         corpo.append(d1, d2);
-      } else if (presenti()) msgVolo.textContent = L("Intervento in coda. Esito al prossimo turno.", "Intervention queued. Outcome next turn.");
+      } else if (presenti()) msgVolo.textContent = L(`Intervento in coda. Esito ${prossimoAggiornamento()}.`, `Intervention queued. Outcome ${prossimoAggiornamento()}.`);
       const attivo = (dati?.volo || []).some((x) => x.tipo === "attentato" && x.a === v.a && x.da === v.da);
       if (!attivo) {
         const costo = window.GD_INTERVENTI.ATTACCHI.attentato.costo;
@@ -575,7 +586,7 @@
           a.disabled = true;
           const res = await api("attacco", { id: myId, tipo: "attentato", a: v.a, da: v.da });
           if (res?.ok) {
-            msgVolo.textContent = L("Attentato in coda. Esito al prossimo turno.", "Assassination queued. Outcome next turn.");
+            msgVolo.textContent = L(`Attentato in coda. Esito ${prossimoAggiornamento()}.`, `Assassination queued. Outcome ${prossimoAggiornamento()}.`);
             a.remove(); window.AM_UTENTE?.load(); aggiorna();
           } else {
             msgVolo.textContent = L("Attentato non riuscito. Controlla punti e disponibilità del volo.", "Could not queue the attempt. Check your points and flight availability.");
@@ -597,7 +608,7 @@
         const res = await api("intervento", { id: myId, tipo, volo: idVolo, b: scelta?.value, mosse });
         if (res?.ok) {
           corpo.replaceChildren(segui);
-          msgVolo.textContent = L("Intervento in coda. Esito al prossimo turno.", "Intervention queued. Outcome next turn.");
+          msgVolo.textContent = L(`Intervento in coda. Esito ${prossimoAggiornamento()}.`, `Intervention queued. Outcome ${prossimoAggiornamento()}.`);
           window.AM_UTENTE?.load();
         } else {
           msgVolo.textContent = messaggi[res?.codice] || L("Intervento non riuscito. Riprova.", "Intervention failed. Try again.");
@@ -622,7 +633,7 @@
       ];
       const aggiornaMosse = () => {
         const n = mosse.length;
-        passo.textContent = n === 3 ? L("Tre mosse pronte. I dadi si tirano al prossimo turno.", "Three moves ready. Dice roll next turn.") : L(`Mossa ${n + 1} di 3`, `Move ${n + 1} of 3`);
+        passo.textContent = n === 3 ? L("Tre mosse pronte. I dadi si tirano al prossimo aggiornamento del mondo.", "Three moves ready. Dice roll at the next world update.") : L(`Mossa ${n + 1} di 3`, `Move ${n + 1} of 3`);
         scelte.replaceChildren();
         if (n === 3) scelte.append(invia);
         else for (const [k, nome, descrizione] of opzioni) {
@@ -696,7 +707,7 @@
     s.setAttribute("aria-label", L("Bersaglio", "Target"));
     const ids = Object.keys(G.state.owner).filter((id) => G.state.owner[id] != null).sort((a, b) => nomeT(a).localeCompare(nomeT(b), EN ? "en" : "it"));
     for (const id of ids) { const o = el("option", null, `${nomeT(id)} · ${nomeO(G.state.owner[id])}`); o.value = id; s.append(o); }
-    const ok = el("button", "lancia", L(`Lancia (${T.costo} punti) · impatto entro mezz'ora`, `Launch (${T.costo} points) · impact within half an hour`)); ok.type = "button";
+    const ok = el("button", "lancia", L(`Lancia (${T.costo} punti)`, `Launch (${T.costo} points)`)); ok.type = "button";
     ok.onclick = () => {
       const a = s.value;
       return confermaSpesa(L(`Lancia su ${nomeT(a)}`, `Launch at ${nomeT(a)}`), T.costo, async () => {
@@ -704,7 +715,7 @@
       const r = await api("attacco", { id: myId, tipo: "missile", a });
       w.remove();
       if (r && r.ok && window.AM_UTENTE) window.AM_UTENTE.load(); // punti nel badge
-      avviso(r && r.ok ? L(`Missile lanciato su ${nomeT(s.value)}! Ti restano ${r.punti} punti.`, `Missile launched at ${nomeT(s.value)}! ${r.punti} points left.`) : L("Non riuscito: ", "Failed: ") + ((r && r.errore) || "rete"));
+      avviso(r && r.ok ? L(`Lancio su ${nomeT(a)} in coda. Esito ${prossimoAggiornamento()}. Ti restano ${r.punti} punti.`, `Launch at ${nomeT(a)} queued. Outcome ${prossimoAggiornamento()}. ${r.punti} points left.`) : L("Non riuscito: ", "Failed: ") + ((r && r.errore) || "rete"));
       aggiorna();
       });
     };
@@ -730,5 +741,5 @@
     document.addEventListener("visibilitychange", () => { if (!document.hidden) aggiorna(); });
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", avvia); else avvia();
-  window.GD_ADESSO = { aggiorna, ridisegna: disegna, apriVolo, aggiornaLanciRapidi, lanciRapidi: () => !!lanciRapidi };
+  window.GD_ADESSO = { aggiorna, ridisegna: disegna, apriVolo, aggiornaLanciRapidi, prossimoAggiornamento, lanciRapidi: () => !!lanciRapidi };
 })();

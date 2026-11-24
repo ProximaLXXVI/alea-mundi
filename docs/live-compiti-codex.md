@@ -95,3 +95,21 @@ I numeri di A sono in [live-finali-simulazioni.md](./live-finali-simulazioni.md)
 Per il sito usare `node build/web-build.js --dati <cartella-dati-live>` e `node build/live-serve.mjs 8380`. La prova Chrome ha usato la porta 8388, con database SQLite isolato tramite `ALEA_LIVE_LOCAL_DIR`. Per B, C ed E sono stati verificati desktop 1600×900 e touch 390×844, includendo registro esterno, conferma, inviti con risposte al rientro e replay. Per F sono stati eseguiti `node build/test-lanci.mjs`, `node build/test-api-locale.mjs` e la prova Chrome con il server locale.
 
 Resta l’integrazione sul ramo di Claude Code e la verifica con la diretta veloce e l’API proposte nello stesso checkout. Per applicare al mondo gli esiti già registrati di F, il turno deve chiamare `applicaAlTurno` come indicato nel [dettaglio dei lanci](./live-compiti-codex-3.md).
+
+## Consegna G e H
+
+- G. Guida live in cinque passi, disponibile anche per chi aveva già completato la versione precedente. Il riflettore si sospende quando si apre il menu azioni e riprende dallo stesso passo.
+- H. Aerei, navi, treni e convogli sono disegnati al 50% a ogni zoom. Le coordinate usate per selezionare i voli e le rotte restano quelle originali.
+- Prova locale. Generare i dati e la build, quindi avviare `node build/live-serve.mjs 8390`. Su Chrome PC 1600×900 e touch 390×844 sono stati verificati i cinque passi, il menu azioni, la migrazione e la riapertura della guida. `node --check` sui tre script. Per H sono stati verificati la misura dello sprite presidenziale e un tocco sul bordo della sua area a tre zoom. La prova H ha rilevato zero errori JavaScript.
+- Gli screenshot PC e telefono della guida e dei mezzi sono in `build/shots`.
+
+## 24 novembre 2026 – Testi della diretta
+- Completato il punto 5 della consegna del 23/11. Testi italiani e inglesi aggiornati in descrizione, guida, Adesso, profilo, Spettatori e Azioni. Le conferme delle azioni in coda mostrano l’orario previsto quando disponibile. Il pronostico usa il conto alla rovescia al prossimo aggiornamento.
+- Prove riuscite: build con i dati locali, controllo sintattico, API SQLite e lanci brevi. In Chrome su desktop IT e telefono emulato EN verificati descrizione, domanda, salvataggio del pronostico, conto alla rovescia e caso senza scadenza.
+- Il motore continua a elaborare pronostici e azioni in coda al ciclo periodico. Restano i punti 1–4 e 6–13, comprese le prove online.
+
+## 24 novembre 2026 – Rifiniture e prove della diretta
+- Punti 1–4 e 6–9. Le bandierine non vengono disegnate dietro al marchio. Adesso usa l’altezza effettiva della battaglia. Su telefono carte e dadi sono compatti, i controlli per voto e sostegno si aprono a richiesta e la Corsa alla vittoria occupa una riga. La guida si sospende sopra finestre e menu. Colori e motivazioni IT/EN aggiornati in Azioni, proposte e Adesso.
+- Punto 10. Simulate 24 ore per ciascun limite di 40, 24 e 16. Il campione alla soglia 40 è finito dopo 132 cicli. I risultati e il comando di riproduzione sono in [live-finali-simulazioni.md](./live-finali-simulazioni.md). Proposta: mantenere il limite attuale di 40.
+- Punti 11–12. Il test vota e sostiene lo stesso fronte con margine prima dello scontro. La prova a sito chiuso confronta tutte le righe, usando mappa e adiacenze come l’API. Passati voto, sostegno e identità degli scontri in Chrome PC e telefono. Segui il lancio e Rivedi sul globo verificati fino all’esito del lancio locale da 180 secondi. A zoom 1×, 2× e 4× verificati disegno e timer, flash dello scudo e impatto. Confrontate inoltre sei larghezze desktop, guida con finestre e comandi ripiegabili in inglese su telefono.
+- Punto 13 aperto. Dopo la pubblicazione verificare uno scambio di episodio, il recepimento delle conquiste e gli eventuali errori CPU nei log Cloudflare. Prove locali da una build con `node build/web-build.js --dati C:/Repo/GeoDadi-claude/dati` e `node build/live-serve.mjs 8390`, poi `node build/test-diretta.js 8390 125`, `node build/test-diretta-chiusa.mjs C:/Repo/GeoDadi-claude/dati`, `node build/test-proposte.mjs C:/Repo/GeoDadi-claude/dati` e `node build/test-lanci.mjs`.

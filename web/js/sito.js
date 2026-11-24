@@ -61,8 +61,8 @@
 
   // ---------- dati ----------
   let ultimo = null, ep = null, startCounts = {};
-  // mondo live (Andrea 16/11): "turno" al posto di "episodio" nei testi
-  const EPI = (c) => ((ep && ep.live) || (ultimo && ultimo.live) ? (c ? L("TURNO", "TURN") : L("turno", "turn")) : c ? L("EPISODIO", "EPISODE") : L("episodio", "episode"));
+  // L'archivio distingue gli aggiornamenti della diretta dagli episodi.
+  const EPI = (c) => ((ep && ep.live) || (ultimo && ultimo.live) ? (c ? L("AGGIORNAMENTO", "UPDATE") : L("aggiornamento", "update")) : c ? L("EPISODIO", "EPISODE") : L("episodio", "episode"));
   // modalità libera (Andrea 13/11): partita personale che va avanti quando vuoi, giocata nel browser con lo stesso
   // codice del server (js/genera.js). Si salva solo su questo dispositivo. Accesso libero per ora: lo sblocco con
   // token o donazione si aggiunge quando Andrea sceglie il servizio di pagamento.
@@ -1136,16 +1136,29 @@
   const pctP = (p) => Math.round((p || 0) * 100) + "%";
   function lampoTesto(s) {
     const f = s.f, x = s.tiro, nA = f.na, nD = f.nd;
-    if (s.sfondamento && s.sfondamento.contro) return [L("Controffensiva", "Counteroffensive"), L(`${cap(nD)} contrattacca e prende ${nomeT(s.sfondamento.t)}`, `${cap(nD)} strikes back and takes ${nomeT(s.sfondamento.t)}`)];
-    if (s.sfondamento) return [L("Sfondamento", "Breakthrough"), L(`${cap(nA)} sfonda e prende ${nomeT(s.sfondamento.t)}`, `${cap(nA)} breaks through and takes ${nomeT(s.sfondamento.t)}`)];
-    // linea del fronte: verso chi avanza, a 100% un territorio di confine cambia padrone
-    const linea = (p) => (p > 0.02 ? L(`fronte ${pctP(p)} verso ${nD}`, `front ${pctP(p)} into ${nD}`) : p < -0.02 ? L(`fronte ${pctP(-p)} verso ${nA}`, `front ${pctP(-p)} into ${nA}`) : L("fronte fermo", "front holds"));
-    if (x.vince === "a") return [L(`${cap(nA)} avanza`, `${cap(nA)} advances`), L(`${cap(linea(s.p))}: a 100% il confine cede`, `${cap(linea(s.p))}: at 100% the border gives way`)];
-    if (x.vince === "d") return [L(`${cap(nD)} respinge e avanza`, `${cap(nD)} repels and advances`), L(`${cap(linea(s.p))}: a 100% scatta la controffensiva`, `${cap(linea(s.p))}: at 100% the counteroffensive starts`)];
-    return [L("Parità al fronte", "Deadlock on the front"), L(`Nessuno avanza: ${linea(s.p)}`, `No one advances: ${linea(s.p)}`)];
+    if (s.sfondamento && s.sfondamento.contro) return [L(`${cap(nD)} contrattacca`, `${cap(nD)} strikes back`), L(`Conquista ${nomeT(s.sfondamento.t)}`, `Takes ${nomeT(s.sfondamento.t)}`)];
+    if (s.sfondamento) return [L(`Vittoria ${G.pa("di", nA)}`, `${cap(nA)} wins`), L(`Conquista ${nomeT(s.sfondamento.t)}`, `Takes ${nomeT(s.sfondamento.t)}`)];
+    if (x.vince === "d") return [L(`${cap(nD)} respinge l'attacco`, `${cap(nD)} repels the attack`), L("Il confine regge", "The border holds")];
+    if (x.vince === "a") return [L(`Vittoria ${G.pa("di", nA)}`, `${cap(nA)} wins`), L("Il confine regge", "The border holds")];
+    return [L("Parità", "Draw"), L("Nessuno avanza", "No one advances")];
   }
   // due fronti proposti per lo scontro dopo: voto (uno spettatore = la sua scelta; più spettatori = il più votato;
   // nessun voto = l'ordine del mondo) e, accanto a ogni fronte, il sostegno
+  function controlloLampo(testo, contenuto) {
+    const b = el("button", "lampo-toggle", testo);
+    b.type = "button";
+    b.setAttribute("aria-expanded", "false");
+    b.setAttribute("aria-controls", contenuto.id);
+    b.onclick = () => b.setAttribute("aria-expanded", String(b.getAttribute("aria-expanded") !== "true"));
+    contenuto.classList.add("lampo-contenuto");
+    return b;
+  }
+
+  const pannelloBattaglia = $("#fight");
+  new ResizeObserver(() => {
+    document.body.style.setProperty("--altezza-battaglia", `${pannelloBattaglia.offsetHeight}px`);
+  }).observe(pannelloBattaglia);
+
   function lampoVoto() {
     const box = $("#frontiLive"), r = LP.dati;
     if (!box || !r || !LP.busy) return;
@@ -1153,25 +1166,43 @@
     if (!pr.length) { box.hidden = true; return; }
     const conta = (r.voti && r.voti.conta) || {}, k = r.voti && r.voti.k;
     const resta = Math.max(0, Math.ceil(((k || 0) * lpSlot() - oraS()) / 1000));
+    const firma = JSON.stringify([k, pr.map((f) => [f.k, f.na, f.nd]), conta, r.mioVoto]);
+    if (box.dataset.firma === firma && box.querySelector(".lampo-contenuto")) {
+      box.querySelector("p").textContent = resta ? L(`Si decide tra ${resta} s. Senza voti il mondo sceglie da sé.`, `Decided in ${resta}s. Without votes the world chooses.`) : "";
+      box.hidden = false;
+      return;
+    }
+    const espanso = box.querySelector(".lampo-toggle")?.getAttribute("aria-expanded") === "true";
+    const focus = box.contains(document.activeElement) ? document.activeElement : null;
     const h = el("strong", null, L("Prossimo scontro · scegli il fronte", "Next battle · choose the front"));
     const opz = el("div", "opzioni");
     for (const f of pr) {
       const b = el("button", null, `${cap(f.na)} → ${cap(f.nd)}`); b.type = "button";
+      b.dataset.fronte = f.k;
       b.setAttribute("aria-pressed", String(r.mioVoto === f.k));
       const n = conta[f.k] || 0;
-      b.append(el("small", null, (n ? L(`${n} vot${n > 1 ? "i" : "o"}`, `${n} vote${n > 1 ? "s" : ""}`) : L("nessun voto", "no votes")) + (Math.abs(f.p || 0) > 0.02 ? " · " + L("fronte ", "front ") + pctP(Math.abs(f.p)) : "")));
+      b.append(el("small", null, n ? L(`${n} vot${n > 1 ? "i" : "o"}`, `${n} vote${n > 1 ? "s" : ""}`) : L("nessun voto", "no votes")));
       b.onclick = () => lampoVota(f.k);
       opz.append(b);
     }
     const p = el("p", null, resta ? L(`Si decide tra ${resta} s. Senza voti il mondo sceglie da sé.`, `Decided in ${resta}s. Without votes the world chooses.`) : "");
-    box.replaceChildren(h, opz, p); box.hidden = false;
+    const contenuto = el("div");
+    contenuto.id = "lampoVoti";
+    const toggle = controlloLampo(L("Vota il prossimo fronte", "Vote for the next front"), contenuto);
+    toggle.setAttribute("aria-expanded", String(espanso));
+    contenuto.append(h, opz, p);
+    box.replaceChildren(toggle, contenuto);
+    box.dataset.firma = firma;
+    box.hidden = false;
+    if (focus?.classList.contains("lampo-toggle")) toggle.focus({ preventScroll: true });
+    else if (focus) Array.from(opz.children).find((b) => b.dataset.fronte === focus.dataset.fronte)?.focus({ preventScroll: true });
   }
   async function lampoVota(fk) {
     const U = window.AM_UTENTE, r = LP.dati;
     if (!U || !U.id || !r || !r.voti) return;
     const j = await U.api("diretta/voto", { id: U.id, k: r.voti.k, f: fk });
     if (j && j.ok) { r.mioVoto = fk; r.voti.conta = j.conta; lampoVoto(); }
-    else if (j && j.errore) U.toast(j.errore);
+    else if (j && j.errore) U.toast(T(j.errore));
   }
   // sostegno a un lato del fronte (punti gratuiti): entra nel prossimo scontro di quel fronte
   async function lampoSostieni(f, lato) {
@@ -1185,7 +1216,7 @@
     if (!ok) return;
     const j = await U.api("diretta/sostegno", { id: U.id, f: f.k, lato });
     if (j && j.ok) { U.toast(L("Sostegno inviato: in attesa del prossimo scontro su questo fronte", "Support sent: waiting for the next battle on this front")); U.load(); }
-    else U.toast((j && j.errore) || L("non riuscito", "failed"));
+    else U.toast(T(j?.errore) || L("Sostegno non inviato", "Support not sent"));
   }
   function lampoSilenzio(s) {
     if (!s || s.vuoto || !s.f) return;
@@ -1221,7 +1252,7 @@
     $("#why").replaceChildren(...motivo, fronte);
     M.setFight({ a: f.ta, d: f.td });
     if (window.GD_FX) window.GD_FX.inizio(f.ta, f.td, { vinceA: s.tiro.vince === "a" });
-    fuoco([f.ta, f.td], REDUCE ? 0 : 600, { top: 80, bottom: window.innerWidth < 760 ? 300 : 280, maxZoom: 9 });
+    fuoco([f.ta, f.td], REDUCE ? 0 : 600, { top: 100, bottom: Math.max(110, fr.offsetHeight + 25), maxZoom: 9 });
     lampoVoto();
     say(L(`${cap(f.na)} attacca ${f.nd}`, `${cap(f.na)} attacks ${f.nd}`));
     await zz(REDUCE ? 0 : 2200); // dichiarazione: carte, motivo, fronte, artiglieria e mezzi sul globo
@@ -1250,12 +1281,15 @@
     if (ef.aA) note.push(L(`Gli alleati appena entrati danno un dado a ${f.na}`, `New allies give ${f.na} an extra die`));
     if (ef.aD) note.push(L(`Gli alleati appena entrati danno un dado a ${f.nd}`, `New allies give ${f.nd} an extra die`));
     const sost = el("div", "lampo-azioni");
+    sost.id = "lampoSupporto";
     for (const n of note) sost.append(el("p", "lampo-inciso", n));
     if (extra) sost.append(el("p", "lampo-inciso", s.tiro.inciso ? L("Il sostegno degli spettatori ha deciso lo scontro", "Viewer support decided this battle") : L("Sostegno degli spettatori in campo: questa volta non ha cambiato l'esito", "Viewer support was in play: this time it did not change the outcome")));
     const bA = el("button", null, L(`Sostieni ${cap(f.na)} · 20`, `Back ${f.na} · 20`)), bD = el("button", null, L(`Rinforza ${cap(f.nd)} · 20`, `Reinforce ${f.nd} · 20`));
     bA.type = bD.type = "button"; bA.onclick = () => lampoSostieni(f, "a"); bD.onclick = () => lampoSostieni(f, "d");
     sost.append(bA, bD);
-    $("#result").append(sost);
+    const supporto = el("div", "lampo-supporto");
+    supporto.append(controlloLampo(L("Sostieni il fronte", "Support the front"), sost), sost);
+    $("#result").append(supporto);
     say(`${vh}. ${vs}`);
     stage(3, true);
     if (s.sfondamento || s.tiro.vince) feed(G.state.round, [B(cap(f.na)), SPADE(), B(cap(f.nd)), ` · ${vh} · ${L("dadi", "dice")} ${s.tiro.A.join(" ")} / ${s.tiro.D.join(" ")}`], s.sfondamento ? "ev" : undefined);
@@ -1263,7 +1297,7 @@
     // il risultato resta leggibile; poi il globo torna libero fino allo scontro dopo
     const fineVis = t0 + S - 6000;
     while (oraS() < fineVis) { await zz(500); lampoVoto(); }
-    sost.remove();
+    supporto.remove();
     fr.classList.add("hidden"); fr.classList.remove("lampo");
     $("#frontiLive").hidden = true;
     M.setFight(null);
@@ -1291,9 +1325,10 @@
     corsaBox._c = c;
     if (firma === corsaFirma && !corsaBox.hidden) return;
     corsaFirma = firma;
-    const manca = c.servono > 0 ? L(`gli mancano ${c.servono} ${c.servono > 1 ? "aree" : "area"}`, `${c.servono} more region${c.servono > 1 ? "s" : ""} needed`) : L(`tiene ${N} aree da ${c.turniTenuti} turni su ${c.turniServono}`, `holding ${N} regions for ${c.turniTenuti} of ${c.turniServono} turns`);
-    corsaBox.replaceChildren(el("span", "ck", L("Corsa alla vittoria", "Race to victory")), B(cap(c.nome)), el("span", null, ` · ${prese.map((r) => nomeReg(r.id)).join(", ") || "—"} · ${manca}`), el("span", "cf", L("Fermalo", "Stop it")));
-    corsaBox.title = L("Tocca per vedere dove intervenire", "Tap to see where to intervene");
+    const manca = c.servono > 0 ? L(`gli mancano ${c.servono} ${c.servono > 1 ? "aree" : "area"}`, `${c.servono} more region${c.servono > 1 ? "s" : ""} needed`) : L(`controllo di ${N} aree: ${Math.round(100 * c.turniTenuti / c.turniServono)}% del tempo richiesto`, `holding ${N} regions: ${Math.round(100 * c.turniTenuti / c.turniServono)}% of the time required`);
+    corsaBox.replaceChildren(el("span", "ck", L("Corsa alla vittoria", "Race to victory")), B(cap(c.nome)), el("span", "corsa-dettaglio", ` · ${prese.map((r) => nomeReg(r.id)).join(", ") || "—"} · ${manca}`), el("span", "cf", L("Fermalo", "Stop it")));
+    corsaBox.title = `${cap(c.nome)} · ${manca} · ${L("Tocca per vedere dove intervenire", "Tap to see where to intervene")}`;
+    corsaBox.setAttribute("aria-label", corsaBox.title);
     corsaBox.hidden = false;
   }
   // azioni della diretta nel menu del globo (web/js/ui.js, registro di Codex): sostegno su un fronte veloce, patto difensivo,
@@ -1541,7 +1576,7 @@
     if (ms <= 0) {
       // l'episodio parte qualche minuto dopo l'orario (GitHub): si controlla ogni minuto finché non arriva
       if (Date.now() - lastCheck > 60000) { lastCheck = Date.now(); checkNew(); }
-      n.textContent = -ms > 90 * 60000 ? L(`${EPI()} in ritardo`, `${EPI()} delayed`) : L(`nuovo ${EPI()} in arrivo…`, `new ${EPI()} coming…`);
+      n.textContent = -ms > 90 * 60000 ? L(`${EPI()} in ritardo`, `${EPI()} delayed`) : L(`${cap(EPI())} in arrivo…`, `${cap(EPI())} coming…`);
       return;
     }
     const s = Math.floor(ms / 1000), h = Math.floor(s / 3600);
@@ -1681,7 +1716,7 @@
     const cur = UT?.io?.attesa?.o;
     const punti = () => {
       const io = UT?.io;
-      if (!UT?.pronto()) { $("#pronPunti").textContent = L("Scegli tra i candidati del prossimo turno.", "Choose from the candidates for the next turn."); return; }
+      if (!UT?.pronto()) { $("#pronPunti").textContent = L("Scegli uno dei candidati.", "Pick one of the candidates."); return; }
       $("#pronPunti").textContent = L(`${io.nome} · ${io.punti} punti · pronostici giusti: ${io.giuste}${io.serie > 1 ? ` · serie: ${io.serie}` : ""}${io.attesa ? ` · scelta: ${G.name(io.attesa.o)}` : ""}`, `${io.nome} · ${io.punti} points · correct: ${io.giuste}${io.serie > 1 ? ` · streak: ${io.serie}` : ""}${io.attesa ? ` · pick: ${G.name(io.attesa.o)}` : ""}`); };
     const atteso = ultimo.id;
     for (const r of INTV.candidatiPronostico(ultimo)) {
@@ -1771,7 +1806,7 @@
     const kids = [];
     if (libera) kids.push(el("p", null, L("Modalità libera: gli interventi sono gratis e vanno in onda all'inizio dei prossimi round.", "Free play: interventions are free and air at the start of your next rounds.")));
     else if (!io) kids.push(el("p", null, L("Stai guardando come ospite. Con un profilo puoi intervenire e guadagnare punti.", "You are watching as a guest. With a profile you can take action and earn points.")));
-    else kids.push(el("p", null, L(`Sei ${io.nome}. Spendi i punti per cambiare la partita: l'intervento va in onda entro mezz'ora (al massimo ${io.max} ogni mezz'ora).`, `You are ${io.nome}. Spend points to change the game: your intervention airs within half an hour (max ${io.max} every half hour).`)));
+    else kids.push(el("p", null, L(`Sei ${io.nome}. Spendi i punti per cambiare la partita: puoi avere fino a ${io.max} interventi in attesa.`, `You are ${io.nome}. Spend points to change the game: you can have up to ${io.max} actions pending.`)));
     // un solo posto per agire (Andrea 23/11): nel mondo live si agisce da "Agisci"; qui restano punti, interventi e
     // classifica. Il modulo resta solo per la modalità libera ("Gioca tu")
     if (!libera) {
@@ -1805,7 +1840,7 @@
           ok.disabled = true;
           if (libera) { freeCoda.push({ n: Date.now() + freeCoda.length, tipo: spTipo, a, b: b2 }); msg.textContent = L("Fatto: va in onda all'inizio dei prossimi round.", "Done: it airs at the start of the next rounds."); ok.disabled = false; return; }
           const r = await api("intervento", { id: myId, tipo: spTipo, a, b: b2 });
-          msg.textContent = r && r.ok ? L("Fatto! Lo vedrai in onda entro mezz'ora.", "Done! You will see it on air within half an hour.") : L("Non riuscito: ", "Failed: ") + ((r && r.errore) || "");
+          msg.textContent = r && r.ok ? L("Intervento in coda.", "Action queued.") : L("Non riuscito: ", "Failed: ") + ((r && r.errore) || "");
           if (r && r.ok) { spTipo = null; await spRender(true); } else ok.disabled = false;
         };
         kids.push(sel, ok, msg);
@@ -2123,7 +2158,7 @@
     document.documentElement.lang = "en";
     const set = (sel, txt) => { const e = $(sel); if (!e) return; if (e.dataset.ico && window.GD_ICO) window.GD_ICO.label(e, e.dataset.ico, txt); else e.textContent = txt; };
     const attr = (sel, a, v) => { const e = $(sel); if (e) e.setAttribute(a, v); };
-    const md = document.querySelector('meta[name="description"]'); if (md) md.content = "A world at war, decided by dice. Always on: new battles every half hour, and you can change history.";
+    const md = document.querySelector('meta[name="description"]'); if (md) md.content = "A world at war, decided by dice. Always on: watch battles live and change history.";
     attr("#map", "aria-label", "World map of the empires"); attr("#side", "aria-label", "Panels"); attr("#ctrl", "aria-label", "Episode controls");
     attr("#next", "title", "Next episode"); attr("#bSpeed", "aria-label", "Speed"); attr("#bSkip", "aria-label", "Skip to the end of the episode");
     attr("#bRoutes", "aria-label", "Trade routes on the map"); attr("#bRoutes", "title", "Trade routes (T)");
@@ -2133,10 +2168,10 @@
     set("#trade .legend span:last-child", "value in billions per year · T shows/hides");
     set("#introK", "LOADING…"); set("#intro h1", "The world turns without you");
     set("#introP", "Wars, epidemics, alliances: something is always happening. Sit back and watch, or stick your nose in.");
-    set("#bWatch", "▶ Replay the last turn"); set("#bMap", "Watch now"); set("#introA", "Everyone's world"); set("#introB", "On your own");
+    set("#bWatch", "▶ Replay the latest battles"); set("#bMap", "Watch now"); set("#introA", "Everyone's world"); set("#introB", "On your own");
     set("#sumK", "END OF EPISODE"); set("#sumH", "How the world has changed");
     const h3 = document.querySelectorAll("#summary h3"); if (h3[0]) h3[0].textContent = "Most territories"; if (h3[1]) h3[1].textContent = "Key moments";
-    set("#bExplore", "Explore the map"); set("#tabSpect", "Viewers"); set("#spH", "Viewers"); set("#pronH", "Your prediction"); set("#pronQ", "Who will gain the most territories in the next half hour?"); set("#bShare", "Share"); set("#mioK", "YOUR COUNTRY"); set("#mioH", "Follow a country"); set("#mioOk", "Follow this country"); set("#mioNo", "Close");
+    set("#bExplore", "Explore the map"); set("#tabSpect", "Viewers"); set("#spH", "Viewers"); set("#pronH", "Your prediction"); set("#pronQ", "Who will gain the most territory before the next world update?"); set("#bShare", "Share"); set("#mioK", "YOUR COUNTRY"); set("#mioH", "Follow a country"); set("#mioOk", "Follow this country"); set("#mioNo", "Close");
     const ms = $("#mioSel"); if (ms) ms.setAttribute("aria-label", "Country to follow"); set("#bReplay", "Replay"); set("#bFree", "A game of your own"); set("#bPot", "Take on the bots"); set("#bLive", "Back to the live show");
     set("#freeK", "FREE PLAY"); set("#freeH", "Play yourself: go as far as you like");
     set("#freeP", "You roll the dice: one round at a time, played right here on your device. The official game does not change.");

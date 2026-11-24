@@ -546,14 +546,14 @@
   // per la difesa o per rinforzare l'attacco. All'impatto: probabilità = attacco / (attacco + difesa), poi la fortuna.
   const ATTACCHI = {
     // 18/11 (Andrea): si sceglie da dove parte e dove arriva; colpisce entro mezz'ora; chi lancia decide secondo il carattere
-    missile: { costo: 40, turni: 1, base: 20, m: 0.8, durata: 3, stab: 10, da: 1, it: "Missile: scegli chi lancia e il bersaglio. Entro mezz'ora il leader decide se lanciare; si può intercettare", en: "Missile: pick the launcher and the target. Within half an hour the leader decides whether to fire; it can be intercepted" },
+    missile: { costo: 40, turni: 1, base: 20, m: 0.8, durata: 3, stab: 10, da: 1, it: "Missile: scegli chi lancia e il bersaglio. Il leader decide se lanciare al prossimo aggiornamento del mondo. Il missile si può intercettare", en: "Missile: pick the launcher and the target. The leader decides whether to fire at the next world update. The missile can be intercepted" },
     // nucleare (azione bonus): programma finanziato anche a quote (rinforzi); al turno dopo (22/11, Andrea: tolta l'attesa di
     // 3 ore "così vediamo subito l'animazione") il leader di un impero nemico decide se premere il bottone, secondo il
     // carattere; chi lancia si ritrova il mondo contro
     // attentato all'aereo presidenziale (Andrea 23/11: "rarissimi movimenti segnalati dei presidenti, fuga di notizie, con
     // token far ammazzare il presidente"): solo su un volo trapelato (pianificaViaggi), la scorta difende
     attentato: { costo: 1000, turni: 1, base: 600, bonus: 1, da: 1, viaggio: 1, it: "Attentato all'aereo presidenziale: se riesce il presidente muore e il paese cade nel caos (nuovo regime, forza −25% per 5 round, a volte guerra civile). La scorta lo difende", en: "Attack on the presidential plane: if it succeeds the president dies and the country falls into chaos (new regime, strength −25% for 5 rounds, sometimes civil war). The escort defends it" },
-    nucleare: { costo: 1500, turni: 1, base: 300, m: 0.5, durata: 8, stab: 30, bonus: 1, da: 1, it: "Programma nucleare: scegli chi lancia e il bersaglio. Serve uranio (suo o di un alleato). Entro mezz'ora il leader decide se premere il bottone (un pacifista può rifiutare). Chi lancia si ritrova il mondo contro", en: "Nuclear programme: pick the launcher and the target. It needs uranium (its own or an ally's). Within half an hour the leader decides whether to press the button (a pacifist may refuse). Whoever launches turns the world against them" },
+    nucleare: { costo: 1500, turni: 1, base: 300, m: 0.5, durata: 8, stab: 30, bonus: 1, da: 1, it: "Programma nucleare: scegli chi lancia e il bersaglio. Serve uranio (suo o di un alleato). Al prossimo aggiornamento del mondo il leader decide se lanciare (un pacifista può rifiutare). Chi lancia si ritrova il mondo contro", en: "Nuclear programme: pick the launcher and the target. It needs uranium (its own or an ally's). At the next world update the leader decides whether to launch (a pacifist may refuse). Whoever launches turns the world against them" },
   };
   // probabilità che un leader prema il bottone, per carattere (js/potenze.js)
   const LANCIA = { conq: 0.95, para: 0.85, opp: 0.65, prud: 0.35, paci: 0.08 };

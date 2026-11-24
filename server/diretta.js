@@ -17,7 +17,7 @@
     NETTA: 0.1,         // in più se vince con il doppio dei punti
     VINCE_D: 0.25,      // la linea torna indietro per ogni vittoria della difesa (Andrea 23/11: anche il difensore prende terreno)
     CALO: 0.004,        // a ogni scontro i fronti fermi perdono un po' di pressione
-    MAX_TURNO: 6,       // sfondamenti al massimo per turno su tutto il mondo (la mappa non deve collassare)
+    MAX_TURNO: 40,      // conquiste al massimo per turno (mezz'ora) su tutto il mondo: freno di sicurezza
     SOSTEGNO_COSTO: 20, // punti gratuiti per un sostegno
     SOSTEGNO_MAX: 3,    // sostegni in attesa per lato di un fronte
     RECUPERO: 120,      // scontri recuperati al massimo in una volta (un.ora); prima si riparte puliti
@@ -76,7 +76,21 @@
 
   // ---- risoluzione di uno scontro ----
   // fronteValido: ritorna la coppia di territori su cui si combatte, tenendo conto degli sfondamenti già fatti (presi)
+  // con le conquiste immediate il confine si sposta: se ci sono la mappa e i confinanti (ultimo.json) si ricalcola qui
+  let MONDO = null; // { mappa: { territorio: impero }, adj: { territorio: [territori] }, cap: { impero: capitale } }
   function coppiaViva(f, presi, k) {
+    if (MONDO && MONDO.adj && MONDO.mappa) {
+      const di = (t) => (presi[t] != null ? presi[t] : MONDO.mappa[t]);
+      const capD = MONDO.cap && MONDO.cap[f.d];
+      const ok = [];
+      for (const a in MONDO.adj) {
+        if (di(a) !== f.a) continue;
+        for (const d of MONDO.adj[a]) if (di(d) === f.d && d !== capD) ok.push([a, d]);
+      }
+      if (!ok.length) return null;
+      ok.sort((x, y) => (x[0] + x[1] < y[0] + y[1] ? -1 : 1));
+      return ok[k % ok.length];
+    }
     const ok = f.coppie.filter(([a, d]) => (presi[a] || f.a) === f.a && (presi[d] || f.d) === f.d);
     return ok.length ? ok[k % ok.length] : null;
   }
@@ -120,7 +134,8 @@
   // → riga { k, turno, f (chiave), t: [ta, td], tiro, esito, press (dopo), presi (del turno), sfondamento?, prossimi, usati }
   // effetti = { m: { impero: moltiplicatore } (missili/testate a segno dall'ultimo turno), alleati: [[imperi]] (coalizioni e
   //   patti appena nati) } — entrano subito negli scontri della diretta; il motore li registra al turno (Andrea 23/11, punto 5)
-  function risolvi({ turno, F, prev, k, voti, sostegni, effetti }) {
+  function risolvi({ turno, F, prev, k, voti, sostegni, effetti, mondo }) {
+    MONDO = mondo || null;
     const stesso = prev && prev.turno === turno;
     const press = {}, presi = stesso ? { ...(prev.presi || {}) } : {};
     const nSf = stesso ? prev.nSf || 0 : 0;
@@ -150,16 +165,12 @@
     const sd = Math.min(P.SOSTEGNO_MAX, usati.filter((s) => s.lato === "d").length + aD);
     const tiro = tira(rng(turno + "/d/" + k), f, sa, sd, +(f.ma * mA).toFixed(2), +(f.md * mD).toFixed(2));
     const eff = (mA !== 1 || mD !== 1 || aA || aD) ? { mA: mA !== 1 ? mA : undefined, mD: mD !== 1 ? mD : undefined, aA: aA || undefined, aD: aD || undefined } : undefined;
-    let p = press[f.k] || 0, sfondamento = null;
-    if (tiro.vince === "a") p += P.VINCE_A + (tiro.ta >= 2 * Math.max(0.01, tiro.td) ? P.NETTA : 0);
-    else if (tiro.vince === "d") p -= P.VINCE_D + (tiro.td >= 2 * Math.max(0.01, tiro.ta) ? P.NETTA : 0);
-    if (p >= 1) {
-      if (riga.nSf < P.MAX_TURNO) { sfondamento = { t: td, o: f.a, da: f.d }; presi[td] = f.a; riga.nSf++; p = 0; }
-      else p = 0.99; // fronte al limite: lo sfonda la prossima battaglia decisiva del motore
-    } else if (p <= -1) {
-      // controffensiva: il difensore prende il territorio di confine da cui partiva l'attacco (mai la capitale)
-      if (riga.nSf < P.MAX_TURNO && ta !== f.capA) { sfondamento = { t: ta, o: f.d, da: f.a, contro: true }; presi[ta] = f.d; riga.nSf++; p = 0; }
-      else p = -0.99;
+    // Andrea 23/11: "il territorio vorrei che venga conquistato subito". Chi vince prende subito un territorio di confine:
+    // l'attaccante quello del difensore, il difensore quello da cui partiva l'attacco (mai una capitale). Parità: niente.
+    let p = 0, sfondamento = null;
+    if (riga.nSf < P.MAX_TURNO) {
+      if (tiro.vince === "a") { sfondamento = { t: td, o: f.a, da: f.d }; presi[td] = f.a; riga.nSf++; }
+      else if (tiro.vince === "d" && ta !== f.capA) { sfondamento = { t: ta, o: f.d, da: f.a, contro: true }; presi[ta] = f.d; riga.nSf++; }
     }
     press[f.k] = +p.toFixed(3);
     Object.assign(riga, { f: f.k, a: ta, d: td, voto: perVoto || undefined, tiro, eff, press, sfondamento: sfondamento || undefined, usati: usati.map((s) => s.n) });
@@ -212,7 +223,14 @@
     };
   }
 
-  const api = { SLOT, P, slotDi, inizio, fronti, risolvi, applicaSfondamenti, pubblica, rng, km };
+  // confinanti di ogni territorio e capitali: li pubblica il turno (ultimo.json → mondo) per ricalcolare il confine in diretta
+  function mondoDiretta(G) {
+    const adj = {}, cap = {};
+    for (const t in G.adj) adj[t] = [...G.adj[t]].filter((x) => G.isLand(t, x) || true);
+    for (const o of new Set(Object.values(G.state.owner))) cap[o] = G.capital(o);
+    return { adj, cap };
+  }
+  const api = { SLOT, P, slotDi, inizio, fronti, risolvi, applicaSfondamenti, mondoDiretta, pubblica, rng, km };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.GD_DIRETTA = api;
 })(typeof window !== "undefined" ? window : this);
