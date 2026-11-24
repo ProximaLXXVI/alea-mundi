@@ -26,7 +26,15 @@ const DB = { prepare: (q) => stmt(q), batch: async (l) => Promise.all(l.map((s) 
 // turno finto: due imperi, crescite degli ultimi turni, mappa
 let U = { id: "S1E010", stagione: 1, round: 10, live: true, at: new Date(Date.now() - 20 * 60e3).toISOString(), prossimo: new Date(Date.now() + 10 * 60e3).toISOString(),
   crescita: {}, crescite: {}, quote: { FRA: { t: 30 }, DEU: { t: 20 } }, mappa: { FRA: "FRA", ITA: "FRA", DEU: "DEU" }, interventi: [], scartati: [], attacchi: [] };
-const ASSETS = { fetch: async (r) => (new URL(r.url).pathname === "/dati/ultimo.json" ? new Response(JSON.stringify(U)) : new Response("", { status: 404 })) };
+const idsPotenza = Array.from({ length: 48 }, (_, i) => "P" + i);
+const tavola = { ids: idsPotenza, meta: Object.fromEntries(idsPotenza.map((id) => [id, { pop: 1000, sub: "Area" }])),
+  adj: Object.fromEntries(idsPotenza.map((id, i) => [id, [idsPotenza[(i + 1) % 48], idsPotenza[(i + 47) % 48]]])) };
+const ASSETS = { fetch: async (r) => {
+  const percorso = new URL(r.url).pathname;
+  if (percorso === "/dati/ultimo.json") return Response.json(U);
+  if (percorso === "/js/potenza-mondo.json") return Response.json(tavola);
+  return new Response("", { status: 404 });
+} };
 let dispatch = 0;
 const fetch0 = globalThis.fetch;
 globalThis.fetch = async (url, o) => { if (String(url).includes("api.github.com")) { dispatch++; return new Response(null, { status: 204 }); } return fetch0(url, o); };
@@ -266,6 +274,143 @@ U = { ...U, id: "S1E018", stagioneFinita: true, vincitore: { o: "FRA", nome: "Fr
 const vinta = (await api("io?id=" + E))[1], vintaDopo = (await api("io?id=" + E))[1];
 ok(vinta.scommessaEsito?.vinta && vinta.punti === primaPuntata.punti + 30 &&
   vintaDopo.punti === vinta.punti, "vincita stagionale pagata una volta");
+
+const oraReale = Date.now;
+let kClassica = DIR.slotDi(oraReale());
+if (kClassica % DIR.PASSO_CLASSICO === 0) kClassica++;
+let oraClassica = DIR.inizio(kClassica) + 500;
+Date.now = () => oraClassica;
+try {
+  const potenze = Object.fromEntries(["FRA", "DEU"].map((o) => [o, { n: o, f: o, ma: 1, md: 1, stab: 80 }]));
+  U = { ...U, id: "S01E019", at: new Date(oraClassica).toISOString(), stagioneFinita: false,
+    mappa: { FRA: "FRA", DEU: "DEU" },
+    diretta: { adj: { FRA: ["DEU"], DEU: ["FRA"] }, classica: { potenze, patti: [] } } };
+  sql.exec("DELETE FROM diretta; UPDATE giocatori SET punti = 100");
+  const [, prima] = await api("diretta?id=" + A);
+  const p = prima.prossimo;
+  ok(p.at > oraClassica && p.fronte.na && !p.tiro, "anteprima del fronte senza dadi né verdetto");
+  const scelta = { id: A, turno: U.id, k: p.k, fronte: p.chiave, lato: "a" };
+  const aiuta = (b = scelta) => api("diretta/sostegno-classico", b);
+  const saldo = (id) => sql.prepare("SELECT punti FROM giocatori WHERE id = ?").get(id).punti;
+  const doppio = await Promise.all([aiuta(), aiuta()]);
+  ok(doppio.every(([status]) => status === 200) && saldo(A) === 80, "due invii identici, un solo addebito");
+  ok((await aiuta({ ...scelta, lato: "d" }))[0] === 409, "un solo sostegno per battaglia e profilo");
+  ok((await aiuta({ ...scelta, id: Bb, fronte: "scaduto" }))[0] === 409 && saldo(Bb) === 100, "fronte diverso: nessun addebito");
+  const altri = await Promise.all([Bb, C, D].map((id) => aiuta({ ...scelta, id })));
+  ok(altri.filter(([status]) => status === 200).length === 2, "massimo tre sostegni per lato con richieste concorrenti");
+  const [, anonimo] = await api("diretta");
+  ok(anonimo.prossimo.conta.a === 3 && !Object.hasOwn(anonimo, "mieiAiuti"), "conteggio pubblico e ricevute private");
+  oraClassica = p.at + 500;
+  await api("diretta/turno"); // risolve anche se il browser che ha pagato è chiuso
+  const [, dopo] = await api("diretta?id=" + A);
+  const scontro = dopo.scontri.find((x) => x.k === p.k);
+  ok(scontro.tiro.sostegno.a.n === 3 && scontro.tiro.ta === +(scontro.tiro.pa * 1.15).toFixed(2) &&
+    dopo.mieiAiuti[0].stato === "applicato", "verdetto condiviso con +15%, ricevuta applicata e punteggio corretto");
+  ok((await aiuta({ ...scelta, id: E }))[0] === 409 && saldo(E) === 100, "sostegno chiuso al lancio");
+
+  // Un nuovo patto può far sparire il fronte annunciato tra la conferma e il lancio.
+  oraClassica = p.at + DIR.SLOT + 500;
+  U = { ...U, id: "S01E020", mappa: { FRA: "FRA", DEU: "DEU" }, diretta: { ...U.diretta, fino: p.k } };
+  const [, nuovo] = await api("diretta?id=" + E);
+  const prenotato = { ...scelta, id: E, turno: U.id, k: nuovo.prossimo.k, fronte: nuovo.prossimo.chiave };
+  ok((await aiuta(prenotato))[0] === 200 && saldo(E) === 80, "sostegno in attesa sul fronte annunciato");
+  U.diretta.classica.patti = ["DEU|FRA"];
+  oraClassica = nuovo.prossimo.at + 500;
+  await Promise.all([api("diretta/turno"), api("diretta/turno")]);
+  const [, rimborso] = await api("diretta?id=" + E);
+  ok(saldo(E) === 100 && rimborso.mieiAiuti[0].stato === "rimborsato", "fronte annullato: rimborso integrale una volta sola");
+} finally {
+  Date.now = oraReale;
+}
+
+const configura = { posti: 3, modo: "rapida", secondi: 60 };
+const vuoto = { metti: {}, ordini: [], carte: [] };
+const saldoStanze = (id) => sql.prepare("SELECT punti FROM giocatori WHERE id = ?").get(id).punti;
+sql.exec("UPDATE giocatori SET punti = 100");
+const [creazione, lobby] = await api("potenza/crea", { ...configura, tipo: "multi", id: A, nome: "Ospitante", casa: "P0" });
+ok(creazione === 200 && lobby.fase === "attesa" && lobby.capo, "Risiko: stanza per tre, ospitante in attesa");
+ok((await api("potenza/" + lobby.codice + "?id=" + C))[0] === 404, "stato e ordini riservati ai partecipanti");
+const [accesso, invitato] = await api("potenza/entra", { id: Bb, codice: lobby.codice, nome: "Ospite", casa: "P1" });
+ok(accesso === 200 && invitato.posto === 1 && !invitato.capo, "secondo profilo nella stessa stanza");
+ok((await api("potenza/avvia", { id: Bb, codice: lobby.codice }))[0] === 403, "avvio riservato all’ospitante");
+const [avvio, match] = await api("potenza/avvia", { id: A, codice: lobby.codice });
+ok(avvio === 200 && match.turno === 1 && match.partita.pl[2].bot &&
+  !Object.values(match.partita.own).includes(null) && !Object.hasOwn(match.partita, "seed"),
+  "stessa partita per tutti, territori assegnati, bot ai posti liberi e seme privato");
+const primoOrdine = { id: A, codice: lobby.codice, turno: 1, piano: { ...vuoto, carte: [{ c: "rinforzi", t: match.partita.pl[0].casa }] } };
+const ricevute = await Promise.all([api("potenza/ordini", primoOrdine), api("potenza/ordini", primoOrdine)]);
+ok(ricevute.every(([st]) => st === 200) && saldoStanze(A) === 98 &&
+  ricevute[0][1].membri[0].pronto && ricevute[0][1].turno === 1, "un solo addebito per la carta, turno in attesa dell’altro umano");
+const [, attesaStanza] = await api("potenza/" + lobby.codice + "?id=" + Bb);
+ok(attesaStanza.membri[0].pronto && !Object.hasOwn(attesaStanza.membri[0], "piano"), "l’avversario vede solo lo stato pronto");
+const [, risolto] = await api("potenza/ordini", { id: Bb, codice: lobby.codice, turno: 1, piano: vuoto });
+const [, aDopo] = await api("potenza/" + lobby.codice + "?da=1&id=" + A);
+const saldoDopo = saldoStanze(A);
+ok(risolto.turno === 2 && aDopo.turno === 2 && JSON.stringify(risolto.partita.own) === JSON.stringify(aDopo.partita.own) &&
+  aDopo.ultimo.eventi.some((e) => e.k === "carta" && e.c === "rinforzi") && saldoDopo === 98 + aDopo.ultimo.premio,
+  "verdetto condiviso, effetti della carta e premio accreditato sul saldo");
+await api("potenza/ordini", primoOrdine);
+ok(saldoStanze(A) === saldoDopo, "riprova del turno concluso senza nuovo addebito o premio");
+
+const [soloStatus, solo] = await api("potenza/crea", { ...configura, posti: 2, secondi: 0, tipo: "solo", id: C, nome: "Solista" });
+const [, solista] = await api("potenza/ordini", { id: C, codice: solo.codice, turno: 1, piano: vuoto });
+const [, ripresaSolo] = await api("potenza/" + solo.codice + "?id=" + C);
+ok(soloStatus === 200 && solo.chiude === null && solo.partita.pl[1].bot && solista.turno === 2 &&
+  ripresaSolo.turno === 2 && saldoStanze(C) === 100 + solista.ultimo.premio, "Singleplayer contro bot, turno immediato e ripresa con saldo condiviso");
+
+const slotMercato = (Math.floor(DIR.slotDi(oraReale()) / DIR.PASSO_LIVE) + 2) * DIR.PASSO_LIVE;
+let oraMercato = DIR.inizio(slotMercato - 1) + 500;
+Date.now = () => oraMercato;
+try {
+  const potenze = (forza) => Object.fromEntries(["FRA", "DEU"].map((o) => [o, { n: o, f: o, ma: forza, md: 1, stab: 80 }]));
+  const quadroLive = (forza) => ({ adj: { FRA: ["DEU"], DEU: ["FRA"] }, classica: { passo: DIR.PASSO_LIVE, stagione: "S03", potenze: potenze(forza), patti: [] } });
+  U = { ...U, id: "S03E001", stagione: 3, at: new Date(oraMercato).toISOString(),
+    mappa: { FRA: "FRA", DEU: "DEU" }, diretta: quadroLive(1), stagioneFinita: false };
+  sql.exec("DELETE FROM diretta; UPDATE giocatori SET punti = 100");
+  const [, live] = await api("diretta?id=" + A);
+  const m = live.mercato;
+  const probabilita = m.stime.prob;
+  ok(live.quindici && live.ritmo === 900000 && m.aperto && m.quadro.k === slotMercato &&
+    Math.abs(probabilita.a + probabilita.d + probabilita.pari - 1) < 0.001 && !JSON.stringify(live).includes("seme"),
+    "Live a 15 minuti: probabilità pubbliche e nessun seme o dado futuro");
+  const punta = (id, lato, data = m.id, posta = 20) => api("diretta/punta", { id, mercato: data, lato, posta });
+  ok((await api("diretta/sostegno-classico", { id: A }))[0] === 410, "sostegno sospeso nel Live con quote");
+  const stesse = await Promise.all([punta(A, "a"), punta(A, "a")]);
+  ok(stesse.every(([s, x]) => s === 200 && x.quota === m.stime.quote.a) && saldoStanze(A) === 80, "puntata Live ripetuta senza doppio addebito");
+  ok((await punta(A, "d"))[0] === 409, "una puntata per profilo e scontro");
+  ok((await punta(Bb, "d"))[0] === 200 && saldoStanze(Bb) === 80 && saldoStanze(C) === 100, "entrambi i lati puntabili, chi guarda conserva le monete");
+  oraMercato = m.quadro.at + 500;
+  await Promise.all([api("diretta/turno"), api("diretta/turno")]);
+  const [, aEsito] = await api("diretta?id=" + A);
+  const [, bEsito] = await api("diretta?id=" + Bb);
+  const vince = aEsito.scontri.find((x) => x.k === slotMercato).tiro.vince;
+  const atteso = (lato) => vince == null ? 20 : vince === lato ? Math.floor(20 * Math.round(m.stime.quote[lato] * 100) / 100) : 0;
+  ok(aEsito.ultimaPuntata.incasso === atteso("a") && bEsito.ultimaPuntata.incasso === atteso("d") &&
+    saldoStanze(A) === 80 + atteso("a") && saldoStanze(Bb) === 80 + atteso("d"), "liquidazione atomica di vincita, perdita o pareggio sul saldo condiviso");
+  ok((await punta(C, "a"))[0] === 409, "puntata rifiutata a scontro iniziato");
+
+  oraMercato = DIR.inizio(slotMercato + DIR.PASSO_LIVE - 1) + 500;
+  U = { ...U, id: "S03E002", mappa: { FRA: "FRA", DEU: "DEU" }, diretta: { ...quadroLive(0.01), fino: slotMercato }, at: new Date(oraMercato).toISOString() };
+  for (let i = 0; i < 3; i++) {
+    const [statoTurno, turnoLive] = await api("diretta/turno");
+    ok(statoTurno === 200, "recupera gli slot senza spettatori");
+    if (turnoLive.completo) break;
+  }
+  const [, altro] = await api("diretta?id=" + D);
+  ok(altro.mercato.stime.quote.a === null && altro.mercato.stime.quote.d === 1,
+    "nessuna puntata impossibile o utile garantito sulla vittoria certa");
+  const idSecondo = altro.mercato.id;
+  await punta(D, "d", idSecondo);
+  ok(saldoStanze(D) === 80, "posta addebitata al secondo scontro");
+  U.diretta.classica.potenze = potenze(1);
+  oraMercato = altro.mercato.quadro.at + 500;
+  await api("diretta/turno");
+  const [, restituita] = await api("diretta?id=" + D);
+  ok(saldoStanze(D) === 100 && restituita.ultimaPuntata.stato === "rimborsata" &&
+    restituita.ultimaPuntata.incasso === 20, "quadro diverso al verdetto: rimborso integrale");
+} finally {
+  Date.now = oraReale;
+}
 
 console.log(errori ? `\n${errori} prove non riuscite` : "\ntutto ok");
 process.exit(errori ? 1 : 0);

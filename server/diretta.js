@@ -13,6 +13,9 @@
 (function (root) {
   const SLOT = 30000; // uno scontro ogni 30 secondi (Andrea 23/11: "ogni 15 è una mitragliatrice", prima 15 s)
   const PASSO_CLASSICO = 2; // un sorteggio ogni minuto, mantenendo le chiavi del registro esistente
+  // Live a 15 minuti (Andrea 24/11): stesse chiavi k da 30 secondi, uno scontro ogni 30 slot. I salvataggi con
+  // classica.passo usano queste regole; quelli senza restano al minuto e si leggono come prima.
+  const PASSO_LIVE = 30, CADENZA_LIVE = PASSO_LIVE * SLOT;
   const P = {
     VINCE_A: 0.25,      // pressione in più per ogni vittoria dell'attaccante
     NETTA: 0.1,         // in più se vince con il doppio dei punti
@@ -21,6 +24,7 @@
     MAX_TURNO: 40,      // conquiste al massimo per turno (mezz'ora) su tutto il mondo: freno di sicurezza
     SOSTEGNO_COSTO: 20, // punti gratuiti per un sostegno
     SOSTEGNO_MAX: 3,    // sostegni in attesa per lato di un fronte
+    SOSTEGNO_CLASSICO: 5, // percentuale aggiunta al punteggio da ciascun sostegno
     RECUPERO: 120,      // scontri recuperati al massimo in una volta (un.ora); prima si riparte puliti
     LONTANO_KM: 3000,   // il secondo fronte proposto, se c'è, sta lontano dal primo
   };
@@ -132,47 +136,113 @@
   }
   // Un sorteggio per potenza sovrana, poi uno fra i suoi vicini e infine uno fra i confini disponibili.
   // I patti valgono anche nel sorteggio. La mappa corrente include le conquiste ancora da registrare.
-  function risolviClassica({ turno, prev, k, mondo, effetti }) {
-    const presi = prev?.turno === turno ? { ...prev.presi } : {};
-    const riga = { k, turno, presi, press: {}, prossimi: [], usati: [] };
-    if (k % PASSO_CLASSICO !== 0) return { ...riga, vuoto: true };
-    const own = { ...mondo.mappa, ...presi }, potenze = mondo.classica.potenze;
+  // Live a 15 minuti: il fronte dipende solo da (stagione, k) e dalla mappa, non dal turno, così l'anteprima resta valida
+  // anche se il motore pubblica un turno prima dello scontro senza cambiare i confini. Se i patti bloccano tutti i confini
+  // rimasti, il sorteggio li ignora (patto rotto): la stagione non può restare ferma per sempre.
+  const passoDi = (mondo) => (mondo?.classica?.passo > 0 ? mondo.classica.passo : PASSO_CLASSICO);
+  const nuovoLive = (mondo) => !!mondo?.classica?.passo;
+  const stagioneDi = (mondo, turno) => mondo?.classica?.stagione || String(turno || "").slice(0, 3);
+  function sorteggiaClassica({ turno, k, mondo, effetti }, presi) {
+    const own = { ...mondo.mappa, ...presi }, potenze = mondo.classica.potenze, live = nuovoLive(mondo);
     const vietati = new Set(mondo.classica.patti || []);
     const coppia = (a, d) => a < d ? a + "|" + d : d + "|" + a;
     for (const g of effetti?.alleati || []) for (const a of g) for (const d of g) vietati.add(coppia(a, d));
-    const confini = new Map();
+    const confini = new Map(), bloccati = new Map();
+    const aggiungi = (M, a, d, ta, td) => {
+      let vic = M.get(a);
+      if (!vic) { vic = new Map(); M.set(a, vic); }
+      let fronti = vic.get(d);
+      if (!fronti) { fronti = []; vic.set(d, fronti); }
+      fronti.push([ta, td]);
+    };
     for (const [ta, vicini] of Object.entries(mondo.adj)) {
       const a = own[ta];
       if (a == null || !potenze[a]) continue;
       for (const td of vicini) {
         const d = own[td];
-        if (d == null || a === d || !potenze[d] || vietati.has(coppia(a, d))) continue;
-        let vic = confini.get(a);
-        if (!vic) { vic = new Map(); confini.set(a, vic); }
-        let fronti = vic.get(d);
-        if (!fronti) { fronti = []; vic.set(d, fronti); }
-        fronti.push([ta, td]);
+        if (d == null || a === d || !potenze[d]) continue;
+        if (vietati.has(coppia(a, d))) { if (live) aggiungi(bloccati, a, d, ta, td); continue; }
+        aggiungi(confini, a, d, ta, td);
       }
     }
-    if (!confini.size) return { ...riga, vuoto: true };
-    const R = rng(turno + "/sorteggio/" + k);
+    const rotto = !confini.size && bloccati.size > 0;
+    const scelta = rotto ? bloccati : confini;
+    if (!scelta.size) return null;
+    const R = rng(live ? stagioneDi(mondo, turno) + "/live/" + k : turno + "/sorteggio/" + k);
     const scegli = (xs) => xs[Math.floor(R() * xs.length)];
-    const a = scegli([...confini.keys()].sort()), vicini = confini.get(a);
+    const a = scegli([...scelta.keys()].sort()), vicini = scelta.get(a);
     const d = scegli([...vicini.keys()].sort()), [ta, td] = scegli(vicini.get(d));
+    const fa = potenze[a], fd = potenze[d];
+    const fronte = { k: a + "|" + d, a, d, ta, td, na: fa.n, nd: fd.n, fa: fa.f, fd: fd.f };
+    if (rotto) fronte.pattoRotto = true;
+    return { fronte, own, R };
+  }
+
+  // forze effettive dei due lati prima dei sostegni: moltiplicatore dell'impero × coalizione (+8%) × colpi subiti
+  function forze(mondo, a, d, effetti) {
+    const potenze = mondo.classica.potenze, coalizioni = mondo.classica.coalizioni || {};
+    const aiuto = (o, contro) => coalizioni[contro]?.includes(o) ? 1.08 : 1;
+    const fattori = (o, contro, base) => ({ base: +base.toFixed(2), coalizione: aiuto(o, contro) !== 1 || undefined, colpi: effetti?.m?.[o] && effetti.m[o] !== 1 ? effetti.m[o] : undefined });
+    const ma = +(potenze[a].ma * aiuto(a, d) * (effetti?.m?.[a] || 1)).toFixed(2);
+    const md = +(potenze[d].md * aiuto(d, a) * (effetti?.m?.[d] || 1)).toFixed(2);
+    return { ma, md, fattori: { a: fattori(a, d, potenze[a].ma), d: fattori(d, a, potenze[d].md) } };
+  }
+  // impronta del quadro (fronte + forze): se cambia tra l'anteprima e lo scontro, le puntate vanno annullate
+  const firma = (q) => seme([q.a, q.d, q.ta, q.td, q.ma, q.md].join("|")).toString(36);
+
+  const chiaveClassica = (f) => [f.a, f.d, f.ta, f.td].join("|");
+  const idScontro = (mondo, turno, k) => stagioneDi(mondo, turno) + "-" + k;
+  // anteprima pubblica dello scontro k: fronte, forze e impronta. Niente dadi: col Live a 15 minuti i dadi dipendono da un
+  // seme privato che il chiamante conserva fino alla chiusura delle puntate.
+  function anteprimaClassica({ turno, prev, k, mondo, effetti }) {
+    const presi = prev?.turno === turno ? prev.presi : {};
+    const sorteggio = sorteggiaClassica({ turno, k, mondo, effetti }, presi);
+    if (!sorteggio) return null;
+    const out = { k, at: inizio(k), fronte: sorteggio.fronte, chiave: chiaveClassica(sorteggio.fronte) };
+    if (!nuovoLive(mondo)) return out;
+    const { a, d, ta, td } = sorteggio.fronte, fz = forze(mondo, a, d, effetti);
+    return { ...out, id: idScontro(mondo, turno, k), cadenza: passoDi(mondo) * SLOT, ma: fz.ma, md: fz.md, fattori: fz.fattori, firma: firma({ a, d, ta, td, ma: fz.ma, md: fz.md }) };
+  }
+
+  function risolviClassica({ turno, prev, k, mondo, effetti, aiuti = [], segreto }) {
+    const presi = prev?.turno === turno ? { ...prev.presi } : {};
+    const riga = { k, turno, presi, press: {}, prossimi: [], usati: [] };
+    const live = nuovoLive(mondo);
+    if (live) riga.passo = passoDi(mondo);
+    if (k % passoDi(mondo) !== 0) return { ...riga, vuoto: true };
+    if (live && (typeof segreto !== "string" || segreto.length < 16)) throw new Error("Live a 15 minuti: seme privato mancante per lo scontro " + k);
+    const sorteggio = sorteggiaClassica({ turno, k, mondo, effetti }, presi);
+    if (!sorteggio) return { ...riga, vuoto: true };
+    const { fronte, own } = sorteggio, { a, d, ta, td } = fronte;
+    // vecchie regole: i dadi seguono il sorteggio pubblico (righe già registrate identiche); Live: seme privato
+    const R = live ? rng(segreto + "/" + idScontro(mondo, turno, k)) : sorteggio.R;
+    const potenze = mondo.classica.potenze;
     const A = Array.from({ length: 3 }, () => dado(R)).sort((x, y) => y - x);
     const D = Array.from({ length: 3 }, () => dado(R)).sort((x, y) => y - x);
-    const fa = potenze[a], fd = potenze[d];
-    const coalizioni = mondo.classica.coalizioni || {};
-    const aiuto = (o, contro) => coalizioni[contro]?.includes(o) ? 1.08 : 1;
-    const forzaA = fa.ma * aiuto(a, d) * (effetti?.m?.[a] || 1);
-    const forzaD = fd.md * aiuto(d, a) * (effetti?.m?.[d] || 1);
-    const ma = +forzaA.toFixed(2), md = +forzaD.toFixed(2);
+    const { ma, md } = forze(mondo, a, d, effetti);
     const pa = A.reduce((n, x) => n + x, 0);
     const pd = D.reduce((n, x) => n + x, 0);
-    const taP = +(pa * ma).toFixed(2), tdP = +(pd * md).toFixed(2);
-    const vince = taP > tdP ? "a" : tdP > taP ? "d" : null;
-    riga.scontro = { k: a + "|" + d, a, d, ta, td, na: fa.n, nd: fd.n, fa: fa.f, fd: fd.f, ma, md };
+    // Live: il sostegno vale per lo scontro k (id stabile), anche se nel frattempo il motore ha pubblicato un turno
+    const validi = aiuti.filter((x) => x.fronte === chiaveClassica(fronte) && (live ? x.k === k : x.turno === turno));
+    const sa = validi.filter((x) => x.lato === "a").slice(0, P.SOSTEGNO_MAX);
+    const sd = validi.filter((x) => x.lato === "d").slice(0, P.SOSTEGNO_MAX);
+    const punti = (n, m, aiuti = 0) => +(n * m * (1 + aiuti * P.SOSTEGNO_CLASSICO / 100)).toFixed(2);
+    const taP = punti(pa, ma, sa.length), tdP = punti(pd, md, sd.length);
+    const vincitore = (a, d) => a > d ? "a" : d > a ? "d" : null;
+    const vince = vincitore(taP, tdP);
+    riga.scontro = { ...fronte, ma, md };
+    if (live) { riga.id = idScontro(mondo, turno, k); riga.firma = firma({ a, d, ta, td, ma, md }); }
     riga.tiro = { A, D, pa, pd, ta: taP, td: tdP, vince, extra: { A: [], D: [] }, somma: true };
+    if (sa.length || sd.length) {
+      const baseA = punti(pa, ma), baseD = punti(pd, md);
+      const delta = (x, y) => +(x - y).toFixed(2);
+      riga.aiuti = [...sa, ...sd].map((x) => x.n);
+      riga.tiro.sostegno = {
+        a: { n: sa.length, punti: delta(taP, baseA), singolo: sa.length ? delta(taP, punti(pa, ma, sa.length - 1)) : 0 },
+        d: { n: sd.length, punti: delta(tdP, baseD), singolo: sd.length ? delta(tdP, punti(pd, md, sd.length - 1)) : 0 },
+        inciso: vincitore(baseA, baseD) !== vince,
+      };
+    }
     if (!vince) return riga;
     const contro = vince === "d", da = contro ? a : d, o = contro ? d : a, t = contro ? ta : td;
     const terre = Object.keys(own).filter((id) => own[id] === da);
@@ -180,6 +250,8 @@
     const ids = resa ? terre : [t];
     for (const id of ids) presi[id] = o;
     riga.sfondamento = { t, o, da, contro, ids, resa: resa || undefined, a: ta, d: td, tiro: riga.tiro, classica: true };
+    // Live: chi prende l'ultimo territorio giocabile unisce il mondo; il motore chiude la stagione al turno (genera.chiudiSeUnico)
+    if (live && Object.values({ ...own, ...presi }).every((x) => x === o)) riga.mondoUnito = o;
     return riga;
   }
 
@@ -188,8 +260,9 @@
   // → riga { k, turno, f (chiave), t: [ta, td], tiro, esito, press (dopo), presi (del turno), sfondamento?, prossimi, usati }
   // effetti = { m: { impero: moltiplicatore } (missili/testate a segno dall'ultimo turno), alleati: [[imperi]] (coalizioni e
   //   patti appena nati) } — entrano subito negli scontri della diretta; il motore li registra al turno (Andrea 23/11, punto 5)
-  function risolvi({ turno, F, prev, k, voti, sostegni, effetti, mondo }) {
-    if (mondo?.classica) return risolviClassica({ turno, prev, k, mondo, effetti });
+  // segreto = seme privato dei dadi (obbligatorio col Live a 15 minuti: lo conserva l'API fino alla chiusura delle puntate)
+  function risolvi({ turno, F, prev, k, voti, sostegni, effetti, mondo, aiuti, segreto }) {
+    if (mondo?.classica) return risolviClassica({ turno, prev, k, mondo, effetti, aiuti, segreto });
     MONDO = mondo || null;
     const stesso = prev && prev.turno === turno;
     const press = {}, presi = stesso ? { ...(prev.presi || {}) } : {};
@@ -287,7 +360,7 @@
     const f = riga.f && F.find((x) => x.k === riga.f);
     const fr = (key) => { const x = F.find((y) => y.k === key); return x ? { k: x.k, a: x.a, d: x.d, na: x.na, nd: x.nd, fa: x.fa, fd: x.fd, c: x.c, p: riga.press[x.k] || 0, guerra: x.guerra } : null; };
     return {
-      k: riga.k, at: inizio(riga.k), vuoto: riga.vuoto || undefined,
+      k: riga.k, at: inizio(riga.k), vuoto: riga.vuoto || undefined, id: riga.id, firma: riga.firma, passo: riga.passo, mondoUnito: riga.mondoUnito,
       f: riga.scontro || (f ? { ...fr(f.k), ma: f.ma, md: f.md, why: f.why, ta: riga.a, td: riga.d } : null),
       tiro: riga.tiro, eff: riga.eff, voto: riga.voto, sfondamento: riga.sfondamento, p: f ? riga.press[f.k] : undefined,
       prossimi: (riga.prossimi || []).map(fr).filter(Boolean),
@@ -302,7 +375,8 @@
     for (const o of new Set(Object.values(G.state.owner))) cap[o] = G.capital(o);
     return { adj, cap };
   }
-  function mondoClassico(G) {
+  // opt = { passo, stagione }: Live a 15 minuti (passo = PASSO_LIVE). Senza opt resta il sorteggio al minuto.
+  function mondoClassico(G, opt = {}) {
     const potenze = {}, patti = [];
     const coalizioni = Object.fromEntries(Object.entries(G.state.coal || {}).map(([o, c]) => [o, c.m || []]));
     const owners = G.owners().sort();
@@ -312,9 +386,13 @@
       const alleati = new Set(G.alleatiDifesa?.(o) || []);
       for (let j = i + 1; j < owners.length; j++) if (alleati.has(owners[j]) || G.blocks(o, owners[j])) patti.push(o + "|" + owners[j]);
     }
-    return { ...mondoDiretta(G), classica: { potenze, patti, coalizioni } };
+    const classica = { potenze, patti, coalizioni };
+    if (opt.passo) Object.assign(classica, { passo: opt.passo, stagione: opt.stagione });
+    return { ...mondoDiretta(G), classica };
   }
-  const api = { mondoClassico, PASSO_CLASSICO, SLOT, P, slotDi, inizio, fronti, risolvi, applicaSfondamenti, mondoDiretta, pubblica, rng, km };
+  // primo scontro dopo lo slot kOra con la cadenza del mondo pubblicato (lo usa l'API per anteprima e puntate)
+  const prossimoK = (kOra, mondo) => { const p = passoDi(mondo); return kOra + p - (((kOra % p) + p) % p); };
+  const api = { mondoClassico, PASSO_CLASSICO, PASSO_LIVE, CADENZA_LIVE, passoDi, prossimoK, forze, firma, idScontro, SLOT, P, slotDi, inizio, fronti, risolvi, anteprimaClassica, applicaSfondamenti, mondoDiretta, pubblica, rng, km };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.GD_DIRETTA = api;
 })(typeof window !== "undefined" ? window : this);

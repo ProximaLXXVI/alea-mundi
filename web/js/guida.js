@@ -1,7 +1,9 @@
 // Guida della diretta. La versione 2 si apre anche per chi ha già completato la guida precedente.
 (function () {
   "use strict";
-  const VERSIONE = "3", CHIAVE = "alea.guida";
+  const CHIAVE = "alea.guida";
+  const live15 = () => !!window.GD_SITO?.liveQuindici?.();
+  const versione = () => live15() ? "4" : "3";
   let lingua;
   try { lingua = localStorage.getItem("alea.lang"); } catch (e) { /* memoria non disponibile */ }
   const inglese = lingua === "en" || (lingua !== "it" && !/^it\b/i.test(navigator.language || ""));
@@ -41,6 +43,18 @@
         "Tap a territory to see its power. Open Actions in the country panel or use the Act button."),
     },
   ];
+  const passiLive15 = [
+    PASSI[0],
+    { ...PASSI[1], titolo: L("Una battaglia ogni 15 minuti", "One battle every 15 minutes") },
+    PASSI[2],
+    { mira: [".prossima-battaglia"], titolo: L("Puntate facoltative", "Optional bets"),
+      testo: L("Prima dello scontro puoi vedere le probabilità e puntare sulla potenza che secondo te vincerà. In caso di pareggio, riprendi la posta.",
+        "Before each battle you can see the probabilities and bet on the power you think will win. A draw returns your stake.") },
+    { titolo: L("Le tue monete", "Your coins"),
+      testo: L("Le monete del Live servono anche per giocare le carte in Singleplayer e Multiplayer. Guadagni monete anche giocando i turni.",
+        "Live coins also pay for cards in Singleplayer and Multiplayer. You can earn coins by playing turns too.") },
+  ];
+  let passi = PASSI;
   let passo = 0, buco, card, osserva, frame, timer;
   const visibile = (selettore) => {
     const e = document.querySelector(selettore);
@@ -58,7 +72,7 @@
     frame = null;
     removeEventListener("resize", programma);
     removeEventListener("keydown", esci);
-    try { localStorage.setItem(CHIAVE, VERSIONE); } catch (e) { /* memoria non disponibile */ }
+    try { localStorage.setItem(CHIAVE, versione()); } catch (e) { /* memoria non disponibile */ }
   }
 
   function esci(e) {
@@ -86,7 +100,7 @@
     if (nascosta) return;
 
     const W = innerWidth, H = innerHeight, pad = 8;
-    const bersaglio = (PASSI[passo].mira || []).map(visibile).find(Boolean);
+    const bersaglio = (passi[passo].mira || []).map(visibile).find(Boolean);
     const d = Math.min(W, H) * (passo === 3 ? 0.35 : 0.72);
     const r = bersaglio || { left: (W - d) / 2, top: (H - d) / 2, width: d, height: d };
     const x = Math.max(2, r.left - pad), y = Math.max(2, r.top - pad);
@@ -109,14 +123,14 @@
   }
 
   function mostra() {
-    const p = PASSI[passo], bottoni = el("div", "gbt");
+    const p = passi[passo], bottoni = el("div", "gbt");
     const salta = el("button", "gsalta", L("Salta", "Skip"));
-    const avanti = el("button", "gok", passo < PASSI.length - 1 ? L("Avanti", "Next") : L("Inizia", "Start"));
+    const avanti = el("button", "gok", passo < passi.length - 1 ? L("Avanti", "Next") : L("Inizia", "Start"));
     salta.type = avanti.type = "button";
     salta.onclick = chiudi;
-    avanti.onclick = () => { if (++passo === PASSI.length) chiudi(); else mostra(); };
+    avanti.onclick = () => { if (++passo === passi.length) chiudi(); else mostra(); };
     bottoni.append(salta, avanti);
-    card.replaceChildren(el("small", null, `${passo + 1} / ${PASSI.length}`), el("h3", null, p.titolo), el("p", null, p.testo), bottoni);
+    card.replaceChildren(el("small", null, `${passo + 1} / ${passi.length}`), el("h3", null, p.titolo), el("p", null, p.testo), bottoni);
     inquadra();
     posiziona();
     if (!card.hidden) avanti.focus({ preventScroll: true });
@@ -125,6 +139,7 @@
   function avvia() {
     if (card || menuAperto()) return false;
     clearInterval(timer);
+    passi = live15() ? passiLive15 : PASSI;
     passo = 0;
     buco = el("div", "gbuco");
     buco.setAttribute("aria-hidden", "true");
@@ -143,15 +158,12 @@
     return true;
   }
 
-  let visto = false;
-  try { visto = localStorage.getItem(CHIAVE) === VERSIONE; } catch (e) { /* memoria non disponibile */ }
-  if (!visto) {
-    timer = setInterval(() => {
-      if (!window.GD_SITO?.diretta?.() || window.GD_SITO.libera() || !window.GD_GLOBO?.on) return;
-      if (!document.getElementById("intro")?.classList.contains("hidden") || document.querySelector(".overlay:not(.hidden), dialog[open]")) return;
-      avvia();
-    }, 800);
-  }
+  timer = setInterval(() => {
+    if (!window.GD_SITO?.diretta?.() || window.GD_SITO.libera() || !window.GD_GLOBO?.on) return;
+    if (!document.getElementById("intro")?.classList.contains("hidden") || document.querySelector(".overlay:not(.hidden), dialog[open]")) return;
+    try { if (localStorage.getItem(CHIAVE) === versione()) { clearInterval(timer); return; } } catch (e) { /* memoria non disponibile */ }
+    avvia();
+  }, 800);
 
   const menu = document.getElementById("menuX");
   if (menu) {

@@ -1,0 +1,210 @@
+const POT = require("../web/js/potenza-motore.js");
+
+const ID = /^[0-9a-f]{32}$/;
+const CODICE = /^[A-HJ-NP-Z2-9]{8}$/;
+const ALFABETO = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const nuovoCodice = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (x) => ALFABETO[x & 31]).join("");
+const nuovoSeme = () => crypto.getRandomValues(new Uint32Array(1))[0] || 1;
+const schemaPerDb = new WeakMap();
+
+function schema(DB) {
+  if (!schemaPerDb.has(DB)) {
+    const definizioni = [
+      `CREATE TABLE IF NOT EXISTS pot_stanze (codice TEXT PRIMARY KEY, capo TEXT NOT NULL, tipo TEXT NOT NULL,
+        modo TEXT NOT NULL, posti INTEGER NOT NULL, secondi INTEGER NOT NULL, mondo TEXT NOT NULL,
+        fase TEXT NOT NULL DEFAULT 'attesa', turno INTEGER NOT NULL DEFAULT 0, versione INTEGER NOT NULL DEFAULT 0,
+        chiude INTEGER, partita TEXT, eventi TEXT, premi TEXT)`,
+      `CREATE TABLE IF NOT EXISTS pot_membri (codice TEXT NOT NULL, id TEXT NOT NULL, posto INTEGER NOT NULL,
+        nome TEXT NOT NULL, casa TEXT, bandiera TEXT, preset INTEGER, PRIMARY KEY (codice, id), UNIQUE(codice, posto))`,
+      `CREATE TABLE IF NOT EXISTS pot_ordini (codice TEXT NOT NULL, turno INTEGER NOT NULL, id TEXT NOT NULL,
+        posto INTEGER NOT NULL, piano TEXT NOT NULL, budget INTEGER NOT NULL, spesa INTEGER NOT NULL,
+        premio INTEGER, PRIMARY KEY (codice, turno, id))`,
+      `CREATE TRIGGER IF NOT EXISTS pot_membro_versione AFTER INSERT ON pot_membri BEGIN
+        UPDATE pot_stanze SET versione = versione + 1 WHERE codice = NEW.codice;
+      END`,
+      `CREATE TRIGGER IF NOT EXISTS pot_ordine_spesa AFTER INSERT ON pot_ordini BEGIN
+        UPDATE giocatori SET punti = punti - NEW.spesa WHERE id = NEW.id;
+        UPDATE pot_stanze SET versione = versione + 1 WHERE codice = NEW.codice;
+      END`,
+      `CREATE TRIGGER IF NOT EXISTS pot_turno_premi AFTER UPDATE OF turno ON pot_stanze
+        WHEN OLD.fase = 'partita' AND NEW.turno = OLD.turno + 1 BEGIN
+        UPDATE pot_ordini SET premio = COALESCE(json_extract(NEW.premi, '$[' || posto || ']'), 0)
+          WHERE codice = OLD.codice AND turno = OLD.turno AND premio IS NULL;
+      END`,
+      `CREATE TRIGGER IF NOT EXISTS pot_ordine_premio AFTER UPDATE OF premio ON pot_ordini
+        WHEN OLD.premio IS NULL AND NEW.premio > 0 BEGIN
+        UPDATE giocatori SET punti = punti + NEW.premio WHERE id = NEW.id;
+      END`,
+    ];
+    const pronto = DB.batch(definizioni.map((q) => DB.prepare(q))).catch((err) => { schemaPerDb.delete(DB); throw err; });
+    schemaPerDb.set(DB, pronto);
+  }
+  return schemaPerDb.get(DB);
+}
+
+const stanza = (DB, codice) => DB.prepare("SELECT * FROM pot_stanze WHERE codice = ?").bind(codice).first();
+const membri = async (DB, codice) => (await DB.prepare("SELECT * FROM pot_membri WHERE codice = ? ORDER BY posto").bind(codice).all()).results;
+const ordini = async (DB, room) => (await DB.prepare("SELECT * FROM pot_ordini WHERE codice = ? AND turno = ?").bind(room.codice, room.turno).all()).results;
+const chiusura = (room, ora) => room.secondi ? ora + room.secondi * 1000 : null;
+
+function profilo(body, mondo) {
+  const nome = typeof body.nome === "string" ? body.nome.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 32) : "";
+  const casa = typeof body.casa === "string" && mondo.ids.includes(body.casa) ? body.casa : null;
+  const preset = Number.isInteger(body.preset) && body.preset >= 0 && body.preset < 5 ? body.preset : null;
+  const bandiera = typeof body.bandiera === "string" && body.bandiera.length <= 390000 &&
+    /^data:image\/(?:png|webp);base64,[a-z0-9+/]+={0,2}$/i.test(body.bandiera) ? body.bandiera : null;
+  return { nome: nome || "Alea Mundi", casa, preset, bandiera };
+}
+
+function pianoValido(piano) {
+  if (!piano || typeof piano !== "object" || !piano.metti || typeof piano.metti !== "object" ||
+      Array.isArray(piano.metti) || !Array.isArray(piano.ordini) || !Array.isArray(piano.carte)) return false;
+  return Object.entries(piano.metti).every(([id, n]) => /^[A-Z0-9]+$/.test(id) && Number.isSafeInteger(n)) &&
+    piano.ordini.every((o) => o && typeof o.da === "string" && typeof o.a === "string" && Number.isSafeInteger(o.n) &&
+      (o.para === undefined || typeof o.para === "boolean")) &&
+    piano.carte.every((c) => c && Object.hasOwn(POT.CARTE, c.c) && (typeof c.t === "string" || Number.isInteger(c.t)));
+}
+
+async function avvia(DB, room, ora) {
+  const umani = await membri(DB, room.codice);
+  if (room.tipo === "multi" && umani.length < 2) return null;
+  const mondo = JSON.parse(room.mondo);
+  const giocatori = umani.map(({ nome, casa, bandiera }) => ({ nome, casa, bandiera }));
+  while (giocatori.length < room.posti) giocatori.push({ nome: `Bot ${giocatori.length + 1}`, bot: true });
+  const partita = POT.nuova(mondo, giocatori, { modo: room.modo, seed: nuovoSeme(), risiko: true, truppeIniz: 1 });
+  for (const [i, m] of umani.entries()) partita.pl[i].preset = m.preset;
+  await DB.prepare(`UPDATE pot_stanze SET fase = 'partita', turno = ?, chiude = ?, partita = ?, versione = versione + 1
+    WHERE codice = ? AND fase = 'attesa' AND versione = ?`)
+    .bind(partita.turno, chiusura(room, ora), JSON.stringify(partita), room.codice, room.versione).run();
+  return stanza(DB, room.codice);
+}
+
+async function avanza(DB, room, ora) {
+  if (room.fase !== "partita") return room;
+  const partita = JSON.parse(room.partita);
+  const inviati = await ordini(DB, room);
+  const perPosto = new Map(inviati.map((x) => [x.posto, x]));
+  const inAttesa = partita.pl.some((p) => !p.fuori && !p.bot && !perPosto.has(p.i));
+  if (inAttesa && (room.chiude == null || room.chiude > ora)) return room;
+  const mondo = JSON.parse(room.mondo);
+  const piani = partita.pl.map((p) => {
+    if (p.fuori) return null;
+    if (p.bot) return POT.bot(partita, mondo, p.i);
+    const inviato = perPosto.get(p.i);
+    p.energia = inviato?.budget || 0;
+    return inviato ? JSON.parse(inviato.piano) : null;
+  });
+  const eventi = POT.turno(partita, mondo, piani);
+  const premi = partita.pl.map((p) => perPosto.has(p.i) ? POT.creditoTurno(partita, p.i) : 0);
+  const fase = partita.fine ? "fine" : "partita";
+  await DB.prepare(`UPDATE pot_stanze SET fase = ?, turno = ?, chiude = ?, partita = ?, eventi = ?, premi = ?, versione = versione + 1
+    WHERE codice = ? AND fase = 'partita' AND versione = ?`).bind(fase, partita.turno, partita.fine ? null : chiusura(room, ora),
+    JSON.stringify(partita), JSON.stringify(eventi), JSON.stringify(premi), room.codice, room.versione).run();
+  return stanza(DB, room.codice);
+}
+
+async function vista(DB, room, id, da = 0) {
+  const partecipanti = await membri(DB, room.codice);
+  const mio = partecipanti.find((m) => m.id === id);
+  if (!mio) return null;
+  const { punti } = await DB.prepare("SELECT punti FROM giocatori WHERE id = ?").bind(id).first();
+  const partita = room.partita ? JSON.parse(room.partita) : null;
+  if (partita) {
+    delete partita.seed;
+    partita.pl[mio.posto].energia = Math.min(partita.opz.energiaMax, punti);
+  }
+  const corrente = room.fase === "partita" ? await ordini(DB, room) : [];
+  const ultimo = room.eventi && room.turno === da + 1
+    ? { turno: da, eventi: JSON.parse(room.eventi), premio: JSON.parse(room.premi)[mio.posto] || 0 } : null;
+  return { codice: room.codice, tipo: room.tipo, fase: room.fase, capo: room.capo === id, posto: mio.posto, posti: room.posti,
+    turno: room.turno, chiude: room.chiude, ora: Date.now(), punti, partita, ultimo,
+    membri: partecipanti.map(({ posto, nome }) => ({ posto, nome, pronto: corrente.some((x) => x.posto === posto) })) };
+}
+
+async function http(ctx, via, { json, giocatore }) {
+  const { request, env: { DB, ASSETS } } = ctx;
+  const url = new URL(request.url), ora = Date.now();
+  const errore = (codice, status = 400) => json({ errore: codice }, status);
+  const get = request.method === "GET", post = request.method === "POST";
+  let b;
+  if (post) {
+    try {
+      const testo = await request.text();
+      const limite = via === "ordini" ? 45000 : 400000;
+      if (testo.length > limite) return errore("richiesta");
+      b = JSON.parse(testo);
+    } catch { return errore("richiesta"); }
+  }
+  const id = post ? b?.id : url.searchParams.get("id");
+  if (typeof id !== "string" || !ID.test(id)) return errore("profilo");
+  await schema(DB);
+  if (post && via === "crea") {
+    if (!["solo", "multi"].includes(b.tipo) || !["rapida", "classica"].includes(b.modo) ||
+        !Number.isInteger(b.posti) || b.posti < 2 || b.posti > 6 || ![0, 60, 90].includes(b.secondi)) return errore("configurazione");
+    if (!await giocatore(ctx, id, true)) return errore("profilo", 429);
+    const asset = await ASSETS.fetch(new Request(new URL("/js/potenza-mondo.json", url)));
+    if (!asset.ok) return errore("mappa", 503);
+    const mondo = await asset.text(), p = profilo(b, JSON.parse(mondo));
+    const codice = nuovoCodice(), secondi = b.tipo === "multi" && b.secondi === 0 ? 60 : b.secondi;
+    await DB.batch([
+      DB.prepare("INSERT INTO pot_stanze (codice, capo, tipo, modo, posti, secondi, mondo) VALUES (?, ?, ?, ?, ?, ?, ?)")
+        .bind(codice, id, b.tipo, b.modo, b.posti, secondi, mondo),
+      DB.prepare("INSERT INTO pot_membri (codice, id, posto, nome, casa, bandiera, preset) VALUES (?, ?, 0, ?, ?, ?, ?)")
+        .bind(codice, id, p.nome, p.casa, p.bandiera, p.preset),
+    ]);
+    let room = await stanza(DB, codice);
+    if (room.tipo === "solo") room = await avvia(DB, room, ora);
+    return json(await vista(DB, room, id));
+  }
+  const codice = get ? via : b?.codice;
+  if ((!get && !post) || typeof codice !== "string" || !CODICE.test(codice)) return errore("stanza", 404);
+  let room = await stanza(DB, codice);
+  if (!room) return errore("stanza", 404);
+  if (post && via === "entra") {
+    if (room.tipo !== "multi") return errore("stanza", 404);
+    if (!await giocatore(ctx, id, true)) return errore("profilo", 429);
+    const p = profilo(b, JSON.parse(room.mondo));
+    await DB.prepare(`INSERT OR IGNORE INTO pot_membri (codice, id, posto, nome, casa, bandiera, preset)
+      SELECT s.codice, ?, (SELECT COUNT(*) FROM pot_membri WHERE codice = s.codice), ?, ?, ?, ?
+      FROM pot_stanze s WHERE s.codice = ? AND s.fase = 'attesa'
+      AND (SELECT COUNT(*) FROM pot_membri WHERE codice = s.codice) < s.posti`)
+      .bind(id, p.nome, p.casa, p.bandiera, p.preset, codice).run();
+    const v = await vista(DB, await stanza(DB, codice), id);
+    return v ? json(v) : errore("posti", 409);
+  }
+  const membro = await DB.prepare("SELECT posto FROM pot_membri WHERE codice = ? AND id = ?").bind(codice, id).first();
+  if (!membro) return errore("stanza", 404);
+  if (get) {
+    room = await avanza(DB, room, ora);
+    return json(await vista(DB, room, id, Number(url.searchParams.get("da")) || 0));
+  }
+  if (via === "avvia") {
+    if (room.capo !== id) return errore("capo", 403);
+    if (room.fase === "attesa") room = await avvia(DB, room, ora);
+    return room && room.fase !== "attesa" ? json(await vista(DB, room, id)) : errore("attesa", 409);
+  }
+  if (via !== "ordini" || !Number.isSafeInteger(b.turno) || !pianoValido(b.piano)) return errore("richiesta");
+  const precedente = await DB.prepare("SELECT 1 FROM pot_ordini WHERE codice = ? AND turno = ? AND id = ?").bind(codice, b.turno, id).first();
+  if (precedente) return json(await vista(DB, await avanza(DB, room, ora), id, b.turno));
+  if (room.fase !== "partita" || room.turno !== b.turno || (room.chiude != null && room.chiude <= ora)) return errore("turno", 409);
+  const partita = JSON.parse(room.partita), posto = membro.posto;
+  if (partita.pl[posto].fuori) return errore("eliminato", 409);
+  const { punti } = await DB.prepare("SELECT punti FROM giocatori WHERE id = ?").bind(id).first();
+  const budget = Math.min(partita.opz.energiaMax, punti);
+  partita.pl[posto].energia = budget;
+  const legali = POT.valida(partita, JSON.parse(room.mondo), posto, b.piano);
+  const spesa = budget - legali.energia;
+  if (legali.carte.length !== b.piano.carte.length + b.piano.ordini.filter((o) => o.para).length) return errore("carte", 409);
+  const esito = await DB.prepare(`INSERT OR IGNORE INTO pot_ordini (codice, turno, id, posto, piano, budget, spesa)
+    SELECT s.codice, s.turno, g.id, ?, ?, ?, ? FROM pot_stanze s JOIN giocatori g ON g.id = ?
+    WHERE s.codice = ? AND s.fase = 'partita' AND s.turno = ? AND (s.chiude IS NULL OR s.chiude > ?) AND g.punti >= ?`)
+    .bind(posto, JSON.stringify(b.piano), budget, spesa, id, codice, b.turno, Date.now(), spesa).run();
+  if (!esito.meta?.changes) {
+    const gia = await DB.prepare("SELECT 1 FROM pot_ordini WHERE codice = ? AND turno = ? AND id = ?").bind(codice, b.turno, id).first();
+    if (!gia) return errore("saldo_turno", 409);
+  }
+  room = await avanza(DB, await stanza(DB, codice), Date.now());
+  return json(await vista(DB, room, id, b.turno));
+}
+
+module.exports = { http };

@@ -147,6 +147,13 @@
   const costo = (k) => (ATT(k) ? INTV.ATTACCHI[k].costo : INTV.TIPI[k].costo);
   const prossimoAggiornamento = () => window.GD_ADESSO?.prossimoAggiornamento?.() ?? L("al prossimo aggiornamento del mondo", "at the next world update");
   const azioneRapida = (k) => ["missile", "nucleare", "scudo"].includes(k) && window.GD_ADESSO?.lanciRapidi?.();
+  const usaScudo = (k) => k === "missile" || k === "nucleare";
+  function avvisoScudo(avviso, o) {
+    const attivo = o != null && (window.GD_ADESSO?.scudoRapido?.(o) || G.state?.scudo?.[o] >= G.state?.round);
+    avviso.hidden = !attivo;
+    avviso.textContent = attivo ? L("Scudo antimissile attivo sul bersaglio. Rischio di intercettazione elevato.",
+      "The target has an active missile shield. High interception risk.") : "";
+  }
   const desc = (k) => {
     if (k === "mercenari" && window.GD_SITO?.direttaClassica()) return L("Mercenari: rinforzo temporaneo fino al successivo aggiornamento.", "Mercenaries: temporary reinforcement until the following update.");
     if (azioneRapida(k) && ATT(k)) return k === "missile" ?
@@ -303,7 +310,14 @@
     const ok = el("button", "agok"); ok.type = "button";
     const msg = el("p", "agmsg"); msg.setAttribute("role", "status");
     let scelto = cand.length === 1 ? cand[0] : null;
-    const etichetta = () => { ok.disabled = !scelto; ok.replaceChildren(document.createTextNode(scelto ? (ATT(k) ? L("Lancia", "Launch") : L("Conferma", "Confirm")) + " · " : L("Scegli il bersaglio", "Pick the target"))); if (scelto) ok.append(moneta(c)); };
+    const scudo = el("p", "agmsg");
+    let verificaScudo = usaScudo(k) && !!window.GD_ADESSO;
+    const etichetta = () => {
+      ok.disabled = !scelto || verificaScudo;
+      ok.replaceChildren(document.createTextNode(scelto ? (ATT(k) ? L("Lancia", "Launch") : L("Conferma", "Confirm")) + " · " : L("Scegli il bersaglio", "Pick the target")));
+      if (scelto) ok.append(moneta(c));
+      if (usaScudo(k)) avvisoScudo(scudo, scelto ? G.state?.owner[scelto.v] ?? scelto.o : null);
+    };
     const ul = el("div", "aglist"); ul.setAttribute("role", "listbox");
     const righe = [];
     if (!cand.length) ul.append(el("p", "agvuoto", L("Nessun bersaglio valido.", "No valid target.")));
@@ -315,9 +329,12 @@
     const cambia = el("button", "agmb agcambia", (scelti && scelti.length > 1) ? L("Cambia paesi", "Change countries") : L("Cambia paese", "Change country")); cambia.type = "button"; cambia.onclick = rifai;
     ok.onclick = () => esegui(k, scelto, ok, msg);
     etichetta();
-    kids.push(el("p", "agsub", cand.length > 1 ? L("Quale?", "Which one?") : L("Confermi?", "Confirm?")), ul, msg, ok, cambia);
+    kids.push(el("p", "agsub", cand.length > 1 ? L("Quale?", "Which one?") : L("Confermi?", "Confirm?")), ul);
+    if (usaScudo(k)) kids.push(scudo);
+    kids.push(msg, ok, cambia);
     corpo.replaceChildren(...kids);
     box.classList.remove("hidden");
+    if (verificaScudo) window.GD_ADESSO.aggiornaLanciRapidi().finally(() => { verificaScudo = false; etichetta(); });
     setTimeout(() => (scelto ? ok : righe[0] || cambia).focus(), 50);
   }
   function riga(x) {
@@ -726,6 +743,15 @@
       else u.richiedi(invia);
     };
     const dettagliAnteprima = [el("p", "agsub", paesi.map((o) => G.name(o)).join(" · ")), el("p", "agsub", effetto)];
+    if (usaScudo(azione.id)) {
+      const scudo = el("p", "agmsg");
+      avvisoScudo(scudo, scelti[0]);
+      dettagliAnteprima.push(scudo);
+      if (window.GD_ADESSO) {
+        ok.disabled = true;
+        window.GD_ADESSO.aggiornaLanciRapidi().finally(() => { avvisoScudo(scudo, scelti[0]); ok.disabled = false; });
+      }
+    }
     if (bandiera) {
       const img = el("img", "flag");
       img.alt = L("Anteprima bandiera comune", "Common flag preview"); img.src = bandiera; img.width = 40; img.height = 27;

@@ -48,6 +48,18 @@ cp("web/potenza.html", "potenza.html");
 cp("web/css/potenza.css", "css/potenza.css");
 cp("web/js/potenza.js", "js/potenza.js");
 cp("web/js/potenza-motore.js", "js/potenza-motore.js");
+const motorePotenza = require("../server/motore").caricaMotore();
+motorePotenza.newGame("classica");
+motorePotenza.buildAdj();
+const datiMappa = require("node:vm").runInNewContext(fs.readFileSync(path.join(ROOT, "js/data.js"), "utf8") + "\nwindow.GEO_DATA.meta", { window: {} });
+const idsPotenza = Object.keys(motorePotenza.state.owner);
+const mondoPotenza = { ids: idsPotenza, adj: {}, meta: {} };
+for (const id of idsPotenza) {
+  mondoPotenza.adj[id] = [...(motorePotenza.adj[id] || [])].filter((x) => motorePotenza.state.owner[x] != null);
+  const { pop, sub, cont, n, en } = datiMappa[id];
+  mondoPotenza.meta[id] = { pop, sub: sub || cont, n, en };
+}
+fs.writeFileSync(path.join(DIST, "js", "potenza-mondo.json"), JSON.stringify(mondoPotenza));
 // motore del gioco (stessi file dell'app) e librerie, servite dal sito stesso: niente CDN esterni
 for (const f of ["data.js", "flagcolors.js", "flaggen.js", "names.js", "storici.js", "politica.js", "lore.js", "game.js", "centri.js", "porti.js", "mare.js", "mare-rotta.js", "economia.js", "risorse.js", "tecnica.js", "potenze.js"]) cp("js/" + f, "js/" + f);
 cp("server/patch.js", "js/patch.js");

@@ -47,6 +47,22 @@ assert.equal(rForza.tiro.ta, +(rForza.tiro.pa * 1.85).toFixed(2));
 assert.equal(rForza.tiro.td, +(rForza.tiro.pd * 0.68).toFixed(2));
 for (const n of Object.values(conteggi)) assert(n > 440 && n < 560, JSON.stringify(conteggi));
 assert.deepEqual(calcola(73), calcola(73, { voti: { "CHN|RUS": 999 }, sostegni: [{ k: "CHN|RUS", lato: "a", n: 99 }] }));
+for (let i = 1; i < 100; i++) {
+  const base = calcola(i);
+  if (base.tiro.vince) continue;
+  const turno = base.turno, p = DIR.anteprimaClassica({ turno, k: base.k, mondo });
+  assert.deepEqual(p.fronte, Object.fromEntries(Object.entries(base.scontro).filter(([k]) => k !== "ma" && k !== "md")));
+  const aiuto = (n, lato, fronte = p.chiave) => ({ n, turno, fronte, lato });
+  const r = calcola(i, { aiuti: [aiuto(1, "d"), aiuto(2, "a", "altro")] });
+  assert.deepEqual(r.tiro.A, base.tiro.A);
+  assert.deepEqual(r.tiro.D, base.tiro.D);
+  assert.equal(r.tiro.td, +(base.tiro.td * 1.05).toFixed(2));
+  assert.deepEqual(r.aiuti, [1]);
+  assert.equal(r.tiro.sostegno.inciso, true);
+  assert.equal(r.tiro.vince, "d");
+  assert.equal(r.presi[r.scontro.ta], r.scontro.d);
+  break;
+}
 assert.equal(contro.t, "CHN");
 const patti = ["CHN|PRK", "CHN|RUS"];
 assert(calcola(123, { mondo: { ...mondo, classica: { potenze, patti } } }).vuoto);

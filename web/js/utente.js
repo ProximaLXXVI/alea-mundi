@@ -372,7 +372,7 @@
   function chiudi() { if (box) box.classList.add("hidden"); clearInterval(timer); if (badge) badge.focus(); }
 
   const NOMI_AZ = { missile: L("Missile", "Missile") };
-  const STATI_AZ = { attivo: L("in volo", "in flight"), colpito: L("ha colpito", "hit"), intercettato: L("intercettato", "intercepted"), annullato: L("annullato, punti resi", "cancelled, refunded"), scartato: L("annullato", "cancelled") };
+  const STATI_AZ = { attivo: L("in volo", "in flight"), colpito: L("ha colpito", "hit"), intercettato: L("intercettato", "intercepted"), annullato: L("annullato, punti resi", "cancelled, refunded"), rifiutato: L("rifiutato, punti resi", "refused, refunded"), scartato: L("annullato", "cancelled") };
   const STATI_IV = { coda: L("in attesa", "queued"), eseguito: L("fatto", "done"), scartato: L("rimborsato", "refunded") };
   const nomeT = (a) => { const G = window.GD && window.GD.game; const n = G && G.origName ? G.origName(a) : a; return EN && window.GD_EN ? window.GD_EN.nome(n) || n : n; };
   const nomeIv = (x) => { const T = window.GD_INTERVENTI && window.GD_INTERVENTI.TIPI[x.tipo]; return T ? (EN ? T.en : T.it).split(":")[0] : x.tipo; };
@@ -445,7 +445,12 @@
     if (passate.length || fatti.length) {
       kids.push(el("h3", null, L("Ultime azioni", "Recent actions")));
       const ul = el("ul", "melist");
-      for (const x of passate) { const li = el("li", x.stato === "colpito" ? "ok" : ""); li.append(el("span", null, `${NOMI_AZ[x.tipo] || x.tipo} → ${nomeT(x.a)}`), el("b", "mono", STATI_AZ[x.stato] || x.stato)); ul.append(li); }
+      for (const x of passate) {
+        const li = el("li", x.stato === "colpito" ? "ok" : "");
+        li.append(el("span", null, `${NOMI_AZ[x.tipo] || x.tipo} → ${nomeT(x.a)}`), el("b", "mono", STATI_AZ[x.stato] || x.stato));
+        if (x.rimborso > 0) li.append(el("small", "esito-azione", L(`+${x.rimborso} punti rimborsati`, `+${x.rimborso} points refunded`)));
+        ul.append(li);
+      }
       for (const x of fatti) {
         const li = el("li");
         li.append(el("span", null, nomeIv(x)), el("b", "mono", STATI_IV[x.stato] || x.stato));
@@ -457,6 +462,12 @@
     // come si fanno punti
     kids.push(el("h3", null, L("Come guadagni punti", "How to earn points")));
     const come = el("ul", "mecome");
+    if (io.presenza) {
+      const { punti, minuti, max, guadagnati } = io.presenza;
+      come.append(el("li", null, L(`+${punti} punti ogni ${minuti} minuti con il sito visibile, fino a ${max} al giorno`,
+        `+${punti} points every ${minuti} minutes while the site is visible, up to ${max} per day`)));
+      come.append(el("li", null, L(`Presenza oggi · ${guadagnati}/${max} punti`, `Presence today · ${guadagnati}/${max} points`)));
+    }
     for (const t of [L(`+${io.giornaliero || 50} ogni giorno in cui torni`, `+${io.giornaliero || 50} every day you come back`), L("+100 se indovini chi conquista più territori prima del prossimo aggiornamento del mondo (Adesso), +25 se cresce; +25 in più per ogni pronostico giusto di fila", "+100 if you pick who gains the most territory before the next world update (Now), +25 if it grows; +25 more for each correct pick in a row"), L("Il doppio dei punti messi se difendi o rinforzi dalla parte giusta un missile o una testata in volo", "Double the points you put in if you defend or reinforce the winning side of a missile or warhead in flight"), L("Le scommesse sul vincitore della stagione pagano la quota", "Bets on the season winner pay out at the odds"), L("Adotta un paese (Il tuo paese): 15 punti per ogni territorio che il suo impero conquista e 3 missioni al giorno fino a +350", "Adopt a country (Your country): 15 points for every territory its empire conquers and 3 daily missions worth up to +350"), L("La classifica è per influenza (✦): conta quanto cambi il mondo, non quanti punti tieni. Azione andata in onda +5, missile a segno +8, piano partito +4, pronostico giusto +10, missione +3", "The leaderboard ranks influence (✦): how much you change the world, not how many points you keep. Action aired +5, missile hit +8, plan launched +4, correct pick +10, mission +3")]) come.append(el("li", null, t));
     kids.push(come);
     // un altro dispositivo: si entra con nome e PIN (Andrea 18/11); il codice lungo resta come riserva
@@ -489,14 +500,37 @@
     corpo.replaceChildren(...kids);
   }
 
-  // avvio: badge subito (nascosto finché il profilo non risponde), profilo letto all'apertura e poi ogni 5 minuti
+  const INTERVALLO_PRESENZA = 30000;
+  const giornoRoma = new Intl.DateTimeFormat("sv", { timeZone: "Europe/Rome", dateStyle: "short" });
+  let timerPresenza;
+  function avviaPresenza() {
+    clearInterval(timerPresenza);
+    if (document.hidden || !navigator.onLine) return;
+    let ultimo = Date.now();
+    timerPresenza = setInterval(async () => {
+      const ora = Date.now(), trascorso = ora - ultimo;
+      ultimo = ora;
+      const presenza = U.io?.presenza;
+      if (document.hidden || !navigator.onLine || U.stato !== "profilo" || !presenza || trascorso > 45000) return;
+      if (presenza.guadagnati >= presenza.max && presenza.giorno === giornoRoma.format(ora)) return;
+      const profilo = id;
+      const r = await api("presenza", { id: profilo });
+      if (r?.premio) {
+        if (inVolo) await inVolo;
+        if (profilo === id) load();
+      }
+    }, INTERVALLO_PRESENZA);
+  }
+
   function avvia() {
     creaBadge();
     ritornoGoogle();
     load();
     setInterval(() => { if (!document.hidden) load(); }, 5 * 60 * 1000);
-    document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
-    window.addEventListener("online", () => load());
+    avviaPresenza();
+    document.addEventListener("visibilitychange", () => { avviaPresenza(); if (!document.hidden) load(); });
+    window.addEventListener("online", () => { avviaPresenza(); load(); });
+    window.addEventListener("offline", avviaPresenza);
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", avvia); else avvia();
 })();

@@ -61,6 +61,11 @@
 .upl { display: inline-block; margin-top: 6px; color: var(--accent); cursor: pointer; font-size: 13px; }
 .upl input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .note { font-size: 12px; margin: 12px 0 0 !important; }
+.online-accesso { margin: 14px 0 0; }
+.online-accesso input:not([type="file"]) { width: 11ch; text-transform: uppercase; }
+#stCodice, #hSaldo { color: var(--win); }
+#stMembri { padding-left: 22px; }
+#stMembri li + li { margin-top: 5px; }
 .potrank { margin: 6px 0 0; padding: 0; list-style: none; }
 .potrank li { display: grid; grid-template-columns: 36px 1fr auto; gap: 10px; align-items: center; padding: 5px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
 .potrank li.me { color: var(--win); }

@@ -14,6 +14,9 @@
   const COL = ["#ffd36b", "#5fd4ff", "#ff6b6b", "#7ee08a", "#c79bff", "#ff9a52"]; // colori delle potenze (badge e frecce)
   const TOUCH = matchMedia("(pointer: coarse)").matches;
   G.save = () => {}; // questa pagina non tocca la partita salvata dell'app
+  const urlPartita = new URL(location.href);
+  const tipoOnline = ["solo", "multi"].includes(urlPartita.searchParams.get("gioco")) ? urlPartita.searchParams.get("gioco") : null;
+  let sala = null, manoInviata = false, richiestaSala = false, serverOff = 0;
 
   // ---------- bandiere preimpostate (5 libere, 5 da sbloccare con una donazione: per ora bloccate) ----------
   const svg = (body) => "data:image/svg+xml;utf8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 200">${body}</svg>`);
@@ -44,7 +47,7 @@
 
   // ---------- partita ----------
   let s = null, giocatori = null, piano = null, sel = null, carta = null, timer = 0, tEnd = 0, anim = false, mostra = null;
-  const ME = 0;
+  let ME = 0;
   const oid = (i) => "P" + i;
   // stato visibile sulla mappa: proprietari e truppe (durante l'animazione cambiano un passo alla volta)
   function sync(own, tr) {
@@ -56,10 +59,13 @@
   function inizia(cfg) {
     preparaMondo();
     giocatori = cfg.giocatori;
-    s = POT.nuova(mondo, giocatori, { modo: cfg.modo, seed: cfg.seed });
+    caricaPartita(POT.nuova(mondo, giocatori, { modo: cfg.modo, seed: cfg.seed }));
+  }
+  function caricaPartita(stato) {
+    s = stato;
     G.state.nations = {};
     s.pl.forEach((p) => {
-      if (!p.bandiera) p.bandiera = (META[p.casa] && window.FLAG_DATA[META[p.casa].f]) || GD.fallbackFlag(p.casa);
+      if (!p.bandiera) p.bandiera = PRESET[p.preset]?.s || (META[p.casa] && window.FLAG_DATA[META[p.casa].f]) || GD.fallbackFlag(p.casa);
       G.state.nations[oid(p.i)] = { n: p.nome, flag: p.bandiera, home: p.casa };
     });
     sync(s.own, s.tr);
@@ -67,9 +73,11 @@
     M.rebuild();
     preload().then(() => M.rebuild());
     $("#setup").classList.add("hidden"); $("#fine").classList.add("hidden");
+    $("#pStanza").classList.add("hidden");
     for (const x of ["#hud", "#bPronto", "#potList", "#carte"]) $(x).hidden = false;
     listaCapitali.hidden = true; hCapitali.setAttribute("aria-expanded", "false");
-    nuovoTurno();
+    if (s.fine) fine();
+    else nuovoTurno();
     M.focus([s.pl[ME].casa, ...mondo.adj[s.pl[ME].casa]], 1200, { top: 90, bottom: 140, maxZoom: 6 });
   }
   function preload() {
@@ -80,29 +88,49 @@
   function nuovoTurno() {
     piano = { metti: {}, ordini: [], carte: [] };
     sel = null; carta = null;
-    $("#hTurno").textContent = s.modo === "rapida" ? L(`TURNO ${s.turno}/${s.turni}`, `TURN ${s.turno}/${s.turni}`) : L(`TURNO ${s.turno}`, `TURN ${s.turno}`);
-    if (s.modo === "capitali") $("#hTurno").textContent = L(`TURNO ${s.turno}/${s.turni}`, `TURN ${s.turno}/${s.turni}`);
+    const turno = L(`TURNO ${s.turno}`, `TURN ${s.turno}`);
+    $("#hTurno").textContent = s.modo === "rapida" && s.turno > s.turni
+      ? L(`SPAREGGIO · ${turno}`, `TIEBREAK · ${turno}`)
+      : (s.modo === "rapida" || s.modo === "capitali") ? `${turno}/${s.turni}` : turno;
     const sec = cfgTempo;
     clearInterval(timer);
-    if (sec) {
+    if (sala) {
+      $("#hTimer").hidden = sala.chiude == null;
+      if (sala.chiude != null) {
+        const aggiorna = () => {
+          const r = Math.max(0, Math.ceil((sala.chiude - (Date.now() + serverOff)) / 1000));
+          $("#hTimer").textContent = r;
+          $("#hTimer").classList.toggle("poco", r <= 10);
+          if (!r) $("#bPronto").disabled = true;
+        };
+        aggiorna();
+        timer = setInterval(aggiorna, 250);
+      }
+    } else if (sec) {
       tEnd = Date.now() + sec * 1000;
       timer = setInterval(() => { const r = Math.max(0, Math.ceil((tEnd - Date.now()) / 1000)); $("#hTimer").textContent = r; $("#hTimer").classList.toggle("poco", r <= 10); if (!r) pronto(); }, 250);
       $("#hTimer").hidden = false;
     } else $("#hTimer").hidden = true;
-    $("#bPronto").disabled = false;
-    if (s.pl[ME].fuori) { hint(L("La tua potenza è stata eliminata: guardi la fine della partita.", "Your power has been eliminated: watching the rest of the game.")); setTimeout(pronto, 600); }
+    $("#bPronto").disabled = manoInviata || !!(sala && s.pl[ME].fuori);
+    if (s.pl[ME].fuori) {
+      hint(L("La tua potenza è stata eliminata: guardi la fine della partita.", "Your power has been eliminated: watching the rest of the game."));
+      if (!sala) setTimeout(pronto, 600);
+    }
+    else if (manoInviata) messaggioAttesa();
     else hint(primoAiuto());
     render();
   }
-  const primoAiuto = () => s.turno === 1
-    ? L("Tocca un tuo territorio per piazzare i rinforzi, poi un territorio confinante per attaccarlo. Quando hai finito: Pronto.", "Tap one of your territories to place reinforcements, then a bordering territory to attack it. When done: Ready.")
-    : L("Piazza i rinforzi, dai gli ordini, gioca le carte. Poi Pronto.", "Place reinforcements, give orders, play cards. Then Ready.");
+  const primoAiuto = () => {
+    if (s.turno === 1) return L("Tocca un tuo territorio per piazzare i rinforzi, poi un territorio confinante per attaccarlo. Quando hai finito: Pronto.", "Tap one of your territories to place reinforcements, then a bordering territory to attack it. When done: Ready.");
+    if (s.modo === "rapida" && s.turno > s.turni) return L("Parità al primo posto. Vince chi chiude il turno con più territori di tutti.", "Tied for first. The player with the most territories at the end of the turn wins.");
+    return L("Piazza i rinforzi, dai gli ordini, gioca le carte. Poi Pronto.", "Place reinforcements, give orders, play cards. Then Ready.");
+  };
 
   // quanto resta da piazzare / energia ancora libera, contando il piano
   const rinfTot = () => POT.rinforzi(s, mondo, ME);
   const rinfUsati = () => Object.values(piano.metti).reduce((a, b) => a + b, 0);
   const enUsata = () => piano.carte.reduce((a, c) => a + POT.CARTE[c.c].costo, 0) + piano.ordini.filter((o) => o.para).length * POT.CARTE.paracadutisti.costo;
-  const enLibera = () => s.pl[ME].energia - enUsata();
+  const enLibera = () => Math.max(0, s.pl[ME].energia - (manoInviata ? 0 : enUsata()));
   const usciti = (id) => piano.ordini.filter((o) => o.da === id).reduce((a, o) => a + o.n, 0);
   const extra = (id) => (piano.metti[id] || 0) + piano.carte.filter((c) => c.c === "rinforzi" && c.t === id).length * 5;
   const disp = (id) => s.tr[id] + extra(id) - 1 - usciti(id);
@@ -112,6 +140,8 @@
     $("#hRinf").textContent = `+${rinfTot() - rinfUsati()}`;
     $("#hRinf").classList.toggle("todo", rinfTot() - rinfUsati() > 0);
     $("#hEnN").textContent = String(enLibera());
+    $("#hSaldo").hidden = !sala;
+    if (sala) $("#hSaldo").textContent = L(`${sala.punti} monete`, `${sala.punti} coins`);
     renderLista(); renderCarte(); renderSel();
     M.refresh();
   }
@@ -161,10 +191,13 @@
       const C = POT.CARTE[k], b = el("button", "carta");
       b.type = "button";
       const usata = piano.carte.some((c) => c.c === k) || (k === "paracadutisti" && piano.ordini.some((o) => o.para));
-      b.disabled = anim || s.pl[ME].fuori || (!usata && enLibera() < C.costo);
+      b.disabled = anim || manoInviata || s.pl[ME].fuori || (!usata && enLibera() < C.costo);
       b.setAttribute("aria-pressed", String(carta === k || usata));
       b.title = EN ? C.den : C.dit;
-      b.append((() => { const t = el("b", "cc mono"); t.append(ICO("fulmine"), String(C.costo)); return t; })(), el("span", null, EN ? C.en : C.it));
+      const prezzo = el("b", "cc mono");
+      if (sala) prezzo.textContent = L(`${C.costo} monete`, `${C.costo} coins`);
+      else prezzo.append(ICO("fulmine"), String(C.costo));
+      b.append(prezzo, el("span", null, EN ? C.en : C.it));
       b.onclick = () => {
         if (usata) { // annulla la carta già giocata
           piano.carte = piano.carte.filter((c) => c.c !== k);
@@ -218,7 +251,7 @@
 
   // clic sulla mappa
   function clic(id) {
-    if (!s || anim || s.fine || !id || s.own[id] === undefined) return;
+    if (!s || anim || manoInviata || s.fine || !id || s.own[id] === undefined) return;
     if (s.pl[ME].fuori) return;
     const mio = s.own[id] === ME;
     if (carta) {
@@ -256,7 +289,8 @@
 
   // ---------- turno: piani dei bot, risoluzione, animazione ----------
   async function pronto() {
-    if (anim || !s || s.fine) return;
+    if (anim || manoInviata || !s || s.fine) return;
+    if (sala) return inviaOrdini();
     anim = true; clearInterval(timer); $("#bPronto").disabled = true; sel = null; carta = null;
     hint(L("Gli ordini partono…", "Orders under way…"));
     renderSel(); renderCarte();
@@ -320,7 +354,14 @@
   function fine() {
     clearInterval(timer);
     const c = classificaPartita(), w = s.pl[s.fine.p], tot = Object.keys(s.own).length;
-    const perche = { capitali: L("ha difeso due capitali per un turno intero", "held two capitals for a full turn"), tempoCapitali: L("vince allo scadere per capitali e territori", "wins on capitals and territory at the turn limit"), maggioranza: L("ha conquistato la maggioranza del mondo", "has conquered most of the world"), tempo: L("ha più territori allo scadere", "holds the most territories at the end"), eliminazione: L("ha eliminato tutte le altre potenze", "has eliminated every other power") }[s.fine.perche] || "";
+    const perche = {
+      capitali: L("ha difeso due capitali per un turno intero", "held two capitals for a full turn"),
+      tempoCapitali: L("vince allo scadere per capitali e territori", "wins on capitals and territory at the turn limit"),
+      maggioranza: L("ha conquistato la maggioranza del mondo", "has conquered most of the world"),
+      tempo: L("ha più territori allo scadere", "holds the most territories at the end"),
+      spareggio: L("chiude lo spareggio con più territori di tutti", "ends the tiebreak with the most territories"),
+      eliminazione: L("ha eliminato tutte le altre potenze", "has eliminated every other power"),
+    }[s.fine.perche] || "";
     $("#fK").textContent = s.fine.p === ME ? L("VITTORIA", "VICTORY") : L("FINE DELLA PARTITA", "GAME OVER");
     $("#fH").textContent = `${w.nome} ${perche}`;
     const ol = $("#fRank"); ol.replaceChildren();
@@ -386,6 +427,148 @@
 
   // ---------- creazione della potenza ----------
   let cfgTempo = 60, ultimaCfg = null;
+  const chiaveSala = `alea.stanza.${tipoOnline}`;
+  const codiceValido = /^[A-HJ-NP-Z2-9]{8}$/;
+  function ultimoCodice() {
+    try { return localStorage.getItem(chiaveSala) || ""; } catch { return ""; }
+  }
+  function memorizzaSala(codice) {
+    if (codice) urlPartita.searchParams.set("stanza", codice);
+    else urlPartita.searchParams.delete("stanza");
+    history.replaceState(null, "", urlPartita);
+    if (codice) { try { localStorage.setItem(chiaveSala, codice); } catch { /* memoria non disponibile */ } }
+  }
+  function idOnline() {
+    try {
+      let id = localStorage.getItem("alea.id");
+      if (!/^[0-9a-f]{32}$/.test(id || "")) {
+        id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (x) => x.toString(16).padStart(2, "0")).join("");
+        localStorage.setItem("alea.id", id);
+      }
+      return id;
+    } catch { return ""; }
+  }
+  async function apiStanza(via, corpo) {
+    const id = idOnline();
+    if (!id) return { errore: "profilo" };
+    const endpoint = "api/potenza/" + via;
+    try {
+      const r = await fetch(corpo ? endpoint : `${endpoint}?id=${id}&da=${s?.turno || 0}`, corpo ? {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...corpo, id }),
+      } : { cache: "no-store" });
+      return await r.json();
+    } catch { return { errore: "rete" }; }
+  }
+  function erroreStanza(codice) {
+    return {
+      stanza: L("Stanza non disponibile per questo profilo.", "Room unavailable for this profile."),
+      posti: L("La stanza è piena o la partita è già iniziata.", "The room is full or the game has started."),
+      attesa: L("Servono almeno due giocatori per iniziare.", "At least two players are needed to start."),
+      turno: L("Il turno è già chiuso.", "This turn is already closed."),
+      carte: L("Una carta non è valida o il saldo disponibile è cambiato.", "A card is invalid or your available balance changed."),
+      saldo_turno: L("Saldo o turno cambiato. Controlla gli ordini.", "Your balance or the turn changed. Check your orders."),
+      profilo: L("Profilo monete non disponibile in questo browser.", "Your coin profile is unavailable in this browser."),
+    }[codice] || L("Servizio temporaneamente non disponibile. Riprova.", "Service temporarily unavailable. Try again.");
+  }
+  function messaggioAttesa() {
+    const attivi = sala.membri.filter((m) => !s.pl[m.posto].fuori);
+    const pronti = attivi.filter((m) => m.pronto).length;
+    hint(L(`Ordini confermati · ${pronti}/${attivi.length} pronti`, `Orders submitted · ${pronti}/${attivi.length} ready`));
+  }
+  async function applicaSala(dati) {
+    const nuova = sala?.codice !== dati.codice || !s;
+    sala = dati;
+    serverOff = dati.ora - Date.now();
+    ME = dati.posto;
+    manoInviata = !!dati.membri.find((m) => m.posto === ME)?.pronto;
+    memorizzaSala(dati.codice);
+    if (dati.fase === "attesa") {
+      $("#setup").classList.add("hidden");
+      $("#pStanza").classList.remove("hidden");
+      $("#stCodice").textContent = dati.codice;
+      $("#stSpiega").textContent = L("Condividi il codice con chi vuoi invitare. I posti liberi saranno occupati dai bot.",
+        "Share the code with the people you want to invite. Bots will fill any empty seats.");
+      $("#stMembri").replaceChildren(...dati.membri.map((m) => el("li", null, m.nome)));
+      $("#stAvvia").hidden = !dati.capo;
+      $("#stAvvia").disabled = dati.membri.length < 2;
+      return;
+    }
+    if (nuova) {
+      preparaMondo();
+      caricaPartita(dati.partita);
+      return;
+    }
+    if (dati.turno === s.turno) {
+      if (dati.partita.pl[ME].energia !== s.pl[ME].energia || $("#hSaldo").textContent !== L(`${dati.punti} monete`, `${dati.punti} coins`)) {
+        s.pl[ME].energia = dati.partita.pl[ME].energia;
+        render();
+      }
+      if (manoInviata && !s.fine) {
+        $("#bPronto").disabled = true;
+        messaggioAttesa();
+        renderCarte();
+      }
+      return;
+    }
+    const prima = { own: s.own, tr: s.tr }, potenze = s.pl;
+    s = dati.partita;
+    for (const p of s.pl) p.bandiera = potenze[p.i].bandiera;
+    clearInterval(timer);
+    if (dati.ultimo) {
+      anim = true;
+      try { await anima(prima, dati.ultimo.eventi); } finally { anim = false; }
+    }
+    sync(s.own, s.tr);
+    M.rebuild();
+    if (s.fine) fine();
+    else {
+      nuovoTurno();
+      if (dati.ultimo?.premio) hint(L(`+${dati.ultimo.premio} monete per il turno concluso.`, `+${dati.ultimo.premio} coins for the completed turn.`));
+    }
+  }
+  async function aggiornaSala(via, corpo) {
+    if (richiestaSala || anim) return;
+    richiestaSala = true;
+    const errore = $(sala?.fase === "attesa" ? "#stStato" : "#pStato");
+    errore.textContent = "";
+    try {
+      const dati = await apiStanza(via, corpo);
+      if (dati.errore) {
+        if (s && sala) hint(erroreStanza(dati.errore));
+        else errore.textContent = erroreStanza(dati.errore);
+        return false;
+      }
+      await applicaSala(dati);
+      return true;
+    } finally { richiestaSala = false; }
+  }
+  async function inviaOrdini() {
+    if (richiestaSala || s.pl[ME].fuori) return;
+    sel = null;
+    carta = null;
+    $("#bPronto").disabled = true;
+    renderSel();
+    const ok = await aggiornaSala("ordini", { codice: sala.codice, turno: s.turno, piano });
+    if (!ok && !s.fine) $("#bPronto").disabled = false;
+  }
+  function impostazioniOnline() {
+    return { nome: $("#fNome").value.trim().slice(0, 32) || L("Impero di Atlantide", "Empire of Atlantis"),
+      casa: $("#fCasa").value || null, preset: presetSel, bandiera: presetSel < 0 ? bandiera : null };
+  }
+  function lasciaSala() {
+    clearInterval(timer);
+    sala = null;
+    s = null;
+    ME = 0;
+    manoInviata = false;
+    memorizzaSala(null);
+    $("#pStanza").classList.add("hidden");
+    $("#fine").classList.add("hidden");
+    $("#setup").classList.remove("hidden");
+    for (const x of ["#hud", "#bPronto", "#potList", "#listaCapitali", "#carte", "#selBox"]) $(x).hidden = true;
+    $("#bRiprendi").hidden = !codiceValido.test(ultimoCodice());
+    hint("");
+  }
   function setup() {
     const pr = $("#fPreset"); pr.replaceChildren();
     PRESET.forEach((p, i) => {
@@ -440,6 +623,8 @@
   });
   const BOTN = [["Impero", "Empire"], ["Regno", "Kingdom"], ["Repubblica", "Republic"], ["Confederazione", "Confederation"], ["Dominio", "Dominion"], ["Unione", "Union"]];
   $("#bInizia").onclick = () => {
+    if (tipoOnline) return aggiornaSala("crea", { ...impostazioniOnline(), tipo: tipoOnline,
+      posti: +$("#fBot").value + 1, modo: $("#fModo").value, secondi: +$("#fTempo").value });
     const nome = ($("#fNome").value || "").trim().slice(0, 32) || L("Impero di Atlantide", "Empire of Atlantis");
     const nb = +$("#fBot").value, casa = $("#fCasa").value || null;
     cfgTempo = +$("#fTempo").value;
@@ -459,8 +644,16 @@
     });
     render();
   }
-  $("#bRivincita").onclick = () => { if (ultimaCfg) avvia({ ...ultimaCfg, seed: Math.floor(Math.random() * 2 ** 31) }); };
-  $("#bNuova").onclick = () => { $("#fine").classList.add("hidden"); $("#setup").classList.remove("hidden"); for (const x of ["#hud", "#bPronto", "#potList", "#listaCapitali", "#carte", "#selBox"]) $(x).hidden = true; hint(""); };
+  $("#bRivincita").onclick = () => { if (tipoOnline) { lasciaSala(); $("#bInizia").click(); } else if (ultimaCfg) avvia({ ...ultimaCfg, seed: Math.floor(Math.random() * 2 ** 31) }); };
+  $("#bNuova").onclick = lasciaSala;
+  $("#bRiprendi").onclick = () => aggiornaSala(ultimoCodice());
+  $("#bEntra").onclick = () => {
+    const codice = $("#fCodice").value.trim().toUpperCase();
+    if (!codiceValido.test(codice)) { $("#pStato").textContent = L("Inserisci un codice stanza di 8 caratteri.", "Enter an 8-character room code."); return; }
+    aggiornaSala("entra", { ...impostazioniOnline(), codice });
+  };
+  $("#stAvvia").onclick = () => aggiornaSala("avvia", { codice: sala.codice });
+  $("#stEsci").onclick = lasciaSala;
   $("#bPronto").onclick = () => { if (anim) { skip = true; return; } pronto(); };
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") { carta = null; sel = null; if (s) { hint(primoAiuto()); render(); } }
@@ -477,7 +670,7 @@
     set("#lModo", "Game"); set("#lTempo", "Time per turn"); set("#bInizia", "Start the game"); set("#bIndietro", "Back to the menu"); set("#bCasa", "Menu");
     set("#sNote", "For now against bots, on your device. Coming soon: rooms with friends."); set("#bRivincita", "Rematch"); set("#bNuova", "New power"); set("#bPronto", "Ready ▶");
     $("#fModo").options[2].text = "Capitals: capture two and hold them for a turn";
-    $("#fModo").options[0].text = "Quick: 10 turns or majority"; $("#fModo").options[1].text = "Classic: two thirds of the world or elimination";
+    $("#fModo").options[0].text = "Quick: most territories after 10 turns, tiebreak if tied"; $("#fModo").options[1].text = "Classic: two thirds of the world or elimination";
     $("#fTempo").options[0].text = "60 seconds"; $("#fTempo").options[1].text = "90 seconds"; $("#fTempo").options[2].text = "No limit";
     $("#fNome").placeholder = "Empire of Atlantis";
   }
@@ -489,4 +682,41 @@
   M.init($("#map"), (id) => clic(id), (id, e) => tip(id, e));
   M.rebuild();
   setup();
+  if (tipoOnline) {
+    const multi = tipoOnline === "multi", titolo = multi ? "Risiko Multiplayer" : "Risiko Singleplayer";
+    $("#sK").textContent = titolo;
+    $("#subT").textContent = titolo;
+    $("#fModo").options[2].remove();
+    $("#fModo").options[1].text = L("Classica: elimina tutte le altre potenze", "Classic: eliminate every other power");
+    $("#sNote").textContent = L("Usi le stesse monete del Live. Guadagni monete a ogni turno in cui confermi gli ordini.",
+      "Use the same coins as Live. Earn coins each turn you submit orders.");
+    $("#hEn").title = L("Monete spendibili in carte in questo turno", "Coins you can spend on cards this turn");
+    $("#hEn .ico-f").removeAttribute("data-ico");
+    $("#hEn .ico-f").textContent = "◉";
+    $("#bRiprendi").hidden = !codiceValido.test(ultimoCodice());
+    $("#bRiprendi").textContent = L("Riprendi ultima partita", "Resume last game");
+    $("#bRivincita").hidden = multi;
+    if (!multi) $("#fTempo").value = "0";
+    if (multi) {
+      $("#lBot").textContent = L("Posti in stanza", "Seats in room");
+      for (const o of $("#fBot").options) { const n = Number(o.value); o.value = n; o.text = String(n + 1); }
+      $("#fTempo").options[2].remove();
+      $("#bInizia").textContent = L("Crea stanza", "Create room");
+      $("#pCodice").hidden = false;
+      $("#lCodice").textContent = L("Codice stanza", "Room code");
+      $("#bEntra").textContent = L("Entra", "Join");
+      $("#stTitolo").textContent = L("Stanza Multiplayer", "Multiplayer room");
+      $("#stAvvia").textContent = L("Avvia partita", "Start game");
+      $("#stEsci").textContent = L("Torna alla scelta", "Back to setup");
+    }
+    const codice = urlPartita.searchParams.get("stanza");
+    if (codiceValido.test(codice || "")) aggiornaSala(codice);
+    setInterval(() => {
+      if (!sala || sala.fase === "fine" || document.hidden) return;
+      if (multi || manoInviata || s?.pl[ME].fuori || (sala.chiude != null && sala.chiude <= Date.now() + serverOff)) aggiornaSala(sala.codice);
+    }, 2500);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && sala && sala.fase !== "fine") aggiornaSala(sala.codice);
+    });
+  }
 })();
