@@ -489,7 +489,7 @@
   const segna = (st, sito) => { if (U() && U().segnaVisto) U().segnaVisto(sito && sito.stagione(), st.round); };
   setInterval(() => {
     const sito = SITO();
-    if (!sito || !sito.diretta || !sito.diretta() || sito.libera() || document.hidden || !G.state) return;
+    if (!sito || !sito.diretta || !sito.diretta() || sito.libera() || !sito.presente() || !G.state) return;
     if (!document.getElementById("intro").classList.contains("hidden")) return;
     segna(G.state, sito);
   }, 5000);

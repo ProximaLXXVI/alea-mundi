@@ -155,3 +155,10 @@ Resta l’integrazione sul ramo di Claude Code e la verifica con la diretta velo
 - Blindati, gruppi di fanteria e carri entrano in tempi sfalsati. Le unità terrestri lasciano spazio l’una all’altra anche quando la prospettiva stringe il fronte. Su fronti vicini il globo inquadra più da vicino. Un solo passaggio aereo per scontro, missili alternati e impatti brevi con onda e fumo.
 - Al verdetto il territorio acquisito si illumina. Il colore avanza dall’origine del vincitore. La controffensiva percorre il confine al contrario e usa l’azzurro del difensore. La bandiera del vincitore rimane evidenziata per alcuni secondi. La didascalia nomina chi conquista e il territorio. Il pareggio non attiva la transizione.
 - Con movimento ridotto il globo mostra subito il territorio evidenziato e la bandiera. Le modifiche riguardano la resa visiva e la dicitura del verdetto.
+
+## Presenza, Panoramica e interfaccia mobile – 24 novembre 2026
+
+- Quando la scheda va in secondo piano o perde la connessione, la diretta del browser si sospende e salva il punto di uscita nella sessione della scheda. Al rientro recupera il mondo aggiornato e riusa Mentre eri via per battaglie concluse e notizie nuove, comprese quelle dello stesso turno. Il mondo continua e il profilo resta disponibile.
+- La Panoramica evidenzia e inquadra tutto il dominio quando si tocca un territorio di una potenza con più territori. L’inquadratura usa i perimetri nello spazio a disposizione sopra o accanto alla scheda. La lista permette di centrare qualunque territorio, inclusi quelli sul lato opposto del globo. Le potenze con un solo territorio mantengono lo zoom.
+- Su telefono, Notifiche a sinistra e Mappa a destra condividono lo spazio sotto il banner della stagione. Zoom, vista, risorse e livelli sono nel pannello Mappa. Su desktop resta la barra dei comandi.
+- La cache delle trincee segue i cambi di proprietà e dei contendenti. Ogni tratto disegnato verifica che i territori appartengano ancora a potenze diverse.

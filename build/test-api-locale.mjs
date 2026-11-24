@@ -6,6 +6,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { onRequest } from "../functions/api/[[path]].js";
 import INT from "../server/interventi.js";
+import DIR from "../server/diretta.js";
 import { caricaMotore } from "../server/motore.js";
 import genera from "../server/genera.js";
 import patch from "../server/patch.js";
@@ -41,6 +42,21 @@ async function api(path, body) {
 let errori = 0;
 const ok = (c, m) => { console.log((c ? "ok   " : "NO   ") + m); if (!c) errori++; };
 const rid = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
+
+ok((await api("diretta/assenza?da=nonvalida"))[0] === 400, "riepilogo presenza valida il momento iniziale");
+const slotChiuso = DIR.slotDi(Date.now() - 12000), daAssenza = DIR.inizio(slotChiuso - 3);
+const rigaAssenza = (k, turno, scontro = true) => ({
+  k, turno, scontro: scontro ? { ta: "FRA", td: "DEU" } : null, tiro: { vince: null }, presi: { FRA: "DEU" },
+});
+const scriviDiretta = sql.prepare("INSERT INTO diretta (k, turno, riga, creato) VALUES (?, ?, ?, ?)");
+for (const r of [rigaAssenza(slotChiuso - 4, U.id), rigaAssenza(slotChiuso - 3, U.id),
+  rigaAssenza(slotChiuso - 2, "S2E001"), rigaAssenza(slotChiuso - 1, U.id, false), rigaAssenza(slotChiuso + 2, U.id)]) {
+  scriviDiretta.run(r.k, r.turno, JSON.stringify(r), Date.now());
+}
+const [sAssenza, assenza] = await api("diretta/assenza?da=" + daAssenza);
+ok(sAssenza === 200 && assenza.scontri?.length === 1 && assenza.scontri[0].k === slotChiuso - 3
+  && !Object.hasOwn(assenza.scontri[0], "presi"), "riepilogo presenza restituisce solo battaglie concluse della stagione dopo l'assenza");
+sql.exec("DELETE FROM diretta");
 
 const A = rid(), Bb = rid(), C = rid();
 ok((await api("io?id=" + A + "&crea=0"))[0] === 404, "consultazione da ospite senza creare un profilo");
