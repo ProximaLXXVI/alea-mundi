@@ -675,7 +675,73 @@ void main(){
     C.fillStyle = halo; C.beginPath(); C.arc(cx, cy, R * 1.12, 0, Math.PI * 2); C.fill();
   }
 
-  let confiniNotizia = null;
+  let confiniNotizia = null, conquistaGlobo = null;
+  function mostraConquista(ids, prima, origine, contro) {
+    geo();
+    const paesi = [...new Set(ids)].filter((id) => feats[id] && G.state.owner[id] != null && prima[id] !== G.state.owner[id]);
+    if (!paesi.length) return;
+    const obiettivo = paesi[0], vincitore = G.state.owner[obiettivo];
+    conquistaGlobo = {
+      paesi, obiettivo, vincitore, t0: performance.now(),
+      confine: origine ? window.GD_FX?.puntiConfine(origine, obiettivo) : null,
+      colore: contro ? "#66dedc" : "#ffae82",
+    };
+    render();
+  }
+
+  function disegnaConquista(proj, path, now, R) {
+    const c = conquistaGlobo;
+    if (!c) return;
+    const eta = Math.max(0, now - c.t0);
+    if (eta >= 3700) { conquistaGlobo = null; return; }
+    const fade = Math.min(1, (3700 - eta) / 650);
+    const arrivo = reduce ? 1 : Math.min(1, eta / 1250);
+    const coppia = (c.confine || []).map((ll) => punto(proj, ll));
+    const direzione = coppia.length === 2 && coppia.every(Boolean)
+      ? Math.atan2(coppia[1][1] - coppia[0][1], coppia[1][0] - coppia[0][0]) : null;
+    X.save();
+    X.beginPath(); X.arc(CX, CY, R, 0, 2 * Math.PI); X.clip();
+    for (const id of c.paesi) {
+      const f = feats[id], [[x0, y0], [x1, y1]] = path.bounds(f);
+      if (!Number.isFinite(x0) || x1 < 0 || x0 > w || y1 < 0 || y0 > h) continue;
+      const visibile = id === c.obiettivo && direzione != null && arrivo < 1;
+      X.save(); X.beginPath(); path(f);
+      X.strokeStyle = X.shadowColor = c.colore;
+      X.fillStyle = c.colore;
+      X.globalAlpha = 0.95 * fade;
+      X.lineWidth = 3; X.shadowBlur = 8; X.stroke();
+      X.shadowBlur = 0;
+      if (visibile) {
+        X.clip();
+        const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, dx = (x1 - x0) / 2, dy = (y1 - y0) / 2;
+        const lato = Math.max(1, dx * Math.abs(Math.cos(direzione)) + dy * Math.abs(Math.sin(direzione)));
+        const altezza = Math.hypot(dx, dy) + 2, fronte = -lato + 2 * lato * (arrivo * arrivo * (3 - 2 * arrivo));
+        X.translate(cx, cy); X.rotate(direzione);
+        X.globalAlpha = 0.48 * fade;
+        X.fillRect(-lato - 1, -altezza, fronte + lato + 1, 2 * altezza);
+        X.globalAlpha = 0.95 * fade;
+        X.fillRect(fronte - 1, -altezza, 2, 2 * altezza);
+      } else {
+        X.globalAlpha = (0.21 + 0.13 * (1 - arrivo)) * fade;
+        X.fill();
+      }
+      X.restore();
+    }
+    const inVista = (q) => q && q[0] > 25 && q[0] < w - 25 && q[1] > 45 && q[1] < h - 10;
+    const centro = punto(proj, CEN[c.obiettivo]);
+    const p = inVista(centro) ? centro : coppia[1];
+    const img = miniImg(G.flagSrc(c.vincitore));
+    if (inVista(p) && img) {
+      const [x, y] = p;
+      X.globalAlpha = fade;
+      X.strokeStyle = c.colore; X.lineWidth = 2;
+      X.beginPath(); X.arc(x, y, 8 + (1 - arrivo) * 4, 0, 2 * Math.PI); X.stroke();
+      X.fillStyle = "#121c2b";
+      X.beginPath(); X.rect(x - 17, y - 39, 34, 25); X.fill(); X.stroke();
+      X.drawImage(img, x - 13, y - 35, 26, 17);
+    }
+    X.restore();
+  }
   function evidenziaNotizia(ids, colore) {
     if (!ids.length) return null;
     const topo = window.GEO_DATA.topology, selezione = new Set(ids);
@@ -761,6 +827,7 @@ void main(){
     const fx = window.GD_FX;
     if (fx?.attivo?.()) fx.draw(X, (ll) => punto(proj, ll), now, R);
     disegnaAzioniLive(proj, path, at);
+    if (conquistaGlobo) disegnaConquista(proj, path, now, R);
     if (confiniNotizia) {
       X.save(); X.beginPath();
       for (const forma of confiniNotizia.forme) path(forma);
@@ -769,7 +836,7 @@ void main(){
       X.stroke(); X.restore();
     }
     const fermo = now - lastTouch > 160;
-    const vivo = anim || zoomVa || cyVa || (!gl && !fermo) || dragging || fx?.attivo?.();
+    const vivo = anim || zoomVa || cyVa || (!gl && !fermo) || dragging || conquistaGlobo || fx?.attivo?.();
     if (vivo) render();
     else { if (!gl && !fermo) setTimeout(render, 170); forseDettaglio(); }
   }
@@ -1241,6 +1308,11 @@ void main(){
   };
   const focus0 = M.focus, render0 = M.render, home0 = M.home, spot0 = M.setSpot, setFight0 = M.setFight;
   M.setFight = function (f) { fronteLive = f; return setFight0.call(M, f); };
+  const conquista0 = M.conquestFrom;
+  M.conquestFrom = function (ids, prima, rettangoli, durata, scambio) {
+    conquista0.call(M, ids, prima, rettangoli, durata);
+    if (on && scambio) mostraConquista(ids, prima, scambio.origine, scambio.contro);
+  };
   M.focus = function (ids, dur, opts) {
     if (on) verso(ids, dur || 900, opts?.mantieniZoom ? zoom : undefined);
     return focus0.call(M, ids, dur, opts);
