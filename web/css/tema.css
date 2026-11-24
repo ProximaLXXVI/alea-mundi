@@ -877,3 +877,9 @@ body:has(.scheda:not(.hidden)) .tgb, body:has(.fight:not(.hidden)) .tgb { displa
 .live.on { background: #281219; }
 .brand { position: relative; isolation: isolate; }
 .brand::before { content: ""; position: absolute; inset: -4px -5px; background: #0c111b; border-radius: 10px; z-index: -1; }
+
+/* tasto "Vai alla battaglia" in alto a destra nel riquadro dello scontro (Andrea 24/11) */
+.vai-fight { position: absolute; top: 8px; right: 10px; z-index: 2; border: 1px solid var(--brass); background: rgba(240, 181, 74, 0.14); color: var(--brass); border-radius: 999px; padding: 4px 10px; font-size: 11px; cursor: pointer; }
+.vai-fight:hover { background: rgba(240, 181, 74, 0.26); }
+.vai-fight[hidden], #fight.fronti-scelta .vai-fight { display: none; }
+@media (max-width: 760px) { .vai-fight { top: 4px; right: 6px; padding: 3px 8px; font-size: 10px; } }
