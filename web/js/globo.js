@@ -706,7 +706,7 @@ void main(){
     // niente rotazione automatica (Andrea 17/11): il globo si muove solo se lo muovi tu o se segue una battaglia
     let zoomVa = false;
     if (anim) {
-      const t = Math.min(1, (now - anim.t0) / anim.dur), e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+      const t = Math.max(0, Math.min(1, (now - anim.t0) / anim.dur)), e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
       rot = [anim.r0[0] + (anim.r1[0] - anim.r0[0]) * e, anim.r0[1] + (anim.r1[1] - anim.r0[1]) * e, 0];
       zoom = zoomT = anim.z0 + (anim.z1 - anim.z0) * e;
       if (t >= 1) anim = null;
@@ -734,9 +734,13 @@ void main(){
       if (hovO != null && hovO !== spot && !inFw(hovO)) evidenzia(hovO, "rgba(255,255,255,0.95)", "rgba(255,255,255,0.12)", 2);
       if (spot != null && !inFw(spot)) evidenzia(spot, "#ffd36b", "rgba(255,211,107,0.16)", 3);
       if (fw) { bordo(fw[0], "#ff9466", 2.4); bordo(fw[1], "#62d9e0", 2.4); }
-      if (risVista && G.risorse) { colpi = []; risorseGlobo(proj, R); } else if (fisica && terraOk) bandierine(proj, R, now); else colpi = [];
+      if (risVista && G.risorse) { colpi = []; risorseGlobo(proj, R); }
+      else bandierine(proj, R, now, !fisica || !terraOk);
       if (livelli.satelliti) satelliti(now);
-    } else disegna2d(now, R, proj, path, fw);
+    } else {
+      disegna2d(now, R, proj, path, fw);
+      bandierine(proj, R, now, true);
+    }
     // tratte commerciali sul globo (web/js/rotte.js): navi, aerei, convogli; quelli dietro la Terra non si vedono
     if (window.GD_ROTTE && window.GD_ROTTE.drawGlobe) { const c = proj.invert([CX, CY]); if (c) window.GD_ROTTE.drawGlobe(X, { proj, c, R, now, fight: !!fw, livelli, selezionato: spot }); }
     const cVoli = proj.invert([CX, CY]), at = Date.now();
@@ -1055,33 +1059,46 @@ void main(){
   // dorato piantata sul centro del territorio (ombra a terra), telo attaccato in cima che sventola (strisce spostate da
   // un'onda, con pieghe chiare e scure). Da lontano il telo è fermo (meno lavoro); quella puntata col mouse si ingrandisce.
   let colpi = []; // [x0, y0, x1, y1, id] delle bandierine disegnate, per mouse e tocchi
-  function bandierine(proj, R, now) {
+  let isolePiccole;
+  const posizioneBase = [[0, 0]];
+  const posizioniBandierina = posizioneBase.concat([16, 29, 43, 58, 74].flatMap((r) =>
+    Array.from({ length: 12 }, (_, i) => {
+      const a = i * Math.PI / 6;
+      return [Math.round(r * Math.cos(a)), Math.round(r * Math.sin(a))];
+    })));
+  function bandierine(proj, R, now, soloIsole) {
     geo();
     if (!ordine) ordine = Object.keys(feats).filter((id) => CEN[id]).sort((a, b) => d3.geoArea(feats[b]) - d3.geoArea(feats[a]));
-    const fh0 = Math.max(7, Math.min(15, R * 0.02)), presi = [], disegna = [];
+    isolePiccole ||= new Set(ordine.filter((id) => META[id]?.land?.length === 0 && d3.geoArea(feats[id]) < 0.0003));
+    const fh0 = Math.max(8, Math.min(15, R * 0.02)), presi = [], disegna = [];
     const brand = document.querySelector(".brand")?.getBoundingClientRect();
     let manca = false;
     const own = G.state.owner, stessi = new Map();
-    for (const id of ordine) {
+    for (const id of soloIsole ? isolePiccole : ordine) {
       // regioni indipendentiste ancora dentro il paese madre (Scozia, Padania…): niente bandierina finché non si staccano
       const m = META[id];
       if (m && m.cat === "ind" && m.parent && own[id] === own[m.parent]) continue;
       if (own[id] == null) continue;
-      const p = punto(proj, CEN[id]);
-      if (!p) continue;
+      const base = punto(proj, CEN[id]);
+      if (!base) continue;
       const img = miniImg(G.flagSrc(own[id]));
       if (!img) { manca = true; continue; }
-      const su = id === hovF, fh = fh0 * (su ? 1.35 : 1), fw = fh * (img.width / img.height), asta = fh * 2.1;
-      const x0 = p[0] - 1, y0 = p[1] - asta, box = [x0 - 2, y0 - 3, x0 + fw + 3, p[1] + 2];
-      if (brand && box[0] < brand.right + 5 && box[2] > brand.left - 5 && box[1] < brand.bottom + 4 && box[3] > brand.top - 4) continue;
-      if (!su && presi.some((r) => box[0] < r[2] + 6 && box[2] > r[0] - 6 && box[1] < r[3] + 4 && box[3] > r[1] - 4)) continue;
-      // Andrea 23/11 ("tutto sovrapposto"): lo stesso impero non ripete la bandiera a meno di ~120 px (avvicinando ne
-      // compaiono di più, perché i territori si allontanano sullo schermo)
+      const isola = isolePiccole.has(id), su = id === hovF;
+      const fh = (isola ? Math.max(6, fh0 * 0.78) : fh0) * (su ? 1.25 : 1);
+      const fw = fh * (img.width / img.height), asta = fh * 2.1;
       const mie = stessi.get(own[id]);
-      if (!su && mie && mie.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 120)) continue;
-      if (mie) mie.push(p); else stessi.set(own[id], [p]);
-      presi.push(box);
-      disegna.push({ id, p, img, fh, fw, asta, su, box });
+      if (!isola && !su && mie?.some((q) => Math.hypot(q[0] - base[0], q[1] - base[1]) < 120)) continue;
+      const tentativi = isola ? posizioniBandierina : posizioneBase;
+      for (const [dx, dy] of tentativi) {
+        const p = [base[0] + dx, base[1] + dy], box = [p[0] - 3, p[1] - asta - 3, p[0] + fw + 2, p[1] + 2];
+        if (brand && box[0] < brand.right + 5 && box[2] > brand.left - 5 && box[1] < brand.bottom + 4 && box[3] > brand.top - 4) continue;
+        if ((!su || isola) && presi.some((r) => box[0] < r[2] + 3 && box[2] > r[0] - 3 && box[1] < r[3] + 2 && box[3] > r[1] - 2)) continue;
+        if (isola && (box[2] < 0 || box[0] > innerWidth || box[3] < 0 || box[1] > innerHeight)) continue;
+        if (!isola) { if (mie) mie.push(base); else stessi.set(own[id], [base]); }
+        presi.push(box);
+        disegna.push({ id, base, p, img, fh, fw, asta, su, box });
+        break;
+      }
     }
     // dall'alto in basso: quelle più in basso (più vicine) coprono le altre; la puntata per ultima
     disegna.sort((a, b) => (a.su - b.su) || a.p[1] - b.p[1]);
@@ -1089,6 +1106,10 @@ void main(){
     const onda = fh0 >= 9;
     for (const d of disegna) {
       const { p, img, fh, fw, asta } = d, px = p[0], top = p[1] - asta;
+      if (d.base[0] !== px || d.base[1] !== p[1]) {
+        X.strokeStyle = "rgba(242,244,247,0.58)"; X.lineWidth = 1;
+        X.beginPath(); X.moveTo(d.base[0], d.base[1]); X.lineTo(px, p[1]); X.stroke();
+      }
       // ombra a terra e base
       X.fillStyle = "rgba(0,0,0,0.35)"; X.beginPath(); X.ellipse(px + 2, p[1] + 0.5, 3.2, 1.1, 0, 0, Math.PI * 2); X.fill();
       // asta metallica cilindrica
@@ -1229,5 +1250,5 @@ void main(){
   // pulsante 🌍 e tasto G tolti con la nuova interfaccia (solo globo); pulsante() resta per un eventuale ritorno della mappa piatta
   void pulsante;
 
-  window.GD_GLOBO = { set, evidenziaNotizia, get on() { return on; }, verso, seguiVolo, anteprimaFronti, livello: (k) => livelli[k] !== false, get gl() { return !!gl; } };
+  window.GD_GLOBO = { set, evidenziaNotizia, get on() { return on; }, verso, versoCoordinate, seguiVolo, anteprimaFronti, livello: (k) => livelli[k] !== false, get gl() { return !!gl; } };
 })();

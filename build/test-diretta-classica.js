@@ -11,7 +11,7 @@ const calcola = (k, extra = {}) => DIR.risolvi({ turno: "S01E001", k: k * DIR.PA
 assert(DIR.risolvi({ turno: "S01E001", k: 1, mondo }).vuoto);
 assert.equal(DIR.SLOT * DIR.PASSO_CLASSICO, 60_000);
 const conteggi = { CHN: 0, PRK: 0, RUS: 0 };
-let contro;
+let contro, pareggi = 0;
 for (let k = 1; k <= 1500; k++) {
   const r = calcola(k), f = r.scontro;
   conteggi[f.a]++;
@@ -23,9 +23,15 @@ for (let k = 1; k <= 1500; k++) {
   if (r.tiro.vince) {
     assert.deepEqual(x.ids, [r.tiro.vince === "a" ? f.td : f.ta]);
     assert.equal(r.presi[x.t], x.o);
-  } else assert.equal(x, undefined);
+  } else {
+    pareggi++;
+    assert.equal(x, undefined);
+    assert.deepEqual(r.presi, {});
+    assert.equal(r.tiro.ta, r.tiro.td);
+  }
   if (f.a === "CHN" && f.d === "PRK" && x?.contro) contro = x;
 }
+assert(pareggi > 0);
 for (const n of Object.values(conteggi)) assert(n > 440 && n < 560, JSON.stringify(conteggi));
 assert.deepEqual(calcola(73), calcola(73, { voti: { "CHN|RUS": 999 }, sostegni: [{ k: "CHN|RUS", lato: "a", n: 99 }] }));
 assert.equal(contro.t, "CHN");
@@ -52,6 +58,10 @@ assert.equal(fatti.length, 1);
 assert.equal(G.state.owner.CHN, "PRK");
 assert.equal(G.state.owner.MNG, "CHN");
 assert.equal(G.state.seat.CHN, "MNG");
+assert.equal(G.state.exile.CHN, "CHN");
+assert.deepEqual(fatti[0].trasferimento.ids, ["MNG"]);
+assert.match(fatti[0].trasferimento.text, /trasferisce la sede del governo.*Mongolia/i);
+assert(G.state.chron.some((x) => x.t === fatti[0].trasferimento.text));
 assert.equal(G.state.log[0].w, "PRK");
 assert.equal(G.state.log[0].A.length, 3);
 
@@ -64,7 +74,8 @@ for (let k = 1; k < 25000 && !resa; k++) {
 assert(resa);
 assert.deepEqual(new Set(resa.ids), new Set(["CHN", "MNG"]));
 const H = motore();
-DIR.applicaSfondamenti(H, [resa], {});
+const resaApplicata = DIR.applicaSfondamenti(H, [resa], {});
+assert.equal(resaApplicata[0].trasferimento, null);
 assert.equal(H.state.owner.CHN, resa.o);
 assert.equal(H.state.owner.MNG, resa.o);
 assert.equal(H.ownedBy("CHN").length, 0);

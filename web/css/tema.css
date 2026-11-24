@@ -777,6 +777,7 @@ body:has(.scheda:not(.hidden)) .tgb, body:has(.fight:not(.hidden)) .tgb { displa
 }
 
 /* Diretta: voto, sostegno e un campo più libero durante gli scontri. */
+.fight.lampo .card[hidden] { visibility: hidden; }
 .fight.lampo .stage { color: var(--brass); }
 .lampo-toggle { display: none; }
 #frontiLive .lampo-contenuto { display: grid; gap: 6px; }

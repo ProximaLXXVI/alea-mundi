@@ -253,14 +253,15 @@
           const cap = G.capital(x.da), v = x.tiro, n = G.name(x.da);
           const f = { a: x.a, d: x.d, ao: x.contro ? x.da : x.o, do: x.contro ? x.o : x.da, locale: true, posta: { attacco: territori, difesa: territori } };
           const i = G.apply(f, { winner: x.contro ? "d" : "a", apts: v.ta, dpts: v.td, A: v.A, D: v.D });
-          if (territori.includes(cap) && G.ownedBy(x.da).length) {
-            const rimasti = G.ownedBy(x.da), nuova = G.capital(x.da);
-            (st.exile ||= {})[x.da] ||= cap;
-            (st.seat ||= {})[x.da] = rimasti.includes(nuova) ? nuova : rimasti[0];
-          }
+          const sede = territori.includes(cap) ? G.trasferisciSede(x.da, cap) : null;
+          const trasferimento = sede ? { text: `${n} trasferisce la sede del governo ${G.prep("in", G.origName(sede))}`, o: x.da, type: "fall", ids: [sede] } : null;
           const testo = x.resa ? `${n} si arrende a ${G.name(x.o)}` : `Sfondamento: ${G.name(x.o)} prende ${G.origName(x.t)}`;
           st.news.unshift({ r: st.round, at: st.total, text: testo, o: x.o, type: "war" });
-          fatti.push({ ...x, ids: i.taken, testo });
+          if (trasferimento) {
+            st.news.unshift({ ...trasferimento, r: st.round, at: st.total });
+            G.chron(trasferimento.o, trasferimento.text, trasferimento.type);
+          }
+          fatti.push({ ...x, ids: i.taken, testo, trasferimento });
           continue;
         }
         const a = (G.adj[x.t] ? [...G.adj[x.t]] : []).find((y) => st.owner[y] === x.o);
