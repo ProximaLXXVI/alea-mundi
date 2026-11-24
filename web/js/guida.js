@@ -15,8 +15,8 @@
   const PASSI = [
     {
       titolo: L("Il mondo va avanti", "The world keeps moving"),
-      testo: L("Ogni mezz’ora cambiano politica ed economia. Ci sono scoperte e carestie, anche quando sei via.",
-        "Politics and the economy change every half hour. Discoveries and famines happen even while you’re away."),
+      testo: L("Politica ed economia continuano a cambiare. Ci sono scoperte e carestie, anche quando sei via.",
+        "Politics and the economy keep changing. Discoveries and famines happen even while you’re away."),
     },
     {
       mira: ["#fight .tally", "#fight"],

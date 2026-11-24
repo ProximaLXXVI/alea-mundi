@@ -102,3 +102,8 @@ Resta l’integrazione sul ramo di Claude Code e la verifica con la diretta velo
 - H. Aerei, navi, treni e convogli sono disegnati al 50% a ogni zoom. Le coordinate usate per selezionare i voli e le rotte restano quelle originali.
 - Prova locale. Generare i dati e la build, quindi avviare `node build/live-serve.mjs 8390`. Su Chrome PC 1600×900 e touch 390×844 sono stati verificati i cinque passi, il menu azioni, la migrazione e la riapertura della guida. `node --check` sui tre script. Per H sono stati verificati la misura dello sprite presidenziale e un tocco sul bordo della sua area a tre zoom. La prova H ha rilevato zero errori JavaScript.
 - Gli screenshot PC e telefono della guida e dei mezzi sono in `build/shots`.
+
+## 24 novembre 2026 – Testi della diretta
+- Completato il punto 5 della consegna del 23/11. Testi italiani e inglesi aggiornati in descrizione, guida, Adesso, profilo, Spettatori e Azioni. Le conferme delle azioni in coda mostrano l’orario previsto quando disponibile. Il pronostico usa il conto alla rovescia al prossimo aggiornamento.
+- Prove riuscite: build con i dati locali, controllo sintattico, API SQLite e lanci brevi. In Chrome su desktop IT e telefono emulato EN verificati descrizione, domanda, salvataggio del pronostico, conto alla rovescia e caso senza scadenza.
+- Il motore continua a elaborare pronostici e azioni in coda al ciclo periodico. Restano i punti 1–4 e 6–13, comprese le prove online.

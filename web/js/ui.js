@@ -144,6 +144,7 @@
     } else u?.richiedi(apriAgisci);
   };
   const costo = (k) => (ATT(k) ? INTV.ATTACCHI[k].costo : INTV.TIPI[k].costo);
+  const prossimoAggiornamento = () => window.GD_ADESSO?.prossimoAggiornamento?.() ?? L("al prossimo aggiornamento del mondo", "at the next world update");
   const azioneRapida = (k) => ["missile", "nucleare", "scudo"].includes(k) && window.GD_ADESSO?.lanciRapidi?.();
   const desc = (k) => {
     if (azioneRapida(k) && ATT(k)) return k === "missile" ?
@@ -348,7 +349,7 @@
     const h = el("div", "aghead"), back = el("button", "agback", "‹"); back.type = "button"; back.setAttribute("aria-label", L("Indietro", "Back")); back.onclick = passo1;
     const t = el("h2"); t.append(icona("piano", "agic"), document.createTextNode(" " + G.name(o)));
     h.append(back, t, moneta(punti()));
-    kids.push(h, el("p", "agsub", L("Scegli da 2 a 4 azioni, tutte a favore o tutte contro. Partono insieme nello stesso turno e in più spostano la stabilità del governo.", "Pick 2 to 4 actions, all for or all against. They start together in the same turn and also shift the government's stability.")));
+    kids.push(h, el("p", "agsub", L("Scegli da 2 a 4 azioni, tutte a favore o tutte contro. Partono insieme e in più spostano la stabilità del governo.", "Pick 2 to 4 actions, all for or all against. They start together and also shift the government's stability.")));
     const dir = scelte.length ? (P.FAVORE.includes(scelte[0]) ? "f" : "c") : null;
     for (const [d, tit, lista, cls] of [["f", L("A favore", "For"), P.FAVORE, "bene"], ["c", L("Contro", "Against"), P.CONTRO, "male"]]) {
       kids.push(el("h3", "aggr " + cls, tit));
@@ -383,7 +384,7 @@
         const r = await U().api("piano", { id: U().id, a, tipi: scelte, quota });
         if (!r || !r.ok) { msg.textContent = L("Non riuscito: ", "Failed: ") + ((r && r.errore) || ""); ok.disabled = false; return; }
         chiudi();
-        toast(r.partito ? L(`Piano su ${G.name(o)} pagato: parte entro mezz'ora.`, `Plan on ${G.name(o)} paid: it starts within half an hour.`) : L(`Piano su ${G.name(o)} aperto: chiunque può finanziarlo dalla striscia Adesso per i prossimi 2 turni.`, `Plan on ${G.name(o)} open: anyone can fund it from the Now strip for the next 2 turns.`), "stretta");
+        toast(r.partito ? L(`Piano su ${G.name(o)} finanziato. Parte ${prossimoAggiornamento()}.`, `Plan on ${G.name(o)} funded. It starts ${prossimoAggiornamento()}.`) : L(`Piano su ${G.name(o)} aperto: chiunque può finanziarlo da Adesso, dove trovi la scadenza.`, `Plan on ${G.name(o)} open: anyone can fund it from Now, where you can see the deadline.`), "stretta");
         U().load();
         if (window.GD_ADESSO) window.GD_ADESSO.aggiorna();
       };
@@ -410,9 +411,9 @@
     else { const [a, b2] = INTV.TIPI[k].due ? String(scelto.v).split("|") : [String(scelto.v), null]; r = await U().api("intervento", { id, tipo: k, a, b: b2 }); }
     if (!r || !r.ok) { msg.textContent = L("Non riuscito: ", "Failed: ") + ((r && r.errore) || ""); ok.disabled = false; return; }
     chiudi();
-    toast(k === "nucleare" ? L(`Programma nucleare avviato contro ${scelto.t}. Entro mezz'ora il leader deciderà se premere il bottone: chiunque può finanziarlo o difendersi.`, `Nuclear programme launched against ${scelto.t}. Within half an hour the leader will decide whether to press the button: anyone can fund it or defend.`)
-      : k === "missile" ? L(`Missile pronto contro ${scelto.t}! Entro mezz'ora il leader decide se lanciare: intanto chiunque può difendere o rinforzare.`, `Missile ready against ${scelto.t}! Within half an hour the leader decides whether to fire: meanwhile anyone can defend or reinforce.`)
-      : L(`Fatto! Lo vedrai in onda entro mezz'ora.`, `Done! You will see it on air within half an hour.`), ICONA[k]);
+    toast(k === "nucleare" ? L(`Programma nucleare contro ${scelto.t} in coda. Il leader decide se lanciare ${prossimoAggiornamento()}.`, `Nuclear programme against ${scelto.t} queued. The leader decides whether to launch ${prossimoAggiornamento()}.`)
+      : k === "missile" ? L(`Missile contro ${scelto.t} in coda. Il leader decide se lanciare ${prossimoAggiornamento()}.`, `Missile against ${scelto.t} queued. The leader decides whether to launch ${prossimoAggiornamento()}.`)
+      : L("Intervento in coda.", "Action queued."), ICONA[k]);
     U().load();
     if (window.GD_ADESSO) window.GD_ADESSO.aggiorna();
   }
@@ -559,7 +560,7 @@
     if (!vis.length && tipi !== "feed") ul.append(el("p", "agvuoto", L("Nessuna notizia di questo tipo.", "No stories of this kind.")));
     kids.push(ul);
     if (!(sito && sito.diretta && sito.diretta())) { // mondo sempre acceso: non ci sono turni da rivedere
-      const g = el("button", "agok", L("▶ Rivedi le battaglie dell'ultimo turno", "▶ Replay the last turn's battles")); g.type = "button";
+      const g = el("button", "agok", L("▶ Rivedi le ultime battaglie", "▶ Replay the latest battles")); g.type = "button";
       g.onclick = () => { cuBox.classList.add("hidden"); if (sito) sito.guarda(); };
       kids.push(g);
     }
@@ -700,7 +701,7 @@
         const esito = await azione.conferma(ctx, scelti.slice());
         const stato = {
           inviata: L("Azione inviata", "Action sent"),
-          "in attesa": L("In attesa del turno", "Waiting for the turn"),
+          "in attesa": L("In attesa", "Pending"),
           accettato: L("Azione accettata", "Action accepted"),
         }[esito?.stato];
         if (!stato || esito?.ok === false) throw new Error(esito?.errore || L("Azione non riuscita", "Action failed"));
@@ -763,7 +764,7 @@
             p?.motivo || L("I governi valuteranno la fusione", "The governments will consider merging"), bandiera: p?.bandiera };
         }
         return { coinvolti: [c.o], effetto: tipo === "coalizione" ?
-          L("Gli inviti partono insieme. Ogni governo risponde al prossimo turno utile.", "All invitations go out together. Each government replies on the next available turn.") :
+          L("Gli inviti partono insieme. Le risposte dei singoli governi compaiono in Adesso.", "All invitations go out together. Responses from each government appear in Now.") :
           L("Se accettano, i governi si difendono a vicenda quando un membro viene attaccato.", "If they agree, the governments defend one another when a member is attacked.") };
       },
       bersagli: { multipli: true, max },
@@ -833,7 +834,7 @@
         }
         const res = await u.api(ATT(k) ? "attacco" : "intervento", payload);
         if (!res?.ok) throw new Error(res?.errore || L("Azione non riuscita", "Action failed"));
-        return { ...res, stato: res.stato || "in attesa" };
+        return { ...res, stato: res.stato || "in attesa", dettaglio: L(`In coda. Elaborazione ${prossimoAggiornamento()}.`, `Queued. Processing ${prossimoAggiornamento()}.`) };
       },
     });
   }

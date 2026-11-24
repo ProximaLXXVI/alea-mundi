@@ -61,8 +61,8 @@
 
   // ---------- dati ----------
   let ultimo = null, ep = null, startCounts = {};
-  // mondo live (Andrea 16/11): "turno" al posto di "episodio" nei testi
-  const EPI = (c) => ((ep && ep.live) || (ultimo && ultimo.live) ? (c ? L("TURNO", "TURN") : L("turno", "turn")) : c ? L("EPISODIO", "EPISODE") : L("episodio", "episode"));
+  // L'archivio distingue gli aggiornamenti della diretta dagli episodi.
+  const EPI = (c) => ((ep && ep.live) || (ultimo && ultimo.live) ? (c ? L("AGGIORNAMENTO", "UPDATE") : L("aggiornamento", "update")) : c ? L("EPISODIO", "EPISODE") : L("episodio", "episode"));
   // modalità libera (Andrea 13/11): partita personale che va avanti quando vuoi, giocata nel browser con lo stesso
   // codice del server (js/genera.js). Si salva solo su questo dispositivo. Accesso libero per ora: lo sblocco con
   // token o donazione si aggiunge quando Andrea sceglie il servizio di pagamento.
@@ -1289,7 +1289,7 @@
     corsaBox._c = c;
     if (firma === corsaFirma && !corsaBox.hidden) return;
     corsaFirma = firma;
-    const manca = c.servono > 0 ? L(`gli mancano ${c.servono} ${c.servono > 1 ? "aree" : "area"}`, `${c.servono} more region${c.servono > 1 ? "s" : ""} needed`) : L(`tiene ${N} aree da ${c.turniTenuti} turni su ${c.turniServono}`, `holding ${N} regions for ${c.turniTenuti} of ${c.turniServono} turns`);
+    const manca = c.servono > 0 ? L(`gli mancano ${c.servono} ${c.servono > 1 ? "aree" : "area"}`, `${c.servono} more region${c.servono > 1 ? "s" : ""} needed`) : L(`controllo di ${N} aree: ${Math.round(100 * c.turniTenuti / c.turniServono)}% del tempo richiesto`, `holding ${N} regions: ${Math.round(100 * c.turniTenuti / c.turniServono)}% of the time required`);
     corsaBox.replaceChildren(el("span", "ck", L("Corsa alla vittoria", "Race to victory")), B(cap(c.nome)), el("span", null, ` · ${prese.map((r) => nomeReg(r.id)).join(", ") || "—"} · ${manca}`), el("span", "cf", L("Fermalo", "Stop it")));
     corsaBox.title = L("Tocca per vedere dove intervenire", "Tap to see where to intervene");
     corsaBox.hidden = false;
@@ -1539,7 +1539,7 @@
     if (ms <= 0) {
       // l'episodio parte qualche minuto dopo l'orario (GitHub): si controlla ogni minuto finché non arriva
       if (Date.now() - lastCheck > 60000) { lastCheck = Date.now(); checkNew(); }
-      n.textContent = -ms > 90 * 60000 ? L(`${EPI()} in ritardo`, `${EPI()} delayed`) : L(`nuovo ${EPI()} in arrivo…`, `new ${EPI()} coming…`);
+      n.textContent = -ms > 90 * 60000 ? L(`${EPI()} in ritardo`, `${EPI()} delayed`) : L(`${cap(EPI())} in arrivo…`, `${cap(EPI())} coming…`);
       return;
     }
     const s = Math.floor(ms / 1000), h = Math.floor(s / 3600);
@@ -1679,7 +1679,7 @@
     const cur = UT?.io?.attesa?.o;
     const punti = () => {
       const io = UT?.io;
-      if (!UT?.pronto()) { $("#pronPunti").textContent = L("Scegli tra i candidati del prossimo turno.", "Choose from the candidates for the next turn."); return; }
+      if (!UT?.pronto()) { $("#pronPunti").textContent = L("Scegli uno dei candidati.", "Pick one of the candidates."); return; }
       $("#pronPunti").textContent = L(`${io.nome} · ${io.punti} punti · pronostici giusti: ${io.giuste}${io.serie > 1 ? ` · serie: ${io.serie}` : ""}${io.attesa ? ` · scelta: ${G.name(io.attesa.o)}` : ""}`, `${io.nome} · ${io.punti} points · correct: ${io.giuste}${io.serie > 1 ? ` · streak: ${io.serie}` : ""}${io.attesa ? ` · pick: ${G.name(io.attesa.o)}` : ""}`); };
     const atteso = ultimo.id;
     for (const r of INTV.candidatiPronostico(ultimo)) {
@@ -1769,7 +1769,7 @@
     const kids = [];
     if (libera) kids.push(el("p", null, L("Modalità libera: gli interventi sono gratis e vanno in onda all'inizio dei prossimi round.", "Free play: interventions are free and air at the start of your next rounds.")));
     else if (!io) kids.push(el("p", null, L("Stai guardando come ospite. Con un profilo puoi intervenire e guadagnare punti.", "You are watching as a guest. With a profile you can take action and earn points.")));
-    else kids.push(el("p", null, L(`Sei ${io.nome}. Spendi i punti per cambiare la partita: l'intervento va in onda entro mezz'ora (al massimo ${io.max} ogni mezz'ora).`, `You are ${io.nome}. Spend points to change the game: your intervention airs within half an hour (max ${io.max} every half hour).`)));
+    else kids.push(el("p", null, L(`Sei ${io.nome}. Spendi i punti per cambiare la partita: puoi avere fino a ${io.max} interventi in attesa.`, `You are ${io.nome}. Spend points to change the game: you can have up to ${io.max} actions pending.`)));
     // un solo posto per agire (Andrea 23/11): nel mondo live si agisce da "Agisci"; qui restano punti, interventi e
     // classifica. Il modulo resta solo per la modalità libera ("Gioca tu")
     if (!libera) {
@@ -1803,7 +1803,7 @@
           ok.disabled = true;
           if (libera) { freeCoda.push({ n: Date.now() + freeCoda.length, tipo: spTipo, a, b: b2 }); msg.textContent = L("Fatto: va in onda all'inizio dei prossimi round.", "Done: it airs at the start of the next rounds."); ok.disabled = false; return; }
           const r = await api("intervento", { id: myId, tipo: spTipo, a, b: b2 });
-          msg.textContent = r && r.ok ? L("Fatto! Lo vedrai in onda entro mezz'ora.", "Done! You will see it on air within half an hour.") : L("Non riuscito: ", "Failed: ") + ((r && r.errore) || "");
+          msg.textContent = r && r.ok ? L("Intervento in coda.", "Action queued.") : L("Non riuscito: ", "Failed: ") + ((r && r.errore) || "");
           if (r && r.ok) { spTipo = null; await spRender(true); } else ok.disabled = false;
         };
         kids.push(sel, ok, msg);
@@ -2121,7 +2121,7 @@
     document.documentElement.lang = "en";
     const set = (sel, txt) => { const e = $(sel); if (!e) return; if (e.dataset.ico && window.GD_ICO) window.GD_ICO.label(e, e.dataset.ico, txt); else e.textContent = txt; };
     const attr = (sel, a, v) => { const e = $(sel); if (e) e.setAttribute(a, v); };
-    const md = document.querySelector('meta[name="description"]'); if (md) md.content = "A world at war, decided by dice. Always on: new battles every half hour, and you can change history.";
+    const md = document.querySelector('meta[name="description"]'); if (md) md.content = "A world at war, decided by dice. Always on: watch battles live and change history.";
     attr("#map", "aria-label", "World map of the empires"); attr("#side", "aria-label", "Panels"); attr("#ctrl", "aria-label", "Episode controls");
     attr("#next", "title", "Next episode"); attr("#bSpeed", "aria-label", "Speed"); attr("#bSkip", "aria-label", "Skip to the end of the episode");
     attr("#bRoutes", "aria-label", "Trade routes on the map"); attr("#bRoutes", "title", "Trade routes (T)");
@@ -2131,10 +2131,10 @@
     set("#trade .legend span:last-child", "value in billions per year · T shows/hides");
     set("#introK", "LOADING…"); set("#intro h1", "The world turns without you");
     set("#introP", "Wars, epidemics, alliances: something is always happening. Sit back and watch, or stick your nose in.");
-    set("#bWatch", "▶ Replay the last turn"); set("#bMap", "Watch now"); set("#introA", "Everyone's world"); set("#introB", "On your own");
+    set("#bWatch", "▶ Replay the latest battles"); set("#bMap", "Watch now"); set("#introA", "Everyone's world"); set("#introB", "On your own");
     set("#sumK", "END OF EPISODE"); set("#sumH", "How the world has changed");
     const h3 = document.querySelectorAll("#summary h3"); if (h3[0]) h3[0].textContent = "Most territories"; if (h3[1]) h3[1].textContent = "Key moments";
-    set("#bExplore", "Explore the map"); set("#tabSpect", "Viewers"); set("#spH", "Viewers"); set("#pronH", "Your prediction"); set("#pronQ", "Who will gain the most territories in the next half hour?"); set("#bShare", "Share"); set("#mioK", "YOUR COUNTRY"); set("#mioH", "Follow a country"); set("#mioOk", "Follow this country"); set("#mioNo", "Close");
+    set("#bExplore", "Explore the map"); set("#tabSpect", "Viewers"); set("#spH", "Viewers"); set("#pronH", "Your prediction"); set("#pronQ", "Who will gain the most territory before the next world update?"); set("#bShare", "Share"); set("#mioK", "YOUR COUNTRY"); set("#mioH", "Follow a country"); set("#mioOk", "Follow this country"); set("#mioNo", "Close");
     const ms = $("#mioSel"); if (ms) ms.setAttribute("aria-label", "Country to follow"); set("#bReplay", "Replay"); set("#bFree", "A game of your own"); set("#bPot", "Take on the bots"); set("#bLive", "Back to the live show");
     set("#freeK", "FREE PLAY"); set("#freeH", "Play yourself: go as far as you like");
     set("#freeP", "You roll the dice: one round at a time, played right here on your device. The official game does not change.");
