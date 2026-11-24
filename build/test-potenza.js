@@ -15,6 +15,42 @@ function mondo() {
   return { ids, adj, meta };
 }
 const W = mondo();
+const paesiRapida = ["ITA", "SMR", "DEU"], giocatoriRapida = paesiRapida.map((casa) => ({ casa }));
+const altriTerritori = W.ids.filter((id) => !paesiRapida.includes(id)).slice(0, 37);
+const mappaRapida = { ids: [...paesiRapida, ...altriTerritori], meta: W.meta, adj: { ITA: ["SMR", "DEU"], SMR: ["ITA"], DEU: ["ITA"] } };
+function rapida(conteggi) {
+  const stato = POT.nuova(mappaRapida, giocatoriRapida, { modo: "rapida", seed: 42 });
+  let inizio = 0;
+  for (const [p, n] of conteggi.entries()) {
+    for (const id of altriTerritori.slice(inizio, inizio + n - 1)) stato.own[id] = p;
+    inizio += n - 1;
+  }
+  return stato;
+}
+const prima = rapida([21, 12, 7]);
+prima.turno = 9;
+POT.turno(prima, mappaRapida, []);
+assert.equal(prima.fine, null);
+const maggioranzaRelativa = rapida([16, 14, 10]);
+maggioranzaRelativa.turno = 10;
+POT.turno(maggioranzaRelativa, mappaRapida, []);
+assert.deepEqual(maggioranzaRelativa.fine, { p: 0, perche: "tempo" });
+
+const pari = rapida([16, 16, 8]);
+pari.turno = 10;
+pari.tr.ITA = 100;
+pari.tr.SMR = 1;
+POT.turno(pari, mappaRapida, []);
+assert.equal(pari.fine, null); // Le truppe non sciolgono la parità sui territori.
+const ripresa = JSON.parse(JSON.stringify(pari));
+POT.turno(ripresa, mappaRapida, []);
+assert.equal(ripresa.fine, null);
+assert.equal(ripresa.turno, 12);
+POT.turno(ripresa, mappaRapida, [{ ordini: [{ da: "ITA", a: "SMR", n: 99 }] }]);
+assert.equal(ripresa.own.SMR, 0);
+assert.deepEqual(ripresa.fine, { p: 0, perche: "spareggio" });
+console.log("Rapida: maggioranza relativa al decimo turno e spareggio riprendibile fino al primo vantaggio in territori.");
+
 const capitali = POT.nuova(W, [{ casa: "ITA" }, { casa: "SMR" }, { casa: "DEU" }], { modo: "capitali", seed: 11 });
 assert.equal(Object.keys(capitali.own).length, W.ids.length);
 capitali.tr.ITA = 50;

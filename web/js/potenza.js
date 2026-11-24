@@ -80,8 +80,10 @@
   function nuovoTurno() {
     piano = { metti: {}, ordini: [], carte: [] };
     sel = null; carta = null;
-    $("#hTurno").textContent = s.modo === "rapida" ? L(`TURNO ${s.turno}/${s.turni}`, `TURN ${s.turno}/${s.turni}`) : L(`TURNO ${s.turno}`, `TURN ${s.turno}`);
-    if (s.modo === "capitali") $("#hTurno").textContent = L(`TURNO ${s.turno}/${s.turni}`, `TURN ${s.turno}/${s.turni}`);
+    const turno = L(`TURNO ${s.turno}`, `TURN ${s.turno}`);
+    $("#hTurno").textContent = s.modo === "rapida" && s.turno > s.turni
+      ? L(`SPAREGGIO · ${turno}`, `TIEBREAK · ${turno}`)
+      : (s.modo === "rapida" || s.modo === "capitali") ? `${turno}/${s.turni}` : turno;
     const sec = cfgTempo;
     clearInterval(timer);
     if (sec) {
@@ -94,9 +96,11 @@
     else hint(primoAiuto());
     render();
   }
-  const primoAiuto = () => s.turno === 1
-    ? L("Tocca un tuo territorio per piazzare i rinforzi, poi un territorio confinante per attaccarlo. Quando hai finito: Pronto.", "Tap one of your territories to place reinforcements, then a bordering territory to attack it. When done: Ready.")
-    : L("Piazza i rinforzi, dai gli ordini, gioca le carte. Poi Pronto.", "Place reinforcements, give orders, play cards. Then Ready.");
+  const primoAiuto = () => {
+    if (s.turno === 1) return L("Tocca un tuo territorio per piazzare i rinforzi, poi un territorio confinante per attaccarlo. Quando hai finito: Pronto.", "Tap one of your territories to place reinforcements, then a bordering territory to attack it. When done: Ready.");
+    if (s.modo === "rapida" && s.turno > s.turni) return L("Parità al primo posto. Vince chi chiude il turno con più territori di tutti.", "Tied for first. The player with the most territories at the end of the turn wins.");
+    return L("Piazza i rinforzi, dai gli ordini, gioca le carte. Poi Pronto.", "Place reinforcements, give orders, play cards. Then Ready.");
+  };
 
   // quanto resta da piazzare / energia ancora libera, contando il piano
   const rinfTot = () => POT.rinforzi(s, mondo, ME);
@@ -320,7 +324,14 @@
   function fine() {
     clearInterval(timer);
     const c = classificaPartita(), w = s.pl[s.fine.p], tot = Object.keys(s.own).length;
-    const perche = { capitali: L("ha difeso due capitali per un turno intero", "held two capitals for a full turn"), tempoCapitali: L("vince allo scadere per capitali e territori", "wins on capitals and territory at the turn limit"), maggioranza: L("ha conquistato la maggioranza del mondo", "has conquered most of the world"), tempo: L("ha più territori allo scadere", "holds the most territories at the end"), eliminazione: L("ha eliminato tutte le altre potenze", "has eliminated every other power") }[s.fine.perche] || "";
+    const perche = {
+      capitali: L("ha difeso due capitali per un turno intero", "held two capitals for a full turn"),
+      tempoCapitali: L("vince allo scadere per capitali e territori", "wins on capitals and territory at the turn limit"),
+      maggioranza: L("ha conquistato la maggioranza del mondo", "has conquered most of the world"),
+      tempo: L("ha più territori allo scadere", "holds the most territories at the end"),
+      spareggio: L("chiude lo spareggio con più territori di tutti", "ends the tiebreak with the most territories"),
+      eliminazione: L("ha eliminato tutte le altre potenze", "has eliminated every other power"),
+    }[s.fine.perche] || "";
     $("#fK").textContent = s.fine.p === ME ? L("VITTORIA", "VICTORY") : L("FINE DELLA PARTITA", "GAME OVER");
     $("#fH").textContent = `${w.nome} ${perche}`;
     const ol = $("#fRank"); ol.replaceChildren();
@@ -477,7 +488,7 @@
     set("#lModo", "Game"); set("#lTempo", "Time per turn"); set("#bInizia", "Start the game"); set("#bIndietro", "Back to the menu"); set("#bCasa", "Menu");
     set("#sNote", "For now against bots, on your device. Coming soon: rooms with friends."); set("#bRivincita", "Rematch"); set("#bNuova", "New power"); set("#bPronto", "Ready ▶");
     $("#fModo").options[2].text = "Capitals: capture two and hold them for a turn";
-    $("#fModo").options[0].text = "Quick: 10 turns or majority"; $("#fModo").options[1].text = "Classic: two thirds of the world or elimination";
+    $("#fModo").options[0].text = "Quick: most territories after 10 turns, tiebreak if tied"; $("#fModo").options[1].text = "Classic: two thirds of the world or elimination";
     $("#fTempo").options[0].text = "60 seconds"; $("#fTempo").options[1].text = "90 seconds"; $("#fTempo").options[2].text = "No limit";
     $("#fNome").placeholder = "Empire of Atlantis";
   }

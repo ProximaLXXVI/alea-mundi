@@ -219,10 +219,13 @@
       return null;
     }
     if (vivi.length === 1) return { p: vivi[0].p, perche: "eliminazione" };
-    // rapida: maggioranza del mondo o più territori dopo 10 turni; classica: due terzi del mondo, eliminazione o 40 turni
-    const quota = s.modo === "rapida" ? tot / 2 : (tot * 2) / 3, max = s.modo === "rapida" ? s.turni : s.opz.turniClassica || 40;
-    if (c[0].terr > quota) return { p: c[0].p, perche: "maggioranza" };
-    if (s.turno > max) return { p: c[0].p, perche: "tempo" };
+    if (s.modo === "rapida") {
+      if (s.turno <= s.turni || vivi.length < 2 || vivi[0].terr === vivi[1].terr) return null;
+      return { p: vivi[0].p, perche: s.turno === s.turni + 1 ? "tempo" : "spareggio" };
+    }
+    // Classica: due terzi del mondo, eliminazione o 40 turni.
+    if (c[0].terr > (tot * 2) / 3) return { p: c[0].p, perche: "maggioranza" };
+    if (s.turno > (s.opz.turniClassica || 40)) return { p: c[0].p, perche: "tempo" };
     return null;
   }
 
