@@ -44,6 +44,12 @@
         "CREATE TABLE IF NOT EXISTS lanci_live_rinforzi (x INTEGER NOT NULL, id TEXT NOT NULL, lato TEXT NOT NULL, punti INTEGER NOT NULL, creato INTEGER NOT NULL, PRIMARY KEY (x,id,lato))",
         "CREATE TABLE IF NOT EXISTS lanci_live_scudi (n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL, o TEXT NOT NULL, stagione INTEGER NOT NULL, costo INTEGER NOT NULL, creato INTEGER NOT NULL, fino INTEGER NOT NULL)",
         "CREATE INDEX IF NOT EXISTS lanci_live_scudi_mercato ON lanci_live_scudi (stagione,o,fino)",
+        "CREATE TABLE IF NOT EXISTS lanci_live_rimborsi (n INTEGER PRIMARY KEY, punti INTEGER NOT NULL)",
+        `CREATE TRIGGER IF NOT EXISTS lanci_live_rimborso AFTER UPDATE OF stato ON lanci_live
+        WHEN OLD.stato = 'attivo' AND NEW.stato = 'intercettato' BEGIN
+          INSERT INTO lanci_live_rimborsi (n, punti) VALUES (NEW.n, NEW.costo / 2);
+          UPDATE giocatori SET punti = punti + NEW.costo / 2 WHERE id = NEW.id;
+        END`,
         `CREATE TRIGGER IF NOT EXISTS lanci_live_spesa AFTER INSERT ON lanci_live BEGIN
           UPDATE giocatori SET punti = punti - NEW.costo WHERE id = NEW.id;
         END`,
@@ -233,7 +239,19 @@
     return eventi;
   }
 
-  const api = { partenza, esitoAllaScadenza, http, applicaAlTurno };
+  async function storico(DB, id) {
+    await schema(DB);
+    const { results } = await DB.prepare(`SELECT l.n, l.tipo, l.a, l.da, l.stato, l.parte, l.arriva, l.att, l.dif, r.punti AS rimborso
+      FROM lanci_live l LEFT JOIN lanci_live_rimborsi r ON r.n = l.n
+      WHERE l.id = ? AND l.stato <> 'preparazione' ORDER BY l.n DESC LIMIT 5`).bind(id).all();
+    return results.map((x) => ({
+      n: x.n, tipo: x.tipo, a: x.a, da: x.da, stato: x.stato, creato: new Date(x.parte).toISOString(),
+      quando: x.stato === "attivo" ? new Date(x.arriva).toISOString() : null,
+      att: x.att, dif: x.dif, rimborso: x.rimborso || 0, rapido: true,
+    }));
+  }
+
+  const api = { partenza, esitoAllaScadenza, http, applicaAlTurno, storico };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.GD_LANCI = api;
 })(typeof window !== "undefined" ? window : this);

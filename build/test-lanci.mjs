@@ -94,8 +94,12 @@ try {
   assert.equal(x.esito, "intercettato");
   assert.equal(x.dif, 415); // base ridotta a un quarto (5) + scudo 400 + difesa 10
   assert.equal(punti(B), 5010);
+  assert.equal(punti(A), 4980);
   await get("lanci");
   assert.equal(punti(B), 5010);
+  assert.equal(punti(A), 4980);
+  const storico = await get("io?id=" + A);
+  assert.equal(storico.azioni.find((a) => a.rapido && a.n === n).rimborso, 20);
   assert.equal((await api("lanci/difendi", { id: C, n, punti: 10 }))[0], 409);
   assert.equal(punti(C), 4200);
 
@@ -120,7 +124,37 @@ try {
   assert.equal(LANCI.applicaAlTurno(G, [x], INT)[0].type, "difesa");
   assert.ok(G.atWar("ITA", "FRA"));
   assert.equal(LANCI.applicaAlTurno(G, [x], INT).length, 0);
-  console.log("Lanci brevi D1: 3 minuti, browser chiusi, scudo, esito e premi idempotenti, rinforzo scaduto, testata e rifiuto verificati.");
+
+  const spesa = punti(A);
+  U.viaggi = [{ da: "ITA", a: "FRA", arriva: new Date(ora + 300000).toISOString() }];
+  await get("attacco", { id: A, tipo: "attentato", da: "ITA", a: "FRA" });
+  const legacy = sql.prepare("SELECT n FROM attacchi WHERE id = ?").get(A).n;
+  sql.prepare(`INSERT INTO attacchi (id, tipo, a, stagione, impatto, att, stato, creato)
+    VALUES (?, 'attentato', 'FRA', 1, 9, 1000, 'intercettato', ?)`).run(A, new Date(ora - 86400000).toISOString());
+  U.attacchi = [{ n: legacy, tipo: "attentato", esito: "intercettato" }];
+  const [io1] = await Promise.all([get("io?id=" + A), get("io?id=" + A)]);
+  assert.equal(punti(A), spesa - 500);
+  assert.equal(io1.azioni.find((a) => !a.rapido && a.n === legacy).rimborso, 500);
+  assert.equal(io1.azioni.find((a) => !a.rapido && a.n === legacy + 1).rimborso, 0);
+
+  const inizio = punti(C);
+  for (let i = 1; i <= 130; i++) {
+    ora += 30000;
+    const battito = { id: C };
+    const premi = await Promise.all([get("presenza", battito), get("presenza", battito)]);
+    assert.equal(premi[0].premio + premi[1].premio, i <= 120 && i % 10 === 0 ? 20 : 0);
+    if (i === 60) assert.equal(punti(C), inizio + 120);
+  }
+  assert.equal(punti(C), inizio + 240);
+  assert.equal((await get("io?id=" + C)).presenza.guadagnati, 240);
+  ora += 86400000;
+  assert.equal((await get("presenza", { id: C })).premio, 0);
+  for (let i = 0; i < 9; i++) {
+    ora += 30000;
+    await get("presenza", { id: C });
+  }
+  assert.equal(punti(C), inizio + 260);
+  console.log("Lanci, scudi, rimborsi e presenza D1 verificati, inclusi richieste simultanee, limite e cambio giorno.");
 } finally {
   Date.now = originale;
   sql.close();

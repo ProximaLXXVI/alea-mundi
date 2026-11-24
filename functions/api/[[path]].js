@@ -48,6 +48,7 @@ const GIORNALIERO = 50; // punti per ogni giorno in cui si torna sul sito (giorn
 const PRON = { GIUSTO: 100, CRESCIUTO: 25, SERIE: 25, SERIE_MAX: 4 };
 // azioni a tempo (missili, testate, attentati): chi ha rinforzato o difeso dalla parte giusta riceve il doppio dei punti messi
 const PREMIO_RINFORZO = 2;
+const PRESENZA = { BLOCCO: 30000, SCATTO: 10, PREMIO: 20, MAX_BLOCCHI: 120 };
 // influenza (Andrea 23/11, analisi: "la classifica premia chi spende meno"): la classifica non conta i punti messi da
 // parte ma quanto si è cambiato il mondo. Non si spende mai.
 //   intervento andato in onda +5 · missile o testata a segno +8 · rinforzo dalla parte giusta +2 · quota di un piano
@@ -90,7 +91,7 @@ async function adozione(DB, g, u) {
     missioni: ADOZ.MISSIONI.map((x) => ({ k: x.k, it: x.it, en: x.en, premio: x.premio, fatta: m.f.includes(x.k), prog: stato[x.k] })) };
 }
 const ACC = { COSTO: 300, MIN_TURNO: 8 * 60e3, PAUSA: 10 * 60e3 };
-const oggi = () => new Date().toLocaleDateString("sv", { timeZone: "Europe/Rome" }); // "2026-11-17"
+const oggi = (ora = Date.now()) => new Date(ora).toLocaleDateString("sv", { timeZone: "Europe/Rome" });
 
 const json = (v, status = 200) => new Response(JSON.stringify(v), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 const sha = async (s) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -200,6 +201,18 @@ async function schema(DB) {
     DB.prepare("CREATE INDEX IF NOT EXISTS giocatori_punti ON giocatori (punti DESC)"),
     DB.prepare("CREATE TABLE IF NOT EXISTS attacchi (n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL, tipo TEXT NOT NULL, a TEXT NOT NULL, stagione INTEGER NOT NULL, impatto INTEGER NOT NULL, att INTEGER NOT NULL, dif INTEGER NOT NULL DEFAULT 0, nd INTEGER NOT NULL DEFAULT 0, na INTEGER NOT NULL DEFAULT 0, stato TEXT NOT NULL, creato TEXT NOT NULL)"),
     DB.prepare("CREATE INDEX IF NOT EXISTS attacchi_stato ON attacchi (stato)"),
+    DB.prepare("CREATE TABLE IF NOT EXISTS rimborsi_attacchi (n INTEGER PRIMARY KEY, punti INTEGER NOT NULL)"),
+    DB.prepare(`CREATE TRIGGER IF NOT EXISTS rimborso_attacco AFTER UPDATE OF stato ON attacchi
+      WHEN OLD.stato = 'attivo' AND NEW.stato = 'intercettato' BEGIN
+        INSERT INTO rimborsi_attacchi (n, punti) VALUES (NEW.n, CASE NEW.tipo
+          ${Object.entries(INT.ATTACCHI).map(([tipo, t]) => `WHEN '${tipo}' THEN ${Math.floor(t.costo / 2)}`).join(" ")}
+          ELSE 0 END);
+        UPDATE giocatori SET punti = punti + (SELECT punti FROM rimborsi_attacchi WHERE n = NEW.n) WHERE id = NEW.id;
+      END`),
+    DB.prepare("CREATE TABLE IF NOT EXISTS presenza (id TEXT PRIMARY KEY, giorno TEXT NOT NULL, finestra INTEGER NOT NULL, blocchi INTEGER NOT NULL)"),
+    DB.prepare(`CREATE TRIGGER IF NOT EXISTS presenza_premio AFTER UPDATE OF blocchi ON presenza
+      WHEN NEW.blocchi > 0 AND NEW.blocchi % ${PRESENZA.SCATTO} = 0 AND NEW.blocchi > OLD.blocchi
+      BEGIN UPDATE giocatori SET punti = punti + ${PRESENZA.PREMIO} WHERE id = NEW.id; END`),
     // 23/11: chi ha rinforzato o difeso un'azione in volo (per il premio quando arriva)
     DB.prepare("CREATE TABLE IF NOT EXISTS rinforzi (x INTEGER NOT NULL, id TEXT NOT NULL, lato TEXT NOT NULL, punti INTEGER NOT NULL, pagato INTEGER NOT NULL DEFAULT 0)"),
     DB.prepare("CREATE INDEX IF NOT EXISTS rinforzi_x ON rinforzi (x)"),
@@ -718,6 +731,18 @@ export async function onRequest(ctx) {
     if (via === "diretta" || via.startsWith("diretta/")) return await diretta(ctx, via, DB, url);
     if (via === "proposta" || via === "proposte" || via.startsWith("proposte/")) return await proposte(ctx, via, DB, url);
     if (via === "lanci" || via.startsWith("lanci/")) return await LANCI.http(ctx, via, { ultimo, corpo, json, giocatore, INT, PREMIO_RINFORZO, INFL });
+    if (request.method === "POST" && via === "presenza") {
+      const b = await corpo(request), ora = Date.now();
+      if (!b || !ID_RE.test(String(b.id || ""))) return json({ errore: "codice non valido" }, 400);
+      const totale = await DB.prepare(`INSERT INTO presenza (id, giorno, finestra, blocchi)
+        SELECT id, ?, ?, 1 FROM giocatori WHERE id = ?
+        ON CONFLICT (id) DO UPDATE SET giorno = excluded.giorno, finestra = excluded.finestra,
+          blocchi = CASE WHEN presenza.giorno = excluded.giorno THEN presenza.blocchi + 1 ELSE 1 END
+        WHERE excluded.finestra > presenza.finestra
+        AND (presenza.giorno <> excluded.giorno OR presenza.blocchi < ?)
+        RETURNING blocchi`).bind(oggi(ora - 1), Math.floor((ora - 1) / PRESENZA.BLOCCO), b.id, PRESENZA.MAX_BLOCCHI).first();
+      return json({ ok: true, premio: totale?.blocchi % PRESENZA.SCATTO === 0 ? PRESENZA.PREMIO : 0 });
+    }
     if (request.method === "GET" && via === "coda") {
       const u = await ultimo(ctx);
       await segnaEseguiti(DB, u);
@@ -757,10 +782,22 @@ export async function onRequest(ctx) {
       const sopra = await DB.prepare("SELECT COUNT(*) AS c FROM giocatori WHERE influenza > ? OR (influenza = ? AND punti > ?)").bind(me.influenza || 0, me.influenza || 0, me.punti).first();
       const tutti = await DB.prepare("SELECT COUNT(*) AS c FROM giocatori").first();
       const quando = quandoDi(u);
-      const { results: azioni } = await DB.prepare("SELECT n, tipo, a, da, impatto, att, dif, stato, creato FROM attacchi WHERE id = ? ORDER BY n DESC LIMIT 5").bind(id).all();
+      const giornoPresenza = oggi();
+      const [{ results: attacchi }, lanci, presenza] = await Promise.all([
+        DB.prepare(`SELECT x.n, x.tipo, x.a, x.da, x.impatto, x.att, x.dif, x.stato, x.creato, r.punti AS rimborso
+          FROM attacchi x LEFT JOIN rimborsi_attacchi r ON r.n = x.n WHERE x.id = ? ORDER BY x.n DESC LIMIT 5`).bind(id).all(),
+        LANCI.storico(DB, id),
+        DB.prepare("SELECT blocchi FROM presenza WHERE id = ? AND giorno = ?").bind(id, giornoPresenza).first(),
+      ]);
+      const azioni = [...attacchi.map((x) => ({ n: x.n, tipo: x.tipo, a: x.a, da: x.da, stato: x.stato, creato: x.creato,
+        quando: x.stato === "attivo" ? quando(x.impatto) : null, att: x.att, dif: x.dif + (INT.ATTACCHI[x.tipo]?.base || 0),
+        rimborso: x.rimborso || 0 })), ...lanci].sort((a, b) => b.creato.localeCompare(a.creato)).slice(0, 5);
       return json({ nome: nomeDi(id, me.nome), scelto: !!me.nome, punti: me.punti, influenza: me.influenza || 0, bonus: presi, giornaliero: GIORNALIERO, posto: sopra.c + 1, giocatori: tutti.c,
         giuste: me.giuste, serie: me.serie, ep: u && u.id, attesa: att, esito, interventi: miei, coda: coda.c, max: INT.MAX_EPISODIO, tipi: INT.TIPI,
-        azioni: azioni.map((x) => ({ n: x.n, tipo: x.tipo, a: x.a, da: x.da, stato: x.stato, creato: x.creato, quando: x.stato === "attivo" ? quando(x.impatto) : null, att: x.att, dif: x.dif + (INT.ATTACCHI[x.tipo] ? INT.ATTACCHI[x.tipo].base : 0) })),
+        azioni,
+        presenza: { punti: PRESENZA.PREMIO, minuti: PRESENZA.BLOCCO * PRESENZA.SCATTO / 60000,
+          max: PRESENZA.MAX_BLOCCHI / PRESENZA.SCATTO * PRESENZA.PREMIO, giorno: giornoPresenza,
+          guadagnati: Math.floor((presenza?.blocchi || 0) / PRESENZA.SCATTO) * PRESENZA.PREMIO },
         adozione: adoz, scommessa: sc, scommessaEsito: scEsito, posta: [POSTA_MIN, POSTA_MAX], visto: leggiVisto(me.visto), pin: !!me.pin, google: !!me.google, googleAttivo: googleAttivo(env) });
     }
     if (request.method === "POST" && via === "nome") {

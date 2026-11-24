@@ -409,7 +409,8 @@
   function esitoPersonale() {
     const io = window.AM_UTENTE?.io;
     const risolti = [...(io?.interventi || []).filter((x) => x.stato !== "coda"),
-      ...(io?.attacchi || io?.azioni || []).filter((x) => !["attivo", "in volo"].includes(x.stato)),
+      ...(io?.attacchi || io?.azioni || []).filter((x) => !["attivo", "in volo"].includes(x.stato) &&
+        (!x.rapido || !lanciRapidi?.lanci.some((lancio) => lancio.mio && lancio.n === x.n))),
       ...(lanciRapidi?.lanci || []).filter((x) => x.mio && x.stato !== "in volo"),
       ...proposte.filter((x) => x.stato !== "attesa").map((x) => ({ ...x, a: x.da, proposta: true }))];
     const [x] = risolti.sort((a, b) => (orarioAzione(b.creato ?? b.parte) || 0) - (orarioAzione(a.creato ?? a.parte) || 0));
@@ -844,5 +845,6 @@
     document.addEventListener("visibilitychange", () => { if (!document.hidden) aggiorna(); });
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", avvia); else avvia();
-  window.GD_ADESSO = { aggiorna, ridisegna: disegna, registraNotizia, apriVolo, aggiornaLanciRapidi, prossimoAggiornamento, lanciRapidi: () => !!lanciRapidi };
+  window.GD_ADESSO = { aggiorna, ridisegna: disegna, registraNotizia, apriVolo, aggiornaLanciRapidi, prossimoAggiornamento,
+    lanciRapidi: () => !!lanciRapidi, scudoRapido: (o) => scudiRapidi.has(o) };
 })();
