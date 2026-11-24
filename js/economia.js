@@ -327,6 +327,113 @@
     },
 
     // ---------- stretti e prezzi (a fine turno) ----------
+    // ---------- rotte nelle zone di guerra (Andrea 24/11) ----------
+    // "Piuttosto si cambia rotta o si chiude finché non terminano gli scontri; ciò porterebbe un paese coinvolto nella
+    // tratta chiusa a schierarsi per far finire la guerra prima, dare supporto a qualcuno o addirittura conquistare".
+    // Una rotta navale tra due imperi che NON sono in quella guerra, se passa su un fronte (territori confinanti di due
+    // imperi in guerra), prima prova a girare al largo restando in mare (js/mare-rotta.js); se il giro è più lungo del
+    // 60% o non c'è un passaggio, si chiude finché il fronte resta acceso, poi riapre. Chi ci perde di più a volte reagisce:
+    // media un armistizio, si schiera con una delle due parti oppure, se è molto più forte, attacca la più debole.
+    // Stato sulla tratta: t.zona = { a, b } (la guerra che la ferma) e t.x = { k: "zona", until } finché è chiusa.
+    zoneGuerra(ev, agg, push) {
+      const st = this.state, own = st.owner, r = st.round, e = this.eco(), ROTTA = window.GD_MARE_ROTTA;
+      if (!st.dip || !ROTTA || !ROTTA.ready()) return;
+      const N = (o) => this.name(o);
+      // fronti accesi: punti a metà tra territori confinanti di due imperi in guerra (al massimo 6 per guerra)
+      const fronti = [], viste = new Set();
+      for (const o of Object.keys(agg)) for (const q of this.wars(o)) {
+        const k = this.rkey(o, q);
+        if (viste.has(k) || !agg[q]) continue;
+        viste.add(k);
+        let n = 0;
+        for (const a of this.ownedBy(o)) {
+          if (n >= 6 || !CEN[a]) continue;
+          for (const d of this.adj[a] || []) if (own[d] === q && CEN[d] && n < 6) {
+            const p = CEN[a], s = CEN[d], dl = ((s[0] - p[0] + 540) % 360) - 180;
+            fronti.push({ c: [p[0] + dl / 2, (p[1] + s[1]) / 2], r: 2.2, a: o, b: q }); n++;
+          }
+        }
+      }
+      const vicino = (p, z) => kmLL(p, z.c) < z.r * 111;
+      // il percorso abituale della nave: in memoria (non nello stato salvato), ricalcolato se cambiano i porti
+      const cache = this._zonaPerc || (this._zonaPerc = new Map());
+      const percorso = (t) => {
+        const ck = [t.id, t.a, t.b, t.pa, t.pb].join("|");
+        if (!cache.has(ck)) { if (cache.size > 600) cache.clear(); cache.set(ck, ROTTA.route(t.a, t.b, t.pa, t.pb)); }
+        return cache.get(ck);
+      };
+      // un percorso attraversa una zona se un suo punto (ogni mezzo grado lungo i tratti dritti) ci cade dentro
+      const attraversa = (pts, z) => {
+        for (let i = 1; i < pts.length; i++) {
+          const p = pts[i - 1], q = pts[i], dl = ((q[0] - p[0] + 540) % 360) - 180, n = Math.max(1, Math.ceil(Math.max(Math.abs(dl), Math.abs(q[1] - p[1])) / 0.5));
+          for (let j = 0; j <= n; j++) if (vicino([p[0] + (dl * j) / n, p[1] + ((q[1] - p[1]) * j) / n], z)) return true;
+        }
+        return false;
+      };
+      const perse = {}; // impero → { v, guerra: [a, b], t } valore fermo per colpa di quella guerra
+      for (const t of e.r) {
+        if (t.k !== "mare") continue;
+        const oa = own[t.a], ob = own[t.b];
+        let zone = [];
+        const P = fronti.length ? percorso(t) : null;
+        if (P) zone = fronti.filter((z) => z.a !== oa && z.a !== ob && z.b !== oa && z.b !== ob && !vicino(P.pts[0], z) && !vicino(P.pts[P.pts.length - 1], z) && attraversa(P.pts, z));
+        const chiusa = t.x && t.x.k === "zona";
+        if (!zone.length) {
+          if (t.zona) {
+            if (chiusa) delete t.x;
+            const g = t.zona; delete t.zona; delete t.dev;
+            if (chiusa) push(t, "trade", any([`Riapre la rotta navale ${this.routeName(t)}: finiti gli scontri tra ${N(g.a)} e ${N(g.b)}`, `Il fronte si spegne: torna a passare la rotta ${this.routeName(t)}`]), oa, true);
+          }
+          continue;
+        }
+        const g = { a: zone[0].a, b: zone[0].b };
+        if (t.x && !chiusa) continue; // già ferma per altro (blocco, embargo, calamità)
+        // giro al largo: solo per mare, al massimo il 60% più lungo
+        const giro = ROTTA.route(t.a, t.b, t.pa, t.pb, zone.map((z) => ({ c: z.c, r: z.r * 1.05 })));
+        if (giro && giro.d <= P.d * 1.6) {
+          if (chiusa) delete t.x;
+          if (!t.zona || chiusa) push(t, "trade", any([`Rotta ${this.routeName(t)} deviata al largo della guerra tra ${N(g.a)} e ${N(g.b)}`, `Le navi della rotta ${this.routeName(t)} cambiano strada: si combatte tra ${N(g.a)} e ${N(g.b)}`]), oa, true);
+          t.zona = g; t.dev = 1;
+          continue;
+        }
+        if (!chiusa) push(t, "tradeclose", any([`Rotta ${this.routeName(t)} chiusa: passa in mezzo alla guerra tra ${N(g.a)} e ${N(g.b)}`, `Niente navi sulla rotta ${this.routeName(t)} finché combattono ${N(g.a)} e ${N(g.b)}`]), oa, !(this.isSig(oa) || this.isSig(ob)));
+        t.zona = g; delete t.dev;
+        t.x = { k: "zona", by: g.a, until: r + 1 };
+        for (const o of [oa, ob]) if (!perse[o] || perse[o].v < t.v) perse[o] = { v: Math.max(t.v, (perse[o] && perse[o].v) || 0), guerra: [g.a, g.b], t };
+      }
+      // reazione: al massimo una per round nel mondo, più probabile se la perdita è grande
+      const cands = Object.keys(perse).filter((o) => agg[o] && perse[o].v >= 12);
+      if (!cands.length || Math.random() >= 0.3) return;
+      const T = cands.sort((x, y) => perse[y].v - perse[x].v)[0], { guerra: [A, B], t } = perse[T];
+      if (!agg[A] || !agg[B] || !this.atWar(A, B) || this.atWar(T, A) || this.atWar(T, B)) return;
+      const RN = this.routeName(t), forte = (x) => agg[T].pop >= 2 * agg[x].pop && agg[T].n >= 2 * agg[x].n;
+      const conf = (x) => this.ownedBy(T).some((id) => (this.adj[id] || []).some((y) => own[y] === x));
+      const debole = agg[A].pop <= agg[B].pop ? A : B;
+      const ids = [...this.ownedBy(A), ...this.ownedBy(B)];
+      // 1. conquista: molto più forte del belligerante più debole, ci confina e non ha trattati con lui
+      if (forte(debole) && conf(debole) && !this.blocks(T, debole) && Math.random() < 0.5) {
+        this.setRel(T, debole, { t: "war", n: 0, s: {} });
+        const text = any([`${N(T)} dichiara guerra a ${this.sog(N(debole))}: la rotta ${RN} deve riaprire`, `Per riaprire la rotta ${RN}, ${N(T)} attacca ${this.sog(N(debole))}`]);
+        ev.push({ type: "war", o: T, ids: [...this.ownedBy(T), ...this.ownedBy(debole)], route: t.id, text });
+        if (this.chron) this.chron(T, text, "war");
+        return;
+      }
+      // 2. si schiera: alleanza con la parte di governo compatibile, se non ha già troppi alleati
+      const lato = [A, B].filter((x) => !this.rel(T, x) && this.allies(T).length < 3 && this.allies(x).length < 3 && (!window.GD_LORE || this.compat(this.ideo(T), this.ideo(x))));
+      if (lato.length && Math.random() < 0.5) {
+        const x = lato.sort((p, q) => agg[q].pop - agg[p].pop)[0], y = x === A ? B : A;
+        this.setRel(T, x, { t: "ally", until: r + this.ts(20 + rnd(20)) });
+        const text = any([`${N(T)} si schiera con ${this.sog(N(x))} contro ${this.sog(N(y))}: vuole riaprire la rotta ${RN}`, `Rotta ${RN} chiusa: ${N(T)} sostiene ${this.sog(N(x))} nella guerra contro ${this.sog(N(y))}`]);
+        ev.push({ type: "ally", o: T, ids: [...this.ownedBy(T), ...this.ownedBy(x)], route: t.id, text });
+        if (this.chron) this.chron(T, text, "ally");
+        return;
+      }
+      // 3. mediazione: armistizio tra i due (riapre la rotta al round dopo)
+      this.setRel(A, B, { t: "truce", until: r + this.ts(6 + rnd(7)) });
+      const text = any([`Mediazione ${this.prep("di", N(T))}: armistizio tra ${N(A)} e ${N(B)} per riaprire la rotta ${RN}`, `${N(T)} impone il cessate il fuoco a ${N(A)} e ${N(B)}: la rotta ${RN} riparte`]);
+      ev.push({ type: "truce", o: T, ids, route: t.id, text });
+      if (this.chron) this.chron(T, text, "truce");
+    },
     rollStretti(ev) {
       const st = this.state, own = st.owner, r = st.round, e = this.eco();
       const ch = e.chiusi || (e.chiusi = {});
@@ -598,6 +705,9 @@
           aria: [`Inaugurata la linea aerea ${this.routeName(t)}`, `Accordo aereo: nuova tratta ${this.routeName(t)}`],
         }[t.k]), big(oa) ? oa : ob, true);
       }
+
+      // 2b. rotte che passano su un fronte di guerra altrui: giro al largo o chiusura, e reazione di chi ci perde
+      this.zoneGuerra(ev, agg, push);
 
       // 3. eventi sulle tratte (al massimo 3 per round, una sola notizia per tratta)
       let n = 0;

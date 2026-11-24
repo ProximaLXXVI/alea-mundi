@@ -5,7 +5,7 @@ const path = require("path");
 const vm = require("vm");
 
 const JS = path.join(__dirname, "..", "js");
-const FILES = ["../vendor/topojson-client.min.js", "data.js", "flaggen.js", "names.js", "storici.js", "politica.js", "lore.js", "game.js", "centri.js", "porti.js", "economia.js", "risorse.js", "tecnica.js", "potenze.js"];
+const FILES = ["../vendor/topojson-client.min.js", "data.js", "flaggen.js", "names.js", "storici.js", "politica.js", "lore.js", "game.js", "centri.js", "porti.js", "mare.js", "mare-rotta.js", "economia.js", "risorse.js", "tecnica.js", "potenze.js"];
 
 let CHIAVI = null;
 function chiaviBandiere() {
@@ -27,7 +27,8 @@ function chiaviBandiere() {
 
 function caricaMotore() {
   const mem = {};
-  const ctx = { console, Math, Date, JSON, Object, Array, Set, Map, Number, String, encodeURIComponent, performance };
+  const ctx = { console, Math, Date, JSON, Object, Array, Set, Map, Number, String, encodeURIComponent, performance,
+    atob: (x) => Buffer.from(x, "base64").toString("binary") }; // griglia del mare (js/mare-rotta.js): tratte nelle zone di guerra
   ctx.window = ctx;
   ctx.localStorage = { getItem: (k) => (k in mem ? mem[k] : null), setItem: (k, v) => { mem[k] = String(v); }, removeItem: (k) => { delete mem[k]; } };
   vm.createContext(ctx);
