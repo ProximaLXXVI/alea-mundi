@@ -527,6 +527,22 @@ async function diretta(ctx, via, DB, url) {
   const { request } = ctx;
   await schemaDiretta(DB);
   const ora = Date.now(), u = await ultimo(ctx);
+  if (request.method === "GET" && via === "diretta/assenza") {
+    const da = url.searchParams.get("da");
+    if (!da || !/^\d{1,15}$/.test(da)) return json({ errore: "Ora di partenza non valida" }, 400);
+    const kOra = DIR.slotDi(ora), primo = Math.max(kOra - 480, Math.ceil(Number(da) / DIR.SLOT));
+    const ultimo = DIR.slotDi(ora - 12000), stagione = u?.id?.slice(0, 3);
+    const { results } = await DB.prepare("SELECT riga FROM diretta WHERE k BETWEEN ? AND ? ORDER BY k DESC LIMIT 128").bind(primo, ultimo).all();
+    const scontri = [];
+    for (const { riga } of results || []) {
+      const r = JSON.parse(riga);
+      if (!r.scontro || !r.tiro || r.turno?.slice(0, 3) !== stagione) continue;
+      const { k, at, f, tiro, sfondamento } = DIR.pubblica(r, []);
+      scontri.push({ k, at, f, tiro, sfondamento });
+      if (scontri.length === 48) break;
+    }
+    return json({ scontri });
+  }
   if (request.method === "GET" && via === "diretta/turno") {
     const ultima = await direttaAvanza(DB, u, ora);
     const fino = u && u.diretta && Number.isInteger(u.diretta.fino) ? u.diretta.fino : -1;

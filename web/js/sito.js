@@ -386,7 +386,7 @@
     const pulisci = window.GD_GLOBO?.on ? window.GD_GLOBO.evidenziaNotizia?.(ids, col) : null;
     try {
       await z;
-      if (e.kk && giroStop) return;
+      if (assenza || (e.kk && giroStop)) return;
       if (!pulisci) M.flash(ids, col, 2200 / speed);
       // missili e testate (Andrea 22/11: "molto più veri"): volo dal paese che lancia, impatto o intercettazione in volo;
       // la testata finisce col fungo atomico. Episodi vecchi senza "lancio": impatto da fuori campo, fungo subito
@@ -905,7 +905,13 @@
     setMode(stepMode, true);
     $("#bMode").onclick = () => setMode(!stepMode);
     $("#bWatch").onclick = () => { $("#intro").classList.add("hidden"); play(); };
-    $("#bMap").onclick = () => { if (!ep) return; const nv = novita(); $("#intro").classList.add("hidden"); explore(); if (nv.scelte.length) giroNovita(nv); };
+    $("#bMap").onclick = () => {
+      if (!ep) return;
+      const nv = assenza ? null : novita();
+      $("#intro").classList.add("hidden"); explore();
+      if (assenza) rientra();
+      else if (nv.scelte.length) giroNovita(nv);
+    };
     $("#bExplore").onclick = () => { $("#summary").classList.add("hidden"); freeBar(); };
     $("#bReplay").onclick = () => { $("#summary").classList.add("hidden"); play(); };
     $("#bShare").onclick = () => { const b = $("#bShare"); b.disabled = true; shareCard().finally(() => { b.disabled = false; }); };
@@ -970,7 +976,7 @@
   window.GD_SITO = { bersagli: (t) => bersagli(t), libera: () => libera, openPane: (id) => openPane(id), pane: () => openPaneId, L,
     openScheda: (o) => openScheda(o), closeScheda, direttaClassica: () => direttaClassica(), inquadra: (ids) => M.focus(ids, 650, { maxZoom: 6 }),
     // bandierina sul globo puntata col mouse: scheda senza girare il globo (non durante la mira o lo scontro)
-    schedaFerma: (id) => { if (mira || (playing && !waiting)) return; const o = id && G.state.owner[id]; if (o != null && o !== schedaO) openScheda(o, id, { fermo: !direttaClassica() }); }, playing: () => playing, stagione: () => ep && ep.stagione, T: (s) => T(s), guarda: () => { $("#intro").classList.add("hidden"); $("#summary").classList.add("hidden"); play(); }, diretta: () => !!dir, mese: () => meseMondo(), paeseSeguito: () => mio, mira: (fn) => { mira = fn || null; }, inMira: () => !!mira };
+    schedaFerma: (id) => { if (mira || (playing && !waiting)) return; const o = id && G.state.owner[id]; if (o != null && o !== schedaO) openScheda(o, id, { fermo: !direttaClassica() }); }, playing: () => playing, stagione: () => ep && ep.stagione, T: (s) => T(s), guarda: () => { $("#intro").classList.add("hidden"); $("#summary").classList.add("hidden"); play(); }, diretta: () => !!dir, presente: () => !assenza && !giroOn && !document.hidden, mese: () => meseMondo(), paeseSeguito: () => mio, mira: (fn) => { mira = fn || null; }, inMira: () => !!mira };
   let mira = null; // Agisci (web/js/ui.js): il prossimo tocco sulla mappa sceglie il bersaglio invece di aprire la scheda
   // ---------- mondo sempre acceso (Andrea 17/11: "non esisteranno più i round… ogni evento dev'essere randomico") ----------
   // Il server calcola mezz'ora di mondo alla volta, ma ogni momento (scontro, notizia) ha il suo orario a caso
@@ -979,6 +985,56 @@
   // secondo piano, molto in ritardo) si applica senza animazione e lo ritrovi in "Mentre eri via".
   let dir = null; // { mom: [{ at (ms), i (passo), patch | g (notizie) }], k: prossimo momento, occ: in onda, nuovo: calcolo successivo }
   const inDiretta = () => !!(dir && !libera && !playing);
+  const CHIAVE_ASSENZA = "alea.diretta.assenza";
+  let assenza = null, rientroInCorso = false, ritentaRientro = 0;
+  try {
+    const v = JSON.parse(sessionStorage.getItem(CHIAVE_ASSENZA));
+    if (v && Number.isFinite(v.da) && Array.isArray(v.notizie)) assenza = v;
+  } catch (e) { /* memoria della scheda non disponibile */ }
+
+  const chiaveCronaca = (c) => JSON.stringify([c.r, c.k, c.o, c.t]);
+  function sospendiDiretta() {
+    if (!inDiretta() || assenza || !G.state || !$("#intro").classList.contains("hidden")) return;
+    const r = G.state.round, battaglia = LP.inOnda != null && LP.inOnda > LP.giocato;
+    const da = battaglia ? LP.inOnda * lpSlot() - 1 : oraS();
+    assenza = { s: ep.stagione, r, da: Math.round(da), notizie: (G.state.chron || []).filter((c) => c.r === r).map(chiaveCronaca) };
+    try { sessionStorage.setItem(CHIAVE_ASSENZA, JSON.stringify(assenza)); } catch (e) { /* memoria della scheda non disponibile */ }
+    $("#next").replaceChildren(seg(L("Diretta", "Live"), L("In pausa", "Paused")));
+    giroStop = true;
+    newsNext?.();
+  }
+
+  async function rientra() {
+    if (!assenza || !inDiretta() || !dentro() || dir.occ || LP.busy || rientroInCorso || navigator.onLine === false || Date.now() < ritentaRientro) return;
+    rientroInCorso = true;
+    const segno = assenza;
+    try {
+      if (!(await checkNew()) || !dentro()) return;
+      await battito(true);
+      const risposta = await lampoCarica();
+      if (!risposta || !dentro()) return;
+      if (risposta.scontri?.some((s) => !s.vuoto && s.at >= segno.da && s.at > oraS() - 12000)) return;
+      const cronaca = await getJSON("api/diretta/assenza?da=" + segno.da);
+      if (!dentro() || !inDiretta()) return;
+      if (risposta.turno === ep.id) {
+        const risolte = cronaca.scontri.filter((s) => s.at <= oraS() - 12000);
+        for (const s of risolte) LP.giocato = Math.max(LP.giocato, s.k);
+        lampoPresi();
+      }
+      const nuove = segno.s === ep.stagione ? (G.state.chron || []).filter((c) =>
+        c.r > segno.r || (c.r === segno.r && !segno.notizie.includes(chiaveCronaca(c)))) : (G.state.chron || []);
+      const scontri = cronaca.scontri.map((s) => {
+        const [titolo, esito] = lampoTesto(s);
+        return { k: "war", ids: [s.f.ta, s.f.td], t: s.sfondamento ? titolo : `${s.f.na} · ${s.f.nd} — ${titolo}. ${esito}` };
+      });
+      const notizie = nuove.slice(-Math.max(3, 6 - scontri.length));
+      const scelte = [...scontri.slice(0, 6 - notizie.length).reverse(), ...notizie];
+      assenza = null;
+      try { sessionStorage.removeItem(CHIAVE_ASSENZA); } catch (e) { /* memoria della scheda non disponibile */ }
+      if (scelte.length) giroNovita({ scelte });
+    } catch (e) { /* il prossimo battito riprova al ritorno della rete */ }
+    finally { ritentaRientro = Date.now() + 5000; rientroInCorso = false; }
+  }
   function momenti(e) {
     const out = [], at0 = new Date(e.at).getTime();
     e.passi.forEach((p, i) => {
@@ -990,6 +1046,11 @@
   }
   function avviaDiretta() {
     dir = { mom: momenti(ep), k: 0, occ: false, nuovo: null };
+    document.addEventListener("visibilitychange", () => { if (document.hidden) sospendiDiretta(); else rientra(); });
+    addEventListener("pagehide", sospendiDiretta);
+    addEventListener("pageshow", rientra);
+    addEventListener("offline", sospendiDiretta);
+    addEventListener("online", rientra);
     battito();
     setInterval(battito, 1000);
     setInterval(lampoBattito, 250); // diretta veloce: uno scontro ogni 15 secondi
@@ -1046,14 +1107,15 @@
   // si sta guardando? (pagina in primo piano, dentro il mondo, nessuna finestra aperta sopra)
   const dentro = () => !document.hidden && $("#intro").classList.contains("hidden");
   const guardando = () => dentro() && !document.querySelector(".overlay:not(.hidden):not(#intro), dialog[open]");
-  async function battito() {
-    if (!dir || libera || playing || dir.occ) return;
+  async function battito(sincrono = false) {
+    if (!dir || libera || playing || dir.occ || document.hidden) return;
+    if (assenza && !sincrono) { rientra(); return; }
     const now = Date.now();
     let cambiato = false;
     // calcolo nuovo arrivato: quello che resta del vecchio va in silenzio, poi si riparte dal nuovo (stato del server)
     // turno anticipato (acceleratore, Andrea 23/11): i momenti rimasti del turno vecchio vanno in onda adesso, uno dopo
     // l'altro, invece di sparire in silenzio (se sono pochi e li stai guardando); poi si passa al turno nuovo
-    if (dir.nuovo && dir.k < dir.mom.length && guardando() && dir.mom.length - dir.k <= 8) {
+    if (!sincrono && dir.nuovo && dir.k < dir.mom.length && guardando() && dir.mom.length - dir.k <= 8) {
       for (let j = dir.k; j < dir.mom.length; j++) if (dir.mom[j].at > now) dir.mom[j].at = now;
     } else if (dir.nuovo) {
       const { u, e } = dir.nuovo;
@@ -1067,9 +1129,9 @@
     }
     while (dir.k < dir.mom.length && dir.mom[dir.k].at <= now) {
       const m = dir.mom[dir.k], tardi = now - m.at > 120000;
-      if (!m.istantaneo && !tardi && dentro() && !guardando()) break; // una finestra aperta sopra il mondo: il momento aspetta (al massimo 2 minuti)
+      if (!sincrono && !m.istantaneo && !tardi && dentro() && !guardando()) break; // una finestra aperta sopra il mondo: il momento aspetta (al massimo 2 minuti)
       dir.k++;
-      if (m.istantaneo || tardi || !guardando()) { inSilenzio(m); cambiato = true; continue; }
+      if (sincrono || m.istantaneo || tardi || !guardando()) { inSilenzio(m); cambiato = true; continue; }
       if (cambiato) { mondoAggiornato(); cambiato = false; }
       dir.occ = true;
       try { await inOnda(m); } catch (err) { console.error(err); } finally {
@@ -1080,7 +1142,7 @@
     }
     if (cambiato) mondoAggiornato();
     // testate e missili che non hai visto: in onda adesso (stesso cartello e stessa animazione della diretta)
-    if (daRivedere.length && guardando() && !dir.occ) {
+    if (!sincrono && daRivedere.length && guardando() && !dir.occ) {
       const x = daRivedere.shift();
       fxVisto(x.key);
       if (!(x.e.ids || []).some((id) => G.state.owner[id] != null)) return;
@@ -1101,11 +1163,12 @@
   const lpSlot = () => (LP.dati && LP.dati.slot) || 30000;
   const direttaClassica = () => !!(LP.dati?.classica || ultimo?.diretta?.classica);
   async function lampoCarica() {
+    if (document.hidden) return null;
     const U = window.AM_UTENTE, id = U && U.id;
     const t0 = Date.now();
     let r = null;
     try { const x = await fetch("api/diretta" + (id ? "?id=" + id : ""), { cache: "no-store", credentials: "omit" }); r = x.ok ? await x.json() : null; } catch (e) { r = null; }
-    if (!r || !r.slot || (LP.dati && r.ora < LP.dati.ora)) return null;
+    if (document.hidden || !r || !r.slot || (LP.dati && r.ora < LP.dati.ora)) return null;
     LP.off = r.ora - (t0 + Date.now()) / 2; // orologio del server (niente orologio del telefono sbagliato)
     LP.dati = r; LP.t = Date.now();
     lampoPresi();
@@ -1272,6 +1335,7 @@
       s = LP.dati?.turno === ep.id && LP.dati.scontri?.find((x) => x.k === k);
       if (!s) await zz(250);
     }
+    if (assenza) return;
     if (libera || !s || s.vuoto || !s.f) { if (s) LP.giocato = k; return; }
 
     stage(1, true); fr.classList.remove("hidden"); fr.classList.add("lampo");
@@ -1283,8 +1347,12 @@
     const gira = async () => {
       if (REDUCE) return;
       suono("giro");
-      for (const ms of [60, 60, 65, 70, 80, 90, 105, 120, 140, 165, 195, 230, 270]) { duelRows({ A: [1, 1, 1], D: [1, 1, 1], res: [], val: [] }, 0, true); await zz(ms); }
-      suono("giro");
+      for (const ms of [60, 60, 65, 70, 80, 90, 105, 120, 140, 165, 195, 230, 270]) {
+        if (assenza) return;
+        duelRows({ A: [1, 1, 1], D: [1, 1, 1], res: [], val: [] }, 0, true);
+        await zz(ms);
+      }
+      if (!assenza) suono("giro");
     };
     const f = s.f, classica = tiroClassico(s.tiro);
     const carteA = $("#cardA"), carteD = $("#cardD");
@@ -1296,7 +1364,7 @@
       fuoco([f.ta], REDUCE ? 0 : 700, { top: 100, bottom: Math.max(110, fr.offsetHeight + 25), maxZoom: 7 });
       say(L(`Attacca ${nomeT(f.ta)}`, `Attacking territory: ${nomeT(f.ta)}`));
       try { await zz(5000); } finally { spegni?.(); carteD.hidden = false; }
-      if (libera) return;
+      if (libera || assenza) return;
       $("#stage").textContent = L("Sorteggio · difensore", "Draw · defender");
     }
     fightOther = { a: f.a, d: f.d };
@@ -1315,13 +1383,15 @@
       fuoco([f.ta, f.td], REDUCE ? 0 : 600, { top: 100, bottom: Math.max(110, fr.offsetHeight + 25), maxZoom: 9 });
     }
     if (classica && !REDUCE) await zz(650);
+    if (assenza) return;
     window.GD_FX?.inizio(f.ta, f.td, { vinceA: classica || !s.tiro.vince ? null : s.tiro.vince === "a" });
     lampoVoto();
     say(L(`${cap(f.na)} attacca ${f.nd}`, `${cap(f.na)} attacks ${f.nd}`));
     await zz(REDUCE ? 0 : 2200); // dichiarazione: carte, motivo, fronte, artiglieria e mezzi sul globo
+    if (assenza) return;
     stage(2); $("#stage").textContent = L("Battaglia", "Battle");
     await gira();
-    if (libera) return;
+    if (libera || assenza) return;
     // i dadi si fermano insieme: vincitore, punteggio ed effetto nello stesso momento
     const l = lancioLampo(s);
     suono("fermo");
@@ -1368,7 +1438,7 @@
     updateBoard();
     // il risultato resta leggibile; poi il globo torna libero fino allo scontro dopo
     const fineVis = classica ? Math.max(t0 + 15000, oraS() + 4500) : t0 + S - 6000;
-    while (!libera && oraS() < fineVis) { await zz(500); lampoVoto(); }
+    while (!libera && !assenza && oraS() < fineVis) { await zz(500); lampoVoto(); }
     supporto?.remove();
   }
   // ---------- corsa alla vittoria (Andrea 23/11: "chi si sta avvicinando, cosa gli manca, dove intervenire") ----------
@@ -1429,7 +1499,7 @@
     // patto difensivo, coalizione e unione con più invitati: li registra web/js/ui.js (Codex, proposta-*)
   }
   function lampoBattito() {
-    if (!dir || libera || !ep || !ep.live) return;
+    if (!dir || libera || !ep || !ep.live || assenza || document.hidden) return;
     const S = lpSlot(), now = oraS(), k = Math.floor(now / S);
     if (k !== LP.kRich && now - k * S > 120) { LP.kRich = k; if (!(LP.busy)) lampoCarica(); }
     else if (Date.now() - LP.t > 5000 && !LP.busy) lampoCarica();
@@ -1448,7 +1518,7 @@
     playLampo(k).catch((e) => {
       console.error(e);
       const s = LP.dati?.turno === ep.id && LP.dati.scontri?.find((x) => x.k === k);
-      if (!libera && s && k > LP.giocato) { lampoSilenzio(s); LP.giocato = k; }
+      if (!libera && !assenza && s && k > LP.giocato) { lampoSilenzio(s); LP.giocato = k; }
     }).finally(() => {
       diretta.occ = false; LP.busy = false; LP.inOnda = null;
       $("#fight").classList.add("hidden");
@@ -1617,14 +1687,21 @@
     if (ch.length) { const ul = el("ul"); for (const c of ch) ul.append(el("li", null, `${anno(c.r)} · ${T(c.t)}`)); kids.push(sezione(L("La sua storia", "Its history"), ul)); }
     // territori
     const ids = G.ownedBy(o).slice().sort((a, b) => ((META[b] && META[b].pop) || 0) - ((META[a] && META[a].pop) || 0));
-    kids.push(sezione(L(`Territori (${ids.length})`, `Territories (${ids.length})`), el("p", "terr", ids.slice(0, 40).map((x) => G.origName(x)).join(", ") + (ids.length > 40 ? L(` e altri ${ids.length - 40}`, ` and ${ids.length - 40} more`) : ""))));
     const selezionato = id && st.owner[id] === o ? id : null;
     const inquadra = (t) => {
-      const ph = window.innerWidth <= 700, sc = $("#scheda").getBoundingClientRect();
-      const spazio = ph ? { top: 120, bottom: window.innerHeight - sc.top + 10, maxZoom: 14 } : { top: 90, bottom: 90, left: sc.right + 10, maxZoom: 14 };
+      const sc = $("#scheda"), ph = window.innerWidth <= 760;
+      const spazio = ph ? { top: 120, bottom: sc.offsetHeight + 10, maxZoom: 14 }
+        : { top: 90, bottom: 90, left: sc.offsetLeft + sc.offsetWidth + 10, maxZoom: 14 };
       M.setSpot?.(o, t);
-      M.focus(t ? [t] : G.ownedBy(o), REDUCE ? 1 : 700, { ...spazio, mantieniZoom: !!t });
+      M.focus(t ? [t] : G.ownedBy(o), REDUCE ? 1 : 700, { ...spazio, mantieniZoom: !!t, dominio: !t && ids.length > 1 });
     };
+    const listaTerritori = el("div", "sc-territori");
+    for (const t of ids) {
+      const b = el("button", null, nomeT(t)); b.type = "button";
+      b.onclick = () => inquadra(t);
+      listaTerritori.append(b);
+    }
+    kids.push(sezione(L(`Territori (${ids.length})`, `Territories (${ids.length})`), listaTerritori));
     if (selezionato) {
       const riga = el("div", "sc-territorio");
       riga.append(el("span", null, L(`Territorio selezionato · ${nomeT(selezionato)}`, `Selected territory · ${nomeT(selezionato)}`)));
@@ -1655,8 +1732,9 @@
     } else box.replaceChildren(h, pannello);
     $("#scheda").classList.remove("hidden");
     $("#scheda").scrollTop = 0;
-    if (opz?.fermo) M.setSpot?.(o, selezionato);
-    else inquadra(selezionato);
+    const singolo = ids.length === 1 ? selezionato : null;
+    if (opz?.fermo) M.setSpot?.(o, singolo);
+    else inquadra(singolo);
   }
 
   // "Prossimo episodio: oggi alle 20:00 (ora italiana)"
@@ -1676,6 +1754,7 @@
     const n = $("#next");
     if (nuovo || libera) return; // l'avviso del nuovo episodio resta finché non si ricarica
     if (dir) {
+      if (document.hidden || assenza) return;
       // mondo sempre acceso: niente conto alla rovescia, la data del mondo scorre; ogni minuto si cerca il calcolo nuovo
       if (direttaClassica() && LP.dati?.ritmo && !ep?.fine) {
         const ritmo = LP.dati.ritmo, ms = ritmo - oraS() % ritmo, s = Math.ceil(ms / 1000);
@@ -1702,11 +1781,12 @@
     try {
       const u = await getJSON("dati/ultimo.json");
       if (dir) {
-        if (u && ultimo && u.id !== ultimo.id && !dir.nuovo && /^episodi\/S\d{2}E\d{3}\.json$/.test(String(u.file))) {
+        if (u && ultimo && u.id !== ultimo.id && dir.nuovo?.u.id !== u.id && /^episodi\/S\d{2}E\d{3}\.json$/.test(String(u.file))) {
           const e = await getJSON("dati/" + u.file);
-          if (valid(e)) dir.nuovo = { u, e };
+          if (!valid(e)) return false;
+          dir.nuovo = { u, e };
         }
-        return;
+        return !!u;
       }
       if (u && ultimo && u.id !== ultimo.id) {
         ultimo = u; nuovo = true;
@@ -2329,8 +2409,7 @@
       await W(700);
       const n = nv.scelte.length;
       for (let i = 0; i < n && !giroStop; i++) {
-        const c = nv.scelte[i], ids = G.ownedBy(c.o);
-        if (!ids.length) continue;
+        const c = nv.scelte[i], ids = c.ids || G.ownedBy(c.o);
         await news({ type: c.k, tx: T(c.t), ids, salta: n > 1 && i < n - 1, kk: L(`Mentre eri via · ${i + 1} di ${n}`, `While you were away · ${i + 1} of ${n}`) });
       }
     } catch (err) { console.error(err); } finally { dir.occ = false; giroOn = false; giroStop = false; }

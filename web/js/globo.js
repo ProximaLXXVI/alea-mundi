@@ -19,7 +19,11 @@
   // anche in orizzontale: con la scheda del paese a sinistra (PC) il globo si sposta nello spazio libero a destra;
   // con la scheda in basso (telefono) o la barra della battaglia, nello spazio libero sopra
   let CY = 300, CX = 400;
-  function libero(id) { const f = document.getElementById(id); if (!f || f.classList.contains("hidden")) return null; const r = f.getBoundingClientRect(); return r.height > 0 ? r : null; }
+  function libero(id) {
+    const f = document.getElementById(id);
+    if (!f || f.classList.contains("hidden") || !f.offsetHeight) return null;
+    return { top: f.offsetTop, bottom: f.offsetTop + f.offsetHeight, left: f.offsetLeft, right: f.offsetLeft + f.offsetWidth };
+  }
   function cyObiettivo() {
     let basso = h;
     for (const id of ["fight", "scheda"]) { const r = libero(id); if (r && r.top > 160 && r.bottom > h - 140) basso = Math.min(basso, r.top); }
@@ -998,11 +1002,52 @@ void main(){
     }
     const apri = (v) => { menu.hidden = !v; b.setAttribute("aria-expanded", String(v)); };
     b.onclick = () => apri(menu.hidden);
-    document.addEventListener("pointerdown", (e) => { if (!menu.hidden && !menu.contains(e.target) && !b.contains(e.target)) apri(false); });
-    menu.addEventListener("keydown", (e) => { if (e.key === "Escape") { apri(false); b.focus(); e.stopPropagation(); } });
+    document.addEventListener("pointerdown", (e) => {
+      if (menu.parentNode === document.body && !menu.hidden && !menu.contains(e.target) && !b.contains(e.target)) apri(false);
+    });
+    menu.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && menu.parentNode === document.body) { apri(false); b.focus(); e.stopPropagation(); }
+    });
     barra.append(b);
-    // Inserisci il pannello subito dopo la barra per mantenere l'ordine della tastiera.
-    document.body.append(barra, menu);
+    return { menu, livello: b, apri };
+  }
+  function pannelloMappaMobile(barra, { menu, livello, apri }, en) {
+    const mobile = matchMedia("(max-width: 760px)"), tab = document.createElement("button"), dialog = document.createElement("dialog");
+    const testo = en ? "Map" : "Mappa";
+    tab.id = "bMappaMobile"; tab.type = "button";
+    tab.setAttribute("aria-controls", "mappaComandi");
+    tab.setAttribute("aria-haspopup", "dialog");
+    tab.setAttribute("aria-expanded", "false");
+    const etichetta = document.createElement("span"); etichetta.textContent = testo;
+    tab.append(window.GD_ICO ? window.GD_ICO.el("mappa") : "", etichetta);
+    dialog.id = "mappaComandi"; dialog.setAttribute("aria-labelledby", "titoloMappaComandi");
+    const contenuto = document.createElement("div"), header = document.createElement("header");
+    const titolo = document.createElement("h2"); titolo.id = "titoloMappaComandi"; titolo.textContent = testo;
+    const x = document.createElement("button"); x.type = "button"; x.textContent = "×"; x.autofocus = true;
+    x.setAttribute("aria-label", en ? "Close map controls" : "Chiudi comandi mappa");
+    x.onclick = () => dialog.close();
+    header.append(titolo, x); contenuto.append(header); dialog.append(contenuto);
+    tab.onclick = () => { dialog.showModal(); tab.setAttribute("aria-expanded", "true"); };
+    dialog.addEventListener("close", () => { if (!dialog.open) tab.setAttribute("aria-expanded", "false"); });
+    dialog.addEventListener("click", (e) => { if (e.target === dialog) dialog.close(); });
+    document.body.append(tab, dialog);
+    const sistema = () => {
+      if (dialog.open) dialog.close();
+      tab.hidden = !mobile.matches;
+      livello.hidden = mobile.matches;
+      apri(mobile.matches);
+      if (mobile.matches) contenuto.append(barra, menu);
+      else document.body.append(barra, menu);
+    };
+    mobile.addEventListener("change", sistema);
+    sistema();
+    const hud = document.getElementById("hud");
+    const posizione = () => {
+      document.body.style.setProperty("--sotto-stagione", Math.ceil(hud.getBoundingClientRect().bottom + 9) + "px");
+    };
+    new ResizeObserver(posizione).observe(document.querySelector(".top"));
+    addEventListener("resize", posizione);
+    posizione();
   }
   function pulsantiZoom() {
     const b = document.createElement("div"); b.className = "zoomb";
@@ -1029,7 +1074,7 @@ void main(){
       rv.onclick = cambiaRisorse;
       b.append(rv);
     }
-    controlliLivelli(b, en);
+    pannelloMappaMobile(b, controlliLivelli(b, en), en);
   }
   // territorio sotto il puntatore
   function trova(x, y) {
@@ -1261,7 +1306,8 @@ void main(){
   }
   function versoCoordinate(pts, dur, z) {
     if (!pts.length) return;
-    const c = d3.geoCentroid({ type: "MultiPoint", coordinates: pts });
+    const medio = d3.geoCentroid({ type: "MultiPoint", coordinates: pts });
+    const c = Number.isFinite(medio[0]) ? medio : pts[0];
     let spread = 0;
     for (const p of pts) spread = Math.max(spread, d3.geoDistance(p, c));
     const z1 = z || Math.max(1, Math.min(4, 0.9 / Math.max(0.2, spread * 1.6)));
@@ -1313,8 +1359,26 @@ void main(){
     conquista0.call(M, ids, prima, rettangoli, durata);
     if (on && scambio) mostraConquista(ids, prima, scambio.origine, scambio.contro);
   };
+  function zoomDominio(ids, opts) {
+    const punti = ids.map((id) => CEN[id]).filter(Boolean);
+    const [lon, lat] = d3.geoCentroid({ type: "MultiPoint", coordinates: punti });
+    if (!Number.isFinite(lon)) return ZMIN;
+    geo();
+    const proj = d3.geoOrthographic().translate([0, 0]).scale(1).rotate([-lon, -lat]).clipAngle(90).precision(0.002);
+    const forme = ids.map((id) => feats[id]).filter(Boolean);
+    const [[x0, y0], [x1, y1]] = d3.geoPath(proj).bounds({ type: "FeatureCollection", features: forme });
+    const cx = cxObiettivo(), cy = cyObiettivo();
+    const fit = (spazio, bordo) => bordo > 0 ? Math.max(1, spazio - 16) / bordo : Infinity;
+    const raggio = Math.min(fit(cx - (opts.left || 0), -x0), fit(w - cx, x1),
+      fit(cy - (opts.top || 0), -y0), fit(h - cy - (opts.bottom || 0), y1));
+    return Math.max(ZMIN, Math.min(opts.maxZoom || 14, raggio / (R0 * alza())));
+  }
+
   M.focus = function (ids, dur, opts) {
-    if (on) verso(ids, dur || 900, opts?.mantieniZoom ? zoom : undefined);
+    if (on) {
+      const z = opts?.mantieniZoom ? zoom : opts?.dominio ? zoomDominio(ids, opts) : undefined;
+      verso(ids, dur || 900, z);
+    }
     return focus0.call(M, ids, dur, opts);
   };
   M.home = function (dur) { if (on) { anim = { t0: performance.now(), dur: dur || 900, r0: rot.slice(), r1: [rot[0], -20, 0], z0: zoom, z1: 1 }; render(); } return home0.call(M, dur); };

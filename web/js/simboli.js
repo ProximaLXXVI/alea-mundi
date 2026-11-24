@@ -109,7 +109,7 @@
         if (visti.has(k)) continue;
         visti.add(k);
         const linee = confine(id, y);
-        if (linee.length) out.push({ linee, seme: (id.charCodeAt(0) * 31 + y.charCodeAt(1)) % 97 });
+        if (linee.length) out.push({ a: id, b: y, linee, seme: (id.charCodeAt(0) * 31 + y.charCodeAt(1)) % 97 });
         if (out.length >= 80) return out;
       }
     }
@@ -175,9 +175,10 @@
     return ok[(Math.floor(anno / 4) + (G.state.season || 0)) % ok.length];
   }
   function aggiorna() {
-    const st = G.state, key = st.round + "|" + st.total + "|" + (st.fight || 0) + "|" + meseMondo();
-    if (cache.key === key) return;
-    cache = { key, fronti: fronti(), chiusi: chiusi(), mondiali: mondiali(), feste: feste() };
+    const st = G.state, fw = M.fightOwners?.();
+    const key = [st.round, st.total, st.fight || 0, meseMondo(), fw?.[0], fw?.[1]].join("|");
+    if (cache.key === key && cache.adj === G.adj) return;
+    cache = { key, adj: G.adj, fronti: fronti(), chiusi: chiusi(), mondiali: mondiali(), feste: feste() };
   }
 
   // ---- disegni stilizzati (unità = dimensione del simbolo, centrato in 0,0, base in y = 0.5) ----
@@ -471,7 +472,7 @@
       if (z >= 2.5) etichetta(X, P(s.ll), k, L(s.it + " chiuso", s.en + " closed"), 13, "#ff8a80", 1);
     }
     // trincee sui fronti: dal medio zoom
-    if (z >= 1.8) { const a = Math.min(1, (z - 1.8) / 0.8); const sc = Pf ? Math.max(1, Math.min(2, z / 8)) : 1; for (const f of cache.fronti) trincea(X, f, k / sc, a, P, now); } // da vicino le trincee crescono un poco (non troppo: sembravano disegni)
+    if (z >= 1.8) { const a = Math.min(1, (z - 1.8) / 0.8); const sc = Pf ? Math.max(1, Math.min(2, z / 8)) : 1; for (const f of cache.fronti) if (G.state.owner[f.a] !== G.state.owner[f.b]) trincea(X, f, k / sc, a, P, now); } // da vicino le trincee crescono un poco (non troppo: sembravano disegni)
     // Andrea 22/11: "il singolo evento meno invadente ma su tutto il paese coinvolto (capodanno cinese: fuochi d'artificio
     // su tutto il territorio)". Niente simbolo grande né etichetta: piccoli effetti sparsi su tutti i territori
     // dell'impero, ognuno col suo ritmo. Il nome resta solo da molto vicino, piccolo.
