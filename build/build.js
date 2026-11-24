@@ -57,12 +57,20 @@ for (const f of src.features) {
   };
   if (!dep && (!sovHome[p.SOV_A3] || sovHome[p.SOV_A3].pop < p.POP_EST)) sovHome[p.SOV_A3] = { id: p.ADM0_A3, pop: p.POP_EST };
 }
-// enclavi escluse che lascerebbero un buco senza padrone: tornano al paese che le circonda
-// (Andrea 24/11: il cosmodromo di Baikonur era un punto vuoto in mezzo al Kazakistan)
-const DENTRO = { KAB: "KAZ" };
+// Niente terra senza padrone (Andrea 24/11: "non possiamo omettere nulla"; Baikonur era un punto vuoto nel Kazakistan).
+// Le unità escluse sopra non diventano territori nuovi (la stagione in corso resta valida): vanno al paese che le
+// circonda o che le amministra. Resta fuori solo l'Antartide. Non contano per i vicini (la partita non cambia).
+const DENTRO = {
+  KAB: "KAZ", USG: "CUB", ESB: "CYP", WSB: "CYP", CNM: "CYP", KAS: "IND", BRI: "BRA", SPI: "CHL", BRT: "EGY", VAT: "ITA",
+  PCN: "GBR", SGS: "GBR", ATF: "FRA", CLP: "FRA", UMI: "USA", HMD: "AUS", IOA: "AUS", CSI: "AUS", ATC: "AUS",
+  PGA: "VNM", SCR: "PHL", BJN: "COL", SER: "COL",
+};
 for (const f of src.features) {
-  const ospite = countries[DENTRO[f.properties.ADM0_A3]];
-  if (ospite) ospite.polys = pc.union(ospite.polys, polysOf(f.geometry));
+  const p = f.properties;
+  if (!(EXCLUDE.has(p.ADM0_A3) || p.POP_EST < 1000) || p.ADM0_A3 === "ATA") continue;
+  const ospite = countries[DENTRO[p.ADM0_A3]];
+  if (!ospite) throw new Error("Terra esclusa senza paese a cui darla: " + p.ADM0_A3 + " " + p.NAME);
+  (ospite.extra = ospite.extra || []).push(...polysOf(f.geometry)); // si uniscono dopo il ritaglio delle regioni, solo sulla mappa
 }
 for (const c of Object.values(countries)) {
   const home = sovHome[c.props.sovA3];
@@ -116,50 +124,76 @@ function rewindPolygon(rings) {
   const a = d3.geoArea({ type: "Polygon", coordinates: rings });
   return a > 2 * Math.PI ? rings.map((r) => r.slice().reverse()) : rings;
 }
-const features = [];
+// Andrea 24/11 ("non possiamo omettere nulla"): sulla mappa restano TUTTE le isole (prima sparivano quelle sotto i
+// 40 km², 1375 in tutto, che sul globo restavano terra senza padrone). I vicini di terra e di mare invece si calcolano
+// sulle sole isole di prima: con migliaia di isolette in più il campionamento delle coste perdeva collegamenti veri
+// (Inghilterra–Francia) e la partita in corso cambiava regole senza motivo.
+const features = [], featuresVicini = [];
 for (const c of Object.values(countries)) {
-  let polys = c.polys.map(rewindPolygon);
-  const areas = polys.map((p) => km2({ type: "Polygon", coordinates: p }));
-  const total = areas.reduce((s, a) => s + a, 0);
-  const maxA = Math.max(...areas);
-  const minKeep = total < 5000 ? 0.3 : 40;
-  polys = polys.filter((p, i) => areas[i] >= minKeep || areas[i] === maxA);
-  c.props.area = Math.round(total);
+  const vicini = c.polys.map(rewindPolygon);
+  const vAree = vicini.map((p) => km2({ type: "Polygon", coordinates: p })), vTot = vAree.reduce((s, a) => s + a, 0), vMax = Math.max(...vAree), vMin = vTot < 5000 ? 0.3 : 40;
+  const polys = c.extra ? pc.union(c.polys, c.extra).map(rewindPolygon) : vicini;
+  c.props.area = Math.round(vTot); // superficie di gioco invariata
   features.push({ type: "Feature", id: c.id, properties: {}, geometry: { type: "MultiPolygon", coordinates: polys } });
+  featuresVicini.push({ type: "Feature", id: c.id, properties: {}, geometry: { type: "MultiPolygon", coordinates: vicini.filter((p, i) => vAree[i] >= vMin || vAree[i] === vMax) } });
 }
 console.log("Paesi totali:", features.length);
 
 // ---------- 4. Topologia, vicini di terra, semplificazione ----------
-let t = topology({ countries: { type: "FeatureCollection", features } }, 1e5);
-const geoms = t.objects.countries.geometries;
-const nb = topo.neighbors(geoms);
-const land = {};
-geoms.forEach((g, i) => (land[g.id] = nb[i].map((j) => geoms[j].id).filter((x) => x !== g.id)));
-t = simp.presimplify(t);
-let tMap, size;
-for (const q of [0.3, 0.25, 0.2, 0.17, 0.14, 0.12, 0.1, 0.08, 0.06, 0.05, 0.04]) {
-  tMap = simp.simplify(t, simp.quantile(t, q));
-  size = JSON.stringify(tMap).length;
-  if (size < 1400000) break;
+function semplifica(fs_, etichetta, salvaIsole) {
+  let t = topology({ countries: { type: "FeatureCollection", features: fs_ } }, 1e5);
+  const geoms = t.objects.countries.geometries;
+  const nb = topo.neighbors(geoms);
+  const land = {};
+  geoms.forEach((g, i) => (land[g.id] = nb[i].map((j) => geoms[j].id).filter((x) => x !== g.id)));
+  t = simp.presimplify(t);
+  // le isole piccole non devono ridursi a una linea senza area (Malta, Grenada, Mauritius sparivano dal disegno):
+  // ogni anello chiuso (isola intera) tiene sempre i suoi 4 punti più importanti, ogni tratto di confine 2
+  if (salvaIsole) for (const arc of t.arcs) {
+    const anello = arc[0][0] === arc[arc.length - 1][0] && arc[0][1] === arc[arc.length - 1][1];
+    const idx = arc.map((p, i) => i).filter((i) => i > 0 && i < arc.length - 1).sort((a, b) => arc[b][2] - arc[a][2]).slice(0, anello ? 4 : 2);
+    for (const i of idx) arc[i][2] = Infinity;
+  }
+  let tMap, size;
+  for (const q of [0.3, 0.25, 0.2, 0.17, 0.14, 0.12, 0.1, 0.08, 0.06, 0.05, 0.04]) {
+    tMap = simp.simplify(t, simp.quantile(t, q));
+    size = JSON.stringify(tMap).length;
+    if (size < 1400000) break;
+  }
+  // un atollo ridotto a pochi punti può girarsi al contrario e "coprire" tutto il globo: l'anello si raddrizza
+  if (salvaIsole) {
+    let girati = 0;
+    for (const g of tMap.objects.countries.geometries) {
+      const polys = g.type === "Polygon" ? [g.arcs] : g.type === "MultiPolygon" ? g.arcs : [];
+      for (const poly of polys) {
+        const anello = topo.feature(tMap, { type: "Polygon", arcs: [poly[0]] }).geometry;
+        if (d3.geoArea(anello) > 2 * Math.PI) { poly[0] = poly[0].slice().reverse().map((a) => ~a); girati++; }
+      }
+    }
+    if (girati) console.log("Anelli raddrizzati:", girati);
+  }
+  console.log(`Semplificazione (${etichetta}):`, (size / 1024).toFixed(0), "KB");
+  return { tMap, land };
 }
-console.log("Semplificazione:", (size / 1024).toFixed(0), "KB");
+const { land, tMap: tVicini } = semplifica(featuresVicini, "vicini");
+const { tMap } = semplifica(features, "mappa", true);
 
 // ---------- 5. Distanze via mare ----------
 // Solo punti di COSTA: archi del bordo esterno della terraferma unita (niente confini di terra, fessure o laghi).
 // Così la distanza "via mare" è davvero da costa a costa (Romania–Croazia non risultano più vicine).
-const tq = tMap.transform;
+const tq = tVicini.transform;
 const decodeArc = (a) => {
   if (!tq) return a;
   let x = 0, y = 0;
   return a.map(([dx, dy]) => { x += dx; y += dy; return [x * tq.scale[0] + tq.translate[0], y * tq.scale[1] + tq.translate[1]]; });
 };
 const extArcs = new Set();
-for (const poly of topo.mergeArcs(tMap, tMap.objects.countries.geometries).arcs) for (const a of poly[0]) extArcs.add(a < 0 ? ~a : a);
+for (const poly of topo.mergeArcs(tVicini, tVicini.objects.countries.geometries).arcs) for (const a of poly[0]) extArcs.add(a < 0 ? ~a : a);
 const walkArcs = (a, fn) => (Array.isArray(a) ? a.forEach((x) => walkArcs(x, fn)) : fn(a < 0 ? ~a : a));
 const pts = {}, bb = {};
-for (const g of tMap.objects.countries.geometries) {
+for (const g of tVicini.objects.countries.geometries) {
   const list = [], seen = new Set();
-  walkArcs(g.arcs || [], (i) => { if (!extArcs.has(i) || seen.has(i)) return; seen.add(i); for (const p of decodeArc(tMap.arcs[i])) list.push(p); });
+  walkArcs(g.arcs || [], (i) => { if (!extArcs.has(i) || seen.has(i)) return; seen.add(i); for (const p of decodeArc(tVicini.arcs[i])) list.push(p); });
   if (!list.length) continue; // paese senza sbocco al mare: nessun collegamento via mare
   const step = Math.max(1, Math.floor(list.length / 350));
   pts[g.id] = list.filter((_, i) => i % step === 0);
@@ -202,6 +236,8 @@ for (const id of ids) sea[id].sort((x, y) => x[1] - y[1]);
 const meta = {};
 for (const c of Object.values(countries)) meta[c.id] = { ...c.props, land: land[c.id], sea: sea[c.id] || [] };
 const json = JSON.stringify({ topology: tMap, meta });
+// topologia dei vicini (senza le isolette aggiunte): mare-filtro.js la usa per non cambiare i collegamenti di gioco
+fs.writeFileSync(path.join(__dirname, "vicini-topo.json"), JSON.stringify(tVicini));
 fs.writeFileSync(path.join(OUT, "data.js"), "window.GEO_DATA=" + json + ";\n");
 console.log("data.js:", (json.length / 1024).toFixed(0), "KB");
 
