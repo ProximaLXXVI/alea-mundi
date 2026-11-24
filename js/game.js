@@ -251,14 +251,24 @@
           }
           s.v6 = true; s.v7 = true; this.save();
         }
-        // territori nuovi della mappa (oltremare ed exclave): nelle partite salvate vanno a chi possiede il paese madre
-        let added = 0;
-        for (const id in META) if (!(id in s.owner) && META[id].parent && META[id].parent in s.owner) { s.owner[id] = s.owner[META[id].parent]; added++; }
-        if (added) { this.buildAdj(); this.save(); }
+        if (this.nuoviTerritori()) { this.buildAdj(); this.save(); }
         if (!s.v4) { for (const n of Object.values(s.nations)) if (n.kind !== "ascesa" && !n.n0) { n.n0 = n.n; n.f0 = n.flag; } for (const o of this.owners()) this.updateTitle(o, "init"); s.v4 = true; this.save(); }
         return true;
       }
       return false;
+    },
+    // territori nuovi della mappa in una partita già iniziata: oltremare ed exclave vanno a chi possiede il paese madre;
+    // un paese indipendente (Andrea 24/11: Mauritius, prima coperta per errore dalla regione Musandam) entra libero.
+    // Lo usano il gioco locale (load) e il server della partita pubblica (server/episodio.js). Restituisce quanti ne aggiunge
+    nuoviTerritori() {
+      const s = this.state; let added = 0;
+      for (const id in META) {
+        if (id in s.owner) continue;
+        const m = META[id];
+        if (m.parent && m.parent in s.owner) { s.owner[id] = s.owner[m.parent]; added++; }
+        else if (!m.cat && !m.parent) { s.owner[id] = id; added++; }
+      }
+      return added;
     },
     newGame(mode) {
       // partita nuova = tutto da capo: via nomi, bandiere e bonus personalizzati (le nazioni nuove riusano i codici N1, N2…)

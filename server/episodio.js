@@ -184,6 +184,8 @@ async function main() {
     partita = { stagione: partita ? partita.stagione + 1 : 1, episodio: 0, state: G.state };
   } else {
     G.state = partita.state;
+    const nuovi = G.nuoviTerritori(); // territori comparsi sulla mappa a stagione in corso (es. Mauritius, 24/11)
+    if (nuovi) console.log("territori nuovi nella partita:", nuovi);
     G.buildAdj();
   }
   if (!G.storia()) throw new Error("La partita pubblica deve essere in modalità Storia");
