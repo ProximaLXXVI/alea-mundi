@@ -187,8 +187,11 @@ async function main() {
     G.buildAdj();
   }
   if (!G.storia()) throw new Error("La partita pubblica deve essere in modalità Storia");
-  const LIVE = process.argv.includes("--live"); (genera.regoleLive)
-  if (LIVE) {
+  // --live15: Live a 15 minuti (uno scontro ogni 15 minuti, fine solo con un impero padrone del mondo). Implica --live.
+  const LIVE15 = process.argv.includes("--live15");
+  const LIVE = LIVE15 || process.argv.includes("--live");
+  if (LIVE15) genera.regoleLive15(G);
+  else if (LIVE) {
     genera.regoleLive(G);
     // Il ciclo registra le battaglie già avvenute in diretta e fa avanzare il mondo.
     genera.regoleDirettaClassica(G);
@@ -213,6 +216,8 @@ async function main() {
       sfondamenti = DIR.applicaSfondamenti(G, diretta.presi, diretta.press);
       if (diretta.completo && diretta.finestre > 0 && diretta.scontri === 0) G.calmRound?.();
     }
+    const unito = LIVE15 ? genera.chiudiSeUnico(G) : null;
+    if (unito) return sfondamenti.map((x) => ({ text: x.testo, o: x.o, type: "war", ids: x.ids || [x.t] })).concat(unito);
     if (lanciBrevi.length) eventiLanci = LANCI.applicaAlTurno(G, lanciBrevi, INT) || [];
     fatti = INT.applica(G, coda);
     proposte = PROP.risolvi(G, codaProposte);
@@ -248,7 +253,7 @@ async function main() {
   };
   if (LIVE) orari(passi);
   // fronti per la diretta veloce della prossima mezz'ora (dopo il turno: sono quelli del mondo di adesso)
-  const mondoLive = LIVE && !fineG ? DIR.mondoClassico(G) : undefined;
+  const mondoLive = LIVE && !fineG ? DIR.mondoClassico(G, LIVE15 ? { passo: DIR.PASSO_LIVE, stagione: id.slice(0, 3) } : {}) : undefined;
   if (sfondamenti.length) console.log(`sfondamenti della diretta: ${sfondamenti.map((x) => x.o + "→" + x.t).join(", ")}`);
   // bandiere composte degli stati nati in partita, disegnate qui (il sito non scarica le figure araldiche)
   try { episodio.bandiere = bandiereEpisodio(G, P, episodio, DATI); } catch (e) { console.log("bandiere composte non disegnate:", e.message); }
@@ -277,7 +282,7 @@ async function main() {
   ].slice(-480));
   scrivi("stato.json", partita);
   // Andrea 23/11: la sincronizzazione dei punti legge i premi da ultimo.json.
-  scrivi("ultimo.json", { id, file: `episodi/${id}.json`, at: ora.toISOString(), prossimo: LIVE ? prossimoTurno(ora) : prossimoOrario(ora), stagione: partita.stagione, episodio: partita.episodio, live: LIVE || undefined, round: G.state.round, attacchi: impatti.risolti, viaggi, stagioneFinita: !!fine, vincitore, quote, crescita, crescite, mappa: G.state.owner, confini: LIVE && !fine ? INT.confiniDifesa(G) : undefined, esitiDifese, esitiDifeseTurno: esitiDifeseTurno.length ? esitiDifeseTurno : undefined, escalation: LIVE ? INT.opzioniEscalation(G) : undefined, diretta: LIVE ? { fino: diretta ? diretta.fino : undefined, ...mondoLive } : undefined, proposte: proposte.esiti.length ? proposte.esiti : undefined, dip: LIVE && !fine ? PROP.datiDiplomazia(G) : undefined, interventi: fatti.eseguiti, scartati: fatti.scartati, premi: fatti.premi || [], esiti });
+  scrivi("ultimo.json", { id, file: `episodi/${id}.json`, at: ora.toISOString(), prossimo: LIVE ? prossimoTurno(ora) : prossimoOrario(ora), stagione: partita.stagione, episodio: partita.episodio, live: LIVE || undefined, round: G.state.round, attacchi: impatti.risolti, viaggi, stagioneFinita: !!fine, vincitore, quote, crescita, crescite, mappa: G.state.owner, confini: LIVE && !fine ? INT.confiniDifesa(G) : undefined, esitiDifese, esitiDifeseTurno: esitiDifeseTurno.length ? esitiDifeseTurno : undefined, escalation: LIVE ? INT.opzioniEscalation(G) : undefined, diretta: LIVE ? { fino: diretta ? diretta.fino : undefined, cadenza: LIVE15 ? DIR.CADENZA_LIVE : undefined, ...mondoLive } : undefined, proposte: proposte.esiti.length ? proposte.esiti : undefined, dip: LIVE && !fine ? PROP.datiDiplomazia(G) : undefined, interventi: fatti.eseguiti, scartati: fatti.scartati, premi: fatti.premi || [], esiti });
 
   const scontri = passi.reduce((n, p) => n + (p.k === "scontro" ? (p.altroFronte ? 2 : 1) : 0), 0);
   if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, "fatto=1\n");

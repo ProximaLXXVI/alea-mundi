@@ -188,6 +188,25 @@
     G.settings.ricercaLenta = true;
     G.settings.finaleRegionale = false;
   };
+  // Live a 15 minuti (Andrea 24/11): uno scontro ogni 15 minuti in diretta e la stagione finisce solo quando un impero
+  // possiede tutti i territori. Spenti gli altri finali (pace, equilibrio, controllo regionale, limite di turni) e la
+  // guerra fredda, che firmerebbe patti di non aggressione permanenti tra le superpotenze (stallo).
+  // Il resto dello stallo è coperto dalla diretta: se i patti bloccano tutti i confini, il sorteggio li rompe.
+  genera.regoleLive15 = function (G) {
+    genera.regoleLive(G);
+    genera.regoleDirettaClassica(G);
+    if (G.POT) Object.assign(G.POT, { FINE_MAX: Infinity, PACE_N: Infinity, EQ_MIN: 2 });
+  };
+  // chi possiede tutti i territori giocabili vince subito: prima degli eventi del turno (una secessione non lo salva)
+  genera.chiudiSeUnico = function (G) {
+    const st = G.state, o = G.owners();
+    if (st.over || o.length !== 1) return null;
+    const text = `${G.name(o[0])} unisce il mondo: la stagione è finita`;
+    st.over = { winner: o[0], round: st.round, total: st.total, kind: "impero", podio: [o[0]] };
+    st.news.unshift({ r: st.round, at: st.total, text, o: o[0], type: "end" });
+    G.chron(o[0], text, "end");
+    return { type: "end", o: o[0], ids: Object.keys(st.owner), minor: false, text };
+  };
   if (typeof module !== "undefined" && module.exports) module.exports = genera;
   else root.GD_GENERA = genera;
 })(typeof window !== "undefined" ? window : this);
