@@ -1224,9 +1224,10 @@
   function lampoPresi() {
     const r = LP.dati;
     if (libera || !r || !ep || r.turno !== ep.id || !r.presi) return;
-    const corrente = Math.floor(oraS() / lpSlot());
+    const corrente = Math.floor(oraS() / lpSlot()), passo = r.classica ? (r.ritmo || lpSlot()) / lpSlot() : 1;
+    // anche gli scontri in coda (non ancora andati in onda, vedi lampoBattito) aspettano la loro battaglia
     const inAttesa = new Set((r.scontri || [])
-      .filter((s) => s.k > LP.giocato && (s.k >= corrente || s.k === LP.inOnda))
+      .filter((s) => s.k > LP.giocato && (s.k >= corrente - 3 * passo || s.k === LP.inOnda))
       .flatMap((s) => terrePrese(s.sfondamento)));
     const cambi = Object.entries(r.presi).filter(([t]) => !inAttesa.has(t));
     if (lampoProprieta(cambi, r.classica)) mondoAggiornato();
@@ -1534,22 +1535,24 @@
     const S = lpSlot(), now = oraS(), k = Math.floor(now / S);
     if (k !== LP.kRich && now - k * S > 120) { LP.kRich = k; if (!(LP.busy)) lampoCarica(); }
     else if (Date.now() - LP.t > 5000 && !LP.busy) lampoCarica();
-    if (!LP.dati || LP.dati.turno !== ep.id || LP.busy || k <= LP.giocato) return;
-    if (LP.dati.classica && k % ((LP.dati.ritmo || S) / S)) return;
-    const tardi = now - k * S > 6000;
-    if (dir.occ || playing || !guardando() || tardi) {
-      // non in onda: lo scontro si applica in silenzio quando arriva (stesso esito per tutti)
-      const s = (LP.dati.scontri || []).find((x) => x.k === k);
-      if (s) { lampoSilenzio(s); LP.giocato = k; }
-      return;
-    }
+    if (!LP.dati || LP.dati.turno !== ep.id || LP.busy) return;
+    // Andrea 24/11 ("non possono esserci guerre che non siano nei sorteggi, ci perdiamo dell'azione"): prima uno scontro
+    // arrivato mentre il sito era occupato (altro scontro, notizia, finestra aperta) o con più di 6 s di ritardo passava
+    // in silenzio, cioè il territorio cambiava padrone senza battaglia. Ora resta in coda e va in onda appena c'è posto;
+    // in silenzio solo quelli rimasti indietro di più di 3 sorteggi (scheda dimenticata aperta, finestra lasciata su)
+    const passo = LP.dati.classica ? (LP.dati.ritmo || S) / S : 1;
+    const coda = (LP.dati.scontri || []).filter((x) => x.k > LP.giocato && x.k <= k && !(x.k % passo)).sort((x, y) => x.k - y.k);
+    for (const s of coda) if (s.k < k - 3 * passo) { lampoSilenzio(s); LP.giocato = s.k; }
+    const prossimo = coda.find((x) => x.k > LP.giocato);
+    if (!prossimo || dir.occ || playing || !guardando()) return;
+    const kk = prossimo.k;
     const diretta = dir;
     diretta.occ = true;
-    LP.inOnda = k;
-    playLampo(k).catch((e) => {
+    LP.inOnda = kk;
+    playLampo(kk).catch((e) => {
       console.error(e);
-      const s = LP.dati?.turno === ep.id && LP.dati.scontri?.find((x) => x.k === k);
-      if (!libera && !assenza && s && k > LP.giocato) { lampoSilenzio(s); LP.giocato = k; }
+      const s = LP.dati?.turno === ep.id && LP.dati.scontri?.find((x) => x.k === kk);
+      if (!libera && !assenza && s && kk > LP.giocato) { lampoSilenzio(s); LP.giocato = kk; }
     }).finally(() => {
       diretta.occ = false; LP.busy = false; LP.inOnda = null;
       $("#fight").classList.add("hidden");
