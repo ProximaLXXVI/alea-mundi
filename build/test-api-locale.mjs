@@ -358,5 +358,59 @@ const [, ripresaSolo] = await api("potenza/" + solo.codice + "?id=" + C);
 ok(soloStatus === 200 && solo.chiude === null && solo.partita.pl[1].bot && solista.turno === 2 &&
   ripresaSolo.turno === 2 && saldoStanze(C) === 100 + solista.ultimo.premio, "Singleplayer contro bot, turno immediato e ripresa con saldo condiviso");
 
+const slotMercato = (Math.floor(DIR.slotDi(oraReale()) / DIR.PASSO_LIVE) + 2) * DIR.PASSO_LIVE;
+let oraMercato = DIR.inizio(slotMercato - 1) + 500;
+Date.now = () => oraMercato;
+try {
+  const potenze = (forza) => Object.fromEntries(["FRA", "DEU"].map((o) => [o, { n: o, f: o, ma: forza, md: 1, stab: 80 }]));
+  const quadroLive = (forza) => ({ adj: { FRA: ["DEU"], DEU: ["FRA"] }, classica: { passo: DIR.PASSO_LIVE, stagione: "S03", potenze: potenze(forza), patti: [] } });
+  U = { ...U, id: "S03E001", stagione: 3, at: new Date(oraMercato).toISOString(),
+    mappa: { FRA: "FRA", DEU: "DEU" }, diretta: quadroLive(1), stagioneFinita: false };
+  sql.exec("DELETE FROM diretta; UPDATE giocatori SET punti = 100");
+  const [, live] = await api("diretta?id=" + A);
+  const m = live.mercato;
+  const probabilita = m.stime.prob;
+  ok(live.quindici && live.ritmo === 900000 && m.aperto && m.quadro.k === slotMercato &&
+    Math.abs(probabilita.a + probabilita.d + probabilita.pari - 1) < 0.001 && !JSON.stringify(live).includes("seme"),
+    "Live a 15 minuti: probabilità pubbliche e nessun seme o dado futuro");
+  const punta = (id, lato, data = m.id, posta = 20) => api("diretta/punta", { id, mercato: data, lato, posta });
+  ok((await api("diretta/sostegno-classico", { id: A }))[0] === 410, "sostegno sospeso nel Live con quote");
+  const stesse = await Promise.all([punta(A, "a"), punta(A, "a")]);
+  ok(stesse.every(([s, x]) => s === 200 && x.quota === m.stime.quote.a) && saldoStanze(A) === 80, "puntata Live ripetuta senza doppio addebito");
+  ok((await punta(A, "d"))[0] === 409, "una puntata per profilo e scontro");
+  ok((await punta(Bb, "d"))[0] === 200 && saldoStanze(Bb) === 80 && saldoStanze(C) === 100, "entrambi i lati puntabili, chi guarda conserva le monete");
+  oraMercato = m.quadro.at + 500;
+  await Promise.all([api("diretta/turno"), api("diretta/turno")]);
+  const [, aEsito] = await api("diretta?id=" + A);
+  const [, bEsito] = await api("diretta?id=" + Bb);
+  const vince = aEsito.scontri.find((x) => x.k === slotMercato).tiro.vince;
+  const atteso = (lato) => vince == null ? 20 : vince === lato ? Math.floor(20 * Math.round(m.stime.quote[lato] * 100) / 100) : 0;
+  ok(aEsito.ultimaPuntata.incasso === atteso("a") && bEsito.ultimaPuntata.incasso === atteso("d") &&
+    saldoStanze(A) === 80 + atteso("a") && saldoStanze(Bb) === 80 + atteso("d"), "liquidazione atomica di vincita, perdita o pareggio sul saldo condiviso");
+  ok((await punta(C, "a"))[0] === 409, "puntata rifiutata a scontro iniziato");
+
+  oraMercato = DIR.inizio(slotMercato + DIR.PASSO_LIVE - 1) + 500;
+  U = { ...U, id: "S03E002", mappa: { FRA: "FRA", DEU: "DEU" }, diretta: { ...quadroLive(0.01), fino: slotMercato }, at: new Date(oraMercato).toISOString() };
+  for (let i = 0; i < 3; i++) {
+    const [statoTurno, turnoLive] = await api("diretta/turno");
+    ok(statoTurno === 200, "recupera gli slot senza spettatori");
+    if (turnoLive.completo) break;
+  }
+  const [, altro] = await api("diretta?id=" + D);
+  ok(altro.mercato.stime.quote.a === null && altro.mercato.stime.quote.d === 1,
+    "nessuna puntata impossibile o utile garantito sulla vittoria certa");
+  const idSecondo = altro.mercato.id;
+  await punta(D, "d", idSecondo);
+  ok(saldoStanze(D) === 80, "posta addebitata al secondo scontro");
+  U.diretta.classica.potenze = potenze(1);
+  oraMercato = altro.mercato.quadro.at + 500;
+  await api("diretta/turno");
+  const [, restituita] = await api("diretta?id=" + D);
+  ok(saldoStanze(D) === 100 && restituita.ultimaPuntata.stato === "rimborsata" &&
+    restituita.ultimaPuntata.incasso === 20, "quadro diverso al verdetto: rimborso integrale");
+} finally {
+  Date.now = oraReale;
+}
+
 console.log(errori ? `\n${errori} prove non riuscite` : "\ntutto ok");
 process.exit(errori ? 1 : 0);

@@ -1081,6 +1081,7 @@
     setInterval(lampoBattito, 250); // diretta veloce: uno scontro ogni 15 secondi
     setInterval(() => { registraAzioniDiretta(); corsaAggiorna(); }, 5000); setTimeout(() => { registraAzioniDiretta(); corsaAggiorna(); }, 1500);
     window.GD_SITO.lampo = () => ({ giocato: LP.giocato, dati: LP.dati, busy: LP.busy }); // per le prove (build/test-diretta.js)
+    window.GD_SITO.liveQuindici = () => ultimo?.diretta?.cadenza === 900000 || LP.dati?.quindici === true;
   }
   // un momento senza animazione: cambia il mondo e lascia la riga nel registro
   function inSilenzio(m) {
@@ -1199,6 +1200,13 @@
     lampoPresi();
     lampoVoto();
     renderProssimaBattaglia();
+    renderMercatoLive();
+    const puntata = r.ultimaPuntata;
+    if (puntata && puntata.mercato !== LP.ultimaPuntataVista && r.ora - puntata.at < 1800000) {
+      LP.ultimaPuntataVista = puntata.mercato;
+      U?.toast(testoIncasso(puntata));
+      U?.load();
+    }
     const rimborsi = (r.mieiAiuti || []).filter((x) => x.stato === "rimborsato" && r.ora - x.k * r.slot < 180000 &&
       x.k > (LP.ultimoRimborso || 0));
     if (rimborsi.length) {
@@ -1421,6 +1429,104 @@
     }
   }
 
+  let pannelloMercato, mercatoInInvio = false;
+  const mostraQuota = (v) => dec(Number(v).toFixed(2)) + "×";
+  const percentualeLive = (v) => dec((v * 100).toFixed(1)) + "%";
+  function testoIncasso(p) {
+    if (p.stato === "vinta") return L(`Puntata vinta · +${p.incasso} monete`, `Bet won · +${p.incasso} coins`);
+    if (p.stato === "rimborsata") return L(`Puntata rimborsata · +${p.incasso} monete`, `Bet refunded · +${p.incasso} coins`);
+    return L("Puntata persa", "Bet lost");
+  }
+  function renderMercatoLive() {
+    const r = LP.dati, m = r?.mercato;
+    const visibile = !!(r?.quindici && r.turno === ep?.id && m && !libera && !assenza && !document.hidden && guardando());
+    if (!pannelloMercato && !visibile) return;
+    if (!pannelloMercato) {
+      pannelloMercato = el("details", "prossima-battaglia");
+      pannelloMercato.append(el("summary"), el("div", "prossima-scelte"));
+      document.body.append(pannelloMercato);
+    }
+    pannelloMercato.hidden = !visibile;
+    if (!visibile) return;
+    const resta = Math.max(0, Math.ceil((m.quadro.at - oraS()) / 1000)), aperto = m.aperto && resta > 0;
+    const [summary, contenuto] = pannelloMercato.children;
+    const durata = `${Math.floor(resta / 60)}:${String(resta % 60).padStart(2, "0")}`;
+    const titolo = aperto ? L(`Punta sul prossimo scontro · ${durata}`, `Bet on the next battle · ${durata}`)
+      : L("Puntate chiuse", "Bets closed");
+    if (summary.textContent !== titolo) summary.textContent = titolo;
+    const firma = JSON.stringify([m.id, aperto, m.mia?.stato, r.ultimaPuntata?.mercato, mercatoInInvio]);
+    if (contenuto.dataset.firma === firma) return;
+    contenuto.dataset.firma = firma;
+    const f = m.quadro.fronte, monete = el("input");
+    monete.type = "number"; monete.min = m.min; monete.max = m.max; monete.step = 1; monete.value = m.mia?.posta || m.min;
+    monete.inputMode = "numeric"; monete.disabled = !aperto || !!m.mia || mercatoInInvio;
+    const scelta = el("div", "lampo-azioni");
+    for (const [lato, nome] of [["a", f.na], ["d", f.nd]]) {
+      const quota = m.stime.quote[lato];
+      const b = el("button", null, `${cap(nome)} · ${percentualeLive(m.stime.prob[lato])}${quota ? " · " + mostraQuota(quota) : ""}`);
+      b.type = "button";
+      b.disabled = monete.disabled || quota == null;
+      b.onclick = () => { if (monete.reportValidity()) inviaPuntata(m, lato, Number(monete.value)); };
+      scelta.append(b);
+    }
+    const importo = el("label", "live-importo", L("Monete da puntare", "Coins to bet"));
+    importo.append(monete);
+    const calcolo = el("details", "live-calcolo");
+    calcolo.append(el("summary", null, L("Come si calcolano le quote", "How odds are calculated")),
+      el("p", null, L("Ciascun lato somma tre dadi e moltiplica il totale per la sua forza effettiva. Le percentuali contano tutte le combinazioni.",
+        "Each side adds three dice and multiplies the sum by its effective strength. The percentages count every dice combination.")));
+    for (const [lato, nome] of [["a", f.na], ["d", f.nd]]) {
+      const fattori = m.quadro.fattori?.[lato];
+      if (!fattori) continue;
+      const formula = [fmtN(fattori.base), ...(fattori.coalizione ? [fmtN(1.08)] : []),
+        ...(fattori.colpi ? [fmtN(fattori.colpi)] : [])].join(" × ");
+      const effettiva = fmtN(lato === "a" ? m.quadro.ma : m.quadro.md);
+      const cause = [fattori.coalizione && L("coalizione", "coalition"), fattori.colpi && L("danni subiti", "damage taken")].filter(Boolean);
+      calcolo.append(el("p", null, `${cap(nome)} · ${formula} = ${effettiva}${cause.length ? " (" + cause.join(", ") + ")" : ""}`));
+    }
+    calcolo.append(el("p", null, L("La quota lorda divide la probabilità di un esito decisivo per la probabilità di vittoria del lato scelto.",
+      "Gross odds divide the probability of a decisive result by the selected side’s probability of winning.")));
+    contenuto.replaceChildren(
+      el("p", null, L(`${cap(f.na)} contro ${cap(f.nd)}`, `${cap(f.na)} versus ${cap(f.nd)}`)),
+      el("small", null, L(`Forza effettiva ×${fmtN(m.quadro.ma)} contro ×${fmtN(m.quadro.md)}`, `Effective strength ×${fmtN(m.quadro.ma)} versus ×${fmtN(m.quadro.md)}`)),
+      el("p", null, L(`Pareggio ${percentualeLive(m.stime.prob.pari)} · restituisce la posta`, `Draw ${percentualeLive(m.stime.prob.pari)} · stake returned`)),
+      importo, scelta, calcolo);
+    if (f.pattoRotto) contenuto.append(el("p", "lampo-inciso", L("Il patto tra le due potenze è stato rotto.", "The pact between these powers has been broken.")));
+    if (m.mia) {
+      const nome = m.mia.lato === "a" ? f.na : f.nd;
+      contenuto.append(el("p", "lampo-inciso", L(`Hai puntato ${m.mia.posta} su ${cap(nome)} a ${mostraQuota(m.mia.quota)}`,
+        `You bet ${m.mia.posta} on ${cap(nome)} at ${mostraQuota(m.mia.quota)}`)));
+    } else if (!aperto && resta > 0) {
+      contenuto.append(el("p", "lampo-inciso", L("Il fronte è cambiato. Le puntate vengono rimborsate.", "The front changed. Bets will be refunded.")));
+    }
+    if (r.ultimaPuntata) contenuto.append(el("p", "lampo-inciso", testoIncasso(r.ultimaPuntata)));
+  }
+  async function inviaPuntata(m, lato, posta) {
+    const U = window.AM_UTENTE, f = m.quadro.fronte, quota = m.stime.quote[lato];
+    if (!U || mercatoInInvio || oraS() >= m.quadro.at || !Number.isInteger(posta) || posta < m.min || posta > m.max) return;
+    if (!U.pronto()) { U.richiedi(() => inviaPuntata(m, lato, posta)); return; }
+    const nome = cap(lato === "a" ? f.na : f.nd), incasso = Math.floor(posta * Math.round(quota * 100) / 100);
+    const ok = await U.conferma(L(`Punta su ${nome}`, `Bet on ${nome}`),
+      L(`${posta} monete a quota ${mostraQuota(quota)}. Se vinci, ricevi ${incasso} monete inclusa la posta.`,
+        `${posta} coins at ${mostraQuota(quota)}. If you win, you receive ${incasso} coins including your stake.`),
+      L(`Punta ${posta} monete`, `Bet ${posta} coins`));
+    if (!ok || mercatoInInvio) return;
+    mercatoInInvio = true;
+    renderMercatoLive();
+    try {
+      const j = await U.api("diretta/punta", { id: U.id, mercato: m.id, lato, posta });
+      if (j?.ok) {
+        m.mia = j;
+        U.toast(L("Puntata confermata.", "Bet confirmed."));
+        U.load();
+      } else U.toast(j?.errore === "chiuso" ? L("Puntate chiuse o fronte cambiato.", "Bets closed or the front changed.")
+        : L("Puntata non accettata. Controlla saldo e importo.", "Bet declined. Check your balance and stake."));
+      await lampoCarica();
+    } finally {
+      mercatoInInvio = false;
+      renderMercatoLive();
+    }
+  }
   function lampoSilenzio(s) {
     if (!s || s.vuoto || !s.f) return;
     if (s.sfondamento && LP.dati?.turno === ep.id) {
@@ -1623,6 +1729,7 @@
   }
   function lampoBattito() {
     renderProssimaBattaglia();
+    renderMercatoLive();
     if (!dir || libera || !ep || !ep.live || assenza || document.hidden) return;
     const S = lpSlot(), now = oraS(), k = Math.floor(now / S);
     if (k !== LP.kRich && now - k * S > 120) { LP.kRich = k; if (!(LP.busy)) lampoCarica(); }
@@ -2578,6 +2685,8 @@
     try {
       ultimo = await getJSON("dati/ultimo.json");
       if (!/^episodi\/S\d{2}E\d{3}\.json$/.test(String(ultimo.file))) throw new Error("percorso episodio non valido");
+      if (ultimo.diretta?.cadenza === 900000) $("#introP").textContent = L("Ogni 15 minuti due potenze si sfidano. Guarda lo scontro o punta le tue monete sulla vittoria. Le stesse monete servono per le carte nel Risiko.",
+        "Two powers battle every 15 minutes. Watch or bet your coins on a winner. Use those same coins for cards in Singleplayer and Multiplayer.");
       if (ultimo.live && window.GD_GENERA && window.GD_GENERA.regoleLive) {
         window.GD_GENERA.regoleLive(G);
         if (ultimo.diretta?.classica) window.GD_GENERA.regoleDirettaClassica(G);

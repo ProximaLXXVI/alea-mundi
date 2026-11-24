@@ -36,7 +36,7 @@ Le chiavi `k` restano quelle da 30 secondi (`DIR.SLOT`), quindi le righe già re
 - `Q.confronta(righe)` confronta lo storico con le previsioni (numerosità, osservati/attesi, z, Brier, fasce).
 - Storico pubblico del 25/11 (`/api/diretta/assenza`, 48 scontri al minuto): attacco 23 vinte su 21,6 attese, difesa 25 su 26,3, nessun pareggio su 0,1 atteso. Scarti entro ±0,5 deviazioni standard, Brier 0,46. Campione troppo piccolo per correggere: valgono le probabilità del motore. Per la correzione servono almeno 500 scontri con scarto oltre 3 deviazioni standard (`correggere`).
 
-Se i sostegni arrivano dopo il blocco della quota, il quadro cambia. Propongo di chiudere i sostegni insieme alle puntate, oppure di ricalcolare la quota solo per le puntate nuove.
+Nel Live a 15 minuti l’API sospende i sostegni alla battaglia. Per le puntate applica la quota equa arrotondata per difetto al centesimo, fino a 1,00 quando la vittoria è certa. Un mutamento del fronte o delle forze annulla la puntata e restituisce la posta.
 
 ## Stallo
 
@@ -54,7 +54,7 @@ Se i sostegni arrivano dopo il blocco della quota, il quadro cambia. Propongo di
 
 ## Dipendenze aperte
 
-1. API (Codex): `segreto` a `risolvi`, `passoDi`/`prossimoK` al posto di `PASSO_CLASSICO`, puntate legate a `id` e `firma`.
-2. Workflow: `--live15` al posto di `--live` quando Andrea decide di passare.
+1. L’API usa `passoDi` e `prossimoK`. Il seme privato rimane in D1. Le puntate usano l’identificativo stabile dello scontro e le quote fissate sul fronte e sulle forze. L’addebito e la liquidazione aggiornano il saldo condiviso anche con Singleplayer e Multiplayer.
+2. Attivazione dopo conferma di Andrea. La variabile GitHub `ALEA_LIVE15=1` abilita il flag `--live15` al successivo aggiornamento ordinario. Il primo episodio può partire dai dati della stagione in corso.
 3. Da far decidere ad Andrea: pareggio con posta restituita, annullamento delle puntate a quadro cambiato, durata della stagione (vedi simulazioni).
 4. A fine stagione gli interventi ancora in coda non si applicano: vanno rimborsati.
