@@ -148,6 +148,7 @@
   const prossimoAggiornamento = () => window.GD_ADESSO?.prossimoAggiornamento?.() ?? L("al prossimo aggiornamento del mondo", "at the next world update");
   const azioneRapida = (k) => ["missile", "nucleare", "scudo"].includes(k) && window.GD_ADESSO?.lanciRapidi?.();
   const desc = (k) => {
+    if (k === "mercenari" && window.GD_SITO?.direttaClassica()) return L("Mercenari: rinforzo temporaneo fino al successivo aggiornamento.", "Mercenaries: temporary reinforcement until the following update.");
     if (azioneRapida(k) && ATT(k)) return k === "missile" ?
       L("Il leader decide al lancio. Se accetta, il missile arriva in tre minuti.", "The leader decides at launch. If accepted, the missile arrives in three minutes.") :
       L("Serve uranio. Se il leader accetta, la testata arriva in sei–otto minuti.", "Requires uranium. If the leader accepts, the warhead arrives in six to eight minutes.");
@@ -594,7 +595,7 @@
     azioniMappa.set(azione.id, azione);
   }
 
-  function apriContesto(ctx, azioneId) {
+  function apriContesto(ctx, azioneId, destinazione) {
     if (!ctx?.stato || ctx.o == null || window.GD_SITO?.libera?.()) return false;
     const disponibili = [...azioniMappa.values()].filter((x) => x.quando(ctx));
     if (!disponibili.length) return false;
@@ -606,7 +607,7 @@
     if (dettagli) delete dettagli.scelti;
     const h = el("div", "aghead");
     h.append(el("h2", null, G.name(ctx.o)), moneta(punti()));
-    const figli = [h];
+    const figli = destinazione ? [] : [h];
     for (const gruppo of Object.keys(gruppiMappa)) {
       const scelte = disponibili.filter((x) => x.gruppo === gruppo);
       if (!scelte.length) continue;
@@ -618,6 +619,7 @@
         b.dataset.azione = azione.id;
         b.append(etichetta(azione.id), el("b", null, azione.titolo(ctx)), moneta(azione.costo(ctx)));
         b.onclick = () => {
+          if (destinazione) window.GD_SITO?.closeScheda?.();
           if (azione.bersagli) selezionaContesto(ctx, azione);
           else confermaContesto(ctx, azione, []);
         };
@@ -625,6 +627,7 @@
       }
       figli.push(griglia);
     }
+    if (destinazione) { destinazione.replaceChildren(...figli); return true; }
     const scheda = el("button", "agmb", L("Scheda del paese", "Country details"));
     scheda.type = "button";
     scheda.onclick = () => { chiudi(); window.GD_SITO?.openScheda(ctx.o); };
@@ -786,11 +789,21 @@
     });
   }
 
-  window.AM_AZIONI = Object.assign(window.AM_AZIONI || {}, { registra, apri: apriContesto, mira: passo2 });
+  function nellaScheda(o, id, destinazione) {
+    const stato = G.state;
+    if (!stato || !G.ownedBy(o).length) { destinazione.replaceChildren(); return; }
+    const crisi = (stato.crisi || []).find((x) => x.a === o || x.b === o);
+    const d = crisi ? (crisi.a === o ? crisi.b : crisi.a) : undefined;
+    const ctx = { o, d, stato };
+    dettagliMappa.set(ctx, { id: stato.owner[id] === o ? id : G.capital(o), crisi });
+    if (!apriContesto(ctx, null, destinazione)) destinazione.replaceChildren(el("p", "muted", L("Nessuna azione disponibile.", "No actions available.")));
+  }
+  window.AM_AZIONI = Object.assign(window.AM_AZIONI || {}, { registra, apri: apriContesto, mira: passo2, nellaScheda });
 
   window.addEventListener("alea:tocco-globo", (event) => {
     if (!window.GD_SITO?.diretta?.() || window.GD_SITO?.libera?.()) return;
     const { id, fronte: f, volo, rotta } = event.detail, stato = G.state;
+    if (id && !volo && (!rotta || window.GD_SITO.direttaClassica())) return;
     const o = stato?.owner[volo?.a || id || rotta?.a];
     if (o == null) return;
     const fronte = f && (stato.owner[f.a] === o || stato.owner[f.d] === o) ? f : undefined;
@@ -819,7 +832,7 @@
       async conferma(ctx, scelti) {
         const v = dettagliMappa.get(ctx), u = U();
         const a = capOf(ctx.o), secondo = scelti[0] ?? ctx.d, b = secondo == null ? null : capOf(secondo);
-        const payload = { id: u.id, tipo: k, a };
+        const payload = { id: u.id, tipo: k, a: v?.id || a };
         if (ATT(k)) { payload.da = v?.id || a; payload.a = b; }
         else if (ROTTA(k)) payload.a = String(v.rotta.id);
         else if (T.due) payload.b = b;

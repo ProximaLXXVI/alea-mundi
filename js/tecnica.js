@@ -20,8 +20,11 @@
     { k: "nucleare", p: 22, it: "Energia nucleare", en: "Nuclear power", fr: ["accende la prima centrale nucleare", "accendono la prima centrale nucleare"] },
     { k: "internet", p: 27, it: "Rete globale", en: "Global network", reg: { lib: 3, soc: 2, con: 1 }, fr: ["accende la rete globale", "accendono la rete globale"] },
     { k: "gps", p: 32, it: "Costellazione di navigazione", en: "Navigation constellation", fr: ["completa la sua costellazione di navigazione", "completano la loro costellazione di navigazione"] },
+    { k: "automazione", p: 37, live: true, it: "Automazione industriale", en: "Industrial automation" },
     { k: "stazione", p: 40, it: "Stazione orbitale", en: "Orbital station", reg: { com: 3, lib: 2 }, fr: ["porta in orbita una stazione spaziale", "portano in orbita una stazione spaziale"] },
+    { k: "materiali", p: 46, live: true, it: "Materiali avanzati", en: "Advanced materials" },
     { k: "luna", p: 50, it: "Base lunare", en: "Lunar base", fr: ["costruisce una base sulla Luna", "costruiscono una base sulla Luna"] },
+    { k: "calcolo", p: 56, live: true, it: "Calcolo quantistico", en: "Quantum computing" },
     { k: "fusione", p: 62, it: "Fusione nucleare", en: "Nuclear fusion", fr: ["accende il primo reattore a fusione", "accendono il primo reattore a fusione"] },
   ];
   // sviluppo di partenza per sottoregione (2026) e grandi potenze tecnologiche di oggi
@@ -51,11 +54,18 @@
     },
     tecDi(o) {
       const p = this.tecPunti(o), id = ideoDi(this, o), x = this.state.tech && this.state.tech[o], f = (x && x.f) || [];
-      return TECH.map((t) => ({ k: t.k, it: t.it, en: t.en, soglia: t.p, fatto: f.includes(t.k) || p + ((t.reg && t.reg[id]) || 0) >= t.p }));
+      return TECH.filter((t) => !t.live || this.settings.ricercaLenta).map((t) => {
+        const soglia = this.settings.ricercaLenta && t.p > 32 ? 32 + (t.p - 32) * 1.25 : t.p;
+        return { k: t.k, it: t.it, en: t.en, soglia, fatto: f.includes(t.k) || p + ((t.reg && t.reg[id]) || 0) >= soglia };
+      });
     },
     tecHa(o, k) { return o != null && this.tecDi(o).some((t) => t.k === k && t.fatto); },
     // forza: +1% per tecnologia oltre la radio (massimo +10%)
-    techMod(o) { return 1 + Math.min(0.1, Math.max(0, this.tecDi(o).filter((t) => t.fatto).length - 1) * 0.0111); },
+    techMod(o) {
+      const fatte = this.tecDi(o).filter((t) => t.fatto && t.k !== "radio");
+      if (!this.settings.ricercaLenta) return 1 + Math.min(0.1, fatte.length * 0.0111);
+      return 1 + Math.min(0.15, fatte.reduce((n, t) => n + (t.soglia > 32 ? 0.018 : 0.009), 0));
+    },
     // velocità della ricerca per le terre rare
     tecRitmo(o) {
       const mie = this.risImpero ? this.risImpero(o) : new Set(), imp = this.risImport ? this.risImport(o) : new Set();
@@ -74,8 +84,9 @@
       for (const o of vivi) {
         const nuovo = !T[o];
         // impero nuovo: parte dalla ricerca di chi lo ha fondato (o dalla media degli anni passati)
-        const x = T[o] || (T[o] = { a: Math.round(Math.max(0, st.round || 0) * 0.07 * 10) / 10, f: null });
-        x.a = Math.round((x.a + 0.09 * this.tecRitmo(o)) * 1000) / 1000;
+        const lento = this.settings.ricercaLenta, base = lento ? 0.045 : 0.09;
+        const x = T[o] || (T[o] = { a: Math.round(Math.max(0, st.round || 0) * (lento ? 0.03 : 0.07) * 10) / 10, f: null });
+        x.a = Math.round((x.a + base * this.tecRitmo(o)) * 1000) / 1000;
         cache.key = ""; // la ricerca è cambiata
         const fatte = this.tecDi(o).filter((t) => t.fatto).map((t) => t.k);
         if (x.f == null || nuovo) { x.f = fatte; continue; } // all'inizio (o per un impero appena nato) niente notizie

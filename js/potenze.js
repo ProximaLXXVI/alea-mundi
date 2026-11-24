@@ -712,7 +712,7 @@
         if (eq && this._dbg) { const why = !ok ? (top.length < 3 ? "poche" : top.length > 5 ? "troppe" : sum < K.EQ_SUM * T ? "somma" : "dominante") : "membro"; this._dbg[why] = (this._dbg[why] || 0) + 1; }
         delete st.eq;
       }
-      const regionale = controlloRegionale(this, true).find((c) => c.turniTenuti >= K.REG_T);
+      const regionale = this.settings.finaleRegionale !== false && controlloRegionale(this, true).find((c) => c.turniTenuti >= K.REG_T);
       if (regionale) {
         const podio = [regionale.o, ...regionale.membri.filter((o) => o !== regionale.o)];
         return end("regionale", podio, `${regionale.nome} vince la stagione per controllo regionale`);

@@ -413,6 +413,11 @@ body:has(.fight:not(.hidden)) .ctrl, body:has(.stepbar:not(.hidden)) .ctrl { bot
 
 /* ---------- scheda del paese più asciutta e niente sovrapposizioni (Andrea 17/11) ---------- */
 .scheda { max-height: calc(100vh - 92px - 92px); max-height: calc(100dvh - 92px - 92px); width: min(360px, calc(100% - 32px)); }
+.sc-tab { display: flex; gap: 5px; margin: 10px 0; }
+.sc-tab button { flex: 1; min-height: 40px; border: 1px solid var(--line); border-radius: 10px; color: var(--text); background: #151e2d; font-weight: 650; }
+.sc-tab button[aria-pressed="true"] { border-color: var(--brass); color: var(--brass); }
+.sc-azioni .aggrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.sc-territorio { margin: 8px 0; color: var(--muted); font-size: 13px; }
 .scheda .scnum { grid-template-columns: repeat(3, 1fr); }
 .scsez { margin-top: 10px; border: 1px solid var(--line); border-radius: 12px; background: rgba(255, 255, 255, 0.02); }
 .scsez summary { list-style: none; cursor: pointer; padding: 10px 12px; font: 600 11px/1 var(--sans); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); text-align: center; }
@@ -549,7 +554,7 @@ body:has(.fight:not(.hidden)) .cub { display: none; }
   .zoomb button { width: 36px; height: 36px; font-size: 20px; }
   .zoomb button svg { width: 18px; height: 18px; }
   /* scheda del paese: foglio che sale dal basso, sopra tutto il resto; il globo resta visibile in alto */
-  .scheda { top: auto !important; left: 0 !important; right: 0; bottom: 0 !important; width: 100% !important; max-height: 62vh !important; max-height: 62dvh !important;
+  .scheda { top: auto !important; left: 0 !important; right: 0; bottom: 0 !important; width: 100% !important; max-height: 44vh !important; max-height: 44dvh !important;
     border-radius: 20px 20px 0 0; padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px)); z-index: 20; animation-name: schedasu; }
   .scheda::before { content: ""; display: block; width: 40px; height: 4px; margin: -4px auto 8px; border-radius: 2px; background: rgba(255, 255, 255, 0.25); }
   body:has(.scheda:not(.hidden)) .zoomb, body:has(.scheda:not(.hidden)) .agisci, body:has(.scheda:not(.hidden)) #adesso, body:has(.scheda:not(.hidden)) .cub { display: none; }
@@ -641,7 +646,9 @@ body:has(.scheda:not(.hidden)) .tgb, body:has(.fight:not(.hidden)) .tgb { displa
 
 #adesso .pscelta span { max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 760px) {
-  #adesso { max-height: 34vh; bottom: calc(140px + env(safe-area-inset-bottom, 0px)); }
+  #adesso { max-height: 38dvh; bottom: calc(78px + env(safe-area-inset-bottom, 0px)); }
+  #adesso.chiuso { left: 12px; right: auto; min-width: 145px; }
+  #adesso.chiuso .msg { padding-inline: 8px; font-size: 12px; }
   #adesso .pscelta span { max-width: 90px; }
   body:has(.fight:not(.hidden)) #adesso { display: none; }
 }

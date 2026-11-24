@@ -1,7 +1,7 @@
 // Guida della diretta. La versione 2 si apre anche per chi ha già completato la guida precedente.
 (function () {
   "use strict";
-  const VERSIONE = "2", CHIAVE = "alea.guida";
+  const VERSIONE = "3", CHIAVE = "alea.guida";
   let lingua;
   try { lingua = localStorage.getItem("alea.lang"); } catch (e) { /* memoria non disponibile */ }
   const inglese = lingua === "en" || (lingua !== "it" && !/^it\b/i.test(navigator.language || ""));
@@ -20,15 +20,14 @@
     },
     {
       mira: ["#fight .tally", "#fight"],
-      titolo: L("Una battaglia ogni 30 secondi", "A battle every 30 seconds"),
-      testo: L("I dadi si tirano da soli. Il fronte avanza e, se sfonda, passa un territorio. Anche chi difende può conquistare terreno.",
-        "Dice roll automatically. A breakthrough changes who controls a territory. Defenders can gain ground too."),
+      titolo: L("Una battaglia al minuto", "One battle per minute"),
+      testo: L("Vengono sorteggiati un attaccante e un vicino. Tre dadi a testa. Chi vince prende il territorio in gioco.",
+        "An attacker and a neighbour are drawn at random. Three dice each. The winner takes the territory at stake."),
     },
     {
-      mira: ["#frontiLive .opzioni", "#frontiLive", "#fight"],
-      titolo: L("Scegli il prossimo fronte", "Choose the next front"),
-      testo: L("Mentre girano i dadi, scegli uno dei due fronti proposti. Se siete in più, decide il voto.",
-        "While the dice roll, pick one of the two proposed fronts. With multiple viewers, the vote decides."),
+      mira: ["#fight"],
+      titolo: L("Anche chi difende conquista", "Defenders can conquer too"),
+      testo: L("Se vince il difensore, prende il territorio da cui è partito l’attacco.", "When the defender wins, they take the territory the attack came from."),
     },
     {
       titolo: L("Tocca un paese per agire", "Tap a country to act"),
@@ -36,10 +35,10 @@
         "Use free points to support a front, start crises and wars, propose coalitions with several countries, launch missiles or build shields."),
     },
     {
-      mira: ["#corsa", "#epMeta"],
-      titolo: L("Corsa alla vittoria", "Race to victory"),
-      testo: L("In alto vedi chi si avvicina alla vittoria. Tocca «Fermalo» per vedere dove intervenire sul globo.",
-        "Check the top of the screen for whoever is closest to victory. Tap “Stop it” to see where to intervene."),
+      mira: ["#bAgisci"],
+      titolo: L("Panoramica e azioni", "Overview and actions"),
+      testo: L("Tocca un territorio per vedere la sua potenza. Apri Azioni nella scheda oppure usa il pulsante Agisci.",
+        "Tap a territory to see its power. Open Actions in the country panel or use the Act button."),
     },
   ];
   let passo = 0, buco, card, osserva, frame, timer;

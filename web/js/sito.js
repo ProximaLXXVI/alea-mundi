@@ -953,9 +953,9 @@
   }
   // per la nuova interfaccia (web/js/ui.js): bersagli degli interventi, modalità libera, pannelli del menu
   window.GD_SITO = { bersagli: (t) => bersagli(t), libera: () => libera, openPane: (id) => openPane(id), pane: () => openPaneId, L,
-    openScheda: (o) => openScheda(o), inquadra: (ids) => M.focus(ids, 650, { maxZoom: 6 }),
+    openScheda: (o) => openScheda(o), closeScheda, direttaClassica: () => direttaClassica(), inquadra: (ids) => M.focus(ids, 650, { maxZoom: 6 }),
     // bandierina sul globo puntata col mouse: scheda senza girare il globo (non durante la mira o lo scontro)
-    schedaFerma: (id) => { if (mira || (playing && !waiting)) return; const o = id && G.state.owner[id]; if (o != null && o !== schedaO) openScheda(o, id, { fermo: true }); }, playing: () => playing, stagione: () => ep && ep.stagione, T: (s) => T(s), guarda: () => { $("#intro").classList.add("hidden"); $("#summary").classList.add("hidden"); play(); }, diretta: () => !!dir, mese: () => meseMondo(), paeseSeguito: () => mio, mira: (fn) => { mira = fn || null; }, inMira: () => !!mira };
+    schedaFerma: (id) => { if (mira || (playing && !waiting)) return; const o = id && G.state.owner[id]; if (o != null && o !== schedaO) openScheda(o, id, { fermo: !direttaClassica() }); }, playing: () => playing, stagione: () => ep && ep.stagione, T: (s) => T(s), guarda: () => { $("#intro").classList.add("hidden"); $("#summary").classList.add("hidden"); play(); }, diretta: () => !!dir, mese: () => meseMondo(), paeseSeguito: () => mio, mira: (fn) => { mira = fn || null; }, inMira: () => !!mira };
   let mira = null; // Agisci (web/js/ui.js): il prossimo tocco sulla mappa sceglie il bersaglio invece di aprire la scheda
   // ---------- mondo sempre acceso (Andrea 17/11: "non esisteranno più i round… ogni evento dev'essere randomico") ----------
   // Il server calcola mezz'ora di mondo alla volta, ma ogni momento (scontro, notizia) ha il suo orario a caso
@@ -967,7 +967,8 @@
   function momenti(e) {
     const out = [], at0 = new Date(e.at).getTime();
     e.passi.forEach((p, i) => {
-      out.push({ at: p.t == null ? 0 : at0 + p.t * 1000, i, patch: true }); // senza orario (calcoli vecchi): già successo
+      const istantaneo = e.direttaClassica && p.k !== "scontro";
+      out.push({ at: istantaneo ? at0 : p.t == null ? 0 : at0 + p.t * 1000, i, patch: true, istantaneo });
       for (const [t, g] of p.tn || []) out.push({ at: at0 + t * 1000, i, g });
     });
     return out.sort((a, b) => a.at - b.at || (b.patch ? 1 : 0) - (a.patch ? 1 : 0));
@@ -1044,15 +1045,16 @@
       dir.nuovo = null;
       while (dir.k < dir.mom.length) inSilenzio(dir.mom[dir.k++]);
       ultimo = u; ep = e; setBandiere(e);
+      if (u.diretta?.classica) window.GD_GENERA?.regoleDirettaClassica(G);
       G.state = P.clone(e.inizio);
       dir.mom = momenti(e); dir.k = 0;
       cambiato = true;
     }
     while (dir.k < dir.mom.length && dir.mom[dir.k].at <= now) {
       const m = dir.mom[dir.k], tardi = now - m.at > 120000;
-      if (!tardi && dentro() && !guardando()) break; // una finestra aperta sopra il mondo: il momento aspetta (al massimo 2 minuti)
+      if (!m.istantaneo && !tardi && dentro() && !guardando()) break; // una finestra aperta sopra il mondo: il momento aspetta (al massimo 2 minuti)
       dir.k++;
-      if (tardi || !guardando()) { inSilenzio(m); cambiato = true; continue; }
+      if (m.istantaneo || tardi || !guardando()) { inSilenzio(m); cambiato = true; continue; }
       if (cambiato) { mondoAggiornato(); cambiato = false; }
       dir.occ = true;
       try { await inOnda(m); } catch (err) { console.error(err); } finally {
@@ -1081,7 +1083,8 @@
   try { LP.suono = localStorage.getItem("alea.suono") !== "0"; } catch (e) { /* niente */ }
   const zz = (ms) => new Promise((r) => setTimeout(r, ms)); // la diretta non si mette in pausa (W segue Pausa e velocità)
   const oraS = () => Date.now() + LP.off;
-  const lpSlot = () => (LP.dati && LP.dati.slot) || 15000;
+  const lpSlot = () => (LP.dati && LP.dati.slot) || 30000;
+  const direttaClassica = () => !!(LP.dati?.classica || ultimo?.diretta?.classica);
   async function lampoCarica() {
     const U = window.AM_UTENTE, id = U && U.id;
     const t0 = Date.now();
@@ -1095,14 +1098,15 @@
     return r;
   }
   // sfondamenti del turno già avvenuti: sulla mappa per tutti (quelli non ancora andati in onda li mostra playLampo)
+  const terrePrese = (s) => s ? (s.ids || [s.t]) : [];
   function lampoPresi(anche) {
     const r = LP.dati;
     if (!r || !ep || r.turno !== ep.id || !r.presi) return false;
-    const inAttesa = new Set((r.scontri || []).filter((s) => s.k > LP.giocato && s.sfondamento).map((s) => s.sfondamento.t));
+    const inAttesa = new Set((r.scontri || []).filter((s) => s.k > LP.giocato && s.sfondamento).flatMap((s) => terrePrese(s.sfondamento)));
     let cambiato = false;
     for (const t in r.presi) {
       if (!anche && inAttesa.has(t)) continue;
-      if (G.state.owner[t] != null && G.state.owner[t] !== r.presi[t] && G.ownedBy(r.presi[t]).length) { G.state.owner[t] = r.presi[t]; cambiato = true; }
+      if (G.state.owner[t] != null && G.state.owner[t] !== r.presi[t]) { G.state.owner[t] = r.presi[t]; cambiato = true; }
     }
     if (cambiato) mondoAggiornato();
     return cambiato;
@@ -1129,13 +1133,14 @@
   // dati di uno scontro veloce nel formato delle righe di dadi del sito (duelRows, tally)
   function lancioLampo(s) {
     const x = s.tiro, res = [], val = [];
-    for (let i = 0; i < 3; i++) { const a = x.A[i], d = x.D[i]; res.push(a > d ? "a" : d > a ? "d" : "="); val.push(Math.abs(a - d)); }
+    for (let i = 0; i < 3; i++) { const a = x.A[i], d = x.D[i]; res.push(a > d ? "a" : d > a ? "d" : "="); val.push(x.diff ? Math.abs(a - d) : Number(a !== d)); }
     return { A: x.A, D: x.D, ax: [], dx: [], ka: null, kd: null, ahelp: [], help: [], res, val, apts: x.ta, dpts: x.td, ap: x.pa, dp: x.pd, ma: +(s.f.ma * ((s.eff && s.eff.mA) || 1)).toFixed(2), md: +(s.f.md * ((s.eff && s.eff.mD) || 1)).toFixed(2) };
   }
   const nomeT = (id) => G.origName(id);
   const pctP = (p) => Math.round((p || 0) * 100) + "%";
   function lampoTesto(s) {
     const f = s.f, x = s.tiro, nA = f.na, nD = f.nd;
+    if (s.sfondamento?.resa) return [L(`${cap(s.sfondamento.contro ? nA : nD)} si arrende`, `${cap(s.sfondamento.contro ? nA : nD)} surrenders`), L(`${terrePrese(s.sfondamento).length} territori passano a ${s.sfondamento.contro ? nD : nA}`, `${terrePrese(s.sfondamento).length} territories go to ${s.sfondamento.contro ? nD : nA}`)];
     if (s.sfondamento && s.sfondamento.contro) return [L(`${cap(nD)} contrattacca`, `${cap(nD)} strikes back`), L(`Conquista ${nomeT(s.sfondamento.t)}`, `Takes ${nomeT(s.sfondamento.t)}`)];
     if (s.sfondamento) return [L(`Vittoria ${G.pa("di", nA)}`, `${cap(nA)} wins`), L(`Conquista ${nomeT(s.sfondamento.t)}`, `Takes ${nomeT(s.sfondamento.t)}`)];
     if (x.vince === "d") return [L(`${cap(nD)} respinge l'attacco`, `${cap(nD)} repels the attack`), L("Il confine regge", "The border holds")];
@@ -1220,7 +1225,10 @@
   }
   function lampoSilenzio(s) {
     if (!s || s.vuoto || !s.f) return;
-    if (s.sfondamento && G.state.owner[s.sfondamento.t] != null && LP.dati && LP.dati.turno === ep.id) { G.state.owner[s.sfondamento.t] = s.sfondamento.o; mondoAggiornato(); }
+    if (s.sfondamento && LP.dati?.turno === ep.id) {
+      for (const t of terrePrese(s.sfondamento)) if (G.state.owner[t] != null) G.state.owner[t] = s.sfondamento.o;
+      mondoAggiornato();
+    }
     const [h, t] = lampoTesto(s);
     if (s.sfondamento) feed(G.state.round, [B(cap(s.f.na)), SPADE(), B(cap(s.f.nd)), ` · ${h}: ${t}`], "ev");
   }
@@ -1246,8 +1254,13 @@
     if (!s || s.vuoto || !s.f) { LP.busy = false; fr.classList.add("hidden"); fr.classList.remove("lampo"); return; }
     const f = s.f;
     fightOther = { a: f.a, d: f.d };
-    card("#cardA", f.a, true, f.ma, 0); card("#cardD", f.d, false, f.md, 0);
-    const motivo = f.why ? [B(L("Fronte", "Front")), T(f.why)] : [B(L("Fronte", "Front"))];
+    const classica = s.tiro.diff === true;
+    if (classica) $("#stage").textContent = L("Sorteggio · attaccante", "Draw · attacker");
+    card("#cardA", f.a, true, f.ma, 0);
+    if (classica && !REDUCE) await zz(650);
+    card("#cardD", f.d, false, f.md, 0);
+    if (classica) $("#stage").textContent = L("Sorteggio · vicino", "Draw · neighbour");
+    const motivo = classica ? [B(L("In gioco", "At stake")), `${nomeT(f.ta)} · ${nomeT(f.td)}`] : f.why ? [B(L("Fronte", "Front")), T(f.why)] : [B(L("Fronte", "Front"))];
     const fronte = el("div", "fr"); fronte.append(`${nomeT(f.ta)} → ${nomeT(f.td)}`, s.voto ? el("small", null, L(" · scelto dagli spettatori", " · chosen by viewers")) : "");
     $("#why").replaceChildren(...motivo, fronte);
     M.setFight({ a: f.ta, d: f.td });
@@ -1262,42 +1275,47 @@
     const l = lancioLampo(s);
     suono("fermo");
     duelRows(l, 3, false, 3); tally(l, true);
-    const rects = s.sfondamento ? M.snapshot([f.ta, f.td]) : null;
-    if (s.sfondamento && G.state.owner[s.sfondamento.t] != null && LP.dati.turno === ep.id) {
-      const prev = { [s.sfondamento.t]: G.state.owner[s.sfondamento.t] };
-      G.state.owner[s.sfondamento.t] = s.sfondamento.o; G.buildAdj(); M.rebuild();
-      M.conquestFrom([s.sfondamento.t], prev, rects, 900);
+    const terre = terrePrese(s.sfondamento);
+    const rects = terre.length ? M.snapshot([f.ta, f.td, ...terre]) : null;
+    if (terre.length && LP.dati?.turno === ep.id) {
+      const prev = {};
+      for (const t of terre) if (G.state.owner[t] != null) { prev[t] = G.state.owner[t]; G.state.owner[t] = s.sfondamento.o; }
+      G.buildAdj(); M.rebuild();
+      M.conquestFrom(terre, prev, rects, 900);
     }
-    if (window.GD_FX) window.GD_FX.esito({ taken: s.sfondamento ? [s.sfondamento.t] : [], vinto: s.tiro.vince === "a", elim: null });
+    if (window.GD_FX) window.GD_FX.esito({ taken: terre, vinto: s.tiro.vince === "a", elim: null });
     if (s.tiro.vince) { $("#cardA").classList.add(s.tiro.vince === "a" ? "win" : "lose"); $("#cardD").classList.add(s.tiro.vince === "a" ? "lose" : "win"); }
     const [vh, vs] = lampoTesto(s);
     $("#vHead").textContent = vh; $("#vSub").textContent = vs;
     // il sostegno degli spettatori: si legge se ha inciso
     // effetti immediati: paese colpito da un missile, alleato appena entrato in guerra (punto 5)
-    const ef = s.eff || {}, note = [];
-    const extra = (s.tiro.extra.A.length - (ef.aA || 0)) + (s.tiro.extra.D.length - (ef.aD || 0)); // dadi degli spettatori (senza quelli degli alleati)
-    if (ef.mA) note.push(L(`${cap(f.na)} indebolito dai colpi subiti (×${fmtN(ef.mA)})`, `${cap(f.na)} weakened by strikes (×${fmtN(ef.mA)})`));
-    if (ef.mD) note.push(L(`${cap(f.nd)} indebolito dai colpi subiti (×${fmtN(ef.mD)})`, `${cap(f.nd)} weakened by strikes (×${fmtN(ef.mD)})`));
-    if (ef.aA) note.push(L(`Gli alleati appena entrati danno un dado a ${f.na}`, `New allies give ${f.na} an extra die`));
-    if (ef.aD) note.push(L(`Gli alleati appena entrati danno un dado a ${f.nd}`, `New allies give ${f.nd} an extra die`));
-    const sost = el("div", "lampo-azioni");
-    sost.id = "lampoSupporto";
-    for (const n of note) sost.append(el("p", "lampo-inciso", n));
-    if (extra) sost.append(el("p", "lampo-inciso", s.tiro.inciso ? L("Il sostegno degli spettatori ha deciso lo scontro", "Viewer support decided this battle") : L("Sostegno degli spettatori in campo: questa volta non ha cambiato l'esito", "Viewer support was in play: this time it did not change the outcome")));
-    const bA = el("button", null, L(`Sostieni ${cap(f.na)} · 20`, `Back ${f.na} · 20`)), bD = el("button", null, L(`Rinforza ${cap(f.nd)} · 20`, `Reinforce ${f.nd} · 20`));
-    bA.type = bD.type = "button"; bA.onclick = () => lampoSostieni(f, "a"); bD.onclick = () => lampoSostieni(f, "d");
-    sost.append(bA, bD);
-    const supporto = el("div", "lampo-supporto");
-    supporto.append(controlloLampo(L("Sostieni il fronte", "Support the front"), sost), sost);
-    $("#result").append(supporto);
+    let supporto;
+    if (!classica) {
+      const ef = s.eff || {}, note = [];
+      const extra = (s.tiro.extra.A.length - (ef.aA || 0)) + (s.tiro.extra.D.length - (ef.aD || 0)); // dadi degli spettatori (senza quelli degli alleati)
+      if (ef.mA) note.push(L(`${cap(f.na)} indebolito dai colpi subiti (×${fmtN(ef.mA)})`, `${cap(f.na)} weakened by strikes (×${fmtN(ef.mA)})`));
+      if (ef.mD) note.push(L(`${cap(f.nd)} indebolito dai colpi subiti (×${fmtN(ef.mD)})`, `${cap(f.nd)} weakened by strikes (×${fmtN(ef.mD)})`));
+      if (ef.aA) note.push(L(`Gli alleati appena entrati danno un dado a ${f.na}`, `New allies give ${f.na} an extra die`));
+      if (ef.aD) note.push(L(`Gli alleati appena entrati danno un dado a ${f.nd}`, `New allies give ${f.nd} an extra die`));
+      const sost = el("div", "lampo-azioni");
+      sost.id = "lampoSupporto";
+      for (const n of note) sost.append(el("p", "lampo-inciso", n));
+      if (extra) sost.append(el("p", "lampo-inciso", s.tiro.inciso ? L("Il sostegno degli spettatori ha deciso lo scontro", "Viewer support decided this battle") : L("Sostegno degli spettatori in campo: questa volta non ha cambiato l'esito", "Viewer support was in play: this time it did not change the outcome")));
+      const bA = el("button", null, L(`Sostieni ${cap(f.na)} · 20`, `Back ${f.na} · 20`)), bD = el("button", null, L(`Rinforza ${cap(f.nd)} · 20`, `Reinforce ${f.nd} · 20`));
+      bA.type = bD.type = "button"; bA.onclick = () => lampoSostieni(f, "a"); bD.onclick = () => lampoSostieni(f, "d");
+      sost.append(bA, bD);
+      supporto = el("div", "lampo-supporto");
+      supporto.append(controlloLampo(L("Sostieni il fronte", "Support the front"), sost), sost);
+      $("#result").append(supporto);
+    }
     say(`${vh}. ${vs}`);
     stage(3, true);
     if (s.sfondamento || s.tiro.vince) feed(G.state.round, [B(cap(f.na)), SPADE(), B(cap(f.nd)), ` · ${vh} · ${L("dadi", "dice")} ${s.tiro.A.join(" ")} / ${s.tiro.D.join(" ")}`], s.sfondamento ? "ev" : undefined);
     updateBoard();
     // il risultato resta leggibile; poi il globo torna libero fino allo scontro dopo
-    const fineVis = t0 + S - 6000;
+    const fineVis = t0 + (classica ? 15000 : S - 6000);
     while (oraS() < fineVis) { await zz(500); lampoVoto(); }
-    supporto.remove();
+    supporto?.remove();
     fr.classList.add("hidden"); fr.classList.remove("lampo");
     $("#frontiLive").hidden = true;
     M.setFight(null);
@@ -1311,7 +1329,7 @@
   let corsaBox = null, corsaFirma = "";
   function corsaAggiorna() {
     const POT = G.POT;
-    if (!POT || !POT.corsaVittoria || !G.state || libera) { if (corsaBox) corsaBox.hidden = true; return; }
+    if (!POT || !POT.corsaVittoria || !G.state || libera || direttaClassica()) { if (corsaBox) corsaBox.hidden = true; return; }
     let c = null;
     try { c = POT.corsaVittoria()[0]; } catch (e) { c = null; }
     if (!corsaBox) {
@@ -1367,6 +1385,7 @@
     if (k !== LP.kRich && now - k * S > 120) { LP.kRich = k; if (!(LP.busy)) lampoCarica(); }
     else if (Date.now() - LP.t > 5000 && !LP.busy) lampoCarica();
     if (!LP.dati || LP.busy || k <= LP.giocato) return;
+    if (LP.dati.classica && k % ((LP.dati.ritmo || S) / S)) return;
     const tardi = now - k * S > 6000;
     if (dir.occ || playing || !guardando() || tardi) {
       // non in onda: lo scontro si applica in silenzio quando arriva (stesso esito per tutti)
@@ -1539,7 +1558,24 @@
     // territori
     const ids = G.ownedBy(o).slice().sort((a, b) => ((META[b] && META[b].pop) || 0) - ((META[a] && META[a].pop) || 0));
     kids.push(sezione(L(`Territori (${ids.length})`, `Territories (${ids.length})`), el("p", "terr", ids.slice(0, 40).map((x) => G.origName(x)).join(", ") + (ids.length > 40 ? L(` e altri ${ids.length - 40}`, ` and ${ids.length - 40} more`) : ""))));
-    box.replaceChildren(...kids);
+    if (id && st.owner[id] === o) kids.splice(2, 0, el("p", "sc-territorio", L(`Territorio selezionato · ${nomeT(id)}`, `Selected territory · ${nomeT(id)}`)));
+    const pannello = el("div", "sc-panoramica");
+    pannello.append(...kids.slice(1));
+    if (window.AM_AZIONI?.nellaScheda && !libera && ultimo?.live && !ultimo.stagioneFinita) {
+      const azioni = el("div", "sc-azioni");
+      azioni.hidden = true;
+      const pan = el("button", null, L("Panoramica", "Overview")), ag = el("button", null, L("Azioni", "Actions"));
+      pan.type = ag.type = "button";
+      const attiva = (azione) => {
+        pannello.hidden = azione; azioni.hidden = !azione;
+        pan.setAttribute("aria-pressed", String(!azione)); ag.setAttribute("aria-pressed", String(azione));
+        if (azione) window.AM_AZIONI.nellaScheda(o, id, azioni);
+      };
+      const barra = el("div", "sc-tab"); barra.append(pan, ag);
+      pan.onclick = () => attiva(false); ag.onclick = () => attiva(true);
+      attiva(false);
+      box.replaceChildren(h, barra, pannello, azioni);
+    } else box.replaceChildren(h, pannello);
     $("#scheda").classList.remove("hidden");
     $("#scheda").scrollTop = 0;
     if (M.setSpot) M.setSpot(o);
@@ -1567,7 +1603,12 @@
     if (nuovo || libera) return; // l'avviso del nuovo episodio resta finché non si ricarica
     if (dir) {
       // mondo sempre acceso: niente conto alla rovescia, la data del mondo scorre; ogni minuto si cerca il calcolo nuovo
-      n.classList.add("hidden"); setMeta();
+      if (direttaClassica() && LP.dati?.ritmo && !ep?.fine) {
+        const ritmo = LP.dati.ritmo, ms = ritmo - oraS() % ritmo, s = Math.ceil(ms / 1000);
+        n.classList.remove("hidden");
+        n.replaceChildren(seg(L("Prossimo sorteggio", "Next draw"), `${Math.floor(s / 60)}:${pad2(s % 60)}`));
+      } else n.classList.add("hidden");
+      setMeta();
       if (Date.now() - lastCheck > 60000) { lastCheck = Date.now(); checkNew(); }
       return;
     }
@@ -2262,7 +2303,10 @@
     try {
       ultimo = await getJSON("dati/ultimo.json");
       if (!/^episodi\/S\d{2}E\d{3}\.json$/.test(String(ultimo.file))) throw new Error("percorso episodio non valido");
-      if (ultimo.live && window.GD_GENERA && window.GD_GENERA.regoleLive) window.GD_GENERA.regoleLive(G); // mondo live: 5 scontri a turno
+      if (ultimo.live && window.GD_GENERA && window.GD_GENERA.regoleLive) {
+        window.GD_GENERA.regoleLive(G);
+        if (ultimo.diretta?.classica) window.GD_GENERA.regoleDirettaClassica(G);
+      }
       ep = await getJSON("dati/" + ultimo.file);
       if (!valid(ep)) throw new Error("episodio non valido");
       setBandiere(ep);

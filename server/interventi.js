@@ -417,9 +417,10 @@
         o = own[iv.a];
         if (o != null && pieno(o)) aspetta = true;
         else if (o != null) {
-          st.merc = st.merc || {};
-          st.merc[o] = r + 4;
-          ev = { type: "viewer", o, ids: G.ownedBy(o), text: `${pre}mercenari al soldo ${G.pa ? G.pa("di", G.name(o)) : "di " + G.name(o)}: forza +25% nel prossimo scontro` };
+          const sorteggio = G.settings.ricercaLenta;
+          if (sorteggio) (st.mods[o] ||= []).push({ m: 1.25, until: r + 1, label: "Mercenari" });
+          else { (st.merc ||= {})[o] = r + 4; }
+          ev = { type: "viewer", o, ids: G.ownedBy(o), text: `${pre}mercenari al soldo ${G.pa ? G.pa("di", G.name(o)) : "di " + G.name(o)}: forza +25% ${sorteggio ? "fino al prossimo aggiornamento" : "nel prossimo scontro"}` };
         }
       } else if (iv.tipo === "mediazione") {
         const x = own[iv.a], y = own[iv.b];

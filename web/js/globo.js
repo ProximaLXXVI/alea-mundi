@@ -715,7 +715,7 @@ void main(){
       if (livelli.satelliti) satelliti(now);
     } else disegna2d(now, R, proj, path, fw);
     // tratte commerciali sul globo (web/js/rotte.js): navi, aerei, convogli; quelli dietro la Terra non si vedono
-    if (window.GD_ROTTE && window.GD_ROTTE.drawGlobe) { const c = proj.invert([CX, CY]); if (c) window.GD_ROTTE.drawGlobe(X, { proj, c, R, now, fight: !!fw, livelli }); }
+    if (window.GD_ROTTE && window.GD_ROTTE.drawGlobe) { const c = proj.invert([CX, CY]); if (c) window.GD_ROTTE.drawGlobe(X, { proj, c, R, now, fight: !!fw, livelli, selezionato: spot }); }
     const cVoli = proj.invert([CX, CY]), at = Date.now();
     if (cVoli) voliLive(X, { proj, c: cVoli, R, now, fight: !!fw, livelli }, at);
     // simboli (monumenti da vicino, trincee, stretti chiusi, Mondiali): stesse regole della mappa piatta
@@ -824,7 +824,7 @@ void main(){
   // Andrea 23/11: i livelli del globo sono indipendenti e si ricordano su questo dispositivo.
   let anteprima = [];
   function anteprimaFronti(coppie) { anteprima = coppie; render(); }
-  const predefiniti = { aria: true, mare: true, terra: true, voli: true, satelliti: true, militari: true };
+  const predefiniti = { aria: false, mare: false, terra: false, voli: false, satelliti: false, militari: false };
   const livelli = { ...predefiniti };
   try {
     const salvati = JSON.parse(localStorage.getItem("alea.livelli"));
@@ -852,7 +852,7 @@ void main(){
     const tit = document.createElement("h2"); tit.textContent = L("Livelli", "Layers");
     menu.append(tit);
     const viste = [
-      [L("Diretta", "Live"), Object.keys(predefiniti)],
+      [L("Globo", "Globe"), []],
       [L("Guerre", "Wars"), ["voli", "militari"]],
       [L("Traffico e spazio", "Traffic & space"), ["aria", "mare", "terra", "satelliti"]],
     ];

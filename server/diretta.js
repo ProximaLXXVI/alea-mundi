@@ -1,4 +1,4 @@
-// Alea Mundi — diretta veloce (Andrea 23/11: "quattro battaglie in un minuto").
+// Alea Mundi — sorteggio della diretta. I salvataggi senza la sezione classica usano le regole precedenti.
 // Il motore gioca il turno ogni 30 minuti (server/episodio.js): lì stanno le battaglie decisive. Tra un turno e l'altro la
 // diretta fa uno scontro di fronte ogni 15 secondi, uguale per tutti gli spettatori:
 //   - i fronti del turno li sceglie il motore (fronti(G): le coppie di imperi che il mondo attaccherebbe davvero) e li
@@ -12,6 +12,7 @@
 // Stesso file per l'API (functions/api), il server che gioca il turno e i test: niente dipendenze, niente Math.random.
 (function (root) {
   const SLOT = 30000; // uno scontro ogni 30 secondi (Andrea 23/11: "ogni 15 è una mitragliatrice", prima 15 s)
+  const PASSO_CLASSICO = 2; // un sorteggio ogni minuto, mantenendo le chiavi del registro esistente
   const P = {
     VINCE_A: 0.25,      // pressione in più per ogni vittoria dell'attaccante
     NETTA: 0.1,         // in più se vince con il doppio dei punti
@@ -129,12 +130,67 @@
     const senza = sa || sd ? esito(0, 0) : con;
     return { ...con, base: { A, D }, extra: { A: xa.slice(0, Math.min(2, sa)), D: xd.slice(0, Math.min(2, sd)) }, inciso: !!(sa || sd) && senza.vince !== con.vince, senza: sa || sd ? senza.vince : undefined };
   }
+  // Un sorteggio per potenza sovrana, poi uno fra i suoi vicini e infine uno fra i confini disponibili.
+  // I patti valgono anche nel sorteggio. La mappa corrente include le conquiste ancora da registrare.
+  function risolviClassica({ turno, prev, k, mondo, effetti }) {
+    const presi = prev?.turno === turno ? { ...prev.presi } : {};
+    const riga = { k, turno, presi, press: {}, prossimi: [], usati: [] };
+    if (k % PASSO_CLASSICO !== 0) return { ...riga, vuoto: true };
+    const own = { ...mondo.mappa, ...presi }, potenze = mondo.classica.potenze;
+    const vietati = new Set(mondo.classica.patti || []);
+    const coppia = (a, d) => a < d ? a + "|" + d : d + "|" + a;
+    for (const g of effetti?.alleati || []) for (const a of g) for (const d of g) vietati.add(coppia(a, d));
+    const confini = new Map();
+    for (const [ta, vicini] of Object.entries(mondo.adj)) {
+      const a = own[ta];
+      if (a == null || !potenze[a]) continue;
+      for (const td of vicini) {
+        const d = own[td];
+        if (d == null || a === d || !potenze[d] || vietati.has(coppia(a, d))) continue;
+        let vic = confini.get(a);
+        if (!vic) { vic = new Map(); confini.set(a, vic); }
+        let fronti = vic.get(d);
+        if (!fronti) { fronti = []; vic.set(d, fronti); }
+        fronti.push([ta, td]);
+      }
+    }
+    if (!confini.size) return { ...riga, vuoto: true };
+    const R = rng(turno + "/sorteggio/" + k);
+    const scegli = (xs) => xs[Math.floor(R() * xs.length)];
+    const a = scegli([...confini.keys()].sort()), vicini = confini.get(a);
+    const d = scegli([...vicini.keys()].sort()), [ta, td] = scegli(vicini.get(d));
+    const A = Array.from({ length: 3 }, () => dado(R)).sort((x, y) => y - x);
+    const D = Array.from({ length: 3 }, () => dado(R)).sort((x, y) => y - x);
+    const fa = potenze[a], fd = potenze[d];
+    const coalizioni = mondo.classica.coalizioni || {};
+    const aiuto = (o, contro) => coalizioni[contro]?.includes(o) ? 1.08 : 1;
+    const forzaA = fa.ma * aiuto(a, d) * (effetti?.m?.[a] || 1);
+    const forzaD = fd.md * aiuto(d, a) * (effetti?.m?.[d] || 1);
+    const vantaggio = Math.max(-0.15, Math.min(0.15, (forzaA - forzaD) / (forzaA + forzaD)));
+    const ma = +(1 + vantaggio).toFixed(2), md = +(1 - vantaggio).toFixed(2);
+    const pa = A.reduce((n, x, i) => n + Math.max(0, x - D[i]), 0);
+    const pd = D.reduce((n, x, i) => n + Math.max(0, x - A[i]), 0);
+    const taP = +(pa * ma).toFixed(2), tdP = +(pd * md).toFixed(2);
+    const vince = taP > tdP ? "a" : tdP > taP ? "d" : null;
+    riga.scontro = { k: a + "|" + d, a, d, ta, td, na: fa.n, nd: fd.n, fa: fa.f, fd: fd.f, ma, md };
+    riga.tiro = { A, D, pa, pd, ta: taP, td: tdP, vince, extra: { A: [], D: [] }, diff: true };
+    if (!vince) return riga;
+    const contro = vince === "d", da = contro ? a : d, o = contro ? d : a, t = contro ? ta : td;
+    const terre = Object.keys(own).filter((id) => own[id] === da);
+    const resa = terre.length > 1 && potenze[da].stab <= 35 && Math.abs(pa - pd) >= 10 && R() < 0.02;
+    const ids = resa ? terre : [t];
+    for (const id of ids) presi[id] = o;
+    riga.sfondamento = { t, o, da, contro, ids, resa: resa || undefined, a: ta, d: td, tiro: riga.tiro, classica: true };
+    return riga;
+  }
+
   // prev = riga dello scontro k-1 (o null), voti = { chiaveFronte: n } arrivati prima dell'inizio di k,
   // sostegni = [{ n, k: chiaveFronte, lato: "a"|"d" }] in attesa (creati prima dell'inizio di k)
   // → riga { k, turno, f (chiave), t: [ta, td], tiro, esito, press (dopo), presi (del turno), sfondamento?, prossimi, usati }
   // effetti = { m: { impero: moltiplicatore } (missili/testate a segno dall'ultimo turno), alleati: [[imperi]] (coalizioni e
   //   patti appena nati) } — entrano subito negli scontri della diretta; il motore li registra al turno (Andrea 23/11, punto 5)
   function risolvi({ turno, F, prev, k, voti, sostegni, effetti, mondo }) {
+    if (mondo?.classica) return risolviClassica({ turno, prev, k, mondo, effetti });
     MONDO = mondo || null;
     const stesso = prev && prev.turno === turno;
     const press = {}, presi = stesso ? { ...(prev.presi || {}) } : {};
@@ -191,6 +247,22 @@
       for (const x of presi || []) {
         if (!x || st.owner[x.t] !== x.da || st.owner[x.t] == null) continue;
         if (!G.ownedBy(x.o).length) continue;
+        if (x.classica) {
+          const territori = (x.ids || [x.t]).filter((id) => st.owner[id] === x.da);
+          if (!territori.includes(x.t)) continue;
+          const cap = G.capital(x.da), v = x.tiro, n = G.name(x.da);
+          const f = { a: x.a, d: x.d, ao: x.contro ? x.da : x.o, do: x.contro ? x.o : x.da, locale: true, posta: { attacco: territori, difesa: territori } };
+          const i = G.apply(f, { winner: x.contro ? "d" : "a", apts: v.ta, dpts: v.td, A: v.A, D: v.D });
+          if (territori.includes(cap) && G.ownedBy(x.da).length) {
+            const rimasti = G.ownedBy(x.da), nuova = G.capital(x.da);
+            (st.exile ||= {})[x.da] ||= cap;
+            (st.seat ||= {})[x.da] = rimasti.includes(nuova) ? nuova : rimasti[0];
+          }
+          const testo = x.resa ? `${n} si arrende a ${G.name(x.o)}` : `Sfondamento: ${G.name(x.o)} prende ${G.origName(x.t)}`;
+          st.news.unshift({ r: st.round, at: st.total, text: testo, o: x.o, type: "war" });
+          fatti.push({ ...x, ids: i.taken, testo });
+          continue;
+        }
         const a = (G.adj[x.t] ? [...G.adj[x.t]] : []).find((y) => st.owner[y] === x.o);
         if (!a) continue;
         const f = { a, d: x.t, ao: x.o, do: x.da, locale: true, posta: { attacco: [x.t], difesa: [] }, why: "Sfondamento al fronte" };
@@ -216,7 +288,7 @@
     const fr = (key) => { const x = F.find((y) => y.k === key); return x ? { k: x.k, a: x.a, d: x.d, na: x.na, nd: x.nd, fa: x.fa, fd: x.fd, c: x.c, p: riga.press[x.k] || 0, guerra: x.guerra } : null; };
     return {
       k: riga.k, at: inizio(riga.k), vuoto: riga.vuoto || undefined,
-      f: f ? { ...fr(f.k), ma: f.ma, md: f.md, why: f.why, ta: riga.a, td: riga.d } : null,
+      f: riga.scontro || (f ? { ...fr(f.k), ma: f.ma, md: f.md, why: f.why, ta: riga.a, td: riga.d } : null),
       tiro: riga.tiro, eff: riga.eff, voto: riga.voto, sfondamento: riga.sfondamento, p: f ? riga.press[f.k] : undefined,
       prossimi: (riga.prossimi || []).map(fr).filter(Boolean),
       presi: riga.presi,
@@ -226,11 +298,23 @@
   // confinanti di ogni territorio e capitali: li pubblica il turno (ultimo.json → mondo) per ricalcolare il confine in diretta
   function mondoDiretta(G) {
     const adj = {}, cap = {};
-    for (const t in G.adj) adj[t] = [...G.adj[t]].filter((x) => G.isLand(t, x) || true);
+    for (const t in G.adj) adj[t] = [...G.adj[t]];
     for (const o of new Set(Object.values(G.state.owner))) cap[o] = G.capital(o);
     return { adj, cap };
   }
-  const api = { SLOT, P, slotDi, inizio, fronti, risolvi, applicaSfondamenti, mondoDiretta, pubblica, rng, km };
+  function mondoClassico(G) {
+    const potenze = {}, patti = [];
+    const coalizioni = Object.fromEntries(Object.entries(G.state.coal || {}).map(([o, c]) => [o, c.m || []]));
+    const owners = G.owners().sort();
+    for (const [i, o] of owners.entries()) {
+      const prontezza = 1 - (G.fronts?.(o) || 0);
+      potenze[o] = { n: G.name(o), f: G.founder(o), ma: G.multiplier(o, "a") * prontezza, md: G.multiplier(o, "d") * prontezza, stab: G.state.pol?.[o]?.stab ?? 65 };
+      const alleati = new Set(G.alleatiDifesa?.(o) || []);
+      for (let j = i + 1; j < owners.length; j++) if (alleati.has(owners[j]) || G.blocks(o, owners[j])) patti.push(o + "|" + owners[j]);
+    }
+    return { ...mondoDiretta(G), classica: { potenze, patti, coalizioni } };
+  }
+  const api = { mondoClassico, PASSO_CLASSICO, SLOT, P, slotDi, inizio, fronti, risolvi, applicaSfondamenti, mondoDiretta, pubblica, rng, km };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.GD_DIRETTA = api;
 })(typeof window !== "undefined" ? window : this);

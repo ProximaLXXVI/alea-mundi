@@ -516,6 +516,8 @@
   rule(`Portacontainer incagliata: rotta (.+) bloccata`, (m) => `Container ship aground: route ${route(m[1])} blocked`);
   rule("su questo lato del fronte ci sono già (\\d+) sostegni in attesa", (m) => "This side already has " + m[1] + " pending support actions");
   rule("da (\\d+) a (\\d+) paesi invitati, diversi da chi propone", (m) => "Invite " + m[1] + " to " + m[2] + " countries other than the proposer");
+  rule("Sfondamento: (.+) prende (.+)", (m) => P(m[1]) + " takes " + P(m[2]));
+  rule("(.+) si arrende a (.+)", (m) => P(m[1]) + " surrenders to " + P(m[2]));
   // casus belli "Motivo: valore"
   rule(`Scontro ideologico: (\\w+) contro (\\w+)`, (m) => `Ideological clash: ${ideo(m[1])} versus ${ideo(m[2])}`);
   rule(`Intervento contro il regime (\\w+): (.+)`, (m) => `Intervention against the ${IDEO1[m[1]] || m[1]} regime: ${list(m[2])}`);
