@@ -57,6 +57,13 @@ for (const f of src.features) {
   };
   if (!dep && (!sovHome[p.SOV_A3] || sovHome[p.SOV_A3].pop < p.POP_EST)) sovHome[p.SOV_A3] = { id: p.ADM0_A3, pop: p.POP_EST };
 }
+// enclavi escluse che lascerebbero un buco senza padrone: tornano al paese che le circonda
+// (Andrea 24/11: il cosmodromo di Baikonur era un punto vuoto in mezzo al Kazakistan)
+const DENTRO = { KAB: "KAZ" };
+for (const f of src.features) {
+  const ospite = countries[DENTRO[f.properties.ADM0_A3]];
+  if (ospite) ospite.polys = pc.union(ospite.polys, polysOf(f.geometry));
+}
 for (const c of Object.values(countries)) {
   const home = sovHome[c.props.sovA3];
   c.props.parent = c.props.cat === "dep" && home && home.id !== c.id ? home.id : null;

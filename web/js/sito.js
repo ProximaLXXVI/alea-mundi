@@ -374,7 +374,10 @@
     $("#newsK").textContent = e.kk || L("Ultim'ora · ", "Breaking · ") + (K[e.type] || L("Notizia", "News"));
     $("#newsT").textContent = e.tx || T(e.text);
     const espliciti = Array.isArray(e.ids) ? e.ids.filter((id) => META[id]) : [];
-    const ids = espliciti.length ? espliciti : e.o != null ? G.ownedBy(e.o) : [];
+    // attentato sventato (Andrea 24/11): evidenziare partenza e arrivo del volo in oro sembrava una conquista. Ora solo la
+    // destinazione dove il presidente atterra illeso, in azzurro come le notizie di protezione
+    const sventato = e.abbattuto && !e.abbattuto.ok && META[e.abbattuto.a];
+    const ids = sventato ? [e.abbattuto.a] : espliciti.length ? espliciti : e.o != null ? G.ownedBy(e.o) : [];
     if (inDiretta() && !e.kk) {
       const id = "notizia:" + JSON.stringify([ep?.id, G.state.round, e.type, e.o, ids, e.text || e.tx]);
       window.GD_ADESSO?.registraNotizia(id, K[e.type] || L("Notizia", "News"), $("#newsT").textContent, ids);
@@ -382,7 +385,7 @@
     const ph = window.innerWidth < 760;
     const z = ids.length ? fuoco(ids, REDUCE ? 0 : 800 / speed, { top: ph ? 230 : 190, bottom: ph ? 90 : 110, maxZoom: 10 }) : Promise.resolve();
     const n = $("#news"); n.classList.remove("hidden"); n.style.animation = "none"; void n.offsetWidth; n.style.animation = "";
-    const col = e.type === "mio" || e.type === "viewer" || e.type === "reazione" || e.type === "difesa" || e.type === "end" ? "#ffd36b" : ["attacco", "nucleare", "attentato", "plan", "coal", "crisis", "crisi", "epidemia", "war", "breach", "civil", "unrest", "blockade", "hijack", "sabotage", "embargo", "tradeclose"].includes(e.type) ? "#ff6b6b" : ["ally", "peace", "truce", "trade"].includes(e.type) ? "#7fc8ff" : "#ffd36b";
+    const col = sventato ? "#7fc8ff" : e.type === "mio" || e.type === "viewer" || e.type === "reazione" || e.type === "difesa" || e.type === "end" ? "#ffd36b" : ["attacco", "nucleare", "attentato", "plan", "coal", "crisis", "crisi", "epidemia", "war", "breach", "civil", "unrest", "blockade", "hijack", "sabotage", "embargo", "tradeclose"].includes(e.type) ? "#ff6b6b" : ["ally", "peace", "truce", "trade"].includes(e.type) ? "#7fc8ff" : "#ffd36b";
     const pulisci = window.GD_GLOBO?.on ? window.GD_GLOBO.evidenziaNotizia?.(ids, col) : null;
     try {
       await z;
