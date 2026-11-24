@@ -21,10 +21,11 @@
   const nameIt = G.name.bind(G), origIt = G.origName.bind(G);
   if (EN) { G.name = (o) => EN.nome(nameIt(o)); G.origName = (id) => EN.nome(origIt(id)); } // anche mappa e pannelli
   const NP = (o) => (EN ? EN.P(nameIt(o)) : G.name(o)); // nome dentro una frase ("the Federal Republic of…")
-  // governo in esilio (Andrea 14/11): chi ha perso la capitale si chiama "… in esilio" sulla mappa, nei pannelli e nelle schede
   // (solo nell'interfaccia: il motore e le notizie usano il nome vero)
-  const inEsilio = (o) => !!(G.state && G.state.exile && G.state.exile[o] && G.state.seat && G.state.seat[o]);
-  const NM = (o) => (inEsilio(o) ? G.name(o) + L(" in esilio", " in exile") : G.name(o));
+  const sedeTrasferita = (o) => {
+    const st = G.state, sede = st?.seat?.[o], capitale = st?.exile?.[o];
+    return sede && capitale && st.owner[sede] === o && st.owner[capitale] !== o;
+  };
   const LOC = L("it-IT", "en-GB");
 
   // ---------- utilità ----------
@@ -114,10 +115,10 @@
     const max = rows.length ? rows[0].count : 1;
     rows.forEach((r, i) => {
       const li = el("li");
-      li.append(el("span", "n", String(i + 1)), flagImg(r.o), el("span", "nm", NM(r.o)), el("span", "v", String(r.count)));
+      li.append(el("span", "n", String(i + 1)), flagImg(r.o), el("span", "nm", G.name(r.o)), el("span", "v", String(r.count)));
       const bar = el("div", "bar"), fill = el("i"); fill.style.width = Math.round((r.count / max) * 100) + "%"; fill.style.background = colorOf(r.o); bar.append(fill);
       li.append(el("span"), el("span"), bar);
-      li.title = `${NM(r.o)} · ${terr(r.count)} · ${fmtPop(r.pop)} ${L("abitanti", "inhabitants")}`;
+      li.title = `${G.name(r.o)} · ${terr(r.count)} · ${fmtPop(r.pop)} ${L("abitanti", "inhabitants")}`;
       top.append(li);
     });
     $("#nImp").textContent = G.owners().length + L(" in gioco", " in play");
@@ -136,8 +137,8 @@
     now.replaceChildren(); top.replaceChildren();
     for (const r of G.ranking("count").slice(0, 8)) {
       const l = lead[r.o], li = el("li"), box = el("div"), nm = el("div", "nm"), sub = el("div", "sub");
-      if (l) { nm.append(B(l.n), " · "); const c = el("span", l.c, carTxt(l.c, l.g)); sub.append(NM(r.o) + " · " + L("dal ", "since ") + anno(l.since)); nm.append(c); if (l.plan) sub.append(" · ", el("span", "conq", L(`vuole dominare ${PIANO[l.plan.k][0]}`, `wants to dominate ${PIANO[l.plan.k][1]}`))); }
-      else { nm.append(B(NM(r.o))); sub.append(L("leader non ancora noto", "leader not yet known")); }
+      if (l) { nm.append(B(l.n), " · "); const c = el("span", l.c, carTxt(l.c, l.g)); sub.append(G.name(r.o) + " · " + L("dal ", "since ") + anno(l.since)); nm.append(c); if (l.plan) sub.append(" · ", el("span", "conq", L(`vuole dominare ${PIANO[l.plan.k][0]}`, `wants to dominate ${PIANO[l.plan.k][1]}`))); }
+      else { nm.append(B(G.name(r.o))); sub.append(L("leader non ancora noto", "leader not yet known")); }
       box.append(nm, sub); li.append(flagImg(r.o), box); now.append(li);
     }
     const best = G.leadTop ? G.leadTop(8) : [];
@@ -278,7 +279,7 @@
     const t = G.totals(o);
     const forza = el("div", "st");
     forza.append(L("Forza militare ", "Military strength "), B("×" + fmtN(mult)), allies ? L(` (con ${allies} alleat${allies > 1 ? "i" : "o"})`, ` (with ${allies} all${allies > 1 ? "ies" : "y"})`) : "");
-    c.replaceChildren(flagImg(o), el("div", "role", atk ? L("Attaccante", "Attacker") : L("Difensore", "Defender")), el("div", "nm", NM(o)),
+    c.replaceChildren(flagImg(o), el("div", "role", atk ? L("Attaccante", "Attacker") : L("Difensore", "Defender")), el("div", "nm", G.name(o)),
       el("div", "st", `${govName(o)} · ${terr(t.count)} · ${fmtPop(t.pop)} ${L("ab.", "pop.")}`), forza);
     // fattori che spostano la forza: commercio, blocchi, embarghi, fortuna e sventura
     const fx = [], tr = G.ecoMod ? G.ecoMod(o) : 1;
@@ -371,38 +372,48 @@
     const K = EN ? KEN : KIT;
     $("#newsK").textContent = e.kk || L("Ultim'ora · ", "Breaking · ") + (K[e.type] || L("Notizia", "News"));
     $("#newsT").textContent = e.tx || T(e.text);
-    const ids = e.ids || (e.o != null ? G.ownedBy(e.o) : []);
+    const espliciti = Array.isArray(e.ids) ? e.ids.filter((id) => META[id]) : [];
+    const ids = espliciti.length ? espliciti : e.o != null ? G.ownedBy(e.o) : [];
+    if (inDiretta() && !e.kk) {
+      const id = "notizia:" + JSON.stringify([ep?.id, G.state.round, e.type, e.o, ids, e.text || e.tx]);
+      window.GD_ADESSO?.registraNotizia(id, K[e.type] || L("Notizia", "News"), $("#newsT").textContent, ids);
+    }
     const ph = window.innerWidth < 760;
     const z = ids.length ? fuoco(ids, REDUCE ? 0 : 800 / speed, { top: ph ? 230 : 190, bottom: ph ? 90 : 110, maxZoom: 10 }) : Promise.resolve();
     const n = $("#news"); n.classList.remove("hidden"); n.style.animation = "none"; void n.offsetWidth; n.style.animation = "";
-    await z;
-    if (e.kk && giroStop) { n.classList.add("hidden"); return; } // giro delle novità saltato mentre il globo si spostava
     const col = e.type === "mio" || e.type === "viewer" || e.type === "reazione" || e.type === "difesa" || e.type === "end" ? "#ffd36b" : ["attacco", "nucleare", "attentato", "plan", "coal", "crisis", "crisi", "epidemia", "war", "breach", "civil", "unrest", "blockade", "hijack", "sabotage", "embargo", "tradeclose"].includes(e.type) ? "#ff6b6b" : ["ally", "peace", "truce", "trade"].includes(e.type) ? "#7fc8ff" : "#ffd36b";
-    M.flash(ids, col, 2200 / speed);
-    // missili e testate (Andrea 22/11: "molto più veri"): volo dal paese che lancia, impatto o intercettazione in volo;
-    // la testata finisce col fungo atomico. Episodi vecchi senza "lancio": impatto da fuori campo, fungo subito
-    const la = e.lancio && typeof e.lancio === "object" ? e.lancio : null;
-    if (window.GD_FX && ids[0]) {
-      if (la && (la.k === "missile" || la.k === "nucleare")) window.GD_FX.lancio(typeof la.da === "string" ? la.da : null, ids[0], la.k, !!la.ok);
-      else if (e.type === "attacco") window.GD_FX.lancio(null, ids[0], "missile", true);
-      else if (e.type === "nucleare") window.GD_FX.nucleare(ids[0]);
-      // attentato all'aereo presidenziale (23/11): esplosione in volo sulla rotta
-      if (e.abbattuto && typeof e.abbattuto.a === "string") window.GD_FX.lancio(null, e.abbattuto.a, "missile", false);
+    const pulisci = window.GD_GLOBO?.on ? window.GD_GLOBO.evidenziaNotizia?.(ids, col) : null;
+    try {
+      await z;
+      if (e.kk && giroStop) return;
+      if (!pulisci) M.flash(ids, col, 2200 / speed);
+      // missili e testate (Andrea 22/11: "molto più veri"): volo dal paese che lancia, impatto o intercettazione in volo;
+      // la testata finisce col fungo atomico. Episodi vecchi senza "lancio": impatto da fuori campo, fungo subito
+      const la = e.lancio && typeof e.lancio === "object" ? e.lancio : null;
+      if (window.GD_FX && ids[0]) {
+        if (la && (la.k === "missile" || la.k === "nucleare")) window.GD_FX.lancio(typeof la.da === "string" ? la.da : null, ids[0], la.k, !!la.ok);
+        else if (e.type === "attacco") window.GD_FX.lancio(null, ids[0], "missile", true);
+        else if (e.type === "nucleare") window.GD_FX.nucleare(ids[0]);
+        // attentato all'aereo presidenziale (23/11): esplosione in volo sulla rotta
+        if (e.abbattuto && typeof e.abbattuto.a === "string") window.GD_FX.lancio(null, e.abbattuto.a, "missile", false);
+      }
+      for (const r of e.routes || (e.route ? [e.route] : [])) if (window.GD_ROTTE) window.GD_ROTTE.hot(r, col);
+      const ms = readMs($("#newsT").textContent);
+      const h = $("#newsH"); h.replaceChildren(el("span", null, TOUCH ? L("tocca per continuare", "tap to continue") : L("Invio per continuare", "Enter to continue")), el("i"));
+      if (e.salta) { const b = el("button", "nsalta", L("Salta", "Skip")); b.type = "button"; b.onclick = (ev) => { ev.stopPropagation(); giroStop = true; if (newsNext) newsNext(); }; h.append(b); }
+      h.style.setProperty("--nd", ms / speed / 1000 + "s");
+      h.lastChild.style.animationPlayState = paused ? "paused" : "running";
+      await Promise.race([W(ms), new Promise((res) => { newsNext = res; n.onclick = res; })]);
+    } finally {
+      newsNext = null; n.onclick = null;
+      pulisci?.();
+      n.classList.add("hidden");
     }
-    for (const r of e.routes || (e.route ? [e.route] : [])) if (window.GD_ROTTE) window.GD_ROTTE.hot(r, col);
-    const ms = readMs($("#newsT").textContent);
-    const h = $("#newsH"); h.replaceChildren(el("span", null, TOUCH ? L("tocca per continuare", "tap to continue") : L("Invio per continuare", "Enter to continue")), el("i"));
-    if (e.salta) { const b = el("button", "nsalta", L("Salta", "Skip")); b.type = "button"; b.onclick = (ev) => { ev.stopPropagation(); giroStop = true; if (newsNext) newsNext(); }; h.append(b); }
-    h.style.setProperty("--nd", ms / speed / 1000 + "s");
-    h.lastChild.style.animationPlayState = paused ? "paused" : "running";
-    await Promise.race([W(ms), new Promise((res) => { newsNext = res; n.onclick = res; })]);
-    newsNext = null; n.onclick = null;
-    n.classList.add("hidden");
   }
 
   // in diretta la telecamera va sull'evento solo se non stai esplorando tu (scheda aperta o mappa toccata da poco)
   let toccata = 0;
-  for (const t of ["pointerdown", "wheel", "touchstart"]) addEventListener(t, (e) => { if (e.target && e.target.closest && e.target.closest("#map")) toccata = Date.now(); }, { passive: true, capture: true });
+  for (const t of ["pointerdown", "wheel", "touchstart"]) addEventListener(t, (e) => { if (e.target && e.target.closest && e.target.closest("#map, #globo")) toccata = Date.now(); }, { passive: true, capture: true });
   function fuoco(ids, ms, opt) {
     if (inDiretta() && (schedaO != null || Date.now() - toccata < 12000)) return Promise.resolve();
     return M.focus(ids, ms, opt);
@@ -927,7 +938,10 @@
       if (e.target.closest && e.target.closest("button") && (e.key === " " || e.key === "Enter")) return;
       if (e.target.closest && e.target.closest("input, textarea, select")) return; // si sta scrivendo (nome, PIN, ricerca)
       if (!ep) return;
-      if (!$("#intro").classList.contains("hidden")) { if (e.key === " " || e.key === "Enter") { e.preventDefault(); $("#bMap").click(); } return; }
+      if (!$("#intro").classList.contains("hidden")) {
+        if ((e.key === " " || e.key === "Enter") && !e.target.closest?.("button, a, summary")) { e.preventDefault(); $("#bMap").click(); }
+        return;
+      }
       if (!$("#mioBox").classList.contains("hidden")) { if (e.key === "Escape") $("#mioBox").classList.add("hidden"); return; }
       if (!$("#roundCard").classList.contains("hidden") || !$("#freeBox").classList.contains("hidden") || !$("#bollettino").classList.contains("hidden")) return;
       if (newsNext && (e.key === "Enter" || e.key === "ArrowRight")) { e.preventDefault(); newsNext(); return; }
@@ -1079,7 +1093,7 @@
   // sfondamento). Mentre girano si vota il fronte dello scontro dopo (anche dall'altra parte del mondo) e si può sostenere
   // l'attacco o la difesa: il sostegno entra nel prossimo scontro di quel fronte. Le battaglie decisive del turno
   // (momenti di battito) hanno la precedenza: se una è in onda lo scontro veloce si applica in silenzio.
-  const LP = { dati: null, off: 0, giocato: -1, kRich: -1, t: 0, busy: false, suono: true };
+  const LP = { dati: null, off: 0, giocato: -1, inOnda: null, kRich: -1, t: 0, busy: false, suono: true };
   try { LP.suono = localStorage.getItem("alea.suono") !== "0"; } catch (e) { /* niente */ }
   const zz = (ms) => new Promise((r) => setTimeout(r, ms)); // la diretta non si mette in pausa (W segue Pausa e velocità)
   const oraS = () => Date.now() + LP.off;
@@ -1090,26 +1104,43 @@
     const t0 = Date.now();
     let r = null;
     try { const x = await fetch("api/diretta" + (id ? "?id=" + id : ""), { cache: "no-store", credentials: "omit" }); r = x.ok ? await x.json() : null; } catch (e) { r = null; }
-    if (!r || !r.slot) return null;
+    if (!r || !r.slot || (LP.dati && r.ora < LP.dati.ora)) return null;
     LP.off = r.ora - (t0 + Date.now()) / 2; // orologio del server (niente orologio del telefono sbagliato)
     LP.dati = r; LP.t = Date.now();
-    lampoPresi(false);
+    lampoPresi();
     lampoVoto();
     return r;
   }
   // sfondamenti del turno già avvenuti: sulla mappa per tutti (quelli non ancora andati in onda li mostra playLampo)
   const terrePrese = (s) => s ? (s.ids || [s.t]) : [];
-  function lampoPresi(anche) {
-    const r = LP.dati;
-    if (!r || !ep || r.turno !== ep.id || !r.presi) return false;
-    const inAttesa = new Set((r.scontri || []).filter((s) => s.k > LP.giocato && s.sfondamento).flatMap((s) => terrePrese(s.sfondamento)));
-    let cambiato = false;
-    for (const t in r.presi) {
-      if (!anche && inAttesa.has(t)) continue;
-      if (G.state.owner[t] != null && G.state.owner[t] !== r.presi[t]) { G.state.owner[t] = r.presi[t]; cambiato = true; }
+  function lampoProprieta(entrate, classica) {
+    const st = G.state, cambi = entrate.filter(([t, o]) => st.owner[t] != null && st.owner[t] !== o);
+    const capitali = new Map();
+    if (classica) for (const [t] of cambi) {
+      const o = st.owner[t];
+      if (!capitali.has(o)) capitali.set(o, G.capital(o));
     }
-    if (cambiato) mondoAggiornato();
-    return cambiato;
+    for (const [t, o] of cambi) {
+      st.owner[t] = o;
+      if (classica && st.exile?.[o] === t) {
+        delete st.exile[o];
+        if (st.seat) delete st.seat[o];
+      }
+    }
+    if (classica) for (const [o, capitale] of capitali) {
+      if (capitale && st.owner[capitale] !== o) G.trasferisciSede(o, capitale);
+    }
+    return cambi.length > 0;
+  }
+  function lampoPresi() {
+    const r = LP.dati;
+    if (libera || !r || !ep || r.turno !== ep.id || !r.presi) return;
+    const corrente = Math.floor(oraS() / lpSlot());
+    const inAttesa = new Set((r.scontri || [])
+      .filter((s) => s.k > LP.giocato && (s.k >= corrente || s.k === LP.inOnda))
+      .flatMap((s) => terrePrese(s.sfondamento)));
+    const cambi = Object.entries(r.presi).filter(([t]) => !inAttesa.has(t));
+    if (lampoProprieta(cambi, r.classica)) mondoAggiornato();
   }
   // suono breve: dadi che rotolano e colpo secco quando si fermano (Web Audio, niente file)
   let AC = null;
@@ -1158,11 +1189,6 @@
     contenuto.classList.add("lampo-contenuto");
     return b;
   }
-
-  const pannelloBattaglia = $("#fight");
-  new ResizeObserver(() => {
-    document.body.style.setProperty("--altezza-battaglia", `${pannelloBattaglia.offsetHeight}px`);
-  }).observe(pannelloBattaglia);
 
   function lampoVoto() {
     const box = $("#frontiLive"), r = LP.dati;
@@ -1226,18 +1252,24 @@
   function lampoSilenzio(s) {
     if (!s || s.vuoto || !s.f) return;
     if (s.sfondamento && LP.dati?.turno === ep.id) {
-      for (const t of terrePrese(s.sfondamento)) if (G.state.owner[t] != null) G.state.owner[t] = s.sfondamento.o;
-      mondoAggiornato();
+      if (lampoProprieta(terrePrese(s.sfondamento).map((t) => [t, s.sfondamento.o]), s.tiro.diff)) mondoAggiornato();
     }
     const [h, t] = lampoTesto(s);
-    if (s.sfondamento) feed(G.state.round, [B(cap(s.f.na)), SPADE(), B(cap(s.f.nd)), ` · ${h}: ${t}`], "ev");
+    if (s.sfondamento || s.tiro?.diff) feed(G.state.round, [B(cap(s.f.na)), SPADE(), B(cap(s.f.nd)), ` · ${h}: ${t}`], s.sfondamento ? "ev" : undefined);
   }
   async function playLampo(k) {
     const S = lpSlot(), t0 = k * S;
-    let s = LP.dati && (LP.dati.scontri || []).find((x) => x.k === k);
+    let s = LP.dati?.turno === ep.id && LP.dati.scontri?.find((x) => x.k === k);
     // il fronte è già noto (proposto e votato durante lo scontro prima): si inquadra e i dadi partono subito
     const fr = $("#fight");
     LP.busy = true;
+    for (let i = 0; !s && i < 10; i++) {
+      await lampoCarica();
+      s = LP.dati?.turno === ep.id && LP.dati.scontri?.find((x) => x.k === k);
+      if (!s) await zz(250);
+    }
+    if (libera || !s || s.vuoto || !s.f) { if (s) LP.giocato = k; return; }
+
     stage(1, true); fr.classList.remove("hidden"); fr.classList.add("lampo");
     $("#cardA").className = "card atk"; $("#cardD").className = "card def";
     $("#vHead").textContent = ""; $("#vSub").textContent = ""; tally(null, false); $("#duels").replaceChildren(); $("#why").replaceChildren(); $("#cardA").replaceChildren(); $("#cardD").replaceChildren();
@@ -1250,27 +1282,40 @@
       for (const ms of [60, 60, 65, 70, 80, 90, 105, 120, 140, 165, 195, 230, 270]) { duelRows({ A: [1, 1, 1], D: [1, 1, 1], res: [], val: [] }, 0, true); await zz(ms); }
       suono("giro");
     };
-    for (let i = 0; !s && i < 10; i++) { await lampoCarica(); s = LP.dati && (LP.dati.scontri || []).find((x) => x.k === k); if (!s) await zz(250); }
-    if (!s || s.vuoto || !s.f) { LP.busy = false; fr.classList.add("hidden"); fr.classList.remove("lampo"); return; }
-    const f = s.f;
+    const f = s.f, classica = s.tiro.diff === true;
+    const carteA = $("#cardA"), carteD = $("#cardD");
+    if (classica) {
+      $("#stage").textContent = L("Sorteggio · attaccante", "Draw · attacker");
+      carteD.hidden = true;
+      carteA.append(flagImg(f.a), el("div", "role", L("Attaccante", "Attacker")), el("div", "nm", nomeT(f.ta)));
+      const spegni = window.GD_GLOBO?.on ? window.GD_GLOBO.evidenziaNotizia([f.ta], "#ffd36b") : null;
+      fuoco([f.ta], REDUCE ? 0 : 700, { top: 100, bottom: Math.max(110, fr.offsetHeight + 25), maxZoom: 7 });
+      say(L(`Attacca ${nomeT(f.ta)}`, `Attacking territory: ${nomeT(f.ta)}`));
+      try { await zz(5000); } finally { spegni?.(); carteD.hidden = false; }
+      if (libera) return;
+      $("#stage").textContent = L("Sorteggio · difensore", "Draw · defender");
+    }
     fightOther = { a: f.a, d: f.d };
-    const classica = s.tiro.diff === true;
-    if (classica) $("#stage").textContent = L("Sorteggio · attaccante", "Draw · attacker");
     card("#cardA", f.a, true, f.ma, 0);
-    if (classica && !REDUCE) await zz(650);
     card("#cardD", f.d, false, f.md, 0);
-    if (classica) $("#stage").textContent = L("Sorteggio · vicino", "Draw · neighbour");
     const motivo = classica ? [B(L("In gioco", "At stake")), `${nomeT(f.ta)} · ${nomeT(f.td)}`] : f.why ? [B(L("Fronte", "Front")), T(f.why)] : [B(L("Fronte", "Front"))];
     const fronte = el("div", "fr"); fronte.append(`${nomeT(f.ta)} → ${nomeT(f.td)}`, s.voto ? el("small", null, L(" · scelto dagli spettatori", " · chosen by viewers")) : "");
     $("#why").replaceChildren(...motivo, fronte);
     M.setFight({ a: f.ta, d: f.td });
-    if (window.GD_FX) window.GD_FX.inizio(f.ta, f.td, { vinceA: s.tiro.vince === "a" });
-    fuoco([f.ta, f.td], REDUCE ? 0 : 600, { top: 100, bottom: Math.max(110, fr.offsetHeight + 25), maxZoom: 9 });
+    const puntiFronte = window.GD_FX?.puntiConfine(f.ta, f.td).filter(Boolean);
+    if (puntiFronte?.length === 2 && window.GD_GLOBO?.on && schedaO == null && Date.now() - toccata >= 12000) {
+      window.GD_GLOBO.versoCoordinate(puntiFronte, REDUCE ? 1 : 600);
+    } else {
+      fuoco([f.ta, f.td], REDUCE ? 0 : 600, { top: 100, bottom: Math.max(110, fr.offsetHeight + 25), maxZoom: 9 });
+    }
+    if (classica && !REDUCE) await zz(650);
+    window.GD_FX?.inizio(f.ta, f.td, { vinceA: classica || !s.tiro.vince ? null : s.tiro.vince === "a" });
     lampoVoto();
     say(L(`${cap(f.na)} attacca ${f.nd}`, `${cap(f.na)} attacks ${f.nd}`));
     await zz(REDUCE ? 0 : 2200); // dichiarazione: carte, motivo, fronte, artiglieria e mezzi sul globo
     stage(2); $("#stage").textContent = L("Battaglia", "Battle");
     await gira();
+    if (libera) return;
     // i dadi si fermano insieme: vincitore, punteggio ed effetto nello stesso momento
     const l = lancioLampo(s);
     suono("fermo");
@@ -1278,12 +1323,14 @@
     const terre = terrePrese(s.sfondamento);
     const rects = terre.length ? M.snapshot([f.ta, f.td, ...terre]) : null;
     if (terre.length && LP.dati?.turno === ep.id) {
-      const prev = {};
-      for (const t of terre) if (G.state.owner[t] != null) { prev[t] = G.state.owner[t]; G.state.owner[t] = s.sfondamento.o; }
-      G.buildAdj(); M.rebuild();
-      M.conquestFrom(terre, prev, rects, 900);
+      const prev = Object.fromEntries(terre.map((t) => [t, G.state.owner[t]]));
+      if (lampoProprieta(terre.map((t) => [t, s.sfondamento.o]), classica)) {
+        G.buildAdj(); M.rebuild();
+        M.conquestFrom(terre, prev, rects, 900);
+      }
     }
-    if (window.GD_FX) window.GD_FX.esito({ taken: terre, vinto: s.tiro.vince === "a", elim: null });
+    LP.giocato = k;
+    if (window.GD_FX) window.GD_FX.esito({ taken: terre, vinto: s.tiro.vince ? s.tiro.vince === "a" : null, elim: null });
     if (s.tiro.vince) { $("#cardA").classList.add(s.tiro.vince === "a" ? "win" : "lose"); $("#cardD").classList.add(s.tiro.vince === "a" ? "lose" : "win"); }
     const [vh, vs] = lampoTesto(s);
     $("#vHead").textContent = vh; $("#vSub").textContent = vs;
@@ -1310,17 +1357,12 @@
     }
     say(`${vh}. ${vs}`);
     stage(3, true);
-    if (s.sfondamento || s.tiro.vince) feed(G.state.round, [B(cap(f.na)), SPADE(), B(cap(f.nd)), ` · ${vh} · ${L("dadi", "dice")} ${s.tiro.A.join(" ")} / ${s.tiro.D.join(" ")}`], s.sfondamento ? "ev" : undefined);
+    if (s.sfondamento || s.tiro.vince || classica) feed(G.state.round, [B(cap(f.na)), SPADE(), B(cap(f.nd)), ` · ${vh} · ${L("dadi", "dice")} ${s.tiro.A.join(" ")} / ${s.tiro.D.join(" ")}`], s.sfondamento ? "ev" : undefined);
     updateBoard();
     // il risultato resta leggibile; poi il globo torna libero fino allo scontro dopo
-    const fineVis = t0 + (classica ? 15000 : S - 6000);
-    while (oraS() < fineVis) { await zz(500); lampoVoto(); }
+    const fineVis = classica ? Math.max(t0 + 15000, oraS() + 4500) : t0 + S - 6000;
+    while (!libera && oraS() < fineVis) { await zz(500); lampoVoto(); }
     supporto?.remove();
-    fr.classList.add("hidden"); fr.classList.remove("lampo");
-    $("#frontiLive").hidden = true;
-    M.setFight(null);
-    if (window.GD_FX) window.GD_FX.stop();
-    LP.busy = false;
   }
   // ---------- corsa alla vittoria (Andrea 23/11: "chi si sta avvicinando, cosa gli manca, dove intervenire") ----------
   // Regola del motore (js/potenze.js, corsaVittoria): maggioranza in REG_N macroregioni tenuta per REG_T turni.
@@ -1384,7 +1426,7 @@
     const S = lpSlot(), now = oraS(), k = Math.floor(now / S);
     if (k !== LP.kRich && now - k * S > 120) { LP.kRich = k; if (!(LP.busy)) lampoCarica(); }
     else if (Date.now() - LP.t > 5000 && !LP.busy) lampoCarica();
-    if (!LP.dati || LP.busy || k <= LP.giocato) return;
+    if (!LP.dati || LP.dati.turno !== ep.id || LP.busy || k <= LP.giocato) return;
     if (LP.dati.classica && k % ((LP.dati.ritmo || S) / S)) return;
     const tardi = now - k * S > 6000;
     if (dir.occ || playing || !guardando() || tardi) {
@@ -1393,9 +1435,21 @@
       if (s) { lampoSilenzio(s); LP.giocato = k; }
       return;
     }
-    LP.giocato = k;
-    dir.occ = true;
-    playLampo(k).catch((e) => console.error(e)).finally(() => { dir.occ = false; LP.busy = false; });
+    const diretta = dir;
+    diretta.occ = true;
+    LP.inOnda = k;
+    playLampo(k).catch((e) => {
+      console.error(e);
+      const s = LP.dati?.turno === ep.id && LP.dati.scontri?.find((x) => x.k === k);
+      if (!libera && s && k > LP.giocato) { lampoSilenzio(s); LP.giocato = k; }
+    }).finally(() => {
+      diretta.occ = false; LP.busy = false; LP.inOnda = null;
+      $("#fight").classList.add("hidden");
+      $("#fight").classList.remove("lampo");
+      $("#frontiLive").hidden = true;
+      M.setFight(null);
+      window.GD_FX?.stop();
+    });
   }
   // data del mondo (Andrea 17/11): l'anno è quello del motore, il mese scorre con la mezz'ora
   const MESI = L(["Gennaio", "Febbraio", "Marzo", "Aprile", "Maggio", "Giugno", "Luglio", "Agosto", "Settembre", "Ottobre", "Novembre", "Dicembre"], ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]);
@@ -1430,10 +1484,9 @@
     if (busy) tipT = setTimeout(() => tip.classList.add("hidden"), 4500);
     const t = G.totals(o);
     const tr = G.tradeOf ? G.tradeOf(o) : 0;
-    tip.replaceChildren(flagImg(o), el("div", "nm", NM(o)), el("div", "st", `${terr(t.count)} · ${fmtPop(t.pop)} · ${govName(o)}`));
+    tip.replaceChildren(flagImg(o), el("div", "nm", G.name(o)), el("div", "st", `${terr(t.count)} · ${fmtPop(t.pop)} · ${govName(o)}`));
     const ld = leaderLine(o);
     if (ld) tip.append(el("div", "st", ld));
-    if (inEsilio(o)) { const sd = G.state.seat[o], cp = G.state.exile[o]; tip.append(el("div", "st", L(`Governo in esilio ${G.prep("in", G.origName(sd))} · capitale occupata: ${G.origName(cp)}`, `Government in exile in ${G.origName(sd)} · capital occupied: ${G.origName(cp)}`))); }
     if (tr) tip.append(el("div", "st eco", L(`Commercio ${tr} mld · forza ${pct(G.ecoMod(o))}`, `Trade ${tr} bn · strength ${pct(G.ecoMod(o))}`)));
     tip.classList.remove("hidden");
     const w = tip.offsetWidth, h = tip.offsetHeight;
@@ -1458,8 +1511,8 @@
     const box = $("#scBody"), kids = [];
     // intestazione: bandiera, nome, governo
     const h = el("div", "sch"), txt = el("div");
-    const nm = el("div", "scnm", NM(o)); nm.id = "scNm";
-    txt.append(nm, el("div", "scsub", govName(o) + (inEsilio(o) ? " · " + L("governo in esilio", "government in exile") : "")));
+    const nm = el("div", "scnm", G.name(o)); nm.id = "scNm";
+    txt.append(nm, el("div", "scsub", govName(o)));
     h.append(flagImg(o), txt); kids.push(h);
     // numeri
     const num = el("div", "scnum");
@@ -1482,7 +1535,7 @@
       const since = st.since && st.since[id];
       const cap = G.capital(o);
       kids.push(el("p", null, `${G.origName(id)} · ${fmtPop((META[id] && META[id].pop) || 0)}` + (id === cap ? L(" · capitale", " · capital") : "") + (since != null && id !== G.founder(o) ? L(` · nell'impero dal ${anno(since)}`, ` · in the empire since ${anno(since)}`) : "")));
-      if (inEsilio(o)) kids.push(el("p", "muted", L(`Capitale occupata: ${G.origName(st.exile[o])} · sede del governo: ${G.origName(st.seat[o])}`, `Capital occupied: ${G.origName(st.exile[o])} · seat of government: ${G.origName(st.seat[o])}`)));
+      if (sedeTrasferita(o)) kids.push(el("p", "muted", L(`Sede del governo trasferita: ${G.origName(st.seat[o])} · capitale occupata: ${G.origName(st.exile[o])}`, `Seat of government relocated: ${G.origName(st.seat[o])} · occupied capital: ${G.origName(st.exile[o])}`)));
       else kids.push(el("p", "muted", L(`Capitale: ${G.origName(cap)}`, `Capital: ${G.origName(cap)}`)));
     }
     // leader
@@ -2207,9 +2260,10 @@
     set("#board .ph span", "Empires"); set("#feedBox .ph span", "Log"); set("#feedBox .hint", "N to close"); set("#trade .ph span", "Routes");
     set("#trade .legend .k.mare", "Sea"); set("#trade .legend .k.terra", "Land"); set("#trade .legend .k.aria", "Air"); set("#trade .legend .k.nero", "Smuggling");
     set("#trade .legend span:last-child", "value in billions per year · T shows/hides");
-    set("#introK", "LOADING…"); set("#intro h1", "The world turns without you");
-    set("#introP", "Wars, epidemics, alliances: something is always happening. Sit back and watch, or stick your nose in.");
-    set("#bWatch", "▶ Replay the latest battles"); set("#bMap", "Watch now"); set("#introA", "Everyone's world"); set("#introB", "On your own");
+    set("#introK", "LOADING…");
+    set("#introP", "Every minute, two neighbouring powers are drawn at random. Three dice each. The winner takes the territory at stake.");
+    $("#introAgisci").replaceChildren("Tap a country on the globe to learn about it. Use ", B("Act"), " to spend free points and intervene.");
+    set("#bWatch", "▶ Replay the latest battles"); set("#bMap", "Watch live"); set("#introB", "Other game modes");
     set("#sumK", "END OF EPISODE"); set("#sumH", "How the world has changed");
     const h3 = document.querySelectorAll("#summary h3"); if (h3[0]) h3[0].textContent = "Most territories"; if (h3[1]) h3[1].textContent = "Key moments";
     set("#bExplore", "Explore the map"); set("#tabSpect", "Viewers"); set("#spH", "Viewers"); set("#pronH", "Your prediction"); set("#pronQ", "Who will gain the most territory before the next world update?"); set("#bShare", "Share"); set("#mioK", "YOUR COUNTRY"); set("#mioH", "Follow a country"); set("#mioOk", "Follow this country"); set("#mioNo", "Close");
@@ -2227,13 +2281,8 @@
     try { gia = localStorage.getItem("alea.gia") === "1"; } catch (e) { /* niente */ }
     const h1 = $("#intro h1"), p = $("#introP");
     $("#bMap").addEventListener("click", () => { try { localStorage.setItem("alea.gia", "1"); } catch (e) { /* niente */ } }, { once: true });
-    if (!gia) {
-      h1.textContent = L("Benvenuto in Alea Mundi", "Welcome to Alea Mundi");
-      // voce del narratore, tono da bollettino di guerra (Andrea 17/11: "molto più accattivante, stile militare")
-      p.textContent = L("Duecento nazioni. Un solo mondo. Nessuna tregua. Qui le guerre si decidono ai dadi, gli imperi cadono in una notte e le epidemie corrono più veloci degli eserciti. Il fronte non dorme mai. Puoi restare a guardare… o cambiare il corso della storia.",
-        "Two hundred nations. One world. No truce. Here wars are decided by dice, empires fall overnight and epidemics outrun armies. The front never sleeps. You can stand and watch… or change the course of history.");
-      return;
-    }
+    if (!gia) return;
+    $("#introAgisci").hidden = true;
     h1.textContent = L("Bentornato", "Welcome back");
     p.textContent = curiosita();
     let prima = JSON.stringify(vistoProfilo());

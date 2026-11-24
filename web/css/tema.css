@@ -172,15 +172,25 @@ button { font-family: var(--sans); }
 .agmsg { min-height: 1.2em; margin: 8px 0 0 !important; color: #ff9a85 !important; font-size: 14px; text-align: center; }
 .agvuoto { font-size: 15px; text-align: center; }
 
-/* ---------- striscia "Adesso": sopra "Agisci" ---------- */
-#adesso { top: auto; left: auto; right: 20px; bottom: 96px; transform: none; width: min(380px, calc(100vw - 40px)); font: 400 14px/1.35 var(--sans); color: var(--text); text-align: center; }
-#adesso:not(:has(li)) { display: none; }
-#adesso .head { justify-content: center; }
-#adesso .tit { font: 700 11px/1 var(--sans); letter-spacing: 0.16em; color: var(--danger); }
-#adesso .lancia { display: none; }
-#adesso li { background: var(--glass); border: 1px solid rgba(255, 77, 94, 0.35); border-radius: 16px; box-shadow: var(--glass-shadow); padding: 12px; }
-#adesso .riga { justify-content: center; text-align: center; }
-#adesso .cd { margin-left: 0; width: 100%; font: 700 20px/1 var(--sans); color: var(--brass); }
+/* Notifiche sul bordo del globo */
+#bAdesso { position: fixed; z-index: 6; left: env(safe-area-inset-left, 0px); top: 48%; transform: translateY(-50%); display: grid; justify-items: center; gap: 7px; width: 44px; padding: 10px 5px; border: 1px solid var(--line); border-left: 0; border-radius: 0 15px 15px 0; color: var(--text); background: var(--glass); box-shadow: var(--glass-shadow); cursor: pointer; }
+#bAdesso .adesso-etichetta { writing-mode: vertical-rl; transform: rotate(180deg); font: 700 12px/1 var(--sans); }
+.adesso-numero { min-width: 19px; border-radius: 99px; padding: 3px; background: var(--brass); color: #1b1420; font: 800 11px/1 var(--sans); }
+#bAdesso[hidden], body:has(#intro:not(.hidden), .scheda:not(.hidden), .agmira:not(.hidden), .rileg:not([hidden])) #bAdesso,
+body:has(#bAdesso:not([hidden])) #bCu { display: none; }
+
+#adesso:not([open]) { display: none; }
+#adesso[open] { position: fixed; inset: 0 auto 0 0; width: min(390px, calc(100vw - 24px)); height: 100vh; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; border-right: 1px solid var(--line); color: var(--text); background: #101829; box-shadow: var(--glass-shadow); font: 400 14px/1.4 var(--sans); text-align: left; overflow: hidden; }
+#adesso::backdrop { background: rgb(3 7 16 / 48%); }
+.adesso-contenuto { box-sizing: border-box; display: flex; flex-direction: column; gap: 12px; height: 100%; padding: max(12px, env(safe-area-inset-top, 0px)) 14px max(12px, env(safe-area-inset-bottom, 0px)) max(14px, env(safe-area-inset-left, 0px)); }
+#adesso header { display: flex; align-items: center; justify-content: space-between; }
+#adesso h2 { margin: 0; font: 750 22px/1.2 var(--sans); }
+#adesso .adesso-chiudi, #adesso .adesso-notizie { min-height: 44px; border: 1px solid var(--line); border-radius: 10px; color: var(--text); background: #1c2840; cursor: pointer; }
+#adesso .adesso-chiudi { width: 44px; font: 500 24px/1 var(--sans); }
+#adesso .adesso-notizie { display: flex; align-items: center; gap: 8px; padding: 8px 12px; font: 650 14px/1.2 var(--sans); }
+#adesso .adesso-vuoto { margin: 3px 0; color: var(--muted); }
+#bAdesso:hover, #adesso .adesso-chiudi:hover, #adesso .adesso-notizie:hover { border-color: var(--brass); }
+#bAdesso:focus-visible, #adesso button:focus-visible { outline: 2px solid var(--brass); outline-offset: -2px; }
 #adesso .bt button { border: 1px solid var(--line); background: rgba(255, 255, 255, 0.05); border-radius: 10px; font: 600 13px var(--sans); color: var(--text); }
 #adesso .bt .dif { border-color: rgba(76, 201, 240, 0.55); }
 #adesso .bt .att { border-color: rgba(255, 77, 94, 0.55); }
@@ -309,7 +319,6 @@ button { font-family: var(--sans); }
   .zoomb { right: 12px; }
   .zoomb button { width: 40px; height: 40px; font-size: 22px; }
   .agisci { right: 12px; bottom: 14px; font-size: 16px; padding: 15px 24px; }
-  #adesso { right: 12px; bottom: 82px; width: calc(100vw - 24px); }
   .fight { bottom: 80px; padding: 12px; }
   .vs { grid-template-columns: 1fr 1fr; }
   .card .flag, .card.def .flag { width: 48px; height: 32px; }
@@ -327,6 +336,8 @@ button { font-family: var(--sans); }
 /* intro: due gruppi di pulsanti (il mondo di tutti / per conto tuo), stessa larghezza, tutto centrato */
 .introsez { margin-top: 20px; }
 .introsez + .introsez { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+.introaltre summary { width: fit-content; margin-inline: auto; cursor: pointer; color: var(--muted); font-size: 14px; }
+#introAgisci { font-size: 15px; color: var(--muted); }
 .introk { font: 600 11px/1 var(--sans); letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted); }
 .introsez .btns { margin-top: 10px; }
 .introsez .btns > * { min-width: 230px; }
@@ -443,7 +454,7 @@ body:has(.fight:not(.hidden)) .ctrl, body:has(.stepbar:not(.hidden)) .ctrl { bot
 @media (max-width: 760px) {
   .zoomb { top: 136px; }
   .scheda { max-height: 52vh; width: calc(100% - 16px); }
-  body:has(.scheda:not(.hidden)) #adesso, body:has(.scheda:not(.hidden)) .cub { display: none; }
+  body:has(.scheda:not(.hidden)) .cub { display: none; }
 }
 @media (max-width: 760px) { .hud .next:not(:has(.seg)) { display: none; } }
 
@@ -557,16 +568,8 @@ body:has(.fight:not(.hidden)) .cub { display: none; }
   .scheda { top: auto !important; left: 0 !important; right: 0; bottom: 0 !important; width: 100% !important; max-height: 44vh !important; max-height: 44dvh !important;
     border-radius: 20px 20px 0 0; padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px)); z-index: 20; animation-name: schedasu; }
   .scheda::before { content: ""; display: block; width: 40px; height: 4px; margin: -4px auto 8px; border-radius: 2px; background: rgba(255, 255, 255, 0.25); }
-  body:has(.scheda:not(.hidden)) .zoomb, body:has(.scheda:not(.hidden)) .agisci, body:has(.scheda:not(.hidden)) #adesso, body:has(.scheda:not(.hidden)) .cub { display: none; }
+  body:has(.scheda:not(.hidden)) .zoomb, body:has(.scheda:not(.hidden)) .agisci, body:has(.scheda:not(.hidden)) .cub { display: none; }
   /* "Adesso" (missili in volo): riga compatta sopra i pulsanti in basso */
-  #adesso { left: 10px; right: 10px; width: auto; bottom: calc(78px + env(safe-area-inset-bottom, 0px)); font-size: 13px; }
-  #adesso .tit { font-size: 9px; }
-  #adesso ul { margin-top: 4px; gap: 4px; }
-  #adesso li { padding: 8px 10px; gap: 6px; border-radius: 14px; }
-  #adesso .riga { gap: 2px 8px; line-height: 1.3; justify-content: flex-start; text-align: left; }
-  #adesso .cd { font-size: 16px; width: auto; margin-left: auto; }
-  #adesso .bar { height: 3px; }
-  #adesso .bt button { padding: 7px 4px; font-size: 12px; }
   .agisci, .cub { bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
   .agisci { padding: 13px 22px; font-size: 15px; }
   .cub { padding: 12px 14px; font-size: 14px; }
@@ -630,27 +633,22 @@ body:has(.scheda:not(.hidden)) .tgb, body:has(.fight:not(.hidden)) .tgb { displa
 }
 @media (prefers-reduced-motion: reduce) { .tgtickin, .tglive i, .tglow.entra, .tgsigla.on b { animation: none; } }
 
-/* ---------- "Adesso" compatta (Andrea 23/11: "guarda com'è tutto sovrapposto") ----------
-   righe a sinistra col conto alla rovescia accanto, pulsanti piccoli, altezza massima con scorrimento, si chiude toccando
-   il titolo; durante la battaglia sale sopra Agisci (sul telefono si nasconde: la battaglia occupa il fondo) */
-#adesso { text-align: left; max-height: calc(100vh - 300px); display: flex; flex-direction: column; }
-#adesso ul { overflow-y: auto; scrollbar-width: thin; min-height: 0; }
-#adesso .head { justify-content: space-between; cursor: pointer; user-select: none; padding: 5px 10px; background: var(--glass); border-radius: 10px; }
-#adesso .head .apri { background: none; border: 0; color: var(--muted, #9fb4d8); font: 600 11px var(--sans); cursor: pointer; padding: 2px 4px; }
-#adesso.chiuso ul, #adesso.chiuso .msg:empty { display: none; }
-#adesso li { padding: 8px 10px; gap: 5px; border-radius: 12px; }
+#adesso ul { overflow: hidden auto; scrollbar-width: thin; min-height: 0; margin: 0; gap: 8px; touch-action: pan-y; overscroll-behavior: contain; }
+#adesso ul:empty { display: none; }
+#adesso li { position: relative; padding: 12px 50px 12px 12px; gap: 5px; border-radius: 17px; background: #121b29ee; }
+#adesso li.adesso-notizia { border-color: rgb(127 200 255 / 38%); }
+#adesso li.trascina { user-select: none; }
+#adesso .adesso-x { position: absolute; inset: 3px 3px auto auto; width: 44px; height: 44px; border: 0; border-radius: 50%; background: transparent; color: var(--muted); font: 500 22px/1 var(--sans); cursor: pointer; }
+#adesso .adesso-x:hover, #adesso .adesso-x:focus-visible { background: #2c394d; color: var(--text); }
+#adesso .msg:empty { display: none; }
 #adesso .riga { justify-content: flex-start; text-align: left; gap: 2px 6px; font-size: 13px; line-height: 1.3; }
 #adesso .cd { width: auto; margin-left: auto; font-size: 15px; }
 #adesso .bar { height: 3px; }
-#adesso .bt button { padding: 5px 6px; font-size: 12px; border-radius: 8px; }
+#adesso .bt button { min-height: 40px; padding: 5px 6px; font-size: 12px; border-radius: 8px; }
 
 #adesso .pscelta span { max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 760px) {
-  #adesso { max-height: 38dvh; bottom: calc(78px + env(safe-area-inset-bottom, 0px)); }
-  #adesso.chiuso { left: 12px; right: auto; min-width: 145px; }
-  #adesso.chiuso .msg { padding-inline: 8px; font-size: 12px; }
   #adesso .pscelta span { max-width: 90px; }
-  body:has(.fight:not(.hidden)) #adesso { display: none; }
 }
 /* Agisci in 4 gruppi (23/11): sottotitolo del gruppo e azioni forti con il bordo d'oro */
 .aggr small { text-transform: none; letter-spacing: 0; font-weight: 400; opacity: 0.75; font-size: 11px; }
@@ -672,7 +670,6 @@ body:has(.scheda:not(.hidden)) .tgb, body:has(.fight:not(.hidden)) .tgb { displa
 @media (max-width: 760px) {
   .rileg { left: 10px; right: 10px; transform: none; max-width: none; bottom: calc(76px + env(safe-area-inset-bottom, 0px)); gap: 4px; padding: 6px; }
   .rileg button { font-size: 11px; padding: 3px 8px 3px 3px; }
-  body:has(.rileg:not([hidden])) #adesso { display: none; }
 }
 .risch { display: flex; flex-wrap: wrap; gap: 6px; }
 .risp { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px 2px 4px; border-radius: 999px; border: 1px solid var(--line); font-size: 12px; }
@@ -727,6 +724,8 @@ body:has(.scheda:not(.hidden)) .tgb, body:has(.fight:not(.hidden)) .tgb { displa
 #livelliMappa h2, #schedaVolo h2 { margin: 0; font: 700 18px/1.2 var(--sans); }
 #livelliMappa .viste { display: flex; gap: 5px; flex-wrap: wrap; margin: 10px 0; }
 #livelliMappa label { display: flex; align-items: center; gap: 10px; min-height: 34px; font-size: 14px; cursor: pointer; }
+#livelliMappa .campione-rotta { width: 22px; margin-left: auto; border-top: 2px solid #4bcdff; }
+#livelliMappa .campione-rotta.aria { border-top: 2px dashed #f5afdc; }
 #livelliMappa input { accent-color: var(--brass); width: 16px; height: 16px; }
 #livelliMappa button, #schedaVolo button, #schedaVolo select { min-height: 36px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 9px; background: #202b3c; color: var(--text); font: 600 13px/1.3 var(--sans); }
 #livelliMappa button:hover, #schedaVolo button:hover { border-color: var(--brass); }
@@ -778,6 +777,7 @@ body:has(.scheda:not(.hidden)) .tgb, body:has(.fight:not(.hidden)) .tgb { displa
 }
 
 /* Diretta: voto, sostegno e un campo più libero durante gli scontri. */
+.fight.lampo .card[hidden] { visibility: hidden; }
 .fight.lampo .stage { color: var(--brass); }
 .lampo-toggle { display: none; }
 #frontiLive .lampo-contenuto { display: grid; gap: 6px; }
@@ -833,11 +833,6 @@ body:has(.scheda:not(.hidden)) .tgb, body:has(.fight:not(.hidden)) .tgb { displa
 #adesso .bt .dif, #schedaVolo .dif { border-color: #5dd39e; }
 #adesso .bt .att, #schedaVolo .att { border-color: #ff7a64; }
 #adesso li.piano.affari { border-color: var(--brass); }
-/* 23/11 (screenshot di Andrea): "Adesso" non deve finire sotto la colonna dei pulsanti a destra né salire sopra di loro */
-@media (min-width: 761px) {
-  #adesso { right: 84px; max-height: calc(100dvh - 96px - 110px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
-  body:has(.fight:not(.hidden)) #adesso { bottom: max(96px, calc(30px + var(--altezza-battaglia, 0px))); max-height: max(32px, calc(100dvh - 140px - var(--altezza-battaglia, 0px))); }
-}
 /* il bollino LIVE resta leggibile sopra le bandierine del globo */
 .top { z-index: 8; }
 #map { z-index: 0; }

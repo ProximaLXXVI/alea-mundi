@@ -246,7 +246,8 @@
   const born = (s) => (s ? `: ${P(s)} is proclaimed` : "");
   const R = [];
   const rule = (re, fn) => R.push([new RegExp("^" + re + "$"), fn]);
-  // governo in esilio che non riconosce il nuovo titolo di chi tiene la sua capitale
+  rule(`(.+): il governo ${DI}(.+?) contesta il nuovo titolo`, (m) => { const f = frase(m[1]); return f ? `${f}: the government of ${P(m[2])} disputes the new title` : null; });
+  // traduzione delle notizie generate prima del trasferimento di sede
   rule(`(.+): il governo ${DI}(.+?) in esilio non la riconosce`, (m) => { const f = frase(m[1]); return f ? `${f}: the government of ${P(m[2])} in exile does not recognise it` : null; });
 
   // fortuna e sventura
@@ -307,6 +308,7 @@
   // elenco dei paesi liberati: "l'Armenia e la Bulgaria" → senza articoli italiani prima di tradurre
   const noArt = (s) => s.replace(/(^|, | e )(?:il |lo |la |l'|i |gli |le )/g, "$1");
   const cadeCoda = (m, i) => `${m[i + 1] ? `: ${list(noArt(m[i + 1]))} ${m[i] === "torna indipendente" ? "regains" : "regain"} independence` : ""}${m[i + 2] ? `${m[i + 1] ? ";" : ":"} the government flees to ${P(m[i + 2])}` : ""}`;
+  rule(`(.+?) trasferisce la sede del governo ${IN}(.+)`, (m) => `${cap(P(m[1]))} relocates the seat of government to ${P(m[2])}`);
   rule(`Cade la capitale ${DI}(.+?)(?:: (torna indipendente|tornano indipendenti) (.+?))?(?:[;:] il governo si rifugia ${IN}(.+))?`, (m) => `The capital of ${P(m[1])} falls${cadeCoda(m, 2)}`);
   rule(`Cade ${ART}(.+?), capitale ${DI}(.+?)(?:: (torna indipendente|tornano indipendenti) (.+?))?(?:[;:] il governo si rifugia ${IN}(.+))?`, (m) => `${cap(P(m[1]))}, capital of ${P(m[2])}, falls${cadeCoda(m, 3)}`);
   rule(`Il Partito Nazionalsocialista prende il potere ${IN}?(.+?): nasce (.+)`, (m) => `The National Socialist Party seizes power in ${P(m[1])}: ${P(m[2])} is proclaimed`);

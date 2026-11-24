@@ -217,7 +217,11 @@ async function main() {
     fatti = INT.applica(G, coda);
     proposte = PROP.risolvi(G, codaProposte);
     impatti = INT.risolviAttacchi(G, attacchi);
-    return [...sfondamenti.map((x) => ({ text: x.testo, o: x.o, type: "war", ids: x.ids || [x.t] })), ...eventiLanci, ...impatti.eventi, ...fatti.eventi, ...proposte.eventi];
+    const eventiBattaglie = sfondamenti.flatMap((x) => {
+      const conquista = { text: x.testo, o: x.o, type: "war", ids: x.ids || [x.t] };
+      return x.trasferimento ? [conquista, x.trasferimento] : [conquista];
+    });
+    return [...eventiBattaglie, ...eventiLanci, ...impatti.eventi, ...fatti.eventi, ...proposte.eventi];
   }, dopoTurno: () => esitiDifeseTurno.push(...INT.valutaDifese(G)) });
   if (attacchi.length) console.log(`azioni a tempo: ${impatti.risolti.map((x) => x.n + " " + x.esito).join(", ")}`);
   if (coda.length) console.log(`interventi degli spettatori: ${fatti.eseguiti.length} eseguiti, ${fatti.scartati.length} scartati, ${coda.length - fatti.eseguiti.length - fatti.scartati.length} rinviati`);

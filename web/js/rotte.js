@@ -1,5 +1,5 @@
 // Alea Mundi — tratte commerciali sulla mappa (dati in GD.game.state.eco, vedi js/economia.js).
-// Le tratte attive non hanno una linea fissa: si vede il mezzo (nave, aereo, convoglio) con una scia che si dissolve.
+// Sul globo le tratte attive hanno una linea tenue. Navi e aerei mantengono la propria scia.
 // Navi: dal porto vero (js/porti.js) sulla rotta più breve in mare (js/mare-rotta.js: griglia controllata sulle coste vere,
 // stretti e canali), mai sopra la terra. La linea si disegna dritta in lon/lat, come è stata controllata.
 // Aerei: rotta ortodromica (la più breve sul globo, la curva dei voli lunghi). Convogli: da centro a centro tra vicini.
@@ -11,7 +11,7 @@
   const GD = window.GD, G = GD.game, M = GD.map, CEN = window.GD_CENTRI || {};
   const PORTI = window.GD_PORTI || {}, ROTTA = window.GD_MARE_ROTTA, AIR = window.GD_AEROPORTI || {};
   const hubLL = (id, i) => { const x = AIR[id]; if (!x) return CEN[id]; if (!Array.isArray(x[0])) return x; return x[i != null && x[i] ? i : 0]; }; // aeroporto scelto dalla tratta
-  const COL = { mare: "95,180,255", terra: "240,180,76", aria: "236,236,246", nero: "190,120,255" }; // nero = contrabbando
+  const COL = { mare: "75,205,255", terra: "240,180,76", aria: "245,175,220", nero: "190,120,255" }; // nero = contrabbando
   const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const d3 = window.d3;
   let on = true, hot = [], debug = /rotte-debug/.test(location.hash);
@@ -806,7 +806,8 @@
           X.strokeStyle = "rgba(255,190,90,0.55)"; X.lineWidth = Math.max(1, lw * 0.6); linea(g, cres);
         } else {
           // la rete si vede sempre (Andrea 17/11: "rete più fitta"): filo sottile e tenue sotto i mezzi
-          X.strokeStyle = `rgba(${COL[t.k]},${debug ? 0.6 : 0.22})`; X.lineWidth = debug ? 1.2 : Math.max(0.8, lw * 0.45);
+          const opacita = debug ? 0.6 : (t.k === "mare" || t.k === "aria") ? 0.36 : 0.22;
+          X.strokeStyle = `rgba(${COL[t.k]},${opacita})`; X.lineWidth = debug ? 1.2 : Math.max(0.8, lw * 0.45);
           if (t.k === "aria") X.setLineDash([2, 5]);
           linea(g, cres); X.setLineDash([]);
         }

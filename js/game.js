@@ -635,10 +635,17 @@
       const l = (this.state.mods && this.state.mods[o]) || [];
       return l.filter((x) => x.until >= this.state.round);
     },
+    trasferisciSede(o, capitale) {
+      const sede = this.capital(o);
+      if (!sede) return null;
+      (this.state.exile ||= {})[o] ||= capitale;
+      (this.state.seat ||= {})[o] = sede;
+      return sede;
+    },
     home(o) {
       const n = this.nation(o);
       const own = this.state.owner, seat = this.state.seat && this.state.seat[o];
-      if (seat && own[seat] === o) return seat; // governo in esilio (capitalFall)
+      if (seat && own[seat] === o) return seat; // sede del governo dopo la perdita della capitale
       if (n && own[n.home] === o) return n.home;
       if (own[o] === o) return o;
       let best = null;
@@ -1398,7 +1405,7 @@
         const c = st.exile[E];
         if (st.owner[c] !== o || !this.ownedBy(E).length) continue;
         const base = this.origName(this.founder(E)); // il paese di chi è in esilio, non la capitale che aveva conquistato
-        if (base && after.includes(base)) return `: il governo ${this.pa("di", this.name(E))} in esilio non la riconosce`;
+        if (base && after.includes(base)) return `: il governo ${this.pa("di", this.name(E))} contesta il nuovo titolo`;
       }
       return "";
     },

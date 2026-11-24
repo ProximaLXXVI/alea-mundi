@@ -96,6 +96,63 @@
   // ---- particelle: { k, ll, ox, oy, vx, vy, t0, vita, s, ... } ----
   let P = [], fronte = null, fuochi = [], fine = 0, scossa = null, ultimoColpo = 0, dirTruppe = 1, esitoT = 0;
   const llDi = (id) => CEN[id] || null;
+  const deltaLon = (a, b) => (b - a + 540) % 360 - 180;
+  const fronti = new Map(), coste = new Map();
+  let geometrie;
+  function campioniCosta(id, topo) {
+    if (coste.has(id)) return coste.get(id);
+    const punti = window.topojson.mesh(topo, topo.objects.countries, (a, b) => a === b && a.id === id).coordinates.flat();
+    const passo = Math.max(1, Math.ceil(punti.length / 500));
+    const campioni = punti.filter((_, i) => i % passo === 0);
+    coste.set(id, campioni);
+    return campioni;
+  }
+  function puntiConfine(a, d) {
+    const topo = window.GEO_DATA?.topology, tj = window.topojson, d3 = window.d3;
+    if (!topo || !tj || !d3) return [llDi(a), llDi(d)];
+    const key = a < d ? a + "|" + d : d + "|" + a;
+    if (!fronti.has(key)) {
+      const [x, y] = key.split("|");
+      geometrie ||= new Map(tj.feature(topo, topo.objects.countries).features.map((f) => [f.id, f]));
+      const confini = tj.mesh(topo, topo.objects.countries, (p, q) =>
+        (p.id === x && q.id === y) || (p.id === y && q.id === x)).coordinates;
+      let punti = null;
+      if (confini.length) {
+        const lunghezza = (coordinates) => d3.geoLength({ type: "LineString", coordinates });
+        const linea = confini.reduce((b, l) => lunghezza(l) > lunghezza(b) ? l : b);
+        const meta = lunghezza(linea) / 2;
+        let percorsa = 0;
+        for (let i = 1; i < linea.length; i++) {
+          const p = linea[i - 1], q = linea[i], s = d3.geoDistance(p, q);
+          if (!s || percorsa + s < meta) { percorsa += s; continue; }
+          const c = d3.geoInterpolate(p, q)((meta - percorsa) / s);
+          const fattore = Math.max(0.1, Math.cos(c[1] * Math.PI / 180));
+          const dx = deltaLon(p[0], q[0]) * fattore, dy = q[1] - p[1], len = Math.hypot(dx, dy) || 1;
+          const dentro = (id) => {
+            for (const distanza of [0.35, 0.18, 0.08, 0.03, 0.008]) for (const lato of [1, -1]) {
+              const lon = c[0] - lato * distanza * dy / (len * fattore);
+              const punto = [((lon + 540) % 360) - 180, c[1] + lato * distanza * dx / len];
+              if (d3.geoContains(geometrie.get(id), punto)) return punto;
+            }
+            return c;
+          };
+          punti = [dentro(x), dentro(y)];
+          break;
+        }
+      }
+      if (!punti) {
+        let distanza = Infinity;
+        for (const p of campioniCosta(x, topo)) for (const q of campioniCosta(y, topo)) {
+          const s = d3.geoDistance(p, q);
+          if (s < distanza) { distanza = s; punti = [p, q]; }
+        }
+      }
+      if (fronti.size >= 240) fronti.delete(fronti.keys().next().value);
+      fronti.set(key, punti || [llDi(x), llDi(y)]);
+    }
+    const [p, q] = fronti.get(key);
+    return a < d ? [p, q] : [q, p];
+  }
   const vicino = (ll, r) => [ll[0] + rnd(-r, r), ll[1] + rnd(-r, r) * 0.7];
   function aggiungi(p) { if (P.length >= MAXP[Q]) P.shift(); P.push(p); }
 
@@ -160,12 +217,12 @@
     // perdite durante lo scontro: le subisce chi perderà (una alla volta, tra il 4° e il 9° secondo)
     const vittime = vinceA === true ? difesa.slice(0, Math.max(1, nD - 1)) : vinceA === false ? carri.slice().sort(() => Math.random() - 0.5).slice(0, Math.min(2, nT - 1)) : [];
     vittime.forEach((u, k) => { u.morto = now + 3800 + k * rnd(1200, 2200) + rnd(0, 800); });
-    for (let i = 0; i < nJ; i++) jet.push({ t0: now + 1500 + i * rnd(1800, 2800), dur: 0 });
+    for (let i = 0; i < nJ; i++) jet.push({ t0: now + 1500 + i * rnd(1800, 2800), dur: 0, daA: vinceA ?? (i % 2 === 0) });
     return { a, d, lar, ux, uy, px, py, pt, carri, difesa, jet, t0: now, ult: now, vinceA };
   }
   function passaggio(j, A, now) {
     // picchiata: i caccia di chi vince entrano dalle proprie retrovie, scendono sul nemico, sganciano e risalgono
-    const daA = A.vinceA !== false, base = daA ? A.a : A.d, bers = daA ? A.d : A.a, s = daA ? 1 : -1;
+    const daA = j.daA, base = daA ? A.a : A.d, bers = daA ? A.d : A.a, s = daA ? 1 : -1;
     const l = rnd(-0.7, 0.7) * A.lar, S = A.pt(base, -s * rnd(1.4, 2.2) * A.lar, l), E = A.pt(bers, s * rnd(1.4, 2.2) * A.lar, l * rnd(-0.5, 0.5));
     j.S = S; j.E = E; j.M = [(S[0] + E[0]) / 2 + A.px * rnd(-0.6, 0.6) * A.lar, (S[1] + E[1]) / 2 + A.py * rnd(-0.6, 0.6) * A.lar];
     j.t0 = now; j.dur = rnd(4200, 5600); j.bombe = 0; j.bers = bers;
@@ -194,7 +251,7 @@
     const A = armata, dt = Math.min(80, now - A.ult); A.ult = now;
     const svanisce = fine ? Math.max(0, Math.min(1, (fine - now) / 1400)) : 1, alpha = Math.min(1, (now - A.t0) / 600) * svanisce;
     if (alpha <= 0) return;
-    const respinti = esitoT && dirTruppe < 0, presi = esitoT && dirTruppe > 0;
+    const respinti = esitoT && dirTruppe < 0, presi = esitoT && dirTruppe > 0, parita = esitoT && dirTruppe === 0;
     const vivo = (u) => !u.morto || now < u.morto;
     const vivi = A.difesa.filter(vivo), Lc = 9 * sc;
     // morte di un mezzo all'ora stabilita: esplosione, poi relitto
@@ -206,7 +263,7 @@
       const fermo = now < u.sosta;
       const mossa = fermo ? 0 : Math.max(0, Math.min(1, 0.55 + Math.sin(now / u.per + u.fase) * 0.6));
       if (respinti) u.p = Math.max(-0.2, u.p - u.v * dt * 1.4);
-      else u.p = Math.min(presi ? 1 : u.lim, u.p + u.v * dt * mossa);
+      else if (!parita) u.p = Math.min(presi ? 1 : u.lim, u.p + u.v * dt * mossa);
       if (u.p < 0) return;
       const ll = bez(u, u.p), q = Pf(ll), q2 = Pf(bez(u, Math.min(1, u.p + 0.01)));
       if (!q || !q2) return;
@@ -222,7 +279,7 @@
       carro(X, IM, q, u, Lc, sc, false, now);
       // sparo da fermo: sosta breve, lampo, rinculo, tracciante (chi perde spara meno)
       const ritmo = A.vinceA === false ? [2600, 4600] : [1500, 3000];
-      if (!respinti && !presi && now > u.prossimo && u.p > 0.1) { u.prossimo = now + rnd(ritmo[0], ritmo[1]); u.sosta = now + rnd(500, 1000); u.lampo = u.rinc = now; spara(ll, vicino(b, 0.05), now); }
+      if (!esitoT && now > u.prossimo && u.p > 0.1) { u.prossimo = now + rnd(ritmo[0], ritmo[1]); u.sosta = now + rnd(500, 1000); u.lampo = u.rinc = now; spara(ll, vicino(b, 0.05), now); }
     });
     // difesa: ferma (piccoli spostamenti), ruota verso i carri e risponde; contrattacca se respinge l'attacco
     const visti = A.carri.filter((c) => c.p > 0.05 && !c.esploso);
@@ -240,7 +297,7 @@
       u.tor = u.tor == null ? at : angVerso(u.tor, at, 0.05);
       carro(X, IM, q, u, Lc, sc, true, now);
       const ritmo = A.vinceA === true ? [3200, 5200] : [1600, 3000];
-      if (c && !presi && now > u.prossimo) { u.prossimo = now + rnd(ritmo[0], ritmo[1]); u.lampo = u.rinc = now; spara(ll, vicino(bersaglio, 0.05), now); }
+      if (c && !esitoT && now > u.prossimo) { u.prossimo = now + rnd(ritmo[0], ritmo[1]); u.lampo = u.rinc = now; spara(ll, vicino(bersaglio, 0.05), now); }
     }
     // caccia di chi vince: picchiata sul nemico con una fila di bombe, poi risalgono
     const Lj = 12 * sc;
@@ -264,9 +321,11 @@
 
   const FX = {
     attivo: () => !!(fronte || P.length || fuochi.length || scossa),
+    puntiConfine,
     inizio(a, d, opz) {
-      const la = llDi(a), ld = llDi(d);
-      if (!la || !ld) { fronte = null; return; }
+      const [la, difesa] = puntiConfine(a, d);
+      if (!la || !difesa) { fronte = null; armata = null; return; }
+      const ld = [la[0] + deltaLon(la[0], difesa[0]), difesa[1]];
       const dist = Math.hypot(la[0] - ld[0], la[1] - ld[1]);
       fronte = { a: la, d: ld, r: Math.max(0.35, Math.min(2.2, dist * 0.35)), t0: performance.now() };
       fuochi = []; dirTruppe = 1; esitoT = 0; ultimoColpo = 0; fine = 0; // fine = 0: lo spegnimento dello scontro prima non vale più
@@ -282,7 +341,7 @@
       for (const id of (o.taken || []).slice(0, 10)) { const ll = llDi(id); if (ll) fuochi.push({ ll, t0: now, vita: 2600 }); }
       // chi ha vinto lo dice "vinto" (il difensore che respinge l'attacco può prendere il territorio da cui partiva: prima
       // l'animazione lo scambiava per una vittoria di chi attaccava, Andrea 23/11)
-      dirTruppe = typeof o.vinto === "boolean" ? (o.vinto ? 1 : -1) : o.taken && o.taken.length ? 1 : -1;
+      dirTruppe = o.vinto === null ? 0 : typeof o.vinto === "boolean" ? (o.vinto ? 1 : -1) : o.taken?.length ? 1 : -1;
       if (o.elim) {
         const c = llDi(o.taken && o.taken[0]) || fronte.d;
         impatto(c, now, 2.4); impatto(vicino(c, 0.6), now + 120, 1.6);

@@ -1,7 +1,4 @@
-// Striscia "Adesso" (Andrea 16/11): azioni a tempo in volo con il conto alla rovescia all'impatto, chi le ha lanciate e i
-// pulsanti per difendere o rinforzare; pulsante per lanciarne una. Sulla mappa e sul globo un mirino sul bersaglio.
-// Voli presidenziali trapelati (23/11): "Segui" sul globo e "Attentato" (azione a tempo, esito al turno dopo).
-// Usa l'API degli spettatori (functions/api): senza archivio o fuori dal mondo live la striscia non compare.
+// Notifiche del mondo live e azioni in corso. I mirini sul globo restano visibili anche a pannello chiuso.
 (function () {
   "use strict";
   const ICO = (n) => (window.GD_ICO ? window.GD_ICO.el(n) : document.createTextNode(""));
@@ -27,26 +24,132 @@
     } catch (e) { return null; }
   }
 
-  // stile in web/css/sala.css (la CSP del sito non ammette stili scritti nella pagina)
-  function crea() {
-    box = el("section"); box.id = "adesso"; box.setAttribute("aria-label", L("Adesso: azioni in volo", "Now: actions in flight")); box.hidden = true;
-    const head = el("div", "head");
-    const tit = el("span", "tit", L("● ADESSO", "● NOW")), apri = el("button", "apri"); apri.type = "button";
-    head.append(tit, apri);
-    // si chiude e si riapre toccando il titolo (sul telefono parte chiusa); la scelta resta nel browser
-    let chiuso = window.innerWidth < 760;
-    try { const v = localStorage.getItem("alea.adesso2"); if (v) chiuso = v === "chiuso"; } catch (e) { /* niente */ }
-    const metti = () => { box.classList.toggle("chiuso", chiuso); apri.textContent = chiuso ? L(`mostra (${lista ? lista.children.length : 0})`, `show (${lista ? lista.children.length : 0})`) : L("nascondi", "hide"); apri.setAttribute("aria-expanded", String(!chiuso)); };
-    head.onclick = () => { chiuso = !chiuso; try { localStorage.setItem("alea.adesso2", chiuso ? "chiuso" : "aperto"); } catch (e) { /* niente */ } metti(); };
-    box.metti = metti;
+  let linguetta, badge, vuoto;
+  const notizieRecenti = new Map();
+  const CHIAVE_AVVISI = "alea.adesso.nascoste";
+  let profiloAvvisi, nascosti = new Set(), gesto;
+  function caricaNascosti() {
+    const profilo = window.AM_UTENTE?.id || myId || "ospite";
+    if (profilo === profiloAvvisi) return;
+    profiloAvvisi = profilo;
+    nascosti = new Set();
+    try {
+      const salvati = JSON.parse(localStorage.getItem(CHIAVE_AVVISI + "." + profilo));
+      if (Array.isArray(salvati)) nascosti = new Set(salvati.filter((x) => typeof x === "string"));
+    } catch (e) { /* memoria del browser non disponibile */ }
+  }
 
-    const b = el("button", "lancia"); b.append(ICO("missile"), L("Lancia un missile", "Launch a missile")); b.type = "button"; b.onclick = scegli;
-    head.append(b);
+  function chiudiAvviso(li) {
+    caricaNascosti();
+    const id = li.dataset.avviso;
+    nascosti.add(id);
+    if (nascosti.size > 240) nascosti.delete(nascosti.values().next().value);
+    try { localStorage.setItem(CHIAVE_AVVISI + "." + profiloAvvisi, JSON.stringify([...nascosti])); } catch (e) { /* memoria del browser non disponibile */ }
+    const focus = li.contains(document.activeElement);
+    const prossimo = li.nextElementSibling || li.previousElementSibling;
+    li.remove();
+    aggiornaConteggio();
+    if (!lista.children.length) {
+      msg.textContent = "";
+      chiudiPannello();
+    } else if (focus) {
+      prossimo.querySelector(".adesso-x").focus({ preventScroll: true });
+    }
+  }
+
+  function aggiornaConteggio() {
+    const n = lista.children.length;
+    badge.textContent = n > 99 ? "99+" : String(n);
+    badge.hidden = n === 0;
+    vuoto.hidden = n !== 0;
+    linguetta.setAttribute("aria-label", n ? L(`Notifiche (${n})`, `Notifications (${n})`) : L("Notifiche", "Notifications"));
+  }
+
+  function chiudiPannello() {
+    if (!box?.open) return;
+    box.close();
+    linguetta.setAttribute("aria-expanded", "false");
+  }
+
+  function aggiungiAvviso(li, id) {
+    if (nascosti.has(id)) return;
+    li.dataset.avviso = id;
+    const x = el("button", "adesso-x", "×");
+    x.type = "button";
+    x.setAttribute("aria-label", L("Chiudi notifica", "Dismiss notification"));
+    x.onclick = () => chiudiAvviso(li);
+    li.append(x);
+    lista.append(li);
+  }
+
+  function crea() {
+    const titolo = L("Notifiche", "Notifications");
+    linguetta = el("button"); linguetta.id = "bAdesso"; linguetta.type = "button"; linguetta.hidden = true;
+    linguetta.setAttribute("aria-controls", "adesso");
+    linguetta.setAttribute("aria-haspopup", "dialog");
+    linguetta.setAttribute("aria-expanded", "false");
+    badge = el("span", "adesso-numero");
+    badge.setAttribute("aria-hidden", "true");
+    linguetta.append(ICO("elenco"), el("span", "adesso-etichetta", titolo), badge);
+    linguetta.onclick = () => {
+      disegna();
+      if (linguetta.hidden || box.open) return;
+      box.showModal();
+      linguetta.setAttribute("aria-expanded", "true");
+      tic();
+    };
+
+    box = el("dialog"); box.id = "adesso"; box.setAttribute("aria-labelledby", "titoloAdesso");
+    const contenuto = el("div", "adesso-contenuto");
+    const testata = el("header"), h = el("h2", null, titolo); h.id = "titoloAdesso";
+    const chiudi = tastoVolo("×", chiudiPannello, "adesso-chiudi");
+    chiudi.setAttribute("aria-label", L("Chiudi pannello", "Close panel"));
+    chiudi.autofocus = true;
+    testata.append(h, chiudi);
+    const notizie = tastoVolo(L("Apri notizie", "Open news"), () => {
+      chiudiPannello();
+      document.getElementById("bCu")?.click();
+    }, "adesso-notizie");
+    notizie.prepend(ICO("giornale"));
+    vuoto = el("p", "adesso-vuoto", L("Nessuna notifica.", "No notifications."));
     lista = el("ul"); msg = el("div", "msg");
     msg.setAttribute("role", "status");
-    box.append(head, lista, msg);
-    box.metti();
-    document.body.append(box);
+    contenuto.append(testata, notizie, vuoto, lista, msg);
+    box.append(contenuto);
+    box.addEventListener("close", () => {
+      if (!box.open) linguetta.setAttribute("aria-expanded", "false");
+    });
+    box.addEventListener("click", (e) => { if (e.target === box) chiudiPannello(); });
+    document.body.append(linguetta, box);
+
+    lista.addEventListener("pointerdown", (e) => {
+      if (gesto || e.button !== 0 || e.target.closest("button, a, select, input")) return;
+      const li = e.target.closest("li[data-avviso]");
+      if (!li) return;
+      gesto = { li, x: e.clientX, y: e.clientY, id: e.pointerId, trascina: false };
+    });
+    lista.addEventListener("pointermove", (e) => {
+      if (!gesto || gesto.id !== e.pointerId) return;
+      const dx = e.clientX - gesto.x, dy = Math.abs(e.clientY - gesto.y);
+      if (!gesto.trascina && (dx > 12 || (dy > 12 && dy >= Math.abs(dx)))) { gesto = null; return; }
+      if (!gesto.trascina && dx < -10 && Math.abs(dx) > dy) {
+        gesto.trascina = true;
+        gesto.li.classList.add("trascina");
+        lista.setPointerCapture(e.pointerId);
+      }
+      if (gesto.trascina) gesto.li.style.translate = Math.min(0, dx) + "px";
+    });
+    const termina = (e) => {
+      if (!gesto || gesto.id !== e.pointerId) return;
+      const { li, x, trascina } = gesto;
+      gesto = null;
+      if (trascina && e.type === "pointerup" && x - e.clientX >= 55) chiudiAvviso(li);
+      else { li.classList.remove("trascina"); li.style.translate = ""; }
+    };
+    lista.addEventListener("pointerup", termina);
+    lista.addEventListener("pointercancel", termina);
+    lista.addEventListener("lostpointercapture", (e) => { if (e.target === lista) termina(e); });
+    lista.addEventListener("pointerleave", () => { if (gesto && !gesto.trascina) gesto = null; });
   }
 
   const due = (n) => String(n).padStart(2, "0");
@@ -63,17 +166,35 @@
   }
 
   function disegna() {
-    if (!box) return;
+    if (!box || gesto) return;
+    caricaNascosti();
     const volo = voliAdesso();
-    box.hidden = (!attivo && !sospeso) || !!window.GD_SITO?.libera();
-    if (box.hidden) return;
+    linguetta.hidden = (!attivo && !sospeso) || !!window.GD_SITO?.libera();
+    if (linguetta.hidden) { chiudiPannello(); return; }
+    const corrente = document.activeElement?.closest("#adesso li");
+    const indice = corrente ? [...corrente.querySelectorAll("button, select")].indexOf(document.activeElement) : -1;
     lista.replaceChildren();
     if (sospeso || window.AM_UTENTE?.stato === "disservizio") {
       const li = el("li", "esito", L("Le azioni live sono momentaneamente sospese. ", "Live actions are temporarily unavailable. "));
       li.append(tastoVolo(L("Riprova", "Retry"), async () => { await window.AM_UTENTE.load(); aggiorna(); }, "dif"));
-      lista.append(li); box.metti(); return;
+      aggiungiAvviso(li, "disservizio:" + (epId || "rete"));
+      aggiornaConteggio();
+      return;
     }
     esitoPersonale();
+    for (const [id, n] of [...notizieRecenti].reverse()) {
+      const li = el("li", "adesso-notizia");
+      li.append(el("b", null, n.titolo), el("div", null, n.testo));
+      if (n.ids.length) {
+        const azioni = el("div", "bt");
+        azioni.append(tastoVolo(L("Mostra sul globo", "Show on the globe"), () => {
+          chiudiPannello();
+          window.GD_SITO?.inquadra(n.ids);
+        }, "dif"));
+        li.append(azioni);
+      }
+      aggiungiAvviso(li, id);
+    }
     crisiAperte();
     mostraProposte();
     if (!ultimo?.diretta?.classica) { missioneDifesa(); pronostico(); }
@@ -92,7 +213,7 @@
       seg.prepend(ICO("occhio"));
       bt.append(seg);
       li.append(r, bt);
-      lista.append(li);
+      aggiungiAvviso(li, "volo:" + window.GD_INTERVENTI.idVolo(v));
     }
     for (const x of volo) {
       const li = el("li", "male"), r = el("div", "riga"), o = G.state?.owner[x.a];
@@ -107,7 +228,7 @@
       const a = el("button", "att"); a.append(ICO("spade"), L(`Rinforza +10 (${x.att})`, `Reinforce +10 (${x.att})`)); a.type = "button"; a.onclick = () => rinforza(x.n, "att", !!x.rapido);
       bt.append(d, a);
       li.append(r, bar, bt);
-      lista.append(li);
+      aggiungiAvviso(li, "in-corso:" + idLancio(x));
     }
     const es = (dati && dati.esiti) || [];
     if (!volo.length && es.length) {
@@ -115,9 +236,13 @@
       if (x.tipo === "attentato") li.textContent = x.esito === "colpito" ? L(`Ultimo attentato (${x.nome}) sul volo verso ${nomeT(x.a)}: riuscito`, `Last assassination attempt (${x.nome}) on the flight to ${nomeT(x.a)}: succeeded`) : L(`Ultimo attentato (${x.nome}) sul volo verso ${nomeT(x.a)}: sventato dalla scorta`, `Last assassination attempt (${x.nome}) on the flight to ${nomeT(x.a)}: foiled by the escort`);
       else if (x.tipo === "nucleare") li.textContent = L(`Ultima testata (${x.nome}) su ${nomeT(x.a)}: ${{ colpito: "colpito", intercettato: "intercettata", rifiutato: "il leader si è rifiutato di lanciare", fermo: "nessuno poteva lanciarla" }[x.esito] || x.esito}`, `Last warhead (${x.nome}) on ${nomeT(x.a)}: ${{ colpito: "hit", intercettato: "intercepted", rifiutato: "the leader refused to launch", fermo: "nobody could launch it" }[x.esito] || x.esito}`);
       else li.textContent = x.esito === "colpito" ? L(`Ultimo impatto: il missile di ${x.nome} ha colpito ${nomeT(x.a)}`, `Last impact: ${x.nome}'s missile hit ${nomeT(x.a)}`) : L(`Ultimo missile: ${x.nome} su ${nomeT(x.a)}, intercettato`, `Last missile: ${x.nome} on ${nomeT(x.a)}, intercepted`);
-      lista.append(li);
+      aggiungiAvviso(li, "cronaca:" + idLancio(x) + ":" + x.esito);
     }
-    if (box.metti) box.metti();
+    aggiornaConteggio();
+    if (corrente && indice >= 0) {
+      const ricreata = [...lista.children].find((li) => li.dataset.avviso === corrente.dataset.avviso);
+      (ricreata?.querySelectorAll("button, select")[indice] || box.querySelector(".adesso-chiudi")).focus({ preventScroll: true });
+    }
     if (window.GD_SIMBOLI && window.GD_SIMBOLI.setMirini) window.GD_SIMBOLI.setMirini(volo.map((x) => ({ a: x.a, quando: x.quando })));
   }
   // ---------- pronostico live (Andrea 23/11): chi guadagna più territori nel prossimo turno ----------
@@ -140,7 +265,7 @@
   const STATI_INVITO = {
     attesa: L("In attesa", "Pending"), si: L("Ha accettato", "Accepted"), no: L("Ha rifiutato", "Declined"),
   };
-  let proposte = [], proponenti = new Set(), sequenzaReplay = 0, esitoMostrato = null;
+  let proposte = [], proponenti = new Set(), sequenzaReplay = 0;
   const orarioAzione = (v) => typeof v === "number" ? v : Date.parse(v);
   const esitoLancio = (x) => [x.esito, x.stato].find((e) => ["colpito", "intercettato"].includes(e));
   const idLancio = (x) => (x.rapido ? "lancio-breve:" : "lancio:") + x.n;
@@ -164,6 +289,7 @@
   function rivediProposta(p) {
     const fx = window.GD_FX;
     if (!fx || p.da == null) return;
+    chiudiPannello();
     if (p.tipo === "unione" && p.stato === "partita") {
       const membri = [p.da, ...p.invitati.filter((i) => i.stato === "si").map((i) => i.o)];
       const nuovo = Object.entries(G.state?.nations || {}).find(([o, n]) => G.ownedBy(o).length &&
@@ -192,13 +318,14 @@
         li.append(r);
       }
       const b = tastoVolo(L("Rivedi sul globo", "Replay on the globe"), () => rivediProposta(p), "dif");
-      li.append(b); lista.append(li);
+      li.append(b); aggiungiAvviso(li, `proposta:${p.n}:${p.stato}`);
     }
   }
 
   function rivediAzione(x) {
     const fx = window.GD_FX, esito = esitoLancio(x);
     if (!fx) return;
+    chiudiPannello();
     const destinazione = x.a && (G.state?.owner[x.a] ?? x.a);
     if (esito && ["missile", "nucleare"].includes(x.tipo)) {
       fx.vista(destinazione);
@@ -287,19 +414,15 @@
       ...proposte.filter((x) => x.stato !== "attesa").map((x) => ({ ...x, a: x.da, proposta: true }))];
     const [x] = risolti.sort((a, b) => (orarioAzione(b.creato ?? b.parte) || 0) - (orarioAzione(a.creato ?? a.parte) || 0));
     if (!x) return;
-    const chiave = [x.tipo, x.n, x.stato, x.creato ?? x.parte].join("|");
-    if (esitoMostrato !== chiave) {
-      esitoMostrato = chiave;
-      if (window.innerWidth <= 760 && box.classList.contains("chiuso")) avviso(L("Hai un nuovo esito", "You have a new result"));
-    }
+    const chiave = ["personale", x.tipo, x.n, x.stato, x.creato ?? x.parte].join(":");
     const r = el("li", "esito"), bt = el("div", "bt");
     const azione = TITOLI_DIP[x.tipo] || NOMI_AZ[x.tipo] || NOMI_IMPATTI[x.tipo] || window.GD_INTERVENTI?.TIPI[x.tipo]?.[EN ? "en" : "it"] || x.tipo;
     const esito = x.proposta ? (x.stato === "partita" ? L("accordo avviato", "agreement formed") : L("proposta rifiutata", "proposal declined")) :
       x.esito ? (ESITI_PERSONALI[x.esito] || window.GD_SITO?.T(x.esito) || x.esito) : ESITI_PERSONALI[x.stato] || x.stato;
     r.append(el("b", null, L("La tua ultima azione", "Your last action")), document.createTextNode(` · ${azione} · ${nomeT(x.a)} · ${esito}`));
     bt.append(tastoVolo(L("Rivedi sul globo", "Replay on the globe"), () => x.proposta ? rivediProposta(x) : rivediAzione(x), "dif"),
-      tastoVolo(L("Apri il diario", "Open log"), () => window.GD_SITO?.openPane("feedBox"), "dif"));
-    r.append(bt); lista.append(r);
+      tastoVolo(L("Apri il diario", "Open log"), () => { chiudiPannello(); window.GD_SITO?.openPane("feedBox"); }, "dif"));
+    r.append(bt); aggiungiAvviso(r, chiave);
   }
 
   function missioneDifesa() {
@@ -319,8 +442,8 @@
       const esiti = { coda: L("in coda", "queued"), eseguito: L("in corso", "in progress"), riuscita: L("riuscita", "succeeded"), fallita: L("fallita", "failed"), scartato: L("annullata", "cancelled") };
       r.append(document.createTextNode(` · ${luogo} · ${esiti[m.stato] || m.stato}`));
     }
-    bt.append(tastoVolo(L("Vai sulla mappa", "Show on map"), () => window.GD_SITO?.inquadra([m.a]), "dif"));
-    r.append(bt); lista.append(r);
+    bt.append(tastoVolo(L("Vai sulla mappa", "Show on map"), () => { chiudiPannello(); window.GD_SITO?.inquadra([m.a]); }, "dif"));
+    r.append(bt); aggiungiAvviso(r, `missione:${epId}:${m.a}:${m.stato}`);
   }
 
   let esitoVisto = null;
@@ -350,7 +473,7 @@
       } else r.append(document.createTextNode(L(" · Esito al prossimo aggiornamento", " · Result at the next update")));
       const cambia = el("button", "pcambia", L("cambia", "change")); cambia.type = "button"; cambia.onclick = () => { io.attesa = null; disegna(); };
       r.append(cambia);
-      li.append(r); lista.append(li); return;
+      li.append(r); aggiungiAvviso(li, "pronostico:" + epId); return;
     }
     r.append(document.createTextNode(L(" · chi guadagna più territori prima del prossimo aggiornamento? +100", " · who gains the most territory before the next update? +100")));
     const bt = el("div", "pscelta");
@@ -369,7 +492,7 @@
       });
       bt.append(b);
     }
-    li.append(r, bt); lista.append(li);
+    li.append(r, bt); aggiungiAvviso(li, "pronostico:" + epId);
   }
   // ---------- acceleratore del tempo (Andrea 23/11: "tramite monete velocizzo il tempo") ----------
   // Salvadanaio comune: 300 punti (anche da più spettatori) fanno partire subito il prossimo turno per tutti: missili,
@@ -432,7 +555,7 @@
         if (manca > 0 && manca <= 200) { const b = el("button", "att"); b.type = "button"; b.append(ICO("stretta"), L(`Completa (${manca})`, `Complete (${manca})`)); b.onclick = () => confermaSpesa(p.nome, manca, async () => { const res = await api("quota", { id: myId, n: p.n, punti: manca }); if (res && res.ok && window.AM_UTENTE) window.AM_UTENTE.load(); avviso(res && res.ok ? L(`Piano completato. Parte ${prossimoAggiornamento()}.`, `Plan complete. It starts ${prossimoAggiornamento()}.`) : L("Non riuscito: ", "Failed: ") + ((res && res.errore) || "rete")); aggiorna(); }); bt.append(b); }
         li.append(bt);
       } else li.append(el("div", "esito", L(`Finanziato. Parte ${prossimoAggiornamento()}.`, `Funded. It starts ${prossimoAggiornamento()}.`)));
-      lista.append(li);
+      aggiungiAvviso(li, `piano:${p.n}:${p.stato}`);
     }
   }
   // Andrea 23/11: i due interventi usano le capitali delle potenze in crisi.
@@ -475,7 +598,7 @@
         allarga.prepend(ICO("spade")); bt.append(allarga);
       }
       li.append(r, bt);
-      lista.append(li);
+      aggiungiAvviso(li, ["crisi", a, b, c.until].join(":"));
     }
   }
   // Andrea 23/11: mostra entrambe le dichiarazioni prima di spendere i punti.
@@ -536,6 +659,7 @@
   };
   function apriVolo(v) {
     if (!attivo || window.GD_SITO?.libera() || !(Date.now() < Date.parse(v.arriva))) return false;
+    chiudiPannello();
     schedaVolo?.close();
     const d = schedaVolo = el("dialog");
     d.id = "schedaVolo"; d.setAttribute("aria-labelledby", "titoloVolo");
@@ -652,7 +776,7 @@
   function tic() {
     schedaVolo?.aggiornaTempo();
     aggiornaPulsanteLancio();
-    if (!box || box.hidden) return;
+    if (!box?.open) return;
     for (const c of box.querySelectorAll(".cd")) {
       if (!c.dataset.q) continue;
       c.textContent = conta(c.dataset.q);
@@ -682,11 +806,20 @@
     aggiornaPulsanteLancio();
     disegna();
   }
+  function registraNotizia(id, titolo, testo, ids) {
+    if (!testo || notizieRecenti.has(id)) return;
+    notizieRecenti.set(id, { titolo, testo, ids });
+    if (notizieRecenti.size > 12) notizieRecenti.delete(notizieRecenti.keys().next().value);
+    disegna();
+  }
   function avviso(t) { if (msg) { msg.textContent = t; clearTimeout(avviso.t); avviso.t = setTimeout(() => (msg.textContent = ""), 5000); } }
   function rinforza(n, lato, rapido) {
     const volo = voliAdesso().find((x) => x.n === n && !!x.rapido === rapido), stato = G.state;
     const o = volo && stato?.owner[volo.a], d = volo && stato?.owner[volo.da];
-    if (o != null && window.AM_AZIONI?.apri({ o, d, volo, stato }, "rinforzo-" + lato)) return;
+    if (o != null && window.AM_AZIONI) {
+      chiudiPannello();
+      if (window.AM_AZIONI.apri({ o, d, volo, stato }, "rinforzo-" + lato)) return;
+    }
     return confermaSpesa(L("Modifica forze in volo", "Change forces in flight"), 10, async () => {
     const r = await api("rinforzo", { id: myId, n, lato, punti: 10 });
     if (r && r.ok && window.AM_UTENTE) window.AM_UTENTE.load(); // punti nel badge
@@ -694,35 +827,6 @@
     aggiorna();
     });
   }
-  function scegli() {
-    const U = window.AM_UTENTE;
-    if (lanciRapidi && window.AM_AZIONI?.mira) { window.AM_AZIONI.mira("missile"); return; }
-    if (!U.pronto()) { U.richiedi(scegli); return; }
-    const old = box.querySelector(".scegli");
-    if (old) { old.remove(); return; }
-    if (!G.state) return;
-    const T = (dati && dati.tipi && dati.tipi.missile) || { costo: 40 };
-    const w = el("div", "scegli"), s = el("select");
-    s.setAttribute("aria-label", L("Bersaglio", "Target"));
-    const ids = Object.keys(G.state.owner).filter((id) => G.state.owner[id] != null).sort((a, b) => nomeT(a).localeCompare(nomeT(b), EN ? "en" : "it"));
-    for (const id of ids) { const o = el("option", null, `${nomeT(id)} · ${nomeO(G.state.owner[id])}`); o.value = id; s.append(o); }
-    const ok = el("button", "lancia", L(`Lancia (${T.costo} punti)`, `Launch (${T.costo} points)`)); ok.type = "button";
-    ok.onclick = () => {
-      const a = s.value;
-      return confermaSpesa(L(`Lancia su ${nomeT(a)}`, `Launch at ${nomeT(a)}`), T.costo, async () => {
-      ok.disabled = true;
-      const r = await api("attacco", { id: myId, tipo: "missile", a });
-      w.remove();
-      if (r && r.ok && window.AM_UTENTE) window.AM_UTENTE.load(); // punti nel badge
-      avviso(r && r.ok ? L(`Lancio su ${nomeT(a)} in coda. Esito ${prossimoAggiornamento()}. Ti restano ${r.punti} punti.`, `Launch at ${nomeT(a)} queued. Outcome ${prossimoAggiornamento()}. ${r.punti} points left.`) : L("Non riuscito: ", "Failed: ") + ((r && r.errore) || "rete"));
-      aggiorna();
-      });
-    };
-    w.append(el("div", null, L("Scegli il bersaglio: tutti vedranno il tuo lancio e potranno difenderlo o rinforzarlo.", "Pick the target: everyone will see your launch and can defend or reinforce it.")), s, ok);
-    box.append(w);
-    s.focus();
-  }
-
   function avvia() {
     crea();
     aggiorna();
@@ -740,5 +844,5 @@
     document.addEventListener("visibilitychange", () => { if (!document.hidden) aggiorna(); });
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", avvia); else avvia();
-  window.GD_ADESSO = { aggiorna, ridisegna: disegna, apriVolo, aggiornaLanciRapidi, prossimoAggiornamento, lanciRapidi: () => !!lanciRapidi };
+  window.GD_ADESSO = { aggiorna, ridisegna: disegna, registraNotizia, apriVolo, aggiornaLanciRapidi, prossimoAggiornamento, lanciRapidi: () => !!lanciRapidi };
 })();

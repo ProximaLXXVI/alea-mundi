@@ -123,3 +123,23 @@ Resta l’integrazione sul ramo di Claude Code e la verifica con la diretta velo
 - Su telefono Adesso si apre a richiesta. Un nuovo esito fa apparire una notifica compatta. Pronostici e missione difesa lasciano il globo. Tocco sul paese apre Panoramica, inquadra l’intero dominio e permette di entrare in Azioni nella stessa scheda. Agisci resta la scorciatoia globale. Le tratte sono visibili per la potenza selezionata o quando si attiva il livello.
 - In due simulazioni di 24 ore con 60 secondi tra gli scontri, 1.440 battaglie e 1.393–1.396 conquiste hanno lasciato 26–32 imperi. Una terza simulazione è utile solo per osservare la durata tipica dopo il primo giorno.
 - Il formato precedente è compatibile durante la transizione. La nuova partita entra in regime con il primo aggiornamento che pubblica `diretta.classica`. Il nuovo calendario combatte nel corso della stagione esistente. I test di riferimento sono `node build/test-diretta-classica.js`, `node build/test-episodio.js 8`, `node build/test-api-locale.mjs` e `node build/test-lanci.mjs`.
+
+## Ingresso, notifiche e confini delle notizie – 24 novembre 2026
+
+- L’ingresso spiega battaglia al minuto, tre dadi e conquista. Entra in diretta è il comando principale. Le modalità in solitaria sono in una sezione apribile. Per chi ritorna resta il saluto con le novità del mondo.
+- Adesso mostra una pila compatta. Ogni notifica si chiude con un gesto verso sinistra o con la X. La lista sparisce quando è vuota. Gli identificativi chiusi restano nella memoria locale del browser, per profilo. Azioni, risultati e diario continuano a usare i dati originali.
+- Quando una notizia viene mostrata, il globo illumina il contorno dei territori coinvolti per la sua durata. Per le notizie che indicano soltanto il paese, come le elezioni, si usano i territori che controlla. Il contorno si spegne quando si chiude la notizia.
+- Build e collaudo Chrome passati. Su telefono emulato verificati swipe, X, lista vuota, ricaricamento, nuovo avviso e notizie per uno o più paesi. In inglese verificati ingresso, tastiera e saluto al rientro.
+
+## Pannello laterale e colori delle tratte – 24 novembre 2026
+
+- La linguetta Notifiche sul bordo sinistro del globo apre il pannello e mostra il numero di schede ancora visibili. Le notizie mostrate in diretta si aggiungono alle notifiche della sessione. Apri notizie dà accesso all’archivio e al TG.
+- Swipe a sinistra e X rimuovono ogni scheda, con memoria locale per profilo. Il pannello si chiude dopo l’ultima rimozione. La linguetta resta disponibile per l’archivio e per i prossimi avvisi.
+- Le tratte navali sul globo hanno una linea azzurra continua. Le tratte aeree hanno una linea rosa tratteggiata. I campioni sono in Livelli mappa. Dimensioni e scie dei mezzi seguono i parametri esistenti. Interruzioni e deviazioni mantengono i rispettivi colori di stato.
+
+## Rivelazione della battaglia, capitali e isole – 24 novembre 2026
+
+- Nella diretta classica il globo mostra il territorio attaccante per cinque secondi. Poi si scopre il difensore, il globo inquadra il fronte e iniziano animazione e dadi. Il ritmo resta una battaglia al minuto.
+- La battaglia corrente e quella in animazione sono escluse dagli aggiornamenti anticipati della proprietà. Bandiera e confini cambiano al verdetto. I risultati precedenti si caricano anche per chi entra dopo. In caso di parità il fronte resta fermo e l’esito compare nella cronaca della diretta.
+- L’animazione parte dalle due parti del confine o dalle coste più vicine disponibili. Se la capitale cade e restano territori, la potenza conserva il proprio nome e la nuova sede compare nella scheda e nella cronaca. I campi dei salvataggi esistenti restano leggibili.
+- Le isole piccole hanno bandierine cliccabili anche a zoom basso e anche quando più isole appartengono alla stessa potenza. Per evitare sovrapposizioni, la bandierina può spostarsi accanto all’isola con una linea di collegamento.
