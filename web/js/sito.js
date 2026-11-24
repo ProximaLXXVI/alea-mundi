@@ -419,6 +419,28 @@
     if (inDiretta() && (schedaO != null || Date.now() - toccata < 12000)) return Promise.resolve();
     return M.focus(ids, ms, opt);
   }
+  // Andrea 24/11: sul riquadro dello scontro un tasto "Vai alla battaglia" porta il globo sul fronte, anche se stavi
+  // esplorando altrove. Il fronte in corso lo ricorda M.setFight (vale per diretta, replay e Gioca tu)
+  let luogoFight = null;
+  {
+    const setF = M.setFight.bind(M);
+    M.setFight = (x) => {
+      luogoFight = x && x.a != null && x.d != null ? x : null;
+      const b = document.getElementById("bVaiFight");
+      if (b) { b.hidden = !luogoFight; b.textContent = "◎ " + L("Vai alla battaglia", "Go to the battle"); }
+      return setF(x);
+    };
+  }
+  function vaiAllaBattaglia() {
+    if (!luogoFight) return;
+    toccata = 0;
+    const { a, d } = luogoFight, pf = window.GD_FX?.puntiConfine(a, d).filter(Boolean);
+    if (pf?.length === 2 && window.GD_GLOBO?.on) {
+      const dist = window.d3.geoDistance(...pf);
+      window.GD_GLOBO.versoCoordinate(pf, REDUCE ? 1 : 600, dist < 0.026 ? Math.min(10, 0.13 / Math.max(dist, 0.013)) : undefined);
+    } else M.focus([a, d], REDUCE ? 0 : 600, { top: 100, bottom: Math.max(110, $("#fight").offsetHeight + 25), maxZoom: 9 });
+  }
+  document.addEventListener("click", (e) => { if (e.target.closest?.("#bVaiFight")) { e.stopPropagation(); vaiAllaBattaglia(); } });
   // applica le differenze di un passo; se cambia l'elenco dei territori in gioco ricalcola i confinanti
   function applyPatch(patch) {
     const n0 = Object.keys(G.state.owner).length;
