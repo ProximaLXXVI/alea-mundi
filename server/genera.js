@@ -88,7 +88,8 @@
     const ov = G.state.over;
     // tipo di finale (js/potenze.js): impero universale, pace universale, equilibrio delle potenze (podio)
     const fine = ov ? { vincitore: ov.winner, nome: G.name(ov.winner), round: ov.round, tipo: ov.kind || "impero", podio: ov.podio ? ov.podio.map((o) => ({ o, nome: G.name(o) })) : undefined } : null;
-    const r1 = G.state.over && passi.length && passi[passi.length - 1].k === "scontro" ? G.state.round : G.state.round - 1;
+    const ultimo = passi[passi.length - 1];
+    const r1 = G.state.over && ultimo?.k !== "fineRound" ? G.state.round : G.state.round - 1;
     return { inizio, passi, round: [r0, r1], fine };
   }
   // Due fronti con almeno un paese in comune e quattro territori distinti. I mercenari
@@ -180,6 +181,12 @@
     s.frontiSimultanei = true;
     s.stallo = L.STALLO; // 55% delle vittorie dell'attaccante senza sfondamento (build/tara-live.js: mediana ~6,7 giorni)
     if (G.POT) G.POT.FINE_MAX = L.FINE_MAX;
+  };
+  genera.regoleDirettaClassica = function (G) {
+    G.settings.fightsPerRound = 0;
+    G.settings.frontiSimultanei = false;
+    G.settings.ricercaLenta = true;
+    G.settings.finaleRegionale = false;
   };
   if (typeof module !== "undefined" && module.exports) module.exports = genera;
   else root.GD_GENERA = genera;

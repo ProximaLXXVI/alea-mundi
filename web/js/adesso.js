@@ -35,11 +35,11 @@
     head.append(tit, apri);
     // si chiude e si riapre toccando il titolo (sul telefono parte chiusa); la scelta resta nel browser
     let chiuso = window.innerWidth < 760;
-    try { const v = localStorage.getItem("alea.adesso"); if (v) chiuso = v === "chiuso"; } catch (e) { /* niente */ }
+    try { const v = localStorage.getItem("alea.adesso2"); if (v) chiuso = v === "chiuso"; } catch (e) { /* niente */ }
     const metti = () => { box.classList.toggle("chiuso", chiuso); apri.textContent = chiuso ? L(`mostra (${lista ? lista.children.length : 0})`, `show (${lista ? lista.children.length : 0})`) : L("nascondi", "hide"); apri.setAttribute("aria-expanded", String(!chiuso)); };
-    head.onclick = () => { chiuso = !chiuso; try { localStorage.setItem("alea.adesso", chiuso ? "chiuso" : "aperto"); } catch (e) { /* niente */ } metti(); };
+    head.onclick = () => { chiuso = !chiuso; try { localStorage.setItem("alea.adesso2", chiuso ? "chiuso" : "aperto"); } catch (e) { /* niente */ } metti(); };
     box.metti = metti;
-    box.apriEsito = () => { chiuso = false; metti(); };
+
     const b = el("button", "lancia"); b.append(ICO("missile"), L("Lancia un missile", "Launch a missile")); b.type = "button"; b.onclick = scegli;
     head.append(b);
     lista = el("ul"); msg = el("div", "msg");
@@ -76,8 +76,7 @@
     esitoPersonale();
     crisiAperte();
     mostraProposte();
-    missioneDifesa();
-    pronostico();
+    if (!ultimo?.diretta?.classica) { missioneDifesa(); pronostico(); }
     // Andrea 23/11 ("a cosa mi serve la questione dei turni?"): il turno resta dietro le quinte, l'acceleratore non si mostra
     pianiDaFinanziare();
     // voli presidenziali trapelati (Andrea 23/11): si seguono sul globo e si può organizzare un attentato
@@ -291,7 +290,7 @@
     const chiave = [x.tipo, x.n, x.stato, x.creato ?? x.parte].join("|");
     if (esitoMostrato !== chiave) {
       esitoMostrato = chiave;
-      box.apriEsito?.();
+      if (window.innerWidth <= 760 && box.classList.contains("chiuso")) avviso(L("Hai un nuovo esito", "You have a new result"));
     }
     const r = el("li", "esito"), bt = el("div", "bt");
     const azione = TITOLI_DIP[x.tipo] || NOMI_AZ[x.tipo] || NOMI_IMPATTI[x.tipo] || window.GD_INTERVENTI?.TIPI[x.tipo]?.[EN ? "en" : "it"] || x.tipo;

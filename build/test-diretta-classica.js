@@ -1,0 +1,73 @@
+const assert = require("node:assert/strict");
+const DIR = require("../server/diretta");
+const { caricaMotore } = require("../server/motore");
+const genera = require("../server/genera");
+
+const mappa = { CHN: "CHN", MNG: "CHN", PRK: "PRK", RUS: "RUS" };
+const adj = { CHN: ["PRK", "RUS"], MNG: ["RUS"], PRK: ["CHN"], RUS: ["CHN", "MNG"] };
+const potenze = Object.fromEntries(["CHN", "PRK", "RUS"].map((o) => [o, { n: o, f: o, ma: 1, md: 1, stab: 75 }]));
+const mondo = { mappa, adj, classica: { potenze, patti: [] } };
+const calcola = (k, extra = {}) => DIR.risolvi({ turno: "S01E001", k: k * DIR.PASSO_CLASSICO, mondo, ...extra });
+assert(DIR.risolvi({ turno: "S01E001", k: 1, mondo }).vuoto);
+assert.equal(DIR.SLOT * DIR.PASSO_CLASSICO, 60_000);
+const conteggi = { CHN: 0, PRK: 0, RUS: 0 };
+let contro;
+for (let k = 1; k <= 1500; k++) {
+  const r = calcola(k), f = r.scontro;
+  conteggi[f.a]++;
+  assert(adj[f.ta].includes(f.td));
+  assert.equal(r.tiro.A.length, 3);
+  assert.equal(r.tiro.D.length, 3);
+  assert.equal(r.tiro.extra.A.length + r.tiro.extra.D.length, 0);
+  const x = r.sfondamento;
+  if (r.tiro.vince) {
+    assert.deepEqual(x.ids, [r.tiro.vince === "a" ? f.td : f.ta]);
+    assert.equal(r.presi[x.t], x.o);
+  } else assert.equal(x, undefined);
+  if (f.a === "CHN" && f.d === "PRK" && x?.contro) contro = x;
+}
+for (const n of Object.values(conteggi)) assert(n > 440 && n < 560, JSON.stringify(conteggi));
+assert.deepEqual(calcola(73), calcola(73, { voti: { "CHN|RUS": 999 }, sostegni: [{ k: "CHN|RUS", lato: "a", n: 99 }] }));
+assert.equal(contro.t, "CHN");
+const patti = ["CHN|PRK", "CHN|RUS"];
+assert(calcola(123, { mondo: { ...mondo, classica: { potenze, patti } } }).vuoto);
+assert(calcola(123, { effetti: { alleati: [["CHN", "PRK", "RUS"]] } }).vuoto);
+const conMappaAggiornata = calcola(124, { prev: { turno: "S01E001", presi: { CHN: "PRK" } } });
+assert.notEqual(conMappaAggiornata.scontro.a, conMappaAggiornata.scontro.d);
+assert.equal(conMappaAggiornata.presi.CHN, conMappaAggiornata.sfondamento?.t === "CHN" ? conMappaAggiornata.sfondamento.o : "PRK");
+
+function motore() {
+  const G = caricaMotore();
+  G.newGame("storia");
+  genera.regoleLive(G);
+  genera.regoleDirettaClassica(G);
+  G.settings.events.on = false;
+  G.state.owner = { ...mappa };
+  G.buildAdj();
+  return G;
+}
+const G = motore();
+const fatti = DIR.applicaSfondamenti(G, [contro], {});
+assert.equal(fatti.length, 1);
+assert.equal(G.state.owner.CHN, "PRK");
+assert.equal(G.state.owner.MNG, "CHN");
+assert.equal(G.state.seat.CHN, "MNG");
+assert.equal(G.state.log[0].w, "PRK");
+assert.equal(G.state.log[0].A.length, 3);
+
+const scenarioResa = { ...mondo, classica: { potenze: { ...potenze, CHN: { ...potenze.CHN, stab: 20 } } } };
+let resa;
+for (let k = 1; k < 25000 && !resa; k++) {
+  const r = calcola(k, { mondo: scenarioResa });
+  if (r.sfondamento?.resa) resa = r.sfondamento;
+}
+assert(resa);
+assert.deepEqual(new Set(resa.ids), new Set(["CHN", "MNG"]));
+const H = motore();
+DIR.applicaSfondamenti(H, [resa], {});
+assert.equal(H.state.owner.CHN, resa.o);
+assert.equal(H.state.owner.MNG, resa.o);
+assert.equal(H.ownedBy("CHN").length, 0);
+assert.equal(H.settings.fightsPerRound, 0);
+assert.equal(H.settings.finaleRegionale, false);
+console.log("Sorteggio equo", conteggi, "patti, tre dadi, controffensiva, capitale e resa verificati.");

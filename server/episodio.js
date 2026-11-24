@@ -187,12 +187,11 @@ async function main() {
     G.buildAdj();
   }
   if (!G.storia()) throw new Error("La partita pubblica deve essere in modalità Storia");
-  const s = G.settings;
-  const LIVE = process.argv.includes("--live"); // mondo live (Andrea 16/11): turni da 5 scontri, stallo al fronte (genera.regoleLive)
+  const LIVE = process.argv.includes("--live"); (genera.regoleLive)
   if (LIVE) {
     genera.regoleLive(G);
-    // mondo sempre acceso (Andrea 17/11): le guerre arrivano "ogni tot, a caso": da 3 a 7 scontri per mezz'ora (media 5)
-    s.fightsPerRound = 3 + Math.floor(Math.random() * 5);
+    // Il ciclo registra le battaglie già avvenute in diretta e fa avanzare il mondo.
+    genera.regoleDirettaClassica(G);
   } else genera.regole(G); // economia, somma dei dadi, difensore che respinge (server/genera.js)
 
   // i round si giocano con lo stesso codice della modalità libera del sito (server/genera.js)
@@ -210,12 +209,15 @@ async function main() {
   let sfondamenti = [];
   const { inizio, passi, round, fine: fineG } = genera(G, P, ROUND, { pre: () => {
     // prima gli sfondamenti della diretta (sono già successi, in diretta), poi gli interventi
-    if (diretta) sfondamenti = DIR.applicaSfondamenti(G, diretta.presi, diretta.press);
+    if (diretta) {
+      sfondamenti = DIR.applicaSfondamenti(G, diretta.presi, diretta.press);
+      if (diretta.completo && diretta.finestre > 0 && diretta.scontri === 0) G.calmRound?.();
+    }
     if (lanciBrevi.length) eventiLanci = LANCI.applicaAlTurno(G, lanciBrevi, INT) || [];
     fatti = INT.applica(G, coda);
     proposte = PROP.risolvi(G, codaProposte);
     impatti = INT.risolviAttacchi(G, attacchi);
-    return [...sfondamenti.map((x) => ({ text: x.testo, o: x.o, type: "war", ids: [x.t] })), ...eventiLanci, ...impatti.eventi, ...fatti.eventi, ...proposte.eventi];
+    return [...sfondamenti.map((x) => ({ text: x.testo, o: x.o, type: "war", ids: x.ids || [x.t] })), ...eventiLanci, ...impatti.eventi, ...fatti.eventi, ...proposte.eventi];
   }, dopoTurno: () => esitiDifeseTurno.push(...INT.valutaDifese(G)) });
   if (attacchi.length) console.log(`azioni a tempo: ${impatti.risolti.map((x) => x.n + " " + x.esito).join(", ")}`);
   if (coda.length) console.log(`interventi degli spettatori: ${fatti.eseguiti.length} eseguiti, ${fatti.scartati.length} scartati, ${coda.length - fatti.eseguiti.length - fatti.scartati.length} rinviati`);
@@ -237,12 +239,12 @@ async function main() {
   const esiti = (fatti.esiti || []).slice(0, 40);
   const episodio = {
     v: VERSIONE, id, stagione: partita.stagione, episodio: partita.episodio, at: ora.toISOString(), live: LIVE || undefined,
-    round, inizio, passi, classifica: classifica(G), fine, interventi: fatti.eseguiti, scartati: fatti.scartati, premi: fatti.premi || [], esiti, attacchi: impatti.risolti,
+    round, inizio, passi, direttaClassica: LIVE || undefined, classifica: classifica(G), fine, interventi: fatti.eseguiti, scartati: fatti.scartati, premi: fatti.premi || [], esiti, attacchi: impatti.risolti,
     viaggi: viaggi.length ? viaggi : undefined,
   };
   if (LIVE) orari(passi);
   // fronti per la diretta veloce della prossima mezz'ora (dopo il turno: sono quelli del mondo di adesso)
-  const fronti = LIVE && !fineG ? DIR.fronti(G, 12) : undefined;
+  const mondoLive = LIVE && !fineG ? DIR.mondoClassico(G) : undefined;
   if (sfondamenti.length) console.log(`sfondamenti della diretta: ${sfondamenti.map((x) => x.o + "→" + x.t).join(", ")}`);
   // bandiere composte degli stati nati in partita, disegnate qui (il sito non scarica le figure araldiche)
   try { episodio.bandiere = bandiereEpisodio(G, P, episodio, DATI); } catch (e) { console.log("bandiere composte non disegnate:", e.message); }
@@ -271,11 +273,11 @@ async function main() {
   ].slice(-480));
   scrivi("stato.json", partita);
   // Andrea 23/11: la sincronizzazione dei punti legge i premi da ultimo.json.
-  scrivi("ultimo.json", { id, file: `episodi/${id}.json`, at: ora.toISOString(), prossimo: LIVE ? prossimoTurno(ora) : prossimoOrario(ora), stagione: partita.stagione, episodio: partita.episodio, live: LIVE || undefined, round: G.state.round, attacchi: impatti.risolti, viaggi, stagioneFinita: !!fine, vincitore, quote, crescita, crescite, mappa: G.state.owner, confini: LIVE && !fine ? INT.confiniDifesa(G) : undefined, esitiDifese, esitiDifeseTurno: esitiDifeseTurno.length ? esitiDifeseTurno : undefined, escalation: LIVE ? INT.opzioniEscalation(G) : undefined, diretta: LIVE ? { fronti, fino: diretta ? diretta.fino : undefined, ...(fronti ? DIR.mondoDiretta(G) : {}) } : undefined, proposte: proposte.esiti.length ? proposte.esiti : undefined, dip: LIVE && !fine ? PROP.datiDiplomazia(G) : undefined, interventi: fatti.eseguiti, scartati: fatti.scartati, premi: fatti.premi || [], esiti });
+  scrivi("ultimo.json", { id, file: `episodi/${id}.json`, at: ora.toISOString(), prossimo: LIVE ? prossimoTurno(ora) : prossimoOrario(ora), stagione: partita.stagione, episodio: partita.episodio, live: LIVE || undefined, round: G.state.round, attacchi: impatti.risolti, viaggi, stagioneFinita: !!fine, vincitore, quote, crescita, crescite, mappa: G.state.owner, confini: LIVE && !fine ? INT.confiniDifesa(G) : undefined, esitiDifese, esitiDifeseTurno: esitiDifeseTurno.length ? esitiDifeseTurno : undefined, escalation: LIVE ? INT.opzioniEscalation(G) : undefined, diretta: LIVE ? { fino: diretta ? diretta.fino : undefined, ...mondoLive } : undefined, proposte: proposte.esiti.length ? proposte.esiti : undefined, dip: LIVE && !fine ? PROP.datiDiplomazia(G) : undefined, interventi: fatti.eseguiti, scartati: fatti.scartati, premi: fatti.premi || [], esiti });
 
   const scontri = passi.reduce((n, p) => n + (p.k === "scontro" ? (p.altroFronte ? 2 : 1) : 0), 0);
   if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, "fatto=1\n");
-  console.log(`${id}: round ${r0}–${G.state.round - 1}, ${scontri} scontri, ${classifica(G).imperi} imperi` + (fine ? ` · STAGIONE FINITA, vince ${fine.nome}` : ""));
+  console.log(`${id}: round ${r0}–${round[1]}, ${scontri} scontri, ${classifica(G).imperi} imperi` + (fine ? ` · STAGIONE FINITA, vince ${fine.nome}` : ""));
 }
 
 // mondo sempre acceso (Andrea 17/11: "non esisteranno più i round… ogni evento dev'essere randomico"): il server calcola
