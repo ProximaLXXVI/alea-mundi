@@ -373,6 +373,10 @@
     $("#newsT").textContent = e.tx || T(e.text);
     const espliciti = Array.isArray(e.ids) ? e.ids.filter((id) => META[id]) : [];
     const ids = espliciti.length ? espliciti : e.o != null ? G.ownedBy(e.o) : [];
+    if (inDiretta() && !e.kk) {
+      const id = "notizia:" + JSON.stringify([ep?.id, G.state.round, e.type, e.o, ids, e.text || e.tx]);
+      window.GD_ADESSO?.registraNotizia(id, K[e.type] || L("Notizia", "News"), $("#newsT").textContent, ids);
+    }
     const ph = window.innerWidth < 760;
     const z = ids.length ? fuoco(ids, REDUCE ? 0 : 800 / speed, { top: ph ? 230 : 190, bottom: ph ? 90 : 110, maxZoom: 10 }) : Promise.resolve();
     const n = $("#news"); n.classList.remove("hidden"); n.style.animation = "none"; void n.offsetWidth; n.style.animation = "";
@@ -1167,11 +1171,6 @@
     contenuto.classList.add("lampo-contenuto");
     return b;
   }
-
-  const pannelloBattaglia = $("#fight");
-  new ResizeObserver(() => {
-    document.body.style.setProperty("--altezza-battaglia", `${pannelloBattaglia.offsetHeight}px`);
-  }).observe(pannelloBattaglia);
 
   function lampoVoto() {
     const box = $("#frontiLive"), r = LP.dati;

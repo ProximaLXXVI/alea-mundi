@@ -129,9 +129,9 @@ button { font: inherit; color: inherit; }
 .trade li .s.mid { color: var(--muted); }
 .trade li.empty { display: block; color: var(--muted); }
 .trade .k, .legend .k { font: 600 9px/1 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; padding: 3px 4px; border-radius: 3px; text-align: center; }
-.k.mare { color: #5fb4ff; background: rgba(95, 180, 255, 0.12); }
+.k.mare { color: #4bcdff; background: rgba(75, 205, 255, 0.12); }
 .k.terra { color: #f0b44c; background: rgba(240, 180, 76, 0.12); }
-.k.aria { color: #ececf6; background: rgba(236, 236, 246, 0.1); }
+.k.aria { color: #f5afdc; background: rgba(245, 175, 220, 0.1); }
 .k.nero { color: #be78ff; background: rgba(190, 120, 255, 0.14); }
 .trade .legend { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 12px 10px; border-top: 1px solid var(--panel-line); font-size: 10px; color: var(--muted); }
 .card .st.fx { color: #f0b44c; }
@@ -362,13 +362,7 @@ button { font: inherit; color: inherit; }
 #bollettino { background: rgba(4, 7, 13, 0.9); }
 .tip .st { grid-column: 2; }
 
-/* ---------- striscia "Adesso": azioni a tempo in volo (web/js/adesso.js) ---------- */
-#adesso { position: fixed; top: 52px; left: 50%; transform: translateX(-50%); width: min(560px, calc(100vw - 32px)); z-index: 5;
-  font: 13px/1.35 system-ui, sans-serif; color: #f3ead6; pointer-events: auto; }
-#adesso .head { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
-#adesso .tit { font: 700 11px/1 ui-monospace, monospace; letter-spacing: .14em; color: #ff8a80; }
-#adesso .lancia { background: #ff5a4f; color: #fff; border: 0; border-radius: 999px; padding: 7px 14px; font-weight: 700; cursor: pointer; }
-#adesso .lancia:hover { filter: brightness(1.1); }
+/* Notifiche live */
 #adesso ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }
 #adesso li { background: rgba(8,14,30,.88); border: 1px solid rgba(255,90,79,.45); border-radius: 12px; padding: 8px 10px; display: grid; gap: 6px; }
 #adesso .riga { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
@@ -391,7 +385,6 @@ button { font: inherit; color: inherit; }
 #adesso .pscelta img { width: 20px; height: 14px; object-fit: cover; border-radius: 2px; }
 #adesso .pcambia { background: none; border: 0; color: #9fb4d8; text-decoration: underline; cursor: pointer; font-size: 12px; padding: 0; }
 #adesso .pesito { font-size: 13px; color: #f3ead6; } #adesso .pesito.ok { color: #7fe0a0; font-weight: 700; }
-@media (max-width: 700px) { #adesso { top: 96px; } #adesso li { padding: 7px 8px; } }
 
 /* ---------- profilo dello spettatore (web/js/utente.js, Andrea 17/11): badge in alto e scheda personale ---------- */
 .me { position: relative; pointer-events: auto; display: inline-flex; align-items: center; gap: 8px; padding: 3px 12px 3px 3px; border-radius: 99px; border: 1px solid rgba(255, 211, 107, 0.55); background: rgba(255, 211, 107, 0.08); color: var(--text); cursor: pointer; max-width: 260px; }

@@ -899,7 +899,15 @@ void main(){
       const lab = document.createElement("label"), x = document.createElement("input");
       x.type = "checkbox"; x.checked = livelli[k]; x.name = k;
       x.onchange = () => { livelli[k] = x.checked; salvaLivelli(); };
-      checkLivelli.set(k, x); lab.append(x, nome); menu.append(lab);
+      checkLivelli.set(k, x);
+      lab.append(x, nome);
+      if (k === "mare" || k === "aria") {
+        const campione = document.createElement("i");
+        campione.className = "campione-rotta " + k;
+        campione.setAttribute("aria-hidden", "true");
+        lab.append(campione);
+      }
+      menu.append(lab);
     }
     const apri = (v) => { menu.hidden = !v; b.setAttribute("aria-expanded", String(v)); };
     b.onclick = () => apri(menu.hidden);

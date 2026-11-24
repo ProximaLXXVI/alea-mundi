@@ -1,7 +1,4 @@
-// Striscia "Adesso" (Andrea 16/11): azioni a tempo in volo con il conto alla rovescia all'impatto, chi le ha lanciate e i
-// pulsanti per difendere o rinforzare; pulsante per lanciarne una. Sulla mappa e sul globo un mirino sul bersaglio.
-// Voli presidenziali trapelati (23/11): "Segui" sul globo e "Attentato" (azione a tempo, esito al turno dopo).
-// Usa l'API degli spettatori (functions/api): senza archivio o fuori dal mondo live la striscia non compare.
+// Notifiche del mondo live e azioni in corso. I mirini sul globo restano visibili anche a pannello chiuso.
 (function () {
   "use strict";
   const ICO = (n) => (window.GD_ICO ? window.GD_ICO.el(n) : document.createTextNode(""));
@@ -27,6 +24,8 @@
     } catch (e) { return null; }
   }
 
+  let linguetta, badge, vuoto;
+  const notizieRecenti = new Map();
   const CHIAVE_AVVISI = "alea.adesso.nascoste";
   let profiloAvvisi, nascosti = new Set(), gesto;
   function caricaNascosti() {
@@ -49,8 +48,27 @@
     const focus = li.contains(document.activeElement);
     const prossimo = li.nextElementSibling || li.previousElementSibling;
     li.remove();
-    if (!lista.children.length) msg.textContent = "";
-    if (focus) (prossimo?.querySelector(".adesso-x") || document.getElementById("bAgisci"))?.focus({ preventScroll: true });
+    aggiornaConteggio();
+    if (!lista.children.length) {
+      msg.textContent = "";
+      chiudiPannello();
+    } else if (focus) {
+      prossimo.querySelector(".adesso-x").focus({ preventScroll: true });
+    }
+  }
+
+  function aggiornaConteggio() {
+    const n = lista.children.length;
+    badge.textContent = n > 99 ? "99+" : String(n);
+    badge.hidden = n === 0;
+    vuoto.hidden = n !== 0;
+    linguetta.setAttribute("aria-label", n ? L(`Notifiche (${n})`, `Notifications (${n})`) : L("Notifiche", "Notifications"));
+  }
+
+  function chiudiPannello() {
+    if (!box?.open) return;
+    box.close();
+    linguetta.setAttribute("aria-expanded", "false");
   }
 
   function aggiungiAvviso(li, id) {
@@ -65,11 +83,44 @@
   }
 
   function crea() {
-    box = el("section"); box.id = "adesso"; box.setAttribute("aria-label", L("Notifiche", "Notifications")); box.hidden = true;
+    const titolo = L("Notifiche", "Notifications");
+    linguetta = el("button"); linguetta.id = "bAdesso"; linguetta.type = "button"; linguetta.hidden = true;
+    linguetta.setAttribute("aria-controls", "adesso");
+    linguetta.setAttribute("aria-haspopup", "dialog");
+    linguetta.setAttribute("aria-expanded", "false");
+    badge = el("span", "adesso-numero");
+    badge.setAttribute("aria-hidden", "true");
+    linguetta.append(ICO("elenco"), el("span", "adesso-etichetta", titolo), badge);
+    linguetta.onclick = () => {
+      disegna();
+      if (linguetta.hidden || box.open) return;
+      box.showModal();
+      linguetta.setAttribute("aria-expanded", "true");
+      tic();
+    };
+
+    box = el("dialog"); box.id = "adesso"; box.setAttribute("aria-labelledby", "titoloAdesso");
+    const contenuto = el("div", "adesso-contenuto");
+    const testata = el("header"), h = el("h2", null, titolo); h.id = "titoloAdesso";
+    const chiudi = tastoVolo("×", chiudiPannello, "adesso-chiudi");
+    chiudi.setAttribute("aria-label", L("Chiudi pannello", "Close panel"));
+    chiudi.autofocus = true;
+    testata.append(h, chiudi);
+    const notizie = tastoVolo(L("Apri notizie", "Open news"), () => {
+      chiudiPannello();
+      document.getElementById("bCu")?.click();
+    }, "adesso-notizie");
+    notizie.prepend(ICO("giornale"));
+    vuoto = el("p", "adesso-vuoto", L("Nessuna notifica.", "No notifications."));
     lista = el("ul"); msg = el("div", "msg");
     msg.setAttribute("role", "status");
-    box.append(lista, msg);
-    document.body.append(box);
+    contenuto.append(testata, notizie, vuoto, lista, msg);
+    box.append(contenuto);
+    box.addEventListener("close", () => {
+      if (!box.open) linguetta.setAttribute("aria-expanded", "false");
+    });
+    box.addEventListener("click", (e) => { if (e.target === box) chiudiPannello(); });
+    document.body.append(linguetta, box);
 
     lista.addEventListener("pointerdown", (e) => {
       if (gesto || e.button !== 0 || e.target.closest("button, a, select, input")) return;
@@ -118,15 +169,32 @@
     if (!box || gesto) return;
     caricaNascosti();
     const volo = voliAdesso();
-    box.hidden = (!attivo && !sospeso) || !!window.GD_SITO?.libera();
-    if (box.hidden) return;
+    linguetta.hidden = (!attivo && !sospeso) || !!window.GD_SITO?.libera();
+    if (linguetta.hidden) { chiudiPannello(); return; }
+    const corrente = document.activeElement?.closest("#adesso li");
+    const indice = corrente ? [...corrente.querySelectorAll("button, select")].indexOf(document.activeElement) : -1;
     lista.replaceChildren();
     if (sospeso || window.AM_UTENTE?.stato === "disservizio") {
       const li = el("li", "esito", L("Le azioni live sono momentaneamente sospese. ", "Live actions are temporarily unavailable. "));
       li.append(tastoVolo(L("Riprova", "Retry"), async () => { await window.AM_UTENTE.load(); aggiorna(); }, "dif"));
-      aggiungiAvviso(li, "disservizio:" + (epId || "rete")); return;
+      aggiungiAvviso(li, "disservizio:" + (epId || "rete"));
+      aggiornaConteggio();
+      return;
     }
     esitoPersonale();
+    for (const [id, n] of [...notizieRecenti].reverse()) {
+      const li = el("li", "adesso-notizia");
+      li.append(el("b", null, n.titolo), el("div", null, n.testo));
+      if (n.ids.length) {
+        const azioni = el("div", "bt");
+        azioni.append(tastoVolo(L("Mostra sul globo", "Show on the globe"), () => {
+          chiudiPannello();
+          window.GD_SITO?.inquadra(n.ids);
+        }, "dif"));
+        li.append(azioni);
+      }
+      aggiungiAvviso(li, id);
+    }
     crisiAperte();
     mostraProposte();
     if (!ultimo?.diretta?.classica) { missioneDifesa(); pronostico(); }
@@ -169,6 +237,11 @@
       else if (x.tipo === "nucleare") li.textContent = L(`Ultima testata (${x.nome}) su ${nomeT(x.a)}: ${{ colpito: "colpito", intercettato: "intercettata", rifiutato: "il leader si è rifiutato di lanciare", fermo: "nessuno poteva lanciarla" }[x.esito] || x.esito}`, `Last warhead (${x.nome}) on ${nomeT(x.a)}: ${{ colpito: "hit", intercettato: "intercepted", rifiutato: "the leader refused to launch", fermo: "nobody could launch it" }[x.esito] || x.esito}`);
       else li.textContent = x.esito === "colpito" ? L(`Ultimo impatto: il missile di ${x.nome} ha colpito ${nomeT(x.a)}`, `Last impact: ${x.nome}'s missile hit ${nomeT(x.a)}`) : L(`Ultimo missile: ${x.nome} su ${nomeT(x.a)}, intercettato`, `Last missile: ${x.nome} on ${nomeT(x.a)}, intercepted`);
       aggiungiAvviso(li, "cronaca:" + idLancio(x) + ":" + x.esito);
+    }
+    aggiornaConteggio();
+    if (corrente && indice >= 0) {
+      const ricreata = [...lista.children].find((li) => li.dataset.avviso === corrente.dataset.avviso);
+      (ricreata?.querySelectorAll("button, select")[indice] || box.querySelector(".adesso-chiudi")).focus({ preventScroll: true });
     }
     if (window.GD_SIMBOLI && window.GD_SIMBOLI.setMirini) window.GD_SIMBOLI.setMirini(volo.map((x) => ({ a: x.a, quando: x.quando })));
   }
@@ -216,6 +289,7 @@
   function rivediProposta(p) {
     const fx = window.GD_FX;
     if (!fx || p.da == null) return;
+    chiudiPannello();
     if (p.tipo === "unione" && p.stato === "partita") {
       const membri = [p.da, ...p.invitati.filter((i) => i.stato === "si").map((i) => i.o)];
       const nuovo = Object.entries(G.state?.nations || {}).find(([o, n]) => G.ownedBy(o).length &&
@@ -251,6 +325,7 @@
   function rivediAzione(x) {
     const fx = window.GD_FX, esito = esitoLancio(x);
     if (!fx) return;
+    chiudiPannello();
     const destinazione = x.a && (G.state?.owner[x.a] ?? x.a);
     if (esito && ["missile", "nucleare"].includes(x.tipo)) {
       fx.vista(destinazione);
@@ -346,7 +421,7 @@
       x.esito ? (ESITI_PERSONALI[x.esito] || window.GD_SITO?.T(x.esito) || x.esito) : ESITI_PERSONALI[x.stato] || x.stato;
     r.append(el("b", null, L("La tua ultima azione", "Your last action")), document.createTextNode(` · ${azione} · ${nomeT(x.a)} · ${esito}`));
     bt.append(tastoVolo(L("Rivedi sul globo", "Replay on the globe"), () => x.proposta ? rivediProposta(x) : rivediAzione(x), "dif"),
-      tastoVolo(L("Apri il diario", "Open log"), () => window.GD_SITO?.openPane("feedBox"), "dif"));
+      tastoVolo(L("Apri il diario", "Open log"), () => { chiudiPannello(); window.GD_SITO?.openPane("feedBox"); }, "dif"));
     r.append(bt); aggiungiAvviso(r, chiave);
   }
 
@@ -367,7 +442,7 @@
       const esiti = { coda: L("in coda", "queued"), eseguito: L("in corso", "in progress"), riuscita: L("riuscita", "succeeded"), fallita: L("fallita", "failed"), scartato: L("annullata", "cancelled") };
       r.append(document.createTextNode(` · ${luogo} · ${esiti[m.stato] || m.stato}`));
     }
-    bt.append(tastoVolo(L("Vai sulla mappa", "Show on map"), () => window.GD_SITO?.inquadra([m.a]), "dif"));
+    bt.append(tastoVolo(L("Vai sulla mappa", "Show on map"), () => { chiudiPannello(); window.GD_SITO?.inquadra([m.a]); }, "dif"));
     r.append(bt); aggiungiAvviso(r, `missione:${epId}:${m.a}:${m.stato}`);
   }
 
@@ -584,6 +659,7 @@
   };
   function apriVolo(v) {
     if (!attivo || window.GD_SITO?.libera() || !(Date.now() < Date.parse(v.arriva))) return false;
+    chiudiPannello();
     schedaVolo?.close();
     const d = schedaVolo = el("dialog");
     d.id = "schedaVolo"; d.setAttribute("aria-labelledby", "titoloVolo");
@@ -700,7 +776,7 @@
   function tic() {
     schedaVolo?.aggiornaTempo();
     aggiornaPulsanteLancio();
-    if (!box || box.hidden) return;
+    if (!box?.open) return;
     for (const c of box.querySelectorAll(".cd")) {
       if (!c.dataset.q) continue;
       c.textContent = conta(c.dataset.q);
@@ -730,11 +806,20 @@
     aggiornaPulsanteLancio();
     disegna();
   }
+  function registraNotizia(id, titolo, testo, ids) {
+    if (!testo || notizieRecenti.has(id)) return;
+    notizieRecenti.set(id, { titolo, testo, ids });
+    if (notizieRecenti.size > 12) notizieRecenti.delete(notizieRecenti.keys().next().value);
+    disegna();
+  }
   function avviso(t) { if (msg) { msg.textContent = t; clearTimeout(avviso.t); avviso.t = setTimeout(() => (msg.textContent = ""), 5000); } }
   function rinforza(n, lato, rapido) {
     const volo = voliAdesso().find((x) => x.n === n && !!x.rapido === rapido), stato = G.state;
     const o = volo && stato?.owner[volo.a], d = volo && stato?.owner[volo.da];
-    if (o != null && window.AM_AZIONI?.apri({ o, d, volo, stato }, "rinforzo-" + lato)) return;
+    if (o != null && window.AM_AZIONI) {
+      chiudiPannello();
+      if (window.AM_AZIONI.apri({ o, d, volo, stato }, "rinforzo-" + lato)) return;
+    }
     return confermaSpesa(L("Modifica forze in volo", "Change forces in flight"), 10, async () => {
     const r = await api("rinforzo", { id: myId, n, lato, punti: 10 });
     if (r && r.ok && window.AM_UTENTE) window.AM_UTENTE.load(); // punti nel badge
@@ -759,5 +844,5 @@
     document.addEventListener("visibilitychange", () => { if (!document.hidden) aggiorna(); });
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", avvia); else avvia();
-  window.GD_ADESSO = { aggiorna, ridisegna: disegna, apriVolo, aggiornaLanciRapidi, prossimoAggiornamento, lanciRapidi: () => !!lanciRapidi };
+  window.GD_ADESSO = { aggiorna, ridisegna: disegna, registraNotizia, apriVolo, aggiornaLanciRapidi, prossimoAggiornamento, lanciRapidi: () => !!lanciRapidi };
 })();
