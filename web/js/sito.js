@@ -347,9 +347,10 @@
     if (!final) return;
     const ta = el("div", "ta"), td = el("div", "td");
     const pts = (n) => (n === 1 ? L(" punto × ", " pt × ") : L(" punti × ", " pts × "));
-    const calcolo = (dadi, m, totale) => `(${dadi.join(" + ")}) × ${fmtN(m)} = ${dec(totale.toFixed(2))}`;
-    ta.append(B(fmtN(l.apts)), l.somma ? el("span", "calcolo-somma", calcolo(l.A, l.ma, l.apts)) : el("span", null, `${fmtN(l.ap)}${pts(l.ap)}${fmtN(l.ma)}`));
-    td.append(B(fmtN(l.dpts)), l.somma ? el("span", "calcolo-somma", calcolo(l.D, l.md, l.dpts)) : el("span", null, `${fmtN(l.dp)}${pts(l.dp)}${fmtN(l.md)}`));
+    const calcolo = (dadi, m, totale, bonus) =>
+      `(${dadi.join(" + ")}) × ${fmtN(m)}${bonus ? ` + ${dec(bonus.toFixed(2))}` : ""} = ${dec(totale.toFixed(2))}`;
+    ta.append(B(fmtN(l.apts)), l.somma ? el("span", "calcolo-somma", calcolo(l.A, l.ma, l.apts, l.sostegno?.a.punti)) : el("span", null, `${fmtN(l.ap)}${pts(l.ap)}${fmtN(l.ma)}`));
+    td.append(B(fmtN(l.dpts)), l.somma ? el("span", "calcolo-somma", calcolo(l.D, l.md, l.dpts, l.sostegno?.d.punti)) : el("span", null, `${fmtN(l.dp)}${pts(l.dp)}${fmtN(l.md)}`));
     if (l.apts !== l.dpts) (l.apts > l.dpts ? ta : td).classList.add("win");
     const bar = el("div", "bar"), fill = el("i"), tot = l.apts + l.dpts;
     fill.style.width = (tot ? Math.round((l.apts / tot) * 100) : 50) + "%"; bar.append(fill);
@@ -1198,6 +1199,15 @@
     LP.dati = r; LP.t = Date.now();
     lampoPresi();
     lampoVoto();
+    renderProssimaBattaglia();
+    const rimborsi = (r.mieiAiuti || []).filter((x) => x.stato === "rimborsato" && r.ora - x.k * r.slot < 180000 &&
+      x.k > (LP.ultimoRimborso || 0));
+    if (rimborsi.length) {
+      LP.ultimoRimborso = Math.max(...rimborsi.map((x) => x.k));
+      const totale = rimborsi.reduce((n, x) => n + x.costo, 0);
+      U?.toast(L(`Sostegno rimborsato. +${totale} punti.`, `Support refunded. +${totale} points.`));
+      U?.load();
+    }
     return r;
   }
   // sfondamenti del turno già avvenuti: sulla mappa per tutti (quelli non ancora andati in onda li mostra playLampo)
@@ -1256,7 +1266,7 @@
   function lancioLampo(s) {
     const x = s.tiro, res = [], val = [];
     for (let i = 0; !x.somma && i < 3; i++) { const a = x.A[i], d = x.D[i]; res.push(a > d ? "a" : d > a ? "d" : "="); val.push(x.diff ? Math.abs(a - d) : Number(a !== d)); }
-    return { A: x.A, D: x.D, somma: x.somma, ax: [], dx: [], ka: null, kd: null, ahelp: [], help: [], res, val, apts: x.ta, dpts: x.td, ap: x.pa, dp: x.pd, ma: +(s.f.ma * ((s.eff && s.eff.mA) || 1)).toFixed(2), md: +(s.f.md * ((s.eff && s.eff.mD) || 1)).toFixed(2) };
+    return { A: x.A, D: x.D, somma: x.somma, sostegno: x.sostegno, ax: [], dx: [], ka: null, kd: null, ahelp: [], help: [], res, val, apts: x.ta, dpts: x.td, ap: x.pa, dp: x.pd, ma: +(s.f.ma * ((s.eff && s.eff.mA) || 1)).toFixed(2), md: +(s.f.md * ((s.eff && s.eff.mD) || 1)).toFixed(2) };
   }
   const nomeT = (id) => G.origName(id);
   const pctP = (p) => Math.round((p || 0) * 100) + "%";
@@ -1342,6 +1352,76 @@
     if (j && j.ok) { U.toast(L("Sostegno inviato: in attesa del prossimo scontro su questo fronte", "Support sent: waiting for the next battle on this front")); U.load(); }
     else U.toast(T(j?.errore) || L("Sostegno non inviato", "Support not sent"));
   }
+
+  let prossimaBattaglia, aiutoInInvio = false;
+  function renderProssimaBattaglia() {
+    const r = LP.dati, p = r?.prossimo;
+    const resta = p ? Math.ceil((p.at - oraS()) / 1000) : 0;
+    const visibile = !!(r?.classica && r.turno === ep?.id && resta > 0 && !libera && !assenza && !document.hidden && guardando());
+    if (!prossimaBattaglia && !visibile) return;
+    if (!prossimaBattaglia) {
+      prossimaBattaglia = el("details", "prossima-battaglia");
+      prossimaBattaglia.append(el("summary"), el("div", "prossima-scelte"));
+      document.body.append(prossimaBattaglia);
+    }
+    prossimaBattaglia.hidden = !visibile;
+    if (!visibile) return;
+    const [summary, contenuto] = prossimaBattaglia.children;
+    const testo = L(`Sostieni la prossima battaglia · ${resta} s`, `Back the next battle · ${resta}s`);
+    if (summary.textContent !== testo) summary.textContent = testo;
+    const mio = r.mieiAiuti?.find((x) => x.k === p.k);
+    const firma = JSON.stringify([p.k, p.chiave, p.conta, mio?.lato, mio?.fronte, aiutoInInvio]);
+    if (contenuto.dataset.firma === firma) return;
+    contenuto.dataset.firma = firma;
+    const { fronte: f, costo, max, bonus } = p;
+    const scelta = el("div", "lampo-azioni");
+    const focus = document.activeElement?.dataset.lato;
+    for (const [lato, nome] of [["a", f.na], ["d", f.nd]]) {
+      const scelto = mio?.lato === lato && mio.fronte === p.chiave;
+      const pieno = (p.conta[lato] || 0) >= max;
+      const b = el("button", null, scelto ? L(`Sostenuto · ${cap(nome)}`, `Backed · ${cap(nome)}`)
+        : pieno ? L(`${cap(nome)} · al completo`, `${cap(nome)} · full`) : L(`Sostieni ${cap(nome)} · ${costo}`, `Back ${cap(nome)} · ${costo}`));
+      b.type = "button";
+      b.dataset.lato = lato;
+      b.disabled = !!mio || pieno || aiutoInInvio;
+      b.onclick = () => sostieniProssimaBattaglia(p, r.turno, lato);
+      scelta.append(b);
+    }
+    contenuto.replaceChildren(el("p", null, L(`${cap(f.na)} contro ${cap(f.nd)}`, `${cap(f.na)} versus ${cap(f.nd)}`)),
+      el("small", null, L(`+${bonus}% al punteggio della parte scelta`, `+${bonus}% to the chosen side’s score`)), scelta);
+    if (focus) Array.from(scelta.children).find((b) => b.dataset.lato === focus && !b.disabled)?.focus();
+  }
+
+  async function sostieniProssimaBattaglia(p, turno, lato) {
+    const U = window.AM_UTENTE;
+    if (!U || aiutoInInvio) return;
+    if (p.at <= oraS()) { U.toast(L("La battaglia è già iniziata.", "The battle has already started.")); return; }
+    if (!U.pronto()) { U.richiedi(() => sostieniProssimaBattaglia(p, turno, lato)); return; }
+    const nome = cap(lato === "a" ? p.fronte.na : p.fronte.nd);
+    const ok = await U.conferma(L(`Sostieni ${nome}`, `Back ${nome}`),
+      L(`Aggiungi il ${p.bonus}% al punteggio di ${nome} in questa battaglia. Se cambia il fronte, recuperi i ${p.costo} punti.`,
+        `Add ${p.bonus}% to ${nome}’s score in this battle. If the front changes, your ${p.costo} points are refunded.`),
+      L(`Conferma · ${p.costo} punti`, `Confirm · ${p.costo} points`));
+    if (!ok || aiutoInInvio) return;
+    aiutoInInvio = true;
+    renderProssimaBattaglia();
+    try {
+      const j = await U.api("diretta/sostegno-classico", { id: U.id, k: p.k, fronte: p.chiave, turno, lato });
+      if (j?.ok) {
+        U.toast(j.stato === "rimborsato" ? L("Il sostegno è stato rimborsato.", "Support was refunded.")
+          : L("Sostegno confermato.", "Support confirmed."));
+        U.load();
+      } else {
+        U.toast(j?.codice === "scaduto" ? L("La battaglia è iniziata o il fronte è cambiato.", "The battle started or the front changed.")
+          : L("Sostegno non disponibile. Controlla i punti o scegli un altro lato.", "Support unavailable. Check your points or choose the other side."));
+      }
+      await lampoCarica();
+    } finally {
+      aiutoInInvio = false;
+      renderProssimaBattaglia();
+    }
+  }
+
   function lampoSilenzio(s) {
     if (!s || s.vuoto || !s.f) return;
     if (s.sfondamento && LP.dati?.turno === ep.id) {
@@ -1446,6 +1526,18 @@
     // il sostegno degli spettatori: si legge se ha inciso
     // effetti immediati: paese colpito da un missile, alleato appena entrato in guerra (punto 5)
     let supporto;
+    if (classica && s.tiro.sostegno) {
+      const bonus = s.tiro.sostegno;
+      const note = [["a", f.na], ["d", f.nd]].filter(([lato]) => bonus[lato].n)
+        .map(([lato, nome]) => `${cap(nome)} +${dec(bonus[lato].punti.toFixed(2))}`);
+      const mio = LP.dati?.mieiAiuti?.find((x) => x.k === k && x.stato === "applicato");
+      supporto = el("p", "lampo-inciso",
+        L(`Sostegno degli spettatori · ${note.join(" · ")}`, `Viewer support · ${note.join(" · ")}`));
+      if (mio) supporto.append(document.createTextNode(L(` · Il tuo aiuto: +${dec(bonus[mio.lato].singolo.toFixed(2))}`,
+        ` · Your support: +${dec(bonus[mio.lato].singolo.toFixed(2))}`)));
+      if (bonus.inciso) supporto.append(document.createTextNode(L(" · Ha cambiato il verdetto", " · Changed the result")));
+      $("#result").append(supporto);
+    }
     if (!classica) {
       const ef = s.eff || {}, note = [];
       const extra = (s.tiro.extra.A.length - (ef.aA || 0)) + (s.tiro.extra.D.length - (ef.aD || 0)); // dadi degli spettatori (senza quelli degli alleati)
@@ -1531,6 +1623,7 @@
     // patto difensivo, coalizione e unione con più invitati: li registra web/js/ui.js (Codex, proposta-*)
   }
   function lampoBattito() {
+    renderProssimaBattaglia();
     if (!dir || libera || !ep || !ep.live || assenza || document.hidden) return;
     const S = lpSlot(), now = oraS(), k = Math.floor(now / S);
     if (k !== LP.kRich && now - k * S > 120) { LP.kRich = k; if (!(LP.busy)) lampoCarica(); }

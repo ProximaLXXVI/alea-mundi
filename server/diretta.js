@@ -21,6 +21,7 @@
     MAX_TURNO: 40,      // conquiste al massimo per turno (mezz'ora) su tutto il mondo: freno di sicurezza
     SOSTEGNO_COSTO: 20, // punti gratuiti per un sostegno
     SOSTEGNO_MAX: 3,    // sostegni in attesa per lato di un fronte
+    SOSTEGNO_CLASSICO: 5, // percentuale aggiunta al punteggio da ciascun sostegno
     RECUPERO: 120,      // scontri recuperati al massimo in una volta (un.ora); prima si riparte puliti
     LONTANO_KM: 3000,   // il secondo fronte proposto, se c'è, sta lontano dal primo
   };
@@ -132,10 +133,7 @@
   }
   // Un sorteggio per potenza sovrana, poi uno fra i suoi vicini e infine uno fra i confini disponibili.
   // I patti valgono anche nel sorteggio. La mappa corrente include le conquiste ancora da registrare.
-  function risolviClassica({ turno, prev, k, mondo, effetti }) {
-    const presi = prev?.turno === turno ? { ...prev.presi } : {};
-    const riga = { k, turno, presi, press: {}, prossimi: [], usati: [] };
-    if (k % PASSO_CLASSICO !== 0) return { ...riga, vuoto: true };
+  function sorteggiaClassica({ turno, k, mondo, effetti }, presi) {
     const own = { ...mondo.mappa, ...presi }, potenze = mondo.classica.potenze;
     const vietati = new Set(mondo.classica.patti || []);
     const coppia = (a, d) => a < d ? a + "|" + d : d + "|" + a;
@@ -154,11 +152,30 @@
         fronti.push([ta, td]);
       }
     }
-    if (!confini.size) return { ...riga, vuoto: true };
+    if (!confini.size) return null;
     const R = rng(turno + "/sorteggio/" + k);
     const scegli = (xs) => xs[Math.floor(R() * xs.length)];
     const a = scegli([...confini.keys()].sort()), vicini = confini.get(a);
     const d = scegli([...vicini.keys()].sort()), [ta, td] = scegli(vicini.get(d));
+    const fa = potenze[a], fd = potenze[d];
+    return { fronte: { k: a + "|" + d, a, d, ta, td, na: fa.n, nd: fd.n, fa: fa.f, fd: fd.f }, own, R };
+  }
+
+  const chiaveClassica = (f) => [f.a, f.d, f.ta, f.td].join("|");
+  function anteprimaClassica({ turno, prev, k, mondo, effetti }) {
+    const presi = prev?.turno === turno ? prev.presi : {};
+    const sorteggio = sorteggiaClassica({ turno, k, mondo, effetti }, presi);
+    return sorteggio ? { k, at: inizio(k), fronte: sorteggio.fronte, chiave: chiaveClassica(sorteggio.fronte) } : null;
+  }
+
+  function risolviClassica({ turno, prev, k, mondo, effetti, aiuti = [] }) {
+    const presi = prev?.turno === turno ? { ...prev.presi } : {};
+    const riga = { k, turno, presi, press: {}, prossimi: [], usati: [] };
+    if (k % PASSO_CLASSICO !== 0) return { ...riga, vuoto: true };
+    const sorteggio = sorteggiaClassica({ turno, k, mondo, effetti }, presi);
+    if (!sorteggio) return { ...riga, vuoto: true };
+    const { fronte, own, R } = sorteggio, { a, d, ta, td } = fronte;
+    const potenze = mondo.classica.potenze;
     const A = Array.from({ length: 3 }, () => dado(R)).sort((x, y) => y - x);
     const D = Array.from({ length: 3 }, () => dado(R)).sort((x, y) => y - x);
     const fa = potenze[a], fd = potenze[d];
@@ -169,10 +186,25 @@
     const ma = +forzaA.toFixed(2), md = +forzaD.toFixed(2);
     const pa = A.reduce((n, x) => n + x, 0);
     const pd = D.reduce((n, x) => n + x, 0);
-    const taP = +(pa * ma).toFixed(2), tdP = +(pd * md).toFixed(2);
-    const vince = taP > tdP ? "a" : tdP > taP ? "d" : null;
-    riga.scontro = { k: a + "|" + d, a, d, ta, td, na: fa.n, nd: fd.n, fa: fa.f, fd: fd.f, ma, md };
+    const validi = aiuti.filter((x) => x.turno === turno && x.fronte === chiaveClassica(fronte));
+    const sa = validi.filter((x) => x.lato === "a").slice(0, P.SOSTEGNO_MAX);
+    const sd = validi.filter((x) => x.lato === "d").slice(0, P.SOSTEGNO_MAX);
+    const punti = (n, m, aiuti = 0) => +(n * m * (1 + aiuti * P.SOSTEGNO_CLASSICO / 100)).toFixed(2);
+    const taP = punti(pa, ma, sa.length), tdP = punti(pd, md, sd.length);
+    const vincitore = (a, d) => a > d ? "a" : d > a ? "d" : null;
+    const vince = vincitore(taP, tdP);
+    riga.scontro = { ...fronte, ma, md };
     riga.tiro = { A, D, pa, pd, ta: taP, td: tdP, vince, extra: { A: [], D: [] }, somma: true };
+    if (sa.length || sd.length) {
+      const baseA = punti(pa, ma), baseD = punti(pd, md);
+      const delta = (x, y) => +(x - y).toFixed(2);
+      riga.aiuti = [...sa, ...sd].map((x) => x.n);
+      riga.tiro.sostegno = {
+        a: { n: sa.length, punti: delta(taP, baseA), singolo: sa.length ? delta(taP, punti(pa, ma, sa.length - 1)) : 0 },
+        d: { n: sd.length, punti: delta(tdP, baseD), singolo: sd.length ? delta(tdP, punti(pd, md, sd.length - 1)) : 0 },
+        inciso: vincitore(baseA, baseD) !== vince,
+      };
+    }
     if (!vince) return riga;
     const contro = vince === "d", da = contro ? a : d, o = contro ? d : a, t = contro ? ta : td;
     const terre = Object.keys(own).filter((id) => own[id] === da);
@@ -188,8 +220,8 @@
   // → riga { k, turno, f (chiave), t: [ta, td], tiro, esito, press (dopo), presi (del turno), sfondamento?, prossimi, usati }
   // effetti = { m: { impero: moltiplicatore } (missili/testate a segno dall'ultimo turno), alleati: [[imperi]] (coalizioni e
   //   patti appena nati) } — entrano subito negli scontri della diretta; il motore li registra al turno (Andrea 23/11, punto 5)
-  function risolvi({ turno, F, prev, k, voti, sostegni, effetti, mondo }) {
-    if (mondo?.classica) return risolviClassica({ turno, prev, k, mondo, effetti });
+  function risolvi({ turno, F, prev, k, voti, sostegni, effetti, mondo, aiuti }) {
+    if (mondo?.classica) return risolviClassica({ turno, prev, k, mondo, effetti, aiuti });
     MONDO = mondo || null;
     const stesso = prev && prev.turno === turno;
     const press = {}, presi = stesso ? { ...(prev.presi || {}) } : {};
@@ -314,7 +346,7 @@
     }
     return { ...mondoDiretta(G), classica: { potenze, patti, coalizioni } };
   }
-  const api = { mondoClassico, PASSO_CLASSICO, SLOT, P, slotDi, inizio, fronti, risolvi, applicaSfondamenti, mondoDiretta, pubblica, rng, km };
+  const api = { mondoClassico, PASSO_CLASSICO, SLOT, P, slotDi, inizio, fronti, risolvi, anteprimaClassica, applicaSfondamenti, mondoDiretta, pubblica, rng, km };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.GD_DIRETTA = api;
 })(typeof window !== "undefined" ? window : this);

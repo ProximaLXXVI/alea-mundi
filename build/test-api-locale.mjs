@@ -267,5 +267,53 @@ const vinta = (await api("io?id=" + E))[1], vintaDopo = (await api("io?id=" + E)
 ok(vinta.scommessaEsito?.vinta && vinta.punti === primaPuntata.punti + 30 &&
   vintaDopo.punti === vinta.punti, "vincita stagionale pagata una volta");
 
+const oraReale = Date.now;
+let kClassica = DIR.slotDi(oraReale());
+if (kClassica % DIR.PASSO_CLASSICO === 0) kClassica++;
+let oraClassica = DIR.inizio(kClassica) + 500;
+Date.now = () => oraClassica;
+try {
+  const potenze = Object.fromEntries(["FRA", "DEU"].map((o) => [o, { n: o, f: o, ma: 1, md: 1, stab: 80 }]));
+  U = { ...U, id: "S01E019", at: new Date(oraClassica).toISOString(), stagioneFinita: false,
+    mappa: { FRA: "FRA", DEU: "DEU" },
+    diretta: { adj: { FRA: ["DEU"], DEU: ["FRA"] }, classica: { potenze, patti: [] } } };
+  sql.exec("DELETE FROM diretta; UPDATE giocatori SET punti = 100");
+  const [, prima] = await api("diretta?id=" + A);
+  const p = prima.prossimo;
+  ok(p.at > oraClassica && p.fronte.na && !p.tiro, "anteprima del fronte senza dadi né verdetto");
+  const scelta = { id: A, turno: U.id, k: p.k, fronte: p.chiave, lato: "a" };
+  const aiuta = (b = scelta) => api("diretta/sostegno-classico", b);
+  const saldo = (id) => sql.prepare("SELECT punti FROM giocatori WHERE id = ?").get(id).punti;
+  const doppio = await Promise.all([aiuta(), aiuta()]);
+  ok(doppio.every(([status]) => status === 200) && saldo(A) === 80, "due invii identici, un solo addebito");
+  ok((await aiuta({ ...scelta, lato: "d" }))[0] === 409, "un solo sostegno per battaglia e profilo");
+  ok((await aiuta({ ...scelta, id: Bb, fronte: "scaduto" }))[0] === 409 && saldo(Bb) === 100, "fronte diverso: nessun addebito");
+  const altri = await Promise.all([Bb, C, D].map((id) => aiuta({ ...scelta, id })));
+  ok(altri.filter(([status]) => status === 200).length === 2, "massimo tre sostegni per lato con richieste concorrenti");
+  const [, anonimo] = await api("diretta");
+  ok(anonimo.prossimo.conta.a === 3 && !Object.hasOwn(anonimo, "mieiAiuti"), "conteggio pubblico e ricevute private");
+  oraClassica = p.at + 500;
+  await api("diretta/turno"); // risolve anche se il browser che ha pagato è chiuso
+  const [, dopo] = await api("diretta?id=" + A);
+  const scontro = dopo.scontri.find((x) => x.k === p.k);
+  ok(scontro.tiro.sostegno.a.n === 3 && scontro.tiro.ta === +(scontro.tiro.pa * 1.15).toFixed(2) &&
+    dopo.mieiAiuti[0].stato === "applicato", "verdetto condiviso con +15%, ricevuta applicata e punteggio corretto");
+  ok((await aiuta({ ...scelta, id: E }))[0] === 409 && saldo(E) === 100, "sostegno chiuso al lancio");
+
+  // Un nuovo patto può far sparire il fronte annunciato tra la conferma e il lancio.
+  oraClassica = p.at + DIR.SLOT + 500;
+  U = { ...U, id: "S01E020", mappa: { FRA: "FRA", DEU: "DEU" }, diretta: { ...U.diretta, fino: p.k } };
+  const [, nuovo] = await api("diretta?id=" + E);
+  const prenotato = { ...scelta, id: E, turno: U.id, k: nuovo.prossimo.k, fronte: nuovo.prossimo.chiave };
+  ok((await aiuta(prenotato))[0] === 200 && saldo(E) === 80, "sostegno in attesa sul fronte annunciato");
+  U.diretta.classica.patti = ["DEU|FRA"];
+  oraClassica = nuovo.prossimo.at + 500;
+  await Promise.all([api("diretta/turno"), api("diretta/turno")]);
+  const [, rimborso] = await api("diretta?id=" + E);
+  ok(saldo(E) === 100 && rimborso.mieiAiuti[0].stato === "rimborsato", "fronte annullato: rimborso integrale una volta sola");
+} finally {
+  Date.now = oraReale;
+}
+
 console.log(errori ? `\n${errori} prove non riuscite` : "\ntutto ok");
 process.exit(errori ? 1 : 0);

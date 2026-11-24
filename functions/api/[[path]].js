@@ -473,9 +473,51 @@ async function schemaDiretta(DB) {
     DB.prepare("CREATE TABLE IF NOT EXISTS diretta_voti (k INTEGER NOT NULL, id TEXT NOT NULL, f TEXT NOT NULL, creato INTEGER NOT NULL, PRIMARY KEY (k, id))"),
     DB.prepare("CREATE TABLE IF NOT EXISTS diretta_sostegni (n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL, f TEXT NOT NULL, lato TEXT NOT NULL, punti INTEGER NOT NULL, creato INTEGER NOT NULL, k INTEGER)"),
     DB.prepare("CREATE INDEX IF NOT EXISTS diretta_sostegni_k ON diretta_sostegni (k)"),
+    DB.prepare(`CREATE TABLE IF NOT EXISTS diretta_aiuti (n INTEGER PRIMARY KEY AUTOINCREMENT, k INTEGER NOT NULL,
+      id TEXT NOT NULL, turno TEXT NOT NULL, fronte TEXT NOT NULL, lato TEXT NOT NULL, costo INTEGER NOT NULL,
+      stato TEXT NOT NULL DEFAULT 'attesa', UNIQUE(k, id))`),
+    DB.prepare("CREATE INDEX IF NOT EXISTS diretta_aiuti_id ON diretta_aiuti (id, k DESC)"),
+    DB.prepare("CREATE INDEX IF NOT EXISTS diretta_aiuti_attesa ON diretta_aiuti (k) WHERE stato = 'attesa'"),
+    DB.prepare(`CREATE TRIGGER IF NOT EXISTS diretta_aiuti_addebito AFTER INSERT ON diretta_aiuti BEGIN
+      UPDATE giocatori SET punti = punti - NEW.costo WHERE id = NEW.id;
+    END`),
+    DB.prepare(`CREATE TRIGGER IF NOT EXISTS diretta_aiuti_rimborso AFTER UPDATE OF stato ON diretta_aiuti
+      WHEN OLD.stato = 'attesa' AND NEW.stato = 'rimborsato' BEGIN
+        UPDATE giocatori SET punti = punti + NEW.costo WHERE id = NEW.id;
+    END`),
+    DB.prepare(`CREATE TRIGGER IF NOT EXISTS diretta_aiuti_esito AFTER INSERT ON diretta BEGIN
+      UPDATE diretta_aiuti SET stato = CASE WHEN k = NEW.k AND n IN (SELECT value FROM json_each(NEW.riga, '$.aiuti'))
+        THEN 'applicato' ELSE 'rimborsato' END WHERE k <= NEW.k AND stato = 'attesa';
+    END`),
   ]);
   direttaPronta = true;
 }
+const mondoDiretta = (u) => u.diretta.adj
+  ? { mappa: u.mappa, adj: u.diretta.adj, cap: u.diretta.cap, classica: u.diretta.classica } : null;
+
+async function effettiDiretta(DB, u, conDanni = true) {
+  const da0 = Date.parse(u.at) || 0, mult = { missile: 0.8, nucleare: 0.5 };
+  let colpi = [], nuovi = [];
+  if (conDanni) {
+    try { colpi = (await DB.prepare("SELECT tipo, a, arriva FROM lanci_live WHERE stato = 'colpito' AND arriva >= ?").bind(da0).all()).results || []; } catch (e) { colpi = []; }
+  }
+  try { nuovi = (await DB.prepare("SELECT tipo, da, invitati, creato FROM proposte WHERE stato = 'partita' AND tipo IN ('coalizione', 'patto') AND creato >= ?").bind(new Date(da0 - 30 * 60e3).toISOString()).all()).results || []; } catch (e) { nuovi = []; }
+  return (t0, prev) => {
+    const m = {}, alleati = [];
+    for (const c of colpi) { if (c.arriva >= t0) continue; const o = prev?.presi?.[c.a] || u.mappa?.[c.a]; if (o != null) m[o] = Math.min(m[o] || 1, mult[c.tipo] || 0.8); }
+    for (const x of nuovi) { if (Date.parse(x.creato) + DIR.SLOT >= t0) continue; alleati.push([x.da, ...JSON.parse(x.invitati).filter((y) => y.stato === "si").map((y) => y.o)]); }
+    return { m, alleati };
+  };
+}
+
+async function prossimoScontro(DB, u, ultima, ora) {
+  const mondo = u?.diretta && mondoDiretta(u), corrente = DIR.slotDi(ora);
+  if (!mondo?.classica || !u.live || u.stagioneFinita || ultima?.k !== corrente) return null;
+  const k = corrente + DIR.PASSO_CLASSICO - corrente % DIR.PASSO_CLASSICO;
+  const effetti = await effettiDiretta(DB, u, false);
+  return DIR.anteprimaClassica({ turno: u.id, prev: ultima, k, mondo, effetti: effetti(DIR.inizio(k), ultima) });
+}
+
 async function direttaAvanza(DB, u, ora) {
   const F = (u && u.diretta && Array.isArray(u.diretta.fronti)) ? u.diretta.fronti : [];
   const classica = u?.diretta?.classica;
@@ -498,25 +540,20 @@ async function direttaAvanza(DB, u, ora) {
     if (prev.k >= kOra) return prev;
   }
   // effetti immediati dall'ultimo turno: missili e testate a segno (lanci brevi), coalizioni e patti appena nati
-  const da0 = Date.parse(u.at) || 0, mult = { missile: 0.8, nucleare: 0.5 };
-  let colpi = [], nuovi = [];
-  try { colpi = (await DB.prepare("SELECT tipo, a, arriva FROM lanci_live WHERE stato = 'colpito' AND arriva >= ?").bind(da0).all()).results || []; } catch (e) { colpi = []; }
-  try { nuovi = (await DB.prepare("SELECT tipo, da, invitati, creato FROM proposte WHERE stato = 'partita' AND tipo IN ('coalizione', 'patto') AND creato >= ?").bind(new Date(da0 - 30 * 60e3).toISOString()).all()).results || []; } catch (e) { nuovi = []; }
-  const effettiA = (t0) => {
-    const m = {}, alleati = [];
-    for (const c of colpi) { if (c.arriva >= t0) continue; const o = (prev && prev.presi && prev.presi[c.a]) || (u.mappa || {})[c.a]; if (o != null) m[o] = Math.min(m[o] || 1, mult[c.tipo] || 0.8); }
-    for (const x of nuovi) { if (Date.parse(x.creato) + DIR.SLOT >= t0) continue; alleati.push([x.da, ...JSON.parse(x.invitati).filter((y) => y.stato === "si").map((y) => y.o)]); }
-    return { m, alleati };
-  };
+  const effettiA = await effettiDiretta(DB, u), mondo = mondoDiretta(u);
   // a pezzi: al massimo 20 scontri per richiesta (piano gratuito di Cloudflare: poca CPU per richiesta); il resto alla prossima
   const kFine = Math.min(kOra, k0 + 19);
+  const { results: aiuti } = classica
+    ? await DB.prepare("SELECT n, k, turno, fronte, lato FROM diretta_aiuti WHERE k BETWEEN ? AND ? AND stato = 'attesa' ORDER BY n").bind(k0, kFine).all()
+    : {};
   for (let k = k0; k <= kFine; k++) {
     const t0 = DIR.inizio(k);
     const { results: vv } = classica ? {} : await DB.prepare("SELECT f, COUNT(*) AS n FROM diretta_voti WHERE k = ? AND creato < ? GROUP BY f").bind(k, t0).all();
     const voti = {};
     for (const v of vv || []) voti[v.f] = v.n;
     const { results: ss } = classica ? {} : await DB.prepare("SELECT n, f AS k, lato FROM diretta_sostegni WHERE k IS NULL AND creato < ? ORDER BY n").bind(t0).all();
-    let riga = DIR.risolvi({ turno: u.id, F, prev, k, voti, sostegni: ss || [], effetti: effettiA(t0), mondo: u.diretta.adj ? { mappa: u.mappa, adj: u.diretta.adj, cap: u.diretta.cap, classica } : null });
+    let riga = DIR.risolvi({ turno: u.id, F, prev, k, voti, sostegni: ss || [],
+      aiuti: aiuti?.filter((x) => x.k === k), effetti: effettiA(t0, prev), mondo });
     const ins = await DB.prepare("INSERT OR IGNORE INTO diretta (k, turno, riga, creato) VALUES (?, ?, ?, ?)").bind(k, u.id, JSON.stringify(riga), ora).run();
     if (ins.meta && ins.meta.changes) {
       for (const n of riga.usati || []) await DB.prepare("UPDATE diretta_sostegni SET k = ? WHERE n = ? AND k IS NULL").bind(k, n).run();
@@ -540,6 +577,7 @@ async function diretta(ctx, via, DB, url) {
   const { request } = ctx;
   await schemaDiretta(DB);
   const ora = Date.now(), u = await ultimo(ctx);
+  if (u?.stagioneFinita) await DB.prepare("UPDATE diretta_aiuti SET stato = 'rimborsato' WHERE stato = 'attesa'").run();
   if (request.method === "GET" && via === "diretta/assenza") {
     const da = url.searchParams.get("da");
     if (!da || !/^\d{1,15}$/.test(da)) return json({ errore: "Ora di partenza non valida" }, 400);
@@ -580,7 +618,21 @@ async function diretta(ctx, via, DB, url) {
     const righe = (results || []).map((x) => JSON.parse(x.riga));
     out.scontri = (out.classica ? righe.filter((r) => r.turno === u.id && r.scontro) : righe).map((r) => DIR.pubblica(r, F));
     out.presi = ultima.presi || {};
-    if (out.classica) return json(out);
+    if (out.classica) {
+      const prossimo = await prossimoScontro(DB, u, ultima, ora);
+      if (prossimo) {
+        const { results: conta } = await DB.prepare(`SELECT lato, COUNT(*) AS n FROM diretta_aiuti
+          WHERE k = ? AND turno = ? AND fronte = ? AND stato = 'attesa' GROUP BY lato`).bind(prossimo.k, u.id, prossimo.chiave).all();
+        out.prossimo = { ...prossimo, costo: DIR.P.SOSTEGNO_COSTO, bonus: DIR.P.SOSTEGNO_CLASSICO, max: DIR.P.SOSTEGNO_MAX,
+          conta: Object.fromEntries((conta || []).map((x) => [x.lato, x.n])) };
+      }
+      const id = url.searchParams.get("id") || "";
+      if (ID_RE.test(id)) {
+        const { results } = await DB.prepare("SELECT k, turno, fronte, lato, stato, costo FROM diretta_aiuti WHERE id = ? ORDER BY k DESC LIMIT 5").bind(id).all();
+        out.mieiAiuti = results || [];
+      }
+      return json(out);
+    }
     const kv = ultima.k + 1; // si vota il fronte dello scontro dopo
     out.prossimi = DIR.pubblica(ultima, F).prossimi;
     const { results: vv } = await DB.prepare("SELECT f, COUNT(*) AS n FROM diretta_voti WHERE k = ? GROUP BY f").bind(kv).all();
@@ -595,6 +647,34 @@ async function diretta(ctx, via, DB, url) {
       out.miei = ms || [];
     }
     return json(out);
+  }
+  if (request.method === "POST" && via === "diretta/sostegno-classico") {
+    const b = await corpo(request);
+    if (!b || !ID_RE.test(String(b.id || "")) || !Number.isSafeInteger(b.k) ||
+        !["a", "d"].includes(b.lato) || typeof b.fronte !== "string" || typeof b.turno !== "string") {
+      return json({ errore: "Richiesta non valida", codice: "richiesta" }, 400);
+    }
+    const ricevuta = () => DB.prepare("SELECT turno, fronte, lato, stato FROM diretta_aiuti WHERE k = ? AND id = ?").bind(b.k, b.id).first();
+    const risposta = (x) => x.turno === b.turno && x.fronte === b.fronte && x.lato === b.lato
+      ? json({ ok: true, k: b.k, stato: x.stato })
+      : json({ errore: "Hai già sostenuto questa battaglia", codice: "duplicato" }, 409);
+    const gia = await ricevuta();
+    if (gia) return risposta(gia);
+    const cambiato = () => json({ errore: "La battaglia è iniziata o il fronte è cambiato", codice: "scaduto" }, 409);
+    if (!u?.diretta?.classica || u.id !== b.turno || ora >= DIR.inizio(b.k)) return cambiato();
+    const ultima = await direttaAvanza(DB, u, ora);
+    const prossimo = await prossimoScontro(DB, u, ultima, ora);
+    if (!prossimo || prossimo.k !== b.k || prossimo.chiave !== b.fronte || Date.now() >= prossimo.at) return cambiato();
+    const r = await DB.prepare(`INSERT OR IGNORE INTO diretta_aiuti (k, id, turno, fronte, lato, costo)
+      SELECT ?, id, ?, ?, ?, ? FROM giocatori WHERE id = ? AND punti >= ?
+      AND NOT EXISTS (SELECT 1 FROM diretta WHERE k = ?)
+      AND (SELECT COUNT(*) FROM diretta_aiuti WHERE k = ? AND turno = ? AND fronte = ?
+        AND lato = ? AND stato = 'attesa') < ?`).bind(b.k, b.turno, b.fronte, b.lato, DIR.P.SOSTEGNO_COSTO,
+      b.id, DIR.P.SOSTEGNO_COSTO, b.k, b.k, b.turno, b.fronte, b.lato, DIR.P.SOSTEGNO_MAX).run();
+    if (r.meta?.changes) return json({ ok: true, k: b.k, stato: "attesa" });
+    const concorrente = await ricevuta();
+    if (concorrente) return risposta(concorrente);
+    return json({ errore: "Posti esauriti, punti insufficienti o battaglia iniziata", codice: "non_disponibile" }, 409);
   }
   if (request.method === "POST" && u?.diretta?.classica && (via === "diretta/voto" || via === "diretta/sostegno")) {
     return json({ errore: "Gli scontri ora sono sorteggiati", codice: "sorteggio" }, 410);
