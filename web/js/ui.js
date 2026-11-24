@@ -9,6 +9,7 @@
   if (LANG !== "it" && LANG !== "en") LANG = /^it\b/i.test(navigator.language || "") ? "it" : "en";
   const EN = LANG === "en";
   const L = (it, en) => (EN ? en : it);
+  const traduci = (s) => EN && s ? window.GD_EN?.t(s) || s : s;
   const $ = (s) => document.querySelector(s);
   const el = (t, c, txt) => { const e = document.createElement(t); if (c) e.className = c; if (txt != null) e.textContent = txt; return e; };
   const GD = window.GD, G = GD.game;
@@ -95,9 +96,9 @@
   // Andrea 23/11 ("non so qual è una cosa buona e qual è una cattiva"): ogni azione ha il suo colore. Verde = aiuta il
   // paese, rosso = lo danneggia, blu = diplomazia (accordi, il paese decide), ottone = traffici e affari.
   const NATURA = {
-    bene: ["aiuti", "sostegno", "vaccino", "scudo", "ricostruzione", "mediazione", "tregua", "ispettori", "spedizione", "diretta-sostegno", "rinforzo-dif", "protezione"],
+    bene: ["aiuti", "sostegno", "vaccino", "scudo", "ricostruzione", "ispettori", "denuncia", "diretta-sostegno", "rinforzo-dif", "protezione"],
     male: ["crisi", "epidemia", "golpe", "guerracivile", "missile", "nucleare", "incidente", "sabotaggio", "blocco", "opposizione", "fuga", "attentato", "deviazione", "escalation", "rinforzo-att"],
-    dipl: ["alleanza", "proposta-coalizione", "proposta-patto", "proposta-unione", "piano"],
+    dipl: ["alleanza", "mediazione", "tregua", "proposta-coalizione", "proposta-patto", "proposta-unione"],
   };
   const natura = (k) => (NATURA.bene.includes(k) ? "bene" : NATURA.male.includes(k) ? "male" : NATURA.dipl.includes(k) ? "dipl" : "affari");
   const ETICHETTA = { bene: L("Aiuta", "Helps"), male: L("Danneggia", "Harms"), dipl: L("Diplomazia", "Diplomacy"), affari: L("Affari", "Business") };
@@ -684,7 +685,7 @@
     const paesi = [...new Set([...(coinvolti || []), ...scelti])].filter((o) => o != null);
     const costoAzione = azione.costo(ctx), titolo = azione.titolo(ctx);
     const h = el("div", "aghead");
-    h.append(el("h2", null, titolo), moneta(costoAzione));
+    h.append(el("h2", null, titolo), etichetta(azione.id), moneta(costoAzione));
     const messaggio = el("p", "agmsg");
     messaggio.setAttribute("role", "status");
     const ok = el("button", "agok", L(`Conferma · ${costoAzione} punti`, `Confirm · ${costoAzione} points`));
@@ -711,7 +712,7 @@
         ok.replaceWith(fine); modifica.remove(); fine.focus();
         U()?.load(); window.GD_ADESSO?.aggiorna();
       } catch (errore) {
-        messaggio.textContent = errore.message || L("Azione non riuscita", "Action failed");
+        messaggio.textContent = traduci(errore.message) || L("Azione non riuscita", "Action failed");
         invio = false; ok.disabled = modifica.disabled = false;
       }
     };
@@ -761,7 +762,7 @@
         if (unione && scelti.length) {
           const p = G.POT?.idoneaUnione?.([c.o, ...scelti]);
           return { coinvolti: [c.o, ...scelti], effetto: p?.ok ? p.nome + " · " + p.territori.length + L(" territori", " territories") :
-            p?.motivo || L("I governi valuteranno la fusione", "The governments will consider merging"), bandiera: p?.bandiera };
+            p?.motivo ? (traduci(p.motivo)) : L("I governi valuteranno la fusione", "The governments will consider merging"), bandiera: p?.bandiera };
         }
         return { coinvolti: [c.o], effetto: tipo === "coalizione" ?
           L("Gli inviti partono insieme. Le risposte dei singoli governi compaiono in Adesso.", "All invitations go out together. Responses from each government appear in Now.") :
@@ -771,7 +772,7 @@
       async conferma(ctx, scelti) {
         if (unione) {
           const p = G.POT?.idoneaUnione?.([ctx.o, ...scelti]);
-          if (p && !p.ok) throw new Error(p.motivo);
+          if (p && !p.ok) throw new Error(traduci(p.motivo));
         }
         const dati = datiProposta(ctx), u = U(), da = capOf(ctx.o);
         const invitati = scelti.map((o) => capOf(o));

@@ -49,7 +49,7 @@
     const r = e.getBoundingClientRect();
     return r.width > 4 && r.height > 4 && getComputedStyle(e).visibility !== "hidden" ? r : null;
   };
-  const menuAperto = () => !!document.querySelector("#agBox:not(.hidden), dialog.scheda-azione[open], .agmira:not(.hidden)");
+  const menuAperto = () => !!document.querySelector(".overlay:not(.hidden), dialog[open], #side.open, #scheda:not(.hidden), .agmira:not(.hidden), #livelliMappa:not([hidden]):not(.hidden), .tgov:not(.hidden)");
 
   function chiudi() {
     if (!card) return;

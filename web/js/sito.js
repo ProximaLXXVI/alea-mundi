@@ -1144,6 +1144,21 @@
   }
   // due fronti proposti per lo scontro dopo: voto (uno spettatore = la sua scelta; più spettatori = il più votato;
   // nessun voto = l'ordine del mondo) e, accanto a ogni fronte, il sostegno
+  function controlloLampo(testo, contenuto) {
+    const b = el("button", "lampo-toggle", testo);
+    b.type = "button";
+    b.setAttribute("aria-expanded", "false");
+    b.setAttribute("aria-controls", contenuto.id);
+    b.onclick = () => b.setAttribute("aria-expanded", String(b.getAttribute("aria-expanded") !== "true"));
+    contenuto.classList.add("lampo-contenuto");
+    return b;
+  }
+
+  const pannelloBattaglia = $("#fight");
+  new ResizeObserver(() => {
+    document.body.style.setProperty("--altezza-battaglia", `${pannelloBattaglia.offsetHeight}px`);
+  }).observe(pannelloBattaglia);
+
   function lampoVoto() {
     const box = $("#frontiLive"), r = LP.dati;
     if (!box || !r || !LP.busy) return;
@@ -1151,10 +1166,19 @@
     if (!pr.length) { box.hidden = true; return; }
     const conta = (r.voti && r.voti.conta) || {}, k = r.voti && r.voti.k;
     const resta = Math.max(0, Math.ceil(((k || 0) * lpSlot() - oraS()) / 1000));
+    const firma = JSON.stringify([k, pr.map((f) => [f.k, f.na, f.nd]), conta, r.mioVoto]);
+    if (box.dataset.firma === firma && box.querySelector(".lampo-contenuto")) {
+      box.querySelector("p").textContent = resta ? L(`Si decide tra ${resta} s. Senza voti il mondo sceglie da sé.`, `Decided in ${resta}s. Without votes the world chooses.`) : "";
+      box.hidden = false;
+      return;
+    }
+    const espanso = box.querySelector(".lampo-toggle")?.getAttribute("aria-expanded") === "true";
+    const focus = box.contains(document.activeElement) ? document.activeElement : null;
     const h = el("strong", null, L("Prossimo scontro · scegli il fronte", "Next battle · choose the front"));
     const opz = el("div", "opzioni");
     for (const f of pr) {
       const b = el("button", null, `${cap(f.na)} → ${cap(f.nd)}`); b.type = "button";
+      b.dataset.fronte = f.k;
       b.setAttribute("aria-pressed", String(r.mioVoto === f.k));
       const n = conta[f.k] || 0;
       b.append(el("small", null, n ? L(`${n} vot${n > 1 ? "i" : "o"}`, `${n} vote${n > 1 ? "s" : ""}`) : L("nessun voto", "no votes")));
@@ -1162,14 +1186,23 @@
       opz.append(b);
     }
     const p = el("p", null, resta ? L(`Si decide tra ${resta} s. Senza voti il mondo sceglie da sé.`, `Decided in ${resta}s. Without votes the world chooses.`) : "");
-    box.replaceChildren(h, opz, p); box.hidden = false;
+    const contenuto = el("div");
+    contenuto.id = "lampoVoti";
+    const toggle = controlloLampo(L("Vota il prossimo fronte", "Vote for the next front"), contenuto);
+    toggle.setAttribute("aria-expanded", String(espanso));
+    contenuto.append(h, opz, p);
+    box.replaceChildren(toggle, contenuto);
+    box.dataset.firma = firma;
+    box.hidden = false;
+    if (focus?.classList.contains("lampo-toggle")) toggle.focus({ preventScroll: true });
+    else if (focus) Array.from(opz.children).find((b) => b.dataset.fronte === focus.dataset.fronte)?.focus({ preventScroll: true });
   }
   async function lampoVota(fk) {
     const U = window.AM_UTENTE, r = LP.dati;
     if (!U || !U.id || !r || !r.voti) return;
     const j = await U.api("diretta/voto", { id: U.id, k: r.voti.k, f: fk });
     if (j && j.ok) { r.mioVoto = fk; r.voti.conta = j.conta; lampoVoto(); }
-    else if (j && j.errore) U.toast(j.errore);
+    else if (j && j.errore) U.toast(T(j.errore));
   }
   // sostegno a un lato del fronte (punti gratuiti): entra nel prossimo scontro di quel fronte
   async function lampoSostieni(f, lato) {
@@ -1183,7 +1216,7 @@
     if (!ok) return;
     const j = await U.api("diretta/sostegno", { id: U.id, f: f.k, lato });
     if (j && j.ok) { U.toast(L("Sostegno inviato: in attesa del prossimo scontro su questo fronte", "Support sent: waiting for the next battle on this front")); U.load(); }
-    else U.toast((j && j.errore) || L("non riuscito", "failed"));
+    else U.toast(T(j?.errore) || L("Sostegno non inviato", "Support not sent"));
   }
   function lampoSilenzio(s) {
     if (!s || s.vuoto || !s.f) return;
@@ -1219,7 +1252,7 @@
     $("#why").replaceChildren(...motivo, fronte);
     M.setFight({ a: f.ta, d: f.td });
     if (window.GD_FX) window.GD_FX.inizio(f.ta, f.td, { vinceA: s.tiro.vince === "a" });
-    fuoco([f.ta, f.td], REDUCE ? 0 : 600, { top: 80, bottom: window.innerWidth < 760 ? 300 : 280, maxZoom: 9 });
+    fuoco([f.ta, f.td], REDUCE ? 0 : 600, { top: 100, bottom: Math.max(110, fr.offsetHeight + 25), maxZoom: 9 });
     lampoVoto();
     say(L(`${cap(f.na)} attacca ${f.nd}`, `${cap(f.na)} attacks ${f.nd}`));
     await zz(REDUCE ? 0 : 2200); // dichiarazione: carte, motivo, fronte, artiglieria e mezzi sul globo
@@ -1248,12 +1281,15 @@
     if (ef.aA) note.push(L(`Gli alleati appena entrati danno un dado a ${f.na}`, `New allies give ${f.na} an extra die`));
     if (ef.aD) note.push(L(`Gli alleati appena entrati danno un dado a ${f.nd}`, `New allies give ${f.nd} an extra die`));
     const sost = el("div", "lampo-azioni");
+    sost.id = "lampoSupporto";
     for (const n of note) sost.append(el("p", "lampo-inciso", n));
     if (extra) sost.append(el("p", "lampo-inciso", s.tiro.inciso ? L("Il sostegno degli spettatori ha deciso lo scontro", "Viewer support decided this battle") : L("Sostegno degli spettatori in campo: questa volta non ha cambiato l'esito", "Viewer support was in play: this time it did not change the outcome")));
     const bA = el("button", null, L(`Sostieni ${cap(f.na)} · 20`, `Back ${f.na} · 20`)), bD = el("button", null, L(`Rinforza ${cap(f.nd)} · 20`, `Reinforce ${f.nd} · 20`));
     bA.type = bD.type = "button"; bA.onclick = () => lampoSostieni(f, "a"); bD.onclick = () => lampoSostieni(f, "d");
     sost.append(bA, bD);
-    $("#result").append(sost);
+    const supporto = el("div", "lampo-supporto");
+    supporto.append(controlloLampo(L("Sostieni il fronte", "Support the front"), sost), sost);
+    $("#result").append(supporto);
     say(`${vh}. ${vs}`);
     stage(3, true);
     if (s.sfondamento || s.tiro.vince) feed(G.state.round, [B(cap(f.na)), SPADE(), B(cap(f.nd)), ` · ${vh} · ${L("dadi", "dice")} ${s.tiro.A.join(" ")} / ${s.tiro.D.join(" ")}`], s.sfondamento ? "ev" : undefined);
@@ -1261,7 +1297,7 @@
     // il risultato resta leggibile; poi il globo torna libero fino allo scontro dopo
     const fineVis = t0 + S - 6000;
     while (oraS() < fineVis) { await zz(500); lampoVoto(); }
-    sost.remove();
+    supporto.remove();
     fr.classList.add("hidden"); fr.classList.remove("lampo");
     $("#frontiLive").hidden = true;
     M.setFight(null);
@@ -1290,8 +1326,9 @@
     if (firma === corsaFirma && !corsaBox.hidden) return;
     corsaFirma = firma;
     const manca = c.servono > 0 ? L(`gli mancano ${c.servono} ${c.servono > 1 ? "aree" : "area"}`, `${c.servono} more region${c.servono > 1 ? "s" : ""} needed`) : L(`controllo di ${N} aree: ${Math.round(100 * c.turniTenuti / c.turniServono)}% del tempo richiesto`, `holding ${N} regions: ${Math.round(100 * c.turniTenuti / c.turniServono)}% of the time required`);
-    corsaBox.replaceChildren(el("span", "ck", L("Corsa alla vittoria", "Race to victory")), B(cap(c.nome)), el("span", null, ` · ${prese.map((r) => nomeReg(r.id)).join(", ") || "—"} · ${manca}`), el("span", "cf", L("Fermalo", "Stop it")));
-    corsaBox.title = L("Tocca per vedere dove intervenire", "Tap to see where to intervene");
+    corsaBox.replaceChildren(el("span", "ck", L("Corsa alla vittoria", "Race to victory")), B(cap(c.nome)), el("span", "corsa-dettaglio", ` · ${prese.map((r) => nomeReg(r.id)).join(", ") || "—"} · ${manca}`), el("span", "cf", L("Fermalo", "Stop it")));
+    corsaBox.title = `${cap(c.nome)} · ${manca} · ${L("Tocca per vedere dove intervenire", "Tap to see where to intervene")}`;
+    corsaBox.setAttribute("aria-label", corsaBox.title);
     corsaBox.hidden = false;
   }
   // azioni della diretta nel menu del globo (web/js/ui.js, registro di Codex): sostegno su un fronte veloce, patto difensivo,

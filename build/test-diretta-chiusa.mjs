@@ -48,11 +48,12 @@ const righe = sql.prepare("SELECT k, riga FROM diretta ORDER BY k").all().map((x
 ok(righe.length === k1 - k0 + 1 && righe.every((r, i) => r.k === k0 + i), "nessuno scontro saltato");
 // stessa catena ricalcolata da zero: identica
 const sost = sql.prepare("SELECT n, f, lato, creato, k FROM diretta_sostegni").all();
+const mondo = U.diretta.adj ? { mappa: U.mappa, adj: U.diretta.adj, cap: U.diretta.cap } : null;
 let prev = null, uguali = true;
 for (const r of righe) {
   const ss = sost.filter((x) => x.creato < DIR.inizio(r.k) && (x.k == null || x.k >= r.k)).map((x) => ({ n: x.n, k: x.f, lato: x.lato }));
-  const r2 = DIR.risolvi({ turno: U.id, F: U.diretta.fronti, prev, k: r.k, voti: {}, sostegni: ss });
-  if (JSON.stringify(r2.tiro) !== JSON.stringify(r.tiro) || r2.f !== r.f) uguali = false;
+  const r2 = DIR.risolvi({ turno: U.id, F: U.diretta.fronti, prev, k: r.k, voti: {}, sostegni: ss, mondo });
+  if (JSON.stringify(r2) !== JSON.stringify(r)) uguali = false;
   prev = r2;
 }
 ok(uguali, "esiti identici a quelli ricalcolati da zero (stesso risultato che in diretta)");

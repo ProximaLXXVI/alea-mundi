@@ -96,8 +96,8 @@
       lista.append(li);
     }
     for (const x of volo) {
-      const li = el("li"), r = el("div", "riga"), o = G.state && G.state.owner[x.a];
-      r.append((() => { const t = el("b"); t.append(ICO(x.tipo === "nucleare" ? "nucleare" : x.tipo === "attentato" ? "teschio" : "missile"), x.nome); return t; })(), document.createTextNode((x.da && G.state.owner[x.da] != null ? ` · ${nomeO(G.state.owner[x.da])}` : "") + ` → ${nomeT(x.a)}` + (o != null ? ` (${nomeO(o)})` : "")));
+      const li = el("li", "male"), r = el("div", "riga"), o = G.state?.owner[x.a];
+      r.append((() => { const t = el("b"); t.append(ICO(x.tipo === "nucleare" ? "nucleare" : x.tipo === "attentato" ? "teschio" : "missile"), x.nome); return t; })(), document.createTextNode((x.da && G.state?.owner[x.da] != null ? ` · ${nomeO(G.state.owner[x.da])}` : "") + ` → ${nomeT(x.a)}` + (o != null ? ` (${nomeO(o)})` : "")));
       const cd = el("span", "cd", x.quando ? conta(x.quando) : "—"); cd.dataset.q = x.quando || "";
       r.append(cd);
       const tot = x.att + x.dif, bar = el("div", "bar"), i = el("i");
@@ -183,13 +183,13 @@
 
   function mostraProposte() {
     for (const p of proposte.slice(0, 4)) {
-      const li = el("li", "piano"), riga = el("div", "riga");
+      const li = el("li", "piano dipl"), riga = el("div", "riga");
       const stato = p.stato === "partita" ? L("Partita", "Formed") : p.stato === "fallita" ? L("Rifiutata", "Declined") : L("Inviti in attesa", "Invites pending");
       riga.append(el("b", null, TITOLI_DIP[p.tipo]), document.createTextNode(` · ${nomeO(p.da)} · ${stato}`));
       li.append(riga);
       for (const i of p.invitati) {
         const r = el("div", "esito", `${nomeO(i.o)} · ${STATI_INVITO[i.stato] || STATI_INVITO.attesa}`);
-        if (i.motivo) r.append(document.createTextNode(" · " + i.motivo));
+        if (i.motivo) r.append(document.createTextNode(" · " + (EN ? window.GD_EN?.t(i.motivo) || i.motivo : i.motivo)));
         li.append(r);
       }
       const b = tastoVolo(L("Rivedi sul globo", "Replay on the globe"), () => rivediProposta(p), "dif");
@@ -306,7 +306,7 @@
   function missioneDifesa() {
     const m = window.AM_UTENTE?.io?.adozione?.confine;
     if (!m) return;
-    const r = el("li", "piano"), bt = el("div", "bt"), luogo = nomeT(m.a);
+    const r = el("li", "piano bene"), bt = el("div", "bt"), luogo = nomeT(m.a);
     r.append(el("b", null, L("Difendi il confine", "Defend the border")));
     if (m.stato === "da_fare") {
       const costo = window.GD_INTERVENTI.TIPI.sostegno.costo, premio = window.GD_INTERVENTI.PREMIO_CONFINE;
@@ -410,7 +410,7 @@
       const o = G.state && G.state.owner[p.a];
       if (o == null) continue;
       const fav = ["sostegno", "ricostruzione", "scudo", "ispettori"].includes(p.tipi[0]);
-      const li = el("li", "piano"), r = el("div", "riga");
+      const li = el("li", "piano affari"), r = el("div", "riga");
       const t = el("b"); t.append(ICO("stretta"), p.nome); r.append(t);
       r.append(document.createTextNode(L(` · piano ${fav ? "a favore" : "contro"} ${nomeO(o)}: ${p.tipi.map((k) => NOMI_AZ[k] || k).join(", ")}`, ` · plan ${fav ? "for" : "against"} ${nomeO(o)}: ${p.tipi.map((k) => NOMI_AZ[k] || k).join(", ")}`)));
       if (p.stato === "aperto" && p.scade) { const cd = el("span", "cd", conta(p.scade)); cd.dataset.q = p.scade; cd.title = L("scade", "expires"); r.append(cd); }
@@ -572,8 +572,8 @@
       if (v.scopo === "deviazione") return;
       const { deviazione, protezione } = window.GD_INTERVENTI.TIPI;
       if (Array.isArray(v.alternative) && !presenti()) {
-        const d1 = influenza(tastoVolo(L(`Devia (${deviazione.costo})`, `Divert (${deviazione.costo})`), () => gioca("deviazione")));
-        const d2 = influenza(tastoVolo(L(`Proteggi (${protezione.costo})`, `Protect (${protezione.costo})`), () => gioca("protezione")));
+        const d1 = influenza(tastoVolo(L(`Devia (${deviazione.costo})`, `Divert (${deviazione.costo})`), () => gioca("deviazione"), "att"));
+        const d2 = influenza(tastoVolo(L(`Proteggi (${protezione.costo})`, `Protect (${protezione.costo})`), () => gioca("protezione"), "dif"));
         corpo.append(d1, d2);
       } else if (presenti()) msgVolo.textContent = L(`Intervento in coda. Esito ${prossimoAggiornamento()}.`, `Intervention queued. Outcome ${prossimoAggiornamento()}.`);
       const attivo = (dati?.volo || []).some((x) => x.tipo === "attentato" && x.a === v.a && x.da === v.da);

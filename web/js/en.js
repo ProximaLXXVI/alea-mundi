@@ -181,6 +181,43 @@
     "Guerra commerciale degenerata": "Trade war escalates", "Rivalità storica": "Historic rivalry", "Nemico giurato": "Sworn enemy", "Resa dei conti": "Day of reckoning", "Scontro ideologico": "Ideological clash", "Regime in crisi": "Regime in crisis", "Crisi interna": "Domestic crisis",
   };
   const WHYFIX = {
+    "Paese indisponibile": "Country unavailable",
+    "Guerra con il proponente": "At war with the proposer",
+    "Governi incompatibili": "Incompatible governments",
+    "In guerra con gli altri invitati": "At war with the other invitees",
+    "Nemici in comune": "Common enemies",
+    "Interessi compatibili": "Compatible interests",
+    "Tensioni con gli invitati": "Tensions with the invitees",
+    "Il governo preferisce restare fuori": "The government prefers to stay out",
+    "non esiste più": "No longer exists",
+    "in guerra con chi invita": "At war with the proposer",
+    "in guerra con un altro invitato": "At war with another invitee",
+    "nemico comune": "Common enemy",
+    "governi affini": "Like-minded governments",
+    "interesse del momento": "Current interests",
+    "preferisce restare fuori": "Prefers to stay out",
+    "governo incompatibile": "Incompatible government",
+    "proposta non valida": "Invalid proposal",
+    "Servono almeno tre paesi attivi": "At least three active countries are required",
+    "I governi non sono compatibili": "The governments are incompatible",
+    "Serve un’alleanza consolidata tra tutti i membri": "All members need an established alliance",
+    "Il blocco supera le dimensioni di una federazione": "The bloc is too large to form a federation",
+    "Almeno un governo ha rifiutato la fusione": "At least one government declined the merger",
+    "Sfondamento al fronte": "Breakthrough at the front",
+    "richiesta non valida": "Invalid request",
+    "lo scontro è già partito": "The battle has already started",
+    "fronte non tra quelli proposti": "This front is no longer on the ballot",
+    "fronte non attivo": "This front is no longer active",
+    "profilo sconosciuto": "Profile not found",
+    "punti insufficienti": "Not enough points",
+    "hai già 2 sostegni in attesa: aspetta lo scontro": "Wait for the battle. You already have two pending support actions",
+    "hai già 2 proposte in attesa di risposta": "You already have two proposals awaiting a response",
+    "turno non disponibile": "The world update is unavailable",
+    "turno live non disponibile": "The live world is unavailable",
+    "lanciatore o bersaglio non valido": "Invalid launch country or target",
+    "limite di lanci o punti insufficienti": "Launch limit reached or not enough points",
+    "scudo già attivo o punti insufficienti": "Shield already active or not enough points",
+    "volo scaduto, rinforzo presente o punti insufficienti": "The flight has ended, support was already sent, or you need more points",
     "Regime in crisi: guerra per il consenso": "Regime in crisis: war to rally support", "Crisi interna: si cerca un nemico esterno": "Domestic crisis: seeking a foreign enemy",
     "Dottrina dello spazio vitale": "Doctrine of living space",
   };
@@ -477,6 +514,8 @@
   rule(`Sciopero dei portuali: rotta (.+) ferma`, (m) => `Dockworkers' strike: route ${route(m[1])} halted`);
   rule(`Attacco informatico ai porti: rotta (.+) ferma`, (m) => `Cyberattack on the ports: route ${route(m[1])} halted`);
   rule(`Portacontainer incagliata: rotta (.+) bloccata`, (m) => `Container ship aground: route ${route(m[1])} blocked`);
+  rule("su questo lato del fronte ci sono già (\\d+) sostegni in attesa", (m) => "This side already has " + m[1] + " pending support actions");
+  rule("da (\\d+) a (\\d+) paesi invitati, diversi da chi propone", (m) => "Invite " + m[1] + " to " + m[2] + " countries other than the proposer");
   // casus belli "Motivo: valore"
   rule(`Scontro ideologico: (\\w+) contro (\\w+)`, (m) => `Ideological clash: ${ideo(m[1])} versus ${ideo(m[2])}`);
   rule(`Intervento contro il regime (\\w+): (.+)`, (m) => `Intervention against the ${IDEO1[m[1]] || m[1]} regime: ${list(m[2])}`);
