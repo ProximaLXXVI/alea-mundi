@@ -675,6 +675,29 @@ void main(){
     C.fillStyle = halo; C.beginPath(); C.arc(cx, cy, R * 1.12, 0, Math.PI * 2); C.fill();
   }
 
+  let confiniNotizia = null;
+  function evidenziaNotizia(ids, colore) {
+    if (!ids.length) return null;
+    const topo = window.GEO_DATA.topology, selezione = new Set(ids);
+    const geometrie = topo.objects.countries.geometries.filter((g) => selezione.has(g.id));
+    if (!geometrie.length) return null;
+    const perPaese = new Map();
+    for (const g of geometrie) {
+      const o = G.state?.owner[g.id] ?? g.id;
+      if (!perPaese.has(o)) perPaese.set(o, []);
+      perPaese.get(o).push(g);
+    }
+    const forme = [...perPaese.values()].map((gruppo) => gruppo.length === 1 ? topojson.feature(topo, gruppo[0]) : topojson.merge(topo, gruppo));
+    const notizia = { forme, colore };
+    confiniNotizia = notizia;
+    render();
+    return () => {
+      if (confiniNotizia !== notizia) return;
+      confiniNotizia = null;
+      render();
+    };
+  }
+
   function render() { if (on && !raf) raf = requestAnimationFrame(disegna); }
   function disegna(now) {
     raf = 0;
@@ -732,6 +755,13 @@ void main(){
     const fx = window.GD_FX;
     if (fx?.attivo?.()) fx.draw(X, (ll) => punto(proj, ll), now, R);
     disegnaAzioniLive(proj, path, at);
+    if (confiniNotizia) {
+      X.save(); X.beginPath();
+      for (const forma of confiniNotizia.forme) path(forma);
+      X.strokeStyle = confiniNotizia.colore; X.lineWidth = 3;
+      X.lineJoin = "round"; X.shadowBlur = 9; X.shadowColor = confiniNotizia.colore;
+      X.stroke(); X.restore();
+    }
     const fermo = now - lastTouch > 160;
     const vivo = anim || zoomVa || cyVa || (!gl && !fermo) || dragging || fx?.attivo?.();
     if (vivo) render();
@@ -1191,5 +1221,5 @@ void main(){
   // pulsante 🌍 e tasto G tolti con la nuova interfaccia (solo globo); pulsante() resta per un eventuale ritorno della mappa piatta
   void pulsante;
 
-  window.GD_GLOBO = { set, get on() { return on; }, verso, seguiVolo, anteprimaFronti, livello: (k) => livelli[k] !== false, get gl() { return !!gl; } };
+  window.GD_GLOBO = { set, evidenziaNotizia, get on() { return on; }, verso, seguiVolo, anteprimaFronti, livello: (k) => livelli[k] !== false, get gl() { return !!gl; } };
 })();

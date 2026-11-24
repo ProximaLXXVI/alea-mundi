@@ -123,3 +123,10 @@ Resta l’integrazione sul ramo di Claude Code e la verifica con la diretta velo
 - Su telefono Adesso si apre a richiesta. Un nuovo esito fa apparire una notifica compatta. Pronostici e missione difesa lasciano il globo. Tocco sul paese apre Panoramica, inquadra l’intero dominio e permette di entrare in Azioni nella stessa scheda. Agisci resta la scorciatoia globale. Le tratte sono visibili per la potenza selezionata o quando si attiva il livello.
 - In due simulazioni di 24 ore con 60 secondi tra gli scontri, 1.440 battaglie e 1.393–1.396 conquiste hanno lasciato 26–32 imperi. Una terza simulazione è utile solo per osservare la durata tipica dopo il primo giorno.
 - Il formato precedente è compatibile durante la transizione. La nuova partita entra in regime con il primo aggiornamento che pubblica `diretta.classica`. Il nuovo calendario combatte nel corso della stagione esistente. I test di riferimento sono `node build/test-diretta-classica.js`, `node build/test-episodio.js 8`, `node build/test-api-locale.mjs` e `node build/test-lanci.mjs`.
+
+## Ingresso, notifiche e confini delle notizie – 24 novembre 2026
+
+- L’ingresso spiega battaglia al minuto, tre dadi e conquista. Entra in diretta è il comando principale. Le modalità in solitaria sono in una sezione apribile. Per chi ritorna resta il saluto con le novità del mondo.
+- Adesso mostra una pila compatta. Ogni notifica si chiude con un gesto verso sinistra o con la X. La lista sparisce quando è vuota. Gli identificativi chiusi restano nella memoria locale del browser, per profilo. Azioni, risultati e diario continuano a usare i dati originali.
+- Quando una notizia viene mostrata, il globo illumina il contorno dei territori coinvolti per la sua durata. Per le notizie che indicano soltanto il paese, come le elezioni, si usano i territori che controlla. Il contorno si spegne quando si chiude la notizia.
+- Build e collaudo Chrome passati. Su telefono emulato verificati swipe, X, lista vuota, ricaricamento, nuovo avviso e notizie per uno o più paesi. In inglese verificati ingresso, tastiera e saluto al rientro.

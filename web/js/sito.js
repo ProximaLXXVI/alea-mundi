@@ -371,38 +371,44 @@
     const K = EN ? KEN : KIT;
     $("#newsK").textContent = e.kk || L("Ultim'ora · ", "Breaking · ") + (K[e.type] || L("Notizia", "News"));
     $("#newsT").textContent = e.tx || T(e.text);
-    const ids = e.ids || (e.o != null ? G.ownedBy(e.o) : []);
+    const espliciti = Array.isArray(e.ids) ? e.ids.filter((id) => META[id]) : [];
+    const ids = espliciti.length ? espliciti : e.o != null ? G.ownedBy(e.o) : [];
     const ph = window.innerWidth < 760;
     const z = ids.length ? fuoco(ids, REDUCE ? 0 : 800 / speed, { top: ph ? 230 : 190, bottom: ph ? 90 : 110, maxZoom: 10 }) : Promise.resolve();
     const n = $("#news"); n.classList.remove("hidden"); n.style.animation = "none"; void n.offsetWidth; n.style.animation = "";
-    await z;
-    if (e.kk && giroStop) { n.classList.add("hidden"); return; } // giro delle novità saltato mentre il globo si spostava
     const col = e.type === "mio" || e.type === "viewer" || e.type === "reazione" || e.type === "difesa" || e.type === "end" ? "#ffd36b" : ["attacco", "nucleare", "attentato", "plan", "coal", "crisis", "crisi", "epidemia", "war", "breach", "civil", "unrest", "blockade", "hijack", "sabotage", "embargo", "tradeclose"].includes(e.type) ? "#ff6b6b" : ["ally", "peace", "truce", "trade"].includes(e.type) ? "#7fc8ff" : "#ffd36b";
-    M.flash(ids, col, 2200 / speed);
-    // missili e testate (Andrea 22/11: "molto più veri"): volo dal paese che lancia, impatto o intercettazione in volo;
-    // la testata finisce col fungo atomico. Episodi vecchi senza "lancio": impatto da fuori campo, fungo subito
-    const la = e.lancio && typeof e.lancio === "object" ? e.lancio : null;
-    if (window.GD_FX && ids[0]) {
-      if (la && (la.k === "missile" || la.k === "nucleare")) window.GD_FX.lancio(typeof la.da === "string" ? la.da : null, ids[0], la.k, !!la.ok);
-      else if (e.type === "attacco") window.GD_FX.lancio(null, ids[0], "missile", true);
-      else if (e.type === "nucleare") window.GD_FX.nucleare(ids[0]);
-      // attentato all'aereo presidenziale (23/11): esplosione in volo sulla rotta
-      if (e.abbattuto && typeof e.abbattuto.a === "string") window.GD_FX.lancio(null, e.abbattuto.a, "missile", false);
+    const pulisci = window.GD_GLOBO?.on ? window.GD_GLOBO.evidenziaNotizia?.(ids, col) : null;
+    try {
+      await z;
+      if (e.kk && giroStop) return;
+      if (!pulisci) M.flash(ids, col, 2200 / speed);
+      // missili e testate (Andrea 22/11: "molto più veri"): volo dal paese che lancia, impatto o intercettazione in volo;
+      // la testata finisce col fungo atomico. Episodi vecchi senza "lancio": impatto da fuori campo, fungo subito
+      const la = e.lancio && typeof e.lancio === "object" ? e.lancio : null;
+      if (window.GD_FX && ids[0]) {
+        if (la && (la.k === "missile" || la.k === "nucleare")) window.GD_FX.lancio(typeof la.da === "string" ? la.da : null, ids[0], la.k, !!la.ok);
+        else if (e.type === "attacco") window.GD_FX.lancio(null, ids[0], "missile", true);
+        else if (e.type === "nucleare") window.GD_FX.nucleare(ids[0]);
+        // attentato all'aereo presidenziale (23/11): esplosione in volo sulla rotta
+        if (e.abbattuto && typeof e.abbattuto.a === "string") window.GD_FX.lancio(null, e.abbattuto.a, "missile", false);
+      }
+      for (const r of e.routes || (e.route ? [e.route] : [])) if (window.GD_ROTTE) window.GD_ROTTE.hot(r, col);
+      const ms = readMs($("#newsT").textContent);
+      const h = $("#newsH"); h.replaceChildren(el("span", null, TOUCH ? L("tocca per continuare", "tap to continue") : L("Invio per continuare", "Enter to continue")), el("i"));
+      if (e.salta) { const b = el("button", "nsalta", L("Salta", "Skip")); b.type = "button"; b.onclick = (ev) => { ev.stopPropagation(); giroStop = true; if (newsNext) newsNext(); }; h.append(b); }
+      h.style.setProperty("--nd", ms / speed / 1000 + "s");
+      h.lastChild.style.animationPlayState = paused ? "paused" : "running";
+      await Promise.race([W(ms), new Promise((res) => { newsNext = res; n.onclick = res; })]);
+    } finally {
+      newsNext = null; n.onclick = null;
+      pulisci?.();
+      n.classList.add("hidden");
     }
-    for (const r of e.routes || (e.route ? [e.route] : [])) if (window.GD_ROTTE) window.GD_ROTTE.hot(r, col);
-    const ms = readMs($("#newsT").textContent);
-    const h = $("#newsH"); h.replaceChildren(el("span", null, TOUCH ? L("tocca per continuare", "tap to continue") : L("Invio per continuare", "Enter to continue")), el("i"));
-    if (e.salta) { const b = el("button", "nsalta", L("Salta", "Skip")); b.type = "button"; b.onclick = (ev) => { ev.stopPropagation(); giroStop = true; if (newsNext) newsNext(); }; h.append(b); }
-    h.style.setProperty("--nd", ms / speed / 1000 + "s");
-    h.lastChild.style.animationPlayState = paused ? "paused" : "running";
-    await Promise.race([W(ms), new Promise((res) => { newsNext = res; n.onclick = res; })]);
-    newsNext = null; n.onclick = null;
-    n.classList.add("hidden");
   }
 
   // in diretta la telecamera va sull'evento solo se non stai esplorando tu (scheda aperta o mappa toccata da poco)
   let toccata = 0;
-  for (const t of ["pointerdown", "wheel", "touchstart"]) addEventListener(t, (e) => { if (e.target && e.target.closest && e.target.closest("#map")) toccata = Date.now(); }, { passive: true, capture: true });
+  for (const t of ["pointerdown", "wheel", "touchstart"]) addEventListener(t, (e) => { if (e.target && e.target.closest && e.target.closest("#map, #globo")) toccata = Date.now(); }, { passive: true, capture: true });
   function fuoco(ids, ms, opt) {
     if (inDiretta() && (schedaO != null || Date.now() - toccata < 12000)) return Promise.resolve();
     return M.focus(ids, ms, opt);
@@ -927,7 +933,10 @@
       if (e.target.closest && e.target.closest("button") && (e.key === " " || e.key === "Enter")) return;
       if (e.target.closest && e.target.closest("input, textarea, select")) return; // si sta scrivendo (nome, PIN, ricerca)
       if (!ep) return;
-      if (!$("#intro").classList.contains("hidden")) { if (e.key === " " || e.key === "Enter") { e.preventDefault(); $("#bMap").click(); } return; }
+      if (!$("#intro").classList.contains("hidden")) {
+        if ((e.key === " " || e.key === "Enter") && !e.target.closest?.("button, a, summary")) { e.preventDefault(); $("#bMap").click(); }
+        return;
+      }
       if (!$("#mioBox").classList.contains("hidden")) { if (e.key === "Escape") $("#mioBox").classList.add("hidden"); return; }
       if (!$("#roundCard").classList.contains("hidden") || !$("#freeBox").classList.contains("hidden") || !$("#bollettino").classList.contains("hidden")) return;
       if (newsNext && (e.key === "Enter" || e.key === "ArrowRight")) { e.preventDefault(); newsNext(); return; }
@@ -2207,9 +2216,10 @@
     set("#board .ph span", "Empires"); set("#feedBox .ph span", "Log"); set("#feedBox .hint", "N to close"); set("#trade .ph span", "Routes");
     set("#trade .legend .k.mare", "Sea"); set("#trade .legend .k.terra", "Land"); set("#trade .legend .k.aria", "Air"); set("#trade .legend .k.nero", "Smuggling");
     set("#trade .legend span:last-child", "value in billions per year · T shows/hides");
-    set("#introK", "LOADING…"); set("#intro h1", "The world turns without you");
-    set("#introP", "Wars, epidemics, alliances: something is always happening. Sit back and watch, or stick your nose in.");
-    set("#bWatch", "▶ Replay the latest battles"); set("#bMap", "Watch now"); set("#introA", "Everyone's world"); set("#introB", "On your own");
+    set("#introK", "LOADING…");
+    set("#introP", "Every minute, two neighbouring powers are drawn at random. Three dice each. The winner takes the territory at stake.");
+    $("#introAgisci").replaceChildren("Tap a country on the globe to learn about it. Use ", B("Act"), " to spend free points and intervene.");
+    set("#bWatch", "▶ Replay the latest battles"); set("#bMap", "Watch live"); set("#introB", "Other game modes");
     set("#sumK", "END OF EPISODE"); set("#sumH", "How the world has changed");
     const h3 = document.querySelectorAll("#summary h3"); if (h3[0]) h3[0].textContent = "Most territories"; if (h3[1]) h3[1].textContent = "Key moments";
     set("#bExplore", "Explore the map"); set("#tabSpect", "Viewers"); set("#spH", "Viewers"); set("#pronH", "Your prediction"); set("#pronQ", "Who will gain the most territory before the next world update?"); set("#bShare", "Share"); set("#mioK", "YOUR COUNTRY"); set("#mioH", "Follow a country"); set("#mioOk", "Follow this country"); set("#mioNo", "Close");
@@ -2227,13 +2237,8 @@
     try { gia = localStorage.getItem("alea.gia") === "1"; } catch (e) { /* niente */ }
     const h1 = $("#intro h1"), p = $("#introP");
     $("#bMap").addEventListener("click", () => { try { localStorage.setItem("alea.gia", "1"); } catch (e) { /* niente */ } }, { once: true });
-    if (!gia) {
-      h1.textContent = L("Benvenuto in Alea Mundi", "Welcome to Alea Mundi");
-      // voce del narratore, tono da bollettino di guerra (Andrea 17/11: "molto più accattivante, stile militare")
-      p.textContent = L("Duecento nazioni. Un solo mondo. Nessuna tregua. Qui le guerre si decidono ai dadi, gli imperi cadono in una notte e le epidemie corrono più veloci degli eserciti. Il fronte non dorme mai. Puoi restare a guardare… o cambiare il corso della storia.",
-        "Two hundred nations. One world. No truce. Here wars are decided by dice, empires fall overnight and epidemics outrun armies. The front never sleeps. You can stand and watch… or change the course of history.");
-      return;
-    }
+    if (!gia) return;
+    $("#introAgisci").hidden = true;
     h1.textContent = L("Bentornato", "Welcome back");
     p.textContent = curiosita();
     let prima = JSON.stringify(vistoProfilo());
