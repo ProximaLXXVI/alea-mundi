@@ -166,14 +166,13 @@
     const aiuto = (o, contro) => coalizioni[contro]?.includes(o) ? 1.08 : 1;
     const forzaA = fa.ma * aiuto(a, d) * (effetti?.m?.[a] || 1);
     const forzaD = fd.md * aiuto(d, a) * (effetti?.m?.[d] || 1);
-    const vantaggio = Math.max(-0.15, Math.min(0.15, (forzaA - forzaD) / (forzaA + forzaD)));
-    const ma = +(1 + vantaggio).toFixed(2), md = +(1 - vantaggio).toFixed(2);
-    const pa = A.reduce((n, x, i) => n + Math.max(0, x - D[i]), 0);
-    const pd = D.reduce((n, x, i) => n + Math.max(0, x - A[i]), 0);
+    const ma = +forzaA.toFixed(2), md = +forzaD.toFixed(2);
+    const pa = A.reduce((n, x) => n + x, 0);
+    const pd = D.reduce((n, x) => n + x, 0);
     const taP = +(pa * ma).toFixed(2), tdP = +(pd * md).toFixed(2);
     const vince = taP > tdP ? "a" : tdP > taP ? "d" : null;
     riga.scontro = { k: a + "|" + d, a, d, ta, td, na: fa.n, nd: fd.n, fa: fa.f, fd: fd.f, ma, md };
-    riga.tiro = { A, D, pa, pd, ta: taP, td: tdP, vince, extra: { A: [], D: [] }, diff: true };
+    riga.tiro = { A, D, pa, pd, ta: taP, td: tdP, vince, extra: { A: [], D: [] }, somma: true };
     if (!vince) return riga;
     const contro = vince === "d", da = contro ? a : d, o = contro ? d : a, t = contro ? ta : td;
     const terre = Object.keys(own).filter((id) => own[id] === da);

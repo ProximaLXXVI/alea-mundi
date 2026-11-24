@@ -332,8 +332,8 @@
       };
       const a = die("a", AA, l.ka, l.ahelp || [], l.A.length), d = die("d", DD, l.kd, l.help || [], l.D.length);
       let pip = el("div", "pip", "");
-      if (shown && !l.res.length) pip = el("div", "pip", i >= Math.min(l.A.length, l.D.length) ? L("alleato", "ally") : "+");
-      else if (shown) {
+      if (shown && !l.somma && !l.res.length) pip = el("div", "pip", i >= Math.min(l.A.length, l.D.length) ? L("alleato", "ally") : "+");
+      else if (shown && !l.somma) {
         const r = l.res[i], v = l.val[i];
         if (r === "a") { a.classList.add("w"); d.classList.add("dim"); pip = el("div", "pip a", "◀ +" + v); }
         else if (r === "d") { d.classList.add("w"); a.classList.add("dim"); pip = el("div", "pip d", "+" + v + " ▶"); }
@@ -347,8 +347,9 @@
     if (!final) return;
     const ta = el("div", "ta"), td = el("div", "td");
     const pts = (n) => (n === 1 ? L(" punto × ", " pt × ") : L(" punti × ", " pts × "));
-    ta.append(B(fmtN(l.apts)), el("span", null, `${fmtN(l.ap)}${pts(l.ap)}${fmtN(l.ma)}`));
-    td.append(B(fmtN(l.dpts)), el("span", null, `${fmtN(l.dp)}${pts(l.dp)}${fmtN(l.md)}`));
+    const calcolo = (dadi, m, totale) => `(${dadi.join(" + ")}) × ${fmtN(m)} = ${dec(totale.toFixed(2))}`;
+    ta.append(B(fmtN(l.apts)), l.somma ? el("span", "calcolo-somma", calcolo(l.A, l.ma, l.apts)) : el("span", null, `${fmtN(l.ap)}${pts(l.ap)}${fmtN(l.ma)}`));
+    td.append(B(fmtN(l.dpts)), l.somma ? el("span", "calcolo-somma", calcolo(l.D, l.md, l.dpts)) : el("span", null, `${fmtN(l.dp)}${pts(l.dp)}${fmtN(l.md)}`));
     if (l.apts !== l.dpts) (l.apts > l.dpts ? ta : td).classList.add("win");
     const bar = el("div", "bar"), fill = el("i"), tot = l.apts + l.dpts;
     fill.style.width = (tot ? Math.round((l.apts / tot) * 100) : 50) + "%"; bar.append(fill);
@@ -1162,10 +1163,11 @@
     } catch (e) { /* audio non disponibile */ }
   }
   // dati di uno scontro veloce nel formato delle righe di dadi del sito (duelRows, tally)
+  const tiroClassico = (x) => !!(x?.somma || x?.diff);
   function lancioLampo(s) {
     const x = s.tiro, res = [], val = [];
-    for (let i = 0; i < 3; i++) { const a = x.A[i], d = x.D[i]; res.push(a > d ? "a" : d > a ? "d" : "="); val.push(x.diff ? Math.abs(a - d) : Number(a !== d)); }
-    return { A: x.A, D: x.D, ax: [], dx: [], ka: null, kd: null, ahelp: [], help: [], res, val, apts: x.ta, dpts: x.td, ap: x.pa, dp: x.pd, ma: +(s.f.ma * ((s.eff && s.eff.mA) || 1)).toFixed(2), md: +(s.f.md * ((s.eff && s.eff.mD) || 1)).toFixed(2) };
+    for (let i = 0; !x.somma && i < 3; i++) { const a = x.A[i], d = x.D[i]; res.push(a > d ? "a" : d > a ? "d" : "="); val.push(x.diff ? Math.abs(a - d) : Number(a !== d)); }
+    return { A: x.A, D: x.D, somma: x.somma, ax: [], dx: [], ka: null, kd: null, ahelp: [], help: [], res, val, apts: x.ta, dpts: x.td, ap: x.pa, dp: x.pd, ma: +(s.f.ma * ((s.eff && s.eff.mA) || 1)).toFixed(2), md: +(s.f.md * ((s.eff && s.eff.mD) || 1)).toFixed(2) };
   }
   const nomeT = (id) => G.origName(id);
   const pctP = (p) => Math.round((p || 0) * 100) + "%";
@@ -1252,10 +1254,10 @@
   function lampoSilenzio(s) {
     if (!s || s.vuoto || !s.f) return;
     if (s.sfondamento && LP.dati?.turno === ep.id) {
-      if (lampoProprieta(terrePrese(s.sfondamento).map((t) => [t, s.sfondamento.o]), s.tiro.diff)) mondoAggiornato();
+      if (lampoProprieta(terrePrese(s.sfondamento).map((t) => [t, s.sfondamento.o]), tiroClassico(s.tiro))) mondoAggiornato();
     }
     const [h, t] = lampoTesto(s);
-    if (s.sfondamento || s.tiro?.diff) feed(G.state.round, [B(cap(s.f.na)), SPADE(), B(cap(s.f.nd)), ` · ${h}: ${t}`], s.sfondamento ? "ev" : undefined);
+    if (s.sfondamento || tiroClassico(s.tiro)) feed(G.state.round, [B(cap(s.f.na)), SPADE(), B(cap(s.f.nd)), ` · ${h}: ${t}`], s.sfondamento ? "ev" : undefined);
   }
   async function playLampo(k) {
     const S = lpSlot(), t0 = k * S;
@@ -1282,7 +1284,7 @@
       for (const ms of [60, 60, 65, 70, 80, 90, 105, 120, 140, 165, 195, 230, 270]) { duelRows({ A: [1, 1, 1], D: [1, 1, 1], res: [], val: [] }, 0, true); await zz(ms); }
       suono("giro");
     };
-    const f = s.f, classica = s.tiro.diff === true;
+    const f = s.f, classica = tiroClassico(s.tiro);
     const carteA = $("#cardA"), carteD = $("#cardD");
     if (classica) {
       $("#stage").textContent = L("Sorteggio · attaccante", "Draw · attacker");
@@ -1611,7 +1613,24 @@
     // territori
     const ids = G.ownedBy(o).slice().sort((a, b) => ((META[b] && META[b].pop) || 0) - ((META[a] && META[a].pop) || 0));
     kids.push(sezione(L(`Territori (${ids.length})`, `Territories (${ids.length})`), el("p", "terr", ids.slice(0, 40).map((x) => G.origName(x)).join(", ") + (ids.length > 40 ? L(` e altri ${ids.length - 40}`, ` and ${ids.length - 40} more`) : ""))));
-    if (id && st.owner[id] === o) kids.splice(2, 0, el("p", "sc-territorio", L(`Territorio selezionato · ${nomeT(id)}`, `Selected territory · ${nomeT(id)}`)));
+    const selezionato = id && st.owner[id] === o ? id : null;
+    const inquadra = (t) => {
+      const ph = window.innerWidth <= 700, sc = $("#scheda").getBoundingClientRect();
+      const spazio = ph ? { top: 120, bottom: window.innerHeight - sc.top + 10, maxZoom: 14 } : { top: 90, bottom: 90, left: sc.right + 10, maxZoom: 14 };
+      M.setSpot?.(o, t);
+      M.focus(t ? [t] : G.ownedBy(o), REDUCE ? 1 : 700, { ...spazio, mantieniZoom: !!t });
+    };
+    if (selezionato) {
+      const riga = el("div", "sc-territorio");
+      riga.append(el("span", null, L(`Territorio selezionato · ${nomeT(selezionato)}`, `Selected territory · ${nomeT(selezionato)}`)));
+      if (ids.length > 1) {
+        const mostra = el("button", null, L("Mostra tutti i territori", "Show all territories"));
+        mostra.type = "button";
+        mostra.onclick = () => inquadra(null);
+        riga.append(mostra);
+      }
+      kids.splice(2, 0, riga);
+    }
     const pannello = el("div", "sc-panoramica");
     pannello.append(...kids.slice(1));
     if (window.AM_AZIONI?.nellaScheda && !libera && ultimo?.live && !ultimo.stagioneFinita) {
@@ -1631,11 +1650,8 @@
     } else box.replaceChildren(h, pannello);
     $("#scheda").classList.remove("hidden");
     $("#scheda").scrollTop = 0;
-    if (M.setSpot) M.setSpot(o);
-    if (opz && opz.fermo) return;
-    // l'impero resta visibile accanto alla scheda (a destra su computer, sopra su telefono)
-    const ph = window.innerWidth <= 700, sc = $("#scheda").getBoundingClientRect();
-    M.focus(G.ownedBy(o), REDUCE ? 0 : 700, ph ? { top: 120, bottom: window.innerHeight - sc.top + 10, maxZoom: 14 } : { top: 90, bottom: 90, left: sc.right + 10, maxZoom: 14 });
+    if (opz?.fermo) M.setSpot?.(o, selezionato);
+    else inquadra(selezionato);
   }
 
   // "Prossimo episodio: oggi alle 20:00 (ora italiana)"

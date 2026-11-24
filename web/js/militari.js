@@ -154,8 +154,8 @@
       const n = Math.max(8, Math.round(m.gradi * 1.5));
       X.globalAlpha = A0;
       X.strokeStyle = "rgba(18,22,10,0.25)"; X.lineWidth = 2.2; linea(m.gi, n, 0, 1); // bordo scuro: si legge su ogni terreno
-      X.setLineDash([3, 7]); X.lineDashOffset = reduce ? 0 : -(now / 70) % 10;
-      X.strokeStyle = m.lontano ? "rgba(255,170,90,0.6)" : "rgba(196,210,128,0.5)"; X.lineWidth = 1.1; linea(m.gi, n, 0, 1);
+      X.setLineDash([2, 5]); X.lineDashOffset = reduce ? 0 : -(now / 70) % 7;
+      X.strokeStyle = m.lontano ? "rgba(166,166,255,0.65)" : "rgba(166,166,255,0.5)"; X.lineWidth = 1.1; linea(m.gi, n, 0, 1);
       X.setLineDash([]); X.lineDashOffset = 0;
       if (reduce) continue;
       const sem = semeDi(m.id);
