@@ -1342,17 +1342,24 @@
     $("#cardA").className = "card atk"; $("#cardD").className = "card def";
     $("#vHead").textContent = ""; $("#vSub").textContent = ""; tally(null, false); $("#duels").replaceChildren(); $("#why").replaceChildren(); $("#cardA").replaceChildren(); $("#cardD").replaceChildren();
     // Andrea 23/11 ("ogni 15 secondi è una mitragliatrice"): prima la dichiarazione con le animazioni sul fronte, poi i dadi
-    // girano e rallentano per ~2,5 s e si fermano tutti insieme
-    let spin = null;
-    const gira = async () => {
-      if (REDUCE) return;
-      suono("giro");
-      for (const ms of [60, 60, 65, 70, 80, 90, 105, 120, 140, 165, 195, 230, 270]) {
-        if (assenza) return;
-        duelRows({ A: [1, 1, 1], D: [1, 1, 1], res: [], val: [] }, 0, true);
-        await zz(ms);
+    // girano. Andrea 24/11 ("lagga e si vede già il risultato"): un lancio alla volta, prima la coppia 1 di entrambe le
+    // parti, poi la 2, poi la 3. Le facce cambiano sul posto (niente ricostruzione delle righe, che scattava)
+    const agita = () => {
+      for (const d of $("#duels").querySelectorAll(".die.roll")) {
+        d.textContent = String(1 + Math.floor(Math.random() * 6));
+        d.style.setProperty("--r", Math.round(Math.random() * 60 - 30) + "deg");
       }
-      if (!assenza) suono("giro");
+    };
+    const gira = async (l) => {
+      if (REDUCE) return;
+      duelRows(l, 0, true);
+      for (let i = 1; i <= 3; i++) {
+        suono("giro");
+        for (let t = 0; t < (i === 1 ? 12 : 10); t++) { if (assenza) return; agita(); await zz(70); }
+        if (assenza) return;
+        duelRows(l, i, true, i); suono("fermo"); // si ferma la coppia i, le altre continuano a girare
+      }
+      await zz(500);
     };
     const f = s.f, classica = tiroClassico(s.tiro);
     const carteA = $("#cardA"), carteD = $("#cardD");
@@ -1390,12 +1397,11 @@
     await zz(REDUCE ? 0 : 2200); // dichiarazione: carte, motivo, fronte, artiglieria e mezzi sul globo
     if (assenza) return;
     stage(2); $("#stage").textContent = L("Battaglia", "Battle");
-    await gira();
-    if (libera || assenza) return;
-    // i dadi si fermano insieme: vincitore, punteggio ed effetto nello stesso momento
     const l = lancioLampo(s);
-    suono("fermo");
-    duelRows(l, 3, false, 3); tally(l, true);
+    await gira(l);
+    if (libera || assenza) return;
+    // fermato il terzo lancio: punteggio ed effetto
+    duelRows(l, 3, false); tally(l, true);
     const terre = terrePrese(s.sfondamento);
     const rects = terre.length ? M.snapshot([f.ta, f.td, ...terre]) : null;
     if (terre.length && LP.dati?.turno === ep.id) {
