@@ -52,6 +52,15 @@
       }
       p.casa = c; own[c] = p.i; tr[c] = o.truppeIniz;
     }
+    if (o.risiko) {
+      const liberi = mondo.ids.filter((id) => own[id] === null);
+      for (let k = liberi.length - 1; k > 0; k--) {
+        const j = Math.floor(R() * (k + 1));
+        [liberi[k], liberi[j]] = [liberi[j], liberi[k]];
+      }
+      const primo = Math.floor(R() * pl.length);
+      liberi.forEach((id, i) => { own[id] = (i + primo) % pl.length; tr[id] = 1; });
+    }
     return { v: 1, seed, turno: 1, turni: o.modo === "capitali" ? 18 : o.turni, modo: o.modo || "rapida", opz: o, own, tr, pl, tregue: [], fine: null, log: [] };
   }
 
@@ -78,7 +87,8 @@
   function rinforzi(s, mondo, i) {
     const t = terrDi(s, i).length;
     if (!t) return 0;
-    const base = 3 + Math.floor(t * 0.8) + aree(s, mondo, i).reduce((x, a) => x + a.bonus, 0);
+    const territori = s.opz.risiko ? Math.max(3, Math.floor(t / 3)) : 3 + Math.floor(t * 0.8);
+    const base = territori + aree(s, mondo, i).reduce((x, a) => x + a.bonus, 0);
     return s.pl[i].sab === s.turno ? Math.ceil(base / 2) : base;
   }
   const inTregua = (s, a, b) => s.tregue.some((t) => t.fino >= s.turno && ((t.a === a && t.b === b) || (t.a === b && t.b === a)));
@@ -98,7 +108,7 @@
     const usate = new Set();
     const dist = distanze(mondo);
     for (const c of (piano && piano.carte) || []) {
-      const C = CARTE[c && c.c];
+      const C = Object.hasOwn(CARTE, c?.c) ? CARTE[c.c] : null;
       if (!C || usate.has(c.c) || en < C.costo) continue;
       const t = c.t;
       if (C.bersaglio === "mio" && s.own[t] !== i) continue;
@@ -108,17 +118,21 @@
       usate.add(c.c); en -= C.costo; out.carte.push({ c: c.c, t });
     }
     const usciti = {};
+    const rinforzoCarta = out.carte.find((c) => c.c === "rinforzi")?.t;
     for (const o of (piano && piano.ordini) || []) {
       if (!o || s.own[o.da] !== i || o.da === o.a || s.own[o.a] === undefined) continue;
       const vic = (mondo.adj[o.da] || []).includes(o.a);
       let para = false;
       if (!vic) {
         if (!o.para || usate.has("paracadutisti") || en < CARTE.paracadutisti.costo || dist(o.da, o.a) !== 2) continue;
-        para = true; usate.add("paracadutisti"); en -= CARTE.paracadutisti.costo; out.carte.push({ c: "paracadutisti", t: o.a });
+        para = true;
       }
-      const disp = s.tr[o.da] + (out.metti[o.da] || 0) - 1 - (usciti[o.da] || 0);
+      const disp = s.tr[o.da] + (out.metti[o.da] || 0) + (rinforzoCarta === o.da ? 5 : 0) - 1 - (usciti[o.da] || 0);
       const n = Math.min(Math.max(0, Math.floor(o.n) || 0), disp, para ? s.opz.paraMax : 1e9);
       if (n < 1) continue;
+      if (para) {
+        usate.add("paracadutisti"); en -= CARTE.paracadutisti.costo; out.carte.push({ c: "paracadutisti", t: o.a });
+      }
       usciti[o.da] = (usciti[o.da] || 0) + n;
       out.ordini.push({ da: o.da, a: o.a, n, para });
     }
@@ -191,7 +205,7 @@
       if (q != null && !terrDi(s, q).length && !s.pl[q].fuori) { s.pl[q].fuori = s.turno; ev.push({ k: "eliminato", p: q, da: o.p }); }
     }
     // 4. fine turno: energia, sabotaggi, vittoria
-    for (const p of s.pl) if (!p.fuori) p.energia = Math.min(s.opz.energiaMax, p.energia + s.opz.energiaTurno + Math.floor(terrDi(s, p.i).length / 15));
+    for (const p of s.pl) if (!p.fuori) p.energia = Math.min(s.opz.energiaMax, p.energia + creditoTurno(s, p.i));
     for (const t of prossimoSab) if (s.pl[t]) s.pl[t].sab = s.turno + 1;
     s.tregue = s.tregue.filter((t) => t.fino > s.turno);
     s.log.push({ turno: s.turno, ev: ev.length });
@@ -205,6 +219,7 @@
     return s.pl.map((p) => { const t = terrDi(s, p.i); return { p: p.i, terr: t.length, truppe: t.reduce((x, id) => x + s.tr[id], 0), fuori: p.fuori }; })
       .sort((a, b) => b.terr - a.terr || b.truppe - a.truppe);
   }
+  const creditoTurno = (s, i) => s.opz.energiaTurno + Math.floor(terrDi(s, i).length / 15);
   const contaCapitali = (s, i) => s.pl.filter((p) => s.own[p.casa] === i).length;
   function vincitore(s, capitali) {
     const c = classifica(s), tot = Object.keys(s.own).length, vivi = c.filter((x) => !x.fuori);
@@ -223,6 +238,7 @@
       if (s.turno <= s.turni || vivi.length < 2 || vivi[0].terr === vivi[1].terr) return null;
       return { p: vivi[0].p, perche: s.turno === s.turni + 1 ? "tempo" : "spareggio" };
     }
+    if (s.opz.risiko) return null; // la Classica condivisa termina per eliminazione
     // Classica: due terzi del mondo, eliminazione o 40 turni.
     if (c[0].terr > (tot * 2) / 3) return { p: c[0].p, perche: "maggioranza" };
     if (s.turno > (s.opz.turniClassica || 40)) return { p: c[0].p, perche: "tempo" };
@@ -310,5 +326,5 @@
     return piano;
   }
 
-  return { CARTE, OPZ, nuova, valida, turno, rinforzi, aree, bot, classifica, contaCapitali, terrDi, distanze, fronte, inTregua, rng };
+  return { CARTE, OPZ, nuova, valida, turno, rinforzi, aree, bot, classifica, creditoTurno, contaCapitali, terrDi, distanze, fronte, inTregua, rng };
 });

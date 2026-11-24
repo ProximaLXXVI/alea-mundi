@@ -26,7 +26,15 @@ const DB = { prepare: (q) => stmt(q), batch: async (l) => Promise.all(l.map((s) 
 // turno finto: due imperi, crescite degli ultimi turni, mappa
 let U = { id: "S1E010", stagione: 1, round: 10, live: true, at: new Date(Date.now() - 20 * 60e3).toISOString(), prossimo: new Date(Date.now() + 10 * 60e3).toISOString(),
   crescita: {}, crescite: {}, quote: { FRA: { t: 30 }, DEU: { t: 20 } }, mappa: { FRA: "FRA", ITA: "FRA", DEU: "DEU" }, interventi: [], scartati: [], attacchi: [] };
-const ASSETS = { fetch: async (r) => (new URL(r.url).pathname === "/dati/ultimo.json" ? new Response(JSON.stringify(U)) : new Response("", { status: 404 })) };
+const idsPotenza = Array.from({ length: 48 }, (_, i) => "P" + i);
+const tavola = { ids: idsPotenza, meta: Object.fromEntries(idsPotenza.map((id) => [id, { pop: 1000, sub: "Area" }])),
+  adj: Object.fromEntries(idsPotenza.map((id, i) => [id, [idsPotenza[(i + 1) % 48], idsPotenza[(i + 47) % 48]]])) };
+const ASSETS = { fetch: async (r) => {
+  const percorso = new URL(r.url).pathname;
+  if (percorso === "/dati/ultimo.json") return Response.json(U);
+  if (percorso === "/js/potenza-mondo.json") return Response.json(tavola);
+  return new Response("", { status: 404 });
+} };
 let dispatch = 0;
 const fetch0 = globalThis.fetch;
 globalThis.fetch = async (url, o) => { if (String(url).includes("api.github.com")) { dispatch++; return new Response(null, { status: 204 }); } return fetch0(url, o); };
@@ -314,6 +322,41 @@ try {
 } finally {
   Date.now = oraReale;
 }
+
+const configura = { posti: 3, modo: "rapida", secondi: 60 };
+const vuoto = { metti: {}, ordini: [], carte: [] };
+const saldoStanze = (id) => sql.prepare("SELECT punti FROM giocatori WHERE id = ?").get(id).punti;
+sql.exec("UPDATE giocatori SET punti = 100");
+const [creazione, lobby] = await api("potenza/crea", { ...configura, tipo: "multi", id: A, nome: "Ospitante", casa: "P0" });
+ok(creazione === 200 && lobby.fase === "attesa" && lobby.capo, "Risiko: stanza per tre, ospitante in attesa");
+ok((await api("potenza/" + lobby.codice + "?id=" + C))[0] === 404, "stato e ordini riservati ai partecipanti");
+const [accesso, invitato] = await api("potenza/entra", { id: Bb, codice: lobby.codice, nome: "Ospite", casa: "P1" });
+ok(accesso === 200 && invitato.posto === 1 && !invitato.capo, "secondo profilo nella stessa stanza");
+ok((await api("potenza/avvia", { id: Bb, codice: lobby.codice }))[0] === 403, "avvio riservato all’ospitante");
+const [avvio, match] = await api("potenza/avvia", { id: A, codice: lobby.codice });
+ok(avvio === 200 && match.turno === 1 && match.partita.pl[2].bot &&
+  !Object.values(match.partita.own).includes(null) && !Object.hasOwn(match.partita, "seed"),
+  "stessa partita per tutti, territori assegnati, bot ai posti liberi e seme privato");
+const primoOrdine = { id: A, codice: lobby.codice, turno: 1, piano: { ...vuoto, carte: [{ c: "rinforzi", t: match.partita.pl[0].casa }] } };
+const ricevute = await Promise.all([api("potenza/ordini", primoOrdine), api("potenza/ordini", primoOrdine)]);
+ok(ricevute.every(([st]) => st === 200) && saldoStanze(A) === 98 &&
+  ricevute[0][1].membri[0].pronto && ricevute[0][1].turno === 1, "un solo addebito per la carta, turno in attesa dell’altro umano");
+const [, attesaStanza] = await api("potenza/" + lobby.codice + "?id=" + Bb);
+ok(attesaStanza.membri[0].pronto && !Object.hasOwn(attesaStanza.membri[0], "piano"), "l’avversario vede solo lo stato pronto");
+const [, risolto] = await api("potenza/ordini", { id: Bb, codice: lobby.codice, turno: 1, piano: vuoto });
+const [, aDopo] = await api("potenza/" + lobby.codice + "?da=1&id=" + A);
+const saldoDopo = saldoStanze(A);
+ok(risolto.turno === 2 && aDopo.turno === 2 && JSON.stringify(risolto.partita.own) === JSON.stringify(aDopo.partita.own) &&
+  aDopo.ultimo.eventi.some((e) => e.k === "carta" && e.c === "rinforzi") && saldoDopo === 98 + aDopo.ultimo.premio,
+  "verdetto condiviso, effetti della carta e premio accreditato sul saldo");
+await api("potenza/ordini", primoOrdine);
+ok(saldoStanze(A) === saldoDopo, "riprova del turno concluso senza nuovo addebito o premio");
+
+const [soloStatus, solo] = await api("potenza/crea", { ...configura, posti: 2, secondi: 0, tipo: "solo", id: C, nome: "Solista" });
+const [, solista] = await api("potenza/ordini", { id: C, codice: solo.codice, turno: 1, piano: vuoto });
+const [, ripresaSolo] = await api("potenza/" + solo.codice + "?id=" + C);
+ok(soloStatus === 200 && solo.chiude === null && solo.partita.pl[1].bot && solista.turno === 2 &&
+  ripresaSolo.turno === 2 && saldoStanze(C) === 100 + solista.ultimo.premio, "Singleplayer contro bot, turno immediato e ripresa con saldo condiviso");
 
 console.log(errori ? `\n${errori} prove non riuscite` : "\ntutto ok");
 process.exit(errori ? 1 : 0);

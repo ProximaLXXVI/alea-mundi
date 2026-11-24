@@ -24,6 +24,7 @@
     <span class="tim" id="hTimer">60</span>
     <span id="hRinf" title="Rinforzi da piazzare">+0</span>
     <span id="hEn" title="Energia per le carte"><span class="ico-f" data-ico="fulmine"></span><span id="hEnN">0</span></span>
+    <span id="hSaldo" hidden></span>
   </div>
   <button type="button" class="pronto" id="bPronto" hidden>Pronto ▶</button>
   <a class="casa" href="./" id="bCasa" data-ico="casa">Menu</a>
@@ -60,9 +61,29 @@
     </div>
     <div class="btns">
       <button type="button" class="primary" id="bInizia">Inizia la partita</button>
+      <button type="button" id="bRiprendi" hidden>Riprendi ultima partita</button>
       <a href="./" id="bIndietro" data-ico="casa">Torna al menu</a>
     </div>
+    <div class="fld online-accesso" id="pCodice" hidden>
+      <label for="fCodice" id="lCodice">Codice stanza</label>
+      <div class="btns"><input id="fCodice" maxlength="8" autocomplete="off" autocapitalize="characters" placeholder="ABCDEFGH"><button type="button" id="bEntra">Entra</button></div>
+    </div>
     <p class="note" id="sNote">Per ora contro i bot, sul tuo dispositivo. Presto: stanze con gli amici.</p>
+    <p id="pStato" class="note" role="status"></p>
+  </div>
+</div>
+
+<div class="overlay hidden" id="pStanza">
+  <div class="box setbox">
+    <h1 id="stTitolo">Stanza Multiplayer</h1>
+    <p id="stCodice" class="mono"></p>
+    <p id="stSpiega"></p>
+    <ul id="stMembri"></ul>
+    <div class="btns">
+      <button type="button" id="stAvvia" class="primary">Avvia partita</button>
+      <button type="button" id="stEsci">Torna alla scelta</button>
+    </div>
+    <p id="stStato" class="note" role="status"></p>
   </div>
 </div>
 
