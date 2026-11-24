@@ -374,7 +374,10 @@
     $("#newsK").textContent = e.kk || L("Ultim'ora · ", "Breaking · ") + (K[e.type] || L("Notizia", "News"));
     $("#newsT").textContent = e.tx || T(e.text);
     const espliciti = Array.isArray(e.ids) ? e.ids.filter((id) => META[id]) : [];
-    const ids = espliciti.length ? espliciti : e.o != null ? G.ownedBy(e.o) : [];
+    // attentato sventato (Andrea 24/11): evidenziare partenza e arrivo del volo in oro sembrava una conquista. Ora solo la
+    // destinazione dove il presidente atterra illeso, in azzurro come le notizie di protezione
+    const sventato = e.abbattuto && !e.abbattuto.ok && META[e.abbattuto.a];
+    const ids = sventato ? [e.abbattuto.a] : espliciti.length ? espliciti : e.o != null ? G.ownedBy(e.o) : [];
     if (inDiretta() && !e.kk) {
       const id = "notizia:" + JSON.stringify([ep?.id, G.state.round, e.type, e.o, ids, e.text || e.tx]);
       window.GD_ADESSO?.registraNotizia(id, K[e.type] || L("Notizia", "News"), $("#newsT").textContent, ids);
@@ -382,7 +385,7 @@
     const ph = window.innerWidth < 760;
     const z = ids.length ? fuoco(ids, REDUCE ? 0 : 800 / speed, { top: ph ? 230 : 190, bottom: ph ? 90 : 110, maxZoom: 10 }) : Promise.resolve();
     const n = $("#news"); n.classList.remove("hidden"); n.style.animation = "none"; void n.offsetWidth; n.style.animation = "";
-    const col = e.type === "mio" || e.type === "viewer" || e.type === "reazione" || e.type === "difesa" || e.type === "end" ? "#ffd36b" : ["attacco", "nucleare", "attentato", "plan", "coal", "crisis", "crisi", "epidemia", "war", "breach", "civil", "unrest", "blockade", "hijack", "sabotage", "embargo", "tradeclose"].includes(e.type) ? "#ff6b6b" : ["ally", "peace", "truce", "trade"].includes(e.type) ? "#7fc8ff" : "#ffd36b";
+    const col = sventato ? "#7fc8ff" : e.type === "mio" || e.type === "viewer" || e.type === "reazione" || e.type === "difesa" || e.type === "end" ? "#ffd36b" : ["attacco", "nucleare", "attentato", "plan", "coal", "crisis", "crisi", "epidemia", "war", "breach", "civil", "unrest", "blockade", "hijack", "sabotage", "embargo", "tradeclose"].includes(e.type) ? "#ff6b6b" : ["ally", "peace", "truce", "trade"].includes(e.type) ? "#7fc8ff" : "#ffd36b";
     const pulisci = window.GD_GLOBO?.on ? window.GD_GLOBO.evidenziaNotizia?.(ids, col) : null;
     try {
       await z;
@@ -1221,9 +1224,10 @@
   function lampoPresi() {
     const r = LP.dati;
     if (libera || !r || !ep || r.turno !== ep.id || !r.presi) return;
-    const corrente = Math.floor(oraS() / lpSlot());
+    const corrente = Math.floor(oraS() / lpSlot()), passo = r.classica ? (r.ritmo || lpSlot()) / lpSlot() : 1;
+    // anche gli scontri in coda (non ancora andati in onda, vedi lampoBattito) aspettano la loro battaglia
     const inAttesa = new Set((r.scontri || [])
-      .filter((s) => s.k > LP.giocato && (s.k >= corrente || s.k === LP.inOnda))
+      .filter((s) => s.k > LP.giocato && (s.k >= corrente - 3 * passo || s.k === LP.inOnda))
       .flatMap((s) => terrePrese(s.sfondamento)));
     const cambi = Object.entries(r.presi).filter(([t]) => !inAttesa.has(t));
     if (lampoProprieta(cambi, r.classica)) mondoAggiornato();
@@ -1531,22 +1535,24 @@
     const S = lpSlot(), now = oraS(), k = Math.floor(now / S);
     if (k !== LP.kRich && now - k * S > 120) { LP.kRich = k; if (!(LP.busy)) lampoCarica(); }
     else if (Date.now() - LP.t > 5000 && !LP.busy) lampoCarica();
-    if (!LP.dati || LP.dati.turno !== ep.id || LP.busy || k <= LP.giocato) return;
-    if (LP.dati.classica && k % ((LP.dati.ritmo || S) / S)) return;
-    const tardi = now - k * S > 6000;
-    if (dir.occ || playing || !guardando() || tardi) {
-      // non in onda: lo scontro si applica in silenzio quando arriva (stesso esito per tutti)
-      const s = (LP.dati.scontri || []).find((x) => x.k === k);
-      if (s) { lampoSilenzio(s); LP.giocato = k; }
-      return;
-    }
+    if (!LP.dati || LP.dati.turno !== ep.id || LP.busy) return;
+    // Andrea 24/11 ("non possono esserci guerre che non siano nei sorteggi, ci perdiamo dell'azione"): prima uno scontro
+    // arrivato mentre il sito era occupato (altro scontro, notizia, finestra aperta) o con più di 6 s di ritardo passava
+    // in silenzio, cioè il territorio cambiava padrone senza battaglia. Ora resta in coda e va in onda appena c'è posto;
+    // in silenzio solo quelli rimasti indietro di più di 3 sorteggi (scheda dimenticata aperta, finestra lasciata su)
+    const passo = LP.dati.classica ? (LP.dati.ritmo || S) / S : 1;
+    const coda = (LP.dati.scontri || []).filter((x) => x.k > LP.giocato && x.k <= k && !(x.k % passo)).sort((x, y) => x.k - y.k);
+    for (const s of coda) if (s.k < k - 3 * passo) { lampoSilenzio(s); LP.giocato = s.k; }
+    const prossimo = coda.find((x) => x.k > LP.giocato);
+    if (!prossimo || dir.occ || playing || !guardando()) return;
+    const kk = prossimo.k;
     const diretta = dir;
     diretta.occ = true;
-    LP.inOnda = k;
-    playLampo(k).catch((e) => {
+    LP.inOnda = kk;
+    playLampo(kk).catch((e) => {
       console.error(e);
-      const s = LP.dati?.turno === ep.id && LP.dati.scontri?.find((x) => x.k === k);
-      if (!libera && !assenza && s && k > LP.giocato) { lampoSilenzio(s); LP.giocato = k; }
+      const s = LP.dati?.turno === ep.id && LP.dati.scontri?.find((x) => x.k === kk);
+      if (!libera && !assenza && s && kk > LP.giocato) { lampoSilenzio(s); LP.giocato = kk; }
     }).finally(() => {
       diretta.occ = false; LP.busy = false; LP.inOnda = null;
       $("#fight").classList.add("hidden");

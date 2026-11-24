@@ -579,7 +579,7 @@
   // (1° ≈ W0/360) così velocità e soste restano quelle di prima.
   const UG = 2000 / 360;
   const cacheLL = new Map();
-  let budgetLL = 3;
+  let budgetLL = 3, budgetDev = 2;
   function densa(ll, lin) {
     const pts = [];
     for (let i = 0; i < ll.length; i++) {
@@ -664,6 +664,32 @@
     const ck = t.id + "|" + key;
     if (cacheDev.has(ck)) return cacheDev.get(ck);
     const n = g.ll.length, pts = g.ll.map((q) => q.slice());
+    // navi (Andrea 24/11: "passano sulla terraferma, non va bene"): niente cerchio geometrico intorno al pericolo, la
+    // rotta si ricalcola sulla griglia del mare evitando i pericoli che attraversa, quindi resta sempre in acqua.
+    // Se non c'è un passaggio per mare la nave tiene la rotta abituale
+    if (t.k === "mare") {
+      const evita = [];
+      for (const h of hz) {
+        const R = h.r * 1.15, cl = Math.cos(h.c[1] * rad);
+        const dist = (q) => { let dx = q[0] - h.c[0]; if (dx > 180) dx -= 360; else if (dx < -180) dx += 360; return Math.hypot(dx * cl, q[1] - h.c[1]); };
+        if (dist(pts[0]) < R || dist(pts[n - 1]) < R) continue; // porto dentro al pericolo
+        if (pts.some((q) => dist(q) < R)) evita.push({ c: h.c, r: R });
+      }
+      // la ricerca sulla griglia costa: si rifà solo se i pericoli attraversati si spostano di un grado, al massimo 2 per fotogramma
+      const ck2 = t.id + "|mare|" + evita.map((z) => Math.round(z.c[0]) + "," + Math.round(z.c[1]) + "," + Math.round(z.r)).join(";");
+      if (cacheDev.has(ck2)) { cacheDev.set(ck, cacheDev.get(ck2)); return cacheDev.get(ck2); }
+      if (evita.length && budgetDev <= 0) return null; // ci si riprova al fotogramma dopo
+      let out = null;
+      if (evita.length && ROTTA) {
+        budgetDev--;
+        const r = ROTTA.route(t.a, t.b, t.pa, t.pb, evita);
+        if (r) { out = densa(r.pts, true); out.dev = true; }
+      }
+      cacheDev.set(ck2, out);
+      cacheDev.set(ck, out);
+      if (cacheDev.size > 500) cacheDev.delete(cacheDev.keys().next().value);
+      return out;
+    }
     let mosso = false;
     for (const h of hz) {
       const R = h.r * 1.15, cl = Math.cos(h.c[1] * rad);
@@ -752,7 +778,7 @@
     const st = G.state, e = st && st.eco;
     rotteVisibili = [];
     if (!on || !e || !e.r.length) return;
-    budgetLL = 3; tNow = ctx.now;
+    budgetLL = 3; budgetDev = 2; tNow = ctx.now;
     const { proj, now, fight } = ctx;
     const cl = ctx.c[0] * rad, cp = ctx.c[1] * rad, cx = Math.cos(cp) * Math.cos(cl), cy = Math.cos(cp) * Math.sin(cl), cz = Math.sin(cp);
     const vis = (ll) => { const l = ll[0] * rad, p = ll[1] * rad, cP = Math.cos(p); return cP * Math.cos(l) * cx + cP * Math.sin(l) * cy + Math.sin(p) * cz > 0.04; };

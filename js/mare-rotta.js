@@ -72,10 +72,17 @@
     for (let j = 1; j < n; j++) {
       const c = cellAt(a[0] + ((b[0] - a[0]) * j) / n, a[1] + ((b[1] - a[1]) * j) / n);
       if (c === ca || c === cb) { if (!(S.mv[c] & 16)) return false; continue; }
-      if (c < 0 || S.rep[c] === 255 || !(S.mv[c] & 16)) return false;
+      if (c < 0 || S.rep[c] === 255 || !(S.mv[c] & 16) || vietata(c)) return false;
     }
     return true;
   }
+  // zone da evitare (fronti di guerra, cicloni: Andrea 24/11, le deviazioni passavano sulla terraferma): [{ c: [lon, lat], r: gradi }]
+  let EVITA = null;
+  const vietata = (c) => {
+    if (!EVITA) return false;
+    const p = repLL(c);
+    return EVITA.some((z) => arc(p[0], p[1], z.c[0], z.c[1]) < z.r);
+  };
   // celle d'aggancio dei porti di un territorio: [[cella, porto]]
   function anchors(id) {
     const P = root.GD_PORTI && root.GD_PORTI[id], C = S.M.porti[id];
@@ -84,8 +91,13 @@
   }
   // territorio A → territorio B (id di js/porti.js). Restituisce { d: gradi d'arco, pts: [[lon,lat]...] } oppure null
   // ia, ib: porto scelto per quella tratta (indice in js/porti.js); se manca o non è agganciato, tutti i porti
-  function route(idA, idB, ia, ib) {
+  // evita (facoltativo): zone che la nave aggira restando sempre in mare; se non c'è un passaggio, null
+  function route(idA, idB, ia, ib, evita) {
     if (!init()) return null;
+    EVITA = evita && evita.length ? evita : null;
+    try { return cerca(idA, idB, ia, ib); } finally { EVITA = null; }
+  }
+  function cerca(idA, idB, ia, ib) {
     const pickA = (id, i) => { const all = anchors(id); if (i == null) return all; const one = all.filter(([, p]) => p === root.GD_PORTI[id][i]); return one.length ? one : all; };
     const A = pickA(idA, ia), B = pickA(idB, ib);
     if (!A.length || !B.length) return null;
@@ -104,6 +116,7 @@
     let end = -1;
     const relax = (u, v, dx, dy, y, yy) => {
       if (closed[v] === gen) return;
+      if (EVITA && !goal.has(v) && vietata(v)) return;
       const step = S.res * Math.hypot(dx * (cosY[y] + cosY[yy]) * 0.5, dy);
       const nv = g[u] + (step * (pen[u] + pen[v])) / 2;
       if (stamp[v] === gen && g[v] <= nv) return;

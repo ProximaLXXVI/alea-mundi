@@ -7,7 +7,9 @@ const d3 = require("d3-geo"), topojson = require("topojson-client");
 const FILE = path.join(__dirname, "..", "js", "data.js");
 const src = fs.readFileSync(FILE, "utf8");
 const DATA = JSON.parse(src.slice(src.indexOf("=") + 1, src.lastIndexOf(";")));
-const META = DATA.meta, topo = DATA.topology;
+// topologia dei vicini scritta da build.js (senza le isolette solo da disegno), se c'è
+const VT = path.join(__dirname, "vicini-topo.json");
+const META = DATA.meta, topo = fs.existsSync(VT) ? JSON.parse(fs.readFileSync(VT, "utf8")) : DATA.topology;
 const MAX_KM = 150;      // stessi collegamenti che il gioco usa (settings.seaKm)
 const SOGLIA = 0.3;      // oltre il 30% (Scozia–Galles sfiora l'Isola di Man al 18%: resta) della linea sopra un terzo paese = non è un passaggio via mare
 const R = 6371;
