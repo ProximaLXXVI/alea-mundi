@@ -18,6 +18,11 @@ for (let k = 1; k <= 1500; k++) {
   assert(adj[f.ta].includes(f.td));
   assert.equal(r.tiro.A.length, 3);
   assert.equal(r.tiro.D.length, 3);
+  assert.equal(r.tiro.somma, true);
+  assert.equal(r.tiro.pa, r.tiro.A.reduce((tot, faccia) => tot + faccia, 0));
+  assert.equal(r.tiro.pd, r.tiro.D.reduce((tot, faccia) => tot + faccia, 0));
+  assert.equal(r.tiro.ta, r.tiro.pa);
+  assert.equal(r.tiro.td, r.tiro.pd);
   assert.equal(r.tiro.extra.A.length + r.tiro.extra.D.length, 0);
   const x = r.sfondamento;
   if (r.tiro.vince) {
@@ -32,6 +37,14 @@ for (let k = 1; k <= 1500; k++) {
   if (f.a === "CHN" && f.d === "PRK" && x?.contro) contro = x;
 }
 assert(pareggi > 0);
+const forza = { ...mondo, classica: { ...mondo.classica, potenze: Object.fromEntries(
+  Object.entries(potenze).map(([o, p]) => [o, { ...p, ma: 1.85, md: 0.68 }])
+) } };
+const rForza = calcola(73, { mondo: forza });
+assert.equal(rForza.scontro.ma, 1.85);
+assert.equal(rForza.scontro.md, 0.68);
+assert.equal(rForza.tiro.ta, +(rForza.tiro.pa * 1.85).toFixed(2));
+assert.equal(rForza.tiro.td, +(rForza.tiro.pd * 0.68).toFixed(2));
 for (const n of Object.values(conteggi)) assert(n > 440 && n < 560, JSON.stringify(conteggi));
 assert.deepEqual(calcola(73), calcola(73, { voti: { "CHN|RUS": 999 }, sostegni: [{ k: "CHN|RUS", lato: "a", n: 99 }] }));
 assert.equal(contro.t, "CHN");

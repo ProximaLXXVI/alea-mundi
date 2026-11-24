@@ -11,7 +11,7 @@
   const GD = window.GD, G = GD.game, M = GD.map, CEN = window.GD_CENTRI || {};
   const PORTI = window.GD_PORTI || {}, ROTTA = window.GD_MARE_ROTTA, AIR = window.GD_AEROPORTI || {};
   const hubLL = (id, i) => { const x = AIR[id]; if (!x) return CEN[id]; if (!Array.isArray(x[0])) return x; return x[i != null && x[i] ? i : 0]; }; // aeroporto scelto dalla tratta
-  const COL = { mare: "75,205,255", terra: "240,180,76", aria: "245,175,220", nero: "190,120,255" }; // nero = contrabbando
+  const COL = { mare: "75,205,255", terra: "108,224,164", aria: "245,175,220", nero: "190,120,255" }; // nero = contrabbando
   const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const d3 = window.d3;
   let on = true, hot = [], debug = /rotte-debug/.test(location.hash);

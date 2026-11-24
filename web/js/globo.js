@@ -32,7 +32,7 @@
   }
   let zoomT = 1;
   let rot = [-12, -28, 0], zoom = 1, R0 = 300, raf = 0, lastTouch = 0, anim = null, dragging = false;
-  let feats = null, emp = { key: "", list: [] }, stars = null, spot = null;
+  let feats = null, emp = { key: "", list: [] }, stars = null, spot = null, spotTerritorio = null;
   let onClick = null, onHover = null;
   const reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -732,13 +732,15 @@ void main(){
       };
       const inFw = (o) => fw && (o === fw[0] || o === fw[1]);
       if (hovO != null && hovO !== spot && !inFw(hovO)) evidenzia(hovO, "rgba(255,255,255,0.95)", "rgba(255,255,255,0.12)", 2);
-      if (spot != null && !inFw(spot)) evidenzia(spot, "#ffd36b", "rgba(255,211,107,0.16)", 3);
+      if (spot != null && !spotTerritorio && !inFw(spot)) evidenzia(spot, "#ffd36b", "rgba(255,211,107,0.16)", 3);
       if (fw) { bordo(fw[0], "#ff9466", 2.4); bordo(fw[1], "#62d9e0", 2.4); }
+      evidenziaTerritorio(proj, path);
       if (risVista && G.risorse) { colpi = []; risorseGlobo(proj, R); }
       else bandierine(proj, R, now, !fisica || !terraOk);
       if (livelli.satelliti) satelliti(now);
     } else {
       disegna2d(now, R, proj, path, fw);
+      evidenziaTerritorio(proj, path);
       bandierine(proj, R, now, true);
     }
     // tratte commerciali sul globo (web/js/rotte.js): navi, aerei, convogli; quelli dietro la Terra non si vedono
@@ -772,6 +774,22 @@ void main(){
     else { if (!gl && !fermo) setTimeout(render, 170); forseDettaglio(); }
   }
   // senza WebGL: come prima, bandiere a globo fermo e tinta unita mentre gira
+  function evidenziaTerritorio(proj, path) {
+    if (!spotTerritorio) return;
+    geo();
+    const f = feats[spotTerritorio], p = punto(proj, CEN[spotTerritorio]);
+    if (!f || !p) return;
+    X.save();
+    X.strokeStyle = X.shadowColor = "#ffd36b";
+    X.lineWidth = 2.5;
+    X.shadowBlur = 9;
+    X.beginPath(); path(f); X.stroke();
+    const [[x0, y0], [x1, y1]] = path.bounds(f);
+    if (Math.max(x1 - x0, y1 - y0) < 18) {
+      X.beginPath(); X.arc(p[0], p[1], 9, 0, Math.PI * 2); X.stroke();
+    }
+    X.restore();
+  }
   function disegna2d(now, R, proj, path, fw) {
     const fermo = now - lastTouch > 160;
     sfondo(X, R);
@@ -789,8 +807,8 @@ void main(){
       else { X.fillStyle = fe.dom || fe.avg || "#6a8a5a"; X.fill(); }
       X.beginPath(); path(e.geo);
       const inF = fw && (e.o === fw[0] || e.o === fw[1]);
-      X.strokeStyle = inF ? (e.o === fw[0] ? "#ff9466" : "#62d9e0") : e.o === spot ? "#ffd36b" : "rgba(10,20,30,0.75)";
-      X.lineWidth = inF || e.o === spot ? 2.4 : 0.7; X.lineJoin = "round"; X.stroke();
+      X.strokeStyle = inF ? (e.o === fw[0] ? "#ff9466" : "#62d9e0") : e.o === spot && !spotTerritorio ? "#ffd36b" : "rgba(10,20,30,0.75)";
+      X.lineWidth = inF || (e.o === spot && !spotTerritorio) ? 2.4 : 0.7; X.lineJoin = "round"; X.stroke();
     }
     const sh = X.createRadialGradient(cx - R * 0.4, cy - R * 0.4, R * 0.2, cx, cy, R * 1.02);
     sh.addColorStop(0, "rgba(255,255,255,0.10)"); sh.addColorStop(0.65, "rgba(0,0,0,0)"); sh.addColorStop(1, "rgba(0,0,30,0.45)");
@@ -905,12 +923,10 @@ void main(){
       x.onchange = () => { livelli[k] = x.checked; salvaLivelli(); };
       checkLivelli.set(k, x);
       lab.append(x, nome);
-      if (k === "mare" || k === "aria") {
-        const campione = document.createElement("i");
-        campione.className = "campione-rotta " + k;
-        campione.setAttribute("aria-hidden", "true");
-        lab.append(campione);
-      }
+      const campione = document.createElement("i");
+      campione.className = "campione-rotta " + k;
+      campione.setAttribute("aria-hidden", "true");
+      lab.append(campione);
       menu.append(lab);
     }
     const apri = (v) => { menu.hidden = !v; b.setAttribute("aria-expanded", String(v)); };
@@ -1069,7 +1085,9 @@ void main(){
     const brand = document.querySelector(".brand")?.getBoundingClientRect();
     let manca = false;
     const own = G.state.owner, stessi = new Map();
-    for (const id of soloIsole ? isolePiccole : ordine) {
+    const candidati = soloIsole ? isolePiccole : ordine;
+    const prioritari = spotTerritorio ? [spotTerritorio, ...Array.from(candidati).filter((id) => id !== spotTerritorio)] : candidati;
+    for (const id of prioritari) {
       // regioni indipendentiste ancora dentro il paese madre (Scozia, Padania…): niente bandierina finché non si staccano
       const m = META[id];
       if (m && m.cat === "ind" && m.parent && own[id] === own[m.parent]) continue;
@@ -1078,7 +1096,7 @@ void main(){
       if (!p || p[0] < 0 || p[0] > w || p[1] < 0 || p[1] > h) continue;
       const img = miniImg(G.flagSrc(own[id]));
       if (!img) { manca = true; continue; }
-      const isola = isolePiccole.has(id), su = id === hovF;
+      const isola = isolePiccole.has(id), su = id === hovF || id === spotTerritorio;
       const fh = (isola ? Math.max(6, fh0 * 0.78) : fh0) * (su ? 1.25 : 1);
       const fw = fh * (img.width / img.height), asta = fh * 2.1;
       const mie = stessi.get(own[id]);
@@ -1223,11 +1241,19 @@ void main(){
   };
   const focus0 = M.focus, render0 = M.render, home0 = M.home, spot0 = M.setSpot, setFight0 = M.setFight;
   M.setFight = function (f) { fronteLive = f; return setFight0.call(M, f); };
-  M.focus = function (ids, dur, opts) { if (on) verso(ids, dur || 900); return focus0.call(M, ids, dur, opts); };
+  M.focus = function (ids, dur, opts) {
+    if (on) verso(ids, dur || 900, opts?.mantieniZoom ? zoom : undefined);
+    return focus0.call(M, ids, dur, opts);
+  };
   M.home = function (dur) { if (on) { anim = { t0: performance.now(), dur: dur || 900, r0: rot.slice(), r1: [rot[0], -20, 0], z0: zoom, z1: 1 }; render(); } return home0.call(M, dur); };
   // con il globo acceso la mappa piatta (nascosta sotto) non si ridisegna: niente lavoro inutile 25 volte al secondo
   M.render = function () { if (on && gl) { render(); return; } render0.call(M); if (on) render(); };
-  if (spot0) M.setSpot = function (o) { spot = o == null ? null : o; if (on) render(); return spot0.call(M, o); };
+  if (spot0) M.setSpot = function (o, id) {
+    spot = o ?? null;
+    spotTerritorio = id ?? null;
+    if (on) render();
+    return spot0.call(M, o);
+  };
 
   // pulsante 🌍 accanto alle tratte e tasto G
   function pulsante() {

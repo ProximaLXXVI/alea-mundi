@@ -396,6 +396,7 @@ body:has(#bAdesso:not([hidden])) #bCu { display: none; }
 .tally b { font-size: 20px; }
 .tally .win b { font-size: 24px; }
 .tally span { display: none; }
+.tally .calcolo-somma { display: block; font-size: clamp(10px, 2.8vw, 12px); line-height: 1.25; }
 .tally .bar { height: 4px; }
 .verdict .vh { font-size: 18px; }
 .verdict .vs2 { font-size: 13px; }
@@ -428,7 +429,9 @@ body:has(.fight:not(.hidden)) .ctrl, body:has(.stepbar:not(.hidden)) .ctrl { bot
 .sc-tab button { flex: 1; min-height: 40px; border: 1px solid var(--line); border-radius: 10px; color: var(--text); background: #151e2d; font-weight: 650; }
 .sc-tab button[aria-pressed="true"] { border-color: var(--brass); color: var(--brass); }
 .sc-azioni .aggrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.sc-territorio { margin: 8px 0; color: var(--muted); font-size: 13px; }
+.sc-territorio { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 10px; margin: 8px 0; color: var(--muted); font-size: 13px; }
+.sc-territorio button { padding: 6px 9px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--text); cursor: pointer; font: inherit; }
+.sc-territorio button:hover { border-color: var(--brass); }
 .scheda .scnum { grid-template-columns: repeat(3, 1fr); }
 .scsez { margin-top: 10px; border: 1px solid var(--line); border-radius: 12px; background: rgba(255, 255, 255, 0.02); }
 .scsez summary { list-style: none; cursor: pointer; padding: 10px 12px; font: 600 11px/1 var(--sans); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); text-align: center; }
@@ -726,6 +729,10 @@ body:has(.scheda:not(.hidden)) .tgb, body:has(.fight:not(.hidden)) .tgb { displa
 #livelliMappa label { display: flex; align-items: center; gap: 10px; min-height: 34px; font-size: 14px; cursor: pointer; }
 #livelliMappa .campione-rotta { width: 22px; margin-left: auto; border-top: 2px solid #4bcdff; }
 #livelliMappa .campione-rotta.aria { border-top: 2px dashed #f5afdc; }
+#livelliMappa .campione-rotta.terra { border-top-color: #6ce0a4; }
+#livelliMappa .campione-rotta.voli { border-top: 2px dashed #ffce5a; }
+#livelliMappa .campione-rotta.satelliti { border-top: 1px solid #c8e1ff; }
+#livelliMappa .campione-rotta.militari { border-top: 2px dotted #a6a6ff; }
 #livelliMappa input { accent-color: var(--brass); width: 16px; height: 16px; }
 #livelliMappa button, #schedaVolo button, #schedaVolo select { min-height: 36px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 9px; background: #202b3c; color: var(--text); font: 600 13px/1.3 var(--sans); }
 #livelliMappa button:hover, #schedaVolo button:hover { border-color: var(--brass); }

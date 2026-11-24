@@ -130,7 +130,7 @@ button { font: inherit; color: inherit; }
 .trade li.empty { display: block; color: var(--muted); }
 .trade .k, .legend .k { font: 600 9px/1 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; padding: 3px 4px; border-radius: 3px; text-align: center; }
 .k.mare { color: #4bcdff; background: rgba(75, 205, 255, 0.12); }
-.k.terra { color: #f0b44c; background: rgba(240, 180, 76, 0.12); }
+.k.terra { color: #6ce0a4; background: rgba(108, 224, 164, 0.12); }
 .k.aria { color: #f5afdc; background: rgba(245, 175, 220, 0.1); }
 .k.nero { color: #be78ff; background: rgba(190, 120, 255, 0.14); }
 .trade .legend { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 12px 10px; border-top: 1px solid var(--panel-line); font-size: 10px; color: var(--muted); }

@@ -143,3 +143,9 @@ Resta l’integrazione sul ramo di Claude Code e la verifica con la diretta velo
 - La battaglia corrente e quella in animazione sono escluse dagli aggiornamenti anticipati della proprietà. Bandiera e confini cambiano al verdetto. I risultati precedenti si caricano anche per chi entra dopo. In caso di parità il fronte resta fermo e l’esito compare nella cronaca della diretta.
 - L’animazione parte dalle due parti del confine o dalle coste più vicine disponibili. Se la capitale cade e restano territori, la potenza conserva il proprio nome e la nuova sede compare nella scheda e nella cronaca. I campi dei salvataggi esistenti restano leggibili.
 - Le isole piccole hanno bandierine cliccabili a zoom basso. Se più bandierine sono troppo vicine, ne compare una finché lo zoom non dà spazio alle altre. Le bandierine seguono la posizione dell’isola e sfumano prima del bordo del globo.
+
+## Punteggio, panoramica e legenda – 24 novembre 2026
+
+- Le nuove battaglie della diretta classica sommano i tre dadi di ciascuno e moltiplicano il totale per la forza effettiva del paese nel suo ruolo. Si usano risorse, tecnologia, prontezza e le altre modifiche già applicate dal motore. Ogni calcolo è riportato per intero. A parità il confine resta fermo. Le righe salvate con la differenza a coppie si leggono con la formula precedente.
+- Un clic sul territorio o sulla sua bandiera conserva lo zoom e centra la selezione nella parte di globo visibile accanto alla scheda. Un contorno evidenzia il territorio. Mostra tutti i territori inquadra l’intero dominio dalla Panoramica.
+- Nei Livelli mappa sono presenti sei campioni. Le tratte terrestri sono verdi, i voli presidenziali dorati, le orbite dei satelliti azzurro ghiaccio e le rotte militari lilla a puntini. Le tratte bloccate usano il rosso già previsto.
