@@ -56,7 +56,8 @@
     },
     risImpero(o) {
       const out = new Set();
-      for (const id of this.ownedBy(o)) for (const k of this.risorse(id)) out.add(k);
+      for (const id of this.ownedBy(o)) for (const k of this.risorse(id)) if (!(this.risFerma && this.risFerma(id, k))) out.add(k); // alluvione (js/eventi.js)
+      if (this.futRis) for (const k of this.futRis(o)) out.add(k); // desalinizzazione, agricoltura verticale (js/eventi.js)
       return out;
     },
     // ha la risorsa (anche tramite un alleato, se conAlleati)
