@@ -36,24 +36,17 @@ function generatore() {
   return ctx;
 }
 
-// chiave della bandiera composta di un impero (come compFlag in js/game.js), o null se non ne ha una
-const ORIG = new Set();
-function chiave(G, id, META) {
-  if (!ORIG.size) for (const k in META) ORIG.add(key(META[k].n));
-  const n = G.nation(id);
-  if (!n || (n.flag && /^[hub]-/.test(n.flag))) return null;
-  const name = G.name(id);
-  if (ORIG.has(key(name))) return null;
-  const info = G.compInfo(id);
-  if (!info.members.length) return null;
-  return { k: key(name) + "|" + info.members.slice(0, 4).join(",") + "|" + info.gov + (info.union ? "|u" : ""), name, info };
+function chiave(G, id) {
+  if (!G.composesFlag(id)) return null;
+  const name = G.name(id), info = G.compInfo(id);
+  return info.members.length ? { k: G.compKey(name, info), name, info } : null;
 }
 
 // disegna le bandiere composte di tutti gli imperi che compaiono nell'episodio (stato iniziale e dopo ogni passo).
 // Scrive i file in <dati>/bandiere/ e restituisce { chiave: "bandiere/xxx.svg" } da mettere nell'episodio.
 function bandiereEpisodio(G, P, ep, DATI) {
-  const META = generatore().GD.META, keep = G.state, out = {}, todo = new Map();
-  const raccogli = () => { for (const o of G.owners()) { const c = chiave(G, o, META); if (c && !todo.has(c.k)) todo.set(c.k, c); } };
+  const keep = G.state, out = {}, todo = new Map();
+  const raccogli = () => { for (const o of G.owners()) { const c = chiave(G, o); if (c && !todo.has(c.k)) todo.set(c.k, c); } };
   try {
     G.state = P.clone(ep.inizio); G.buildAdj(); raccogli();
     for (const p of ep.passi) { P.apply(G.state, p.patch); if (p.k === "fineRound" || (p.out?.taken?.length || p.altroFronte?.out.taken.length)) G.buildAdj(); raccogli(); }

@@ -33,6 +33,13 @@
     Jugoslavia: "Yugoslavia", Algarve: "the Algarves", "Río de la Plata": "the Río de la Plata", "Indie Occidentali": "the West Indies",
     Sahel: "Sahel", Kalmar: "Kalmar", Senegambia: "Senegambia", Cecoslovacchia: "Czechoslovakia", "Gran Bretagna": "Great Britain",
   });
+  Object.assign(PLACE, {
+    "Corno d'Africa": "the Horn of Africa", Maghreb: "the Maghreb", "Bacino del Congo": "the Congo Basin",
+    "Mediterraneo Occidentale": "the Western Mediterranean", Adriatico: "the Adriatic", Baltico: "the Baltic",
+    Levante: "the Levant", "Penisola Arabica": "the Arabian Peninsula", Caucaso: "the Caucasus", Indocina: "Indochina",
+    "Arcipelago Malese": "the Malay Archipelago", Ande: "the Andes", "Atlantico Settentrionale": "the North Atlantic",
+    continenti: "the Continents", Corone: "the Crowns", lavoratori: "the Workers", emirati: "the Emirates",
+  });
   // nomi fissi che le regole renderebbero male
   const FIXED = {
     "Regno d'Arabia": "Kingdom of Arabia", Intermarium: "Intermarium",
@@ -68,6 +75,23 @@
     Autonoma: "Autonomous", Autonomo: "Autonomous", Centrale: "Central", Atlantica: "Atlantic", Pacifica: "Pacific", Baltica: "Baltic", Balcanica: "Balkan",
     Caucasica: "Caucasian", Scandinava: "Scandinavian", Slava: "Slavic", Latina: "Latin", Andina: "Andean", Sahariana: "Saharan", Equatoriale: "Equatorial",
   };
+  Object.assign(NOUN, { Corona: "Crown", Comando: "Command", Amministrazione: "Administration", Emirati: "Emirates" });
+  Object.assign(ADJ, {
+    Parlamentare: "Parliamentary", Istituzionale: "Institutional", Unitario: "Unitary", Sovrano: "Sovereign",
+    Congiunto: "Joint", Confederato: "Confederate", Dinastica: "Dynastic", Repubblicana: "Republican",
+    Federati: "Federated", Islamiche: "Islamic", Islamici: "Islamic", Mondiali: "World", Nazionali: "National",
+    Unificato: "Unified", Intercontinentale: "Intercontinental", Territoriale: "Territorial", Costituente: "Constituent",
+    Provvisoria: "Provisional", Liberi: "Free",
+  });
+  const OFFICE = [
+    ["Unione mondiale delle repubbliche islamiche", "World Union of Islamic Republics"],
+    ["Unione mondiale delle repubbliche popolari", "World Union of People's Republics"],
+    ["Unione delle repubbliche socialiste", "Union of Socialist Republics"],
+    ["Federazione di repubbliche islamiche", "Federation of Islamic Republics"],
+    ["Unione degli emirati", "Union of Emirates"], ["Federazione di emirati", "Federation of Emirates"],
+    ["Unione delle Corone", "Union of Crowns"], ["Repubblica dei lavoratori", "Workers' Republic"],
+    ["Governo di salvezza nazionale", "National Salvation Government"], ["Governo di transizione", "Transitional Government"],
+  ];
   const DIR = { Orientale: "Eastern", Occidentale: "Western", Settentrionale: "Northern", Meridionale: "Southern" };
   const CONN = /^(di|del|dello|della|dei|degli|delle|dell'|d')$/;
   const THE_PLACE = /^(United |Philippines|Netherlands|Bahamas|Maldives|Comoros|Seychelles|Solomon|Marshall|Central African|Dominican|Czech|Cayman|Falkland|Faroe|Cook|British |U\.S\.|Turks|Gambia|Northern Mariana|Democratic Republic|Republic of)/;
@@ -107,6 +131,18 @@
   const joinEn = (l) => (l.length > 1 ? l.slice(0, -1).join(", ") + " and " + l[l.length - 1] : l[0]);
   function parse0(s) {
     if (!s) return null;
+    s = s.replace(/’/g, "'");
+    const qualifier = /^(.*) \(([^)]+)\)( \d+)?$/.exec(s);
+    if (qualifier) {
+      const base = parse(qualifier[1]), place = parse(qualifier[2]);
+      if (base && place) return { en: base.en + " (" + place.en + ")" + (qualifier[3] || ""), the: base.the };
+    }
+    for (const [it, en] of OFFICE) {
+      if (s === it) return { en, the: true };
+      if (!s.startsWith(it + " ")) continue;
+      const place = places(s.slice(it.length + 1));
+      if (place) return { en: en + " of " + (place.the ? "the " : "") + place.en, the: true };
+    }
     if (FIXED[s]) return { en: FIXED[s], the: /^(United|Undivided)/.test(FIXED[s]) && !/^Undivided/.test(FIXED[s]) };
     if (PLACE[s]) return { en: PLACE[s], the: THE_PLACE.test(PLACE[s]) };
     const w = s.split(" ");
@@ -123,7 +159,11 @@
       i++;
       if (noun === "Front" && w[i] === "di" && w[i + 1] === "Liberazione") { noun = "Liberation Front"; i += 2; }
       const adj = [];
-      while (i < w.length && ADJ[w[i]]) adj.push(ADJ[w[i++]]);
+      for (; i < w.length; i++) {
+        const adjective = ADJ[w[i][0]?.toUpperCase() + w[i].slice(1)];
+        if (!adjective) break;
+        adj.push(adjective);
+      }
       // "Partito unico comunista" e simili in minuscolo: non sono nomi di stato
       let place = null;
       if (i < w.length) {

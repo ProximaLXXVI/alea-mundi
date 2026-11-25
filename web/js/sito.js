@@ -80,11 +80,15 @@
   // Gli stati nati in partita hanno la bandiera composta dalle bandiere vere dei membri, come nell'app. La disegna il
   // server a ogni episodio (server/bandiere.js): qui solo la tabella chiave → file, con la stessa chiave dell'app.
   const BAND = {};
-  const bkey = (n) => String(n || "").normalize("NFC").replace(/[’‘`´]/g, "'").replace(/\s+/g, " ").trim().toLowerCase();
+  let hasLegacyBand = false;
   function setBandiere(e) {
-    for (const k in (e && e.bandiere) || {}) { const p = e.bandiere[k]; if (typeof p === "string" && /^bandiere\/[0-9a-f]{16}\.svg$/.test(p)) BAND[k] = "dati/" + p; }
+    for (const [k, p] of Object.entries(e?.bandiere || {})) {
+      if (typeof p !== "string" || !/^bandiere\/[0-9a-f]{16}\.svg$/.test(p)) continue;
+      BAND[k] = "dati/" + p;
+      if (k.split("|").length <= 4) hasLegacyBand = true;
+    }
   }
-  if (!GD.flagLib) GD.flagLib = { key: bkey, size: () => 0, get: () => null };
+  if (!GD.flagLib) GD.flagLib = { size: () => 0, get: () => null };
   if (!GD.flagComp) GD.flagComp = {};
   // prima la bandiera disegnata dal server; se manca (stati nati nella modalità libera) la disegna il generatore dell'app,
   // quando è arrivato (loadGeneratore)
@@ -92,11 +96,14 @@
   G.compFlag = function (id) {
     const info = G.compInfo(id);
     if (!info.members.length) return null;
-    const name = nameIt(id), k = bkey(name) + "|" + info.members.slice(0, 4).join(",") + "|" + info.gov + (info.union ? "|u" : "");
+    const name = nameIt(id), k = G.compKey(name, info);
     if (BAND[k]) return BAND[k];
-    if (!GD.flagComp.render) return null;
-    if (!(k in compCache)) { try { compCache[k] = GD.flagComp.render(GD.flagComp.recipe(name, info)); } catch (e) { compCache[k] = null; } }
-    return compCache[k];
+    if (GD.flagComp.render) {
+      if (!(k in compCache)) { try { compCache[k] = GD.flagComp.render(GD.flagComp.recipe(name, info)); } catch (e) { compCache[k] = null; } }
+      if (compCache[k]) return compCache[k];
+    }
+    if (!hasLegacyBand) return null;
+    return BAND[G.compKey(name, G.legacyCompInfo(id), true)] || null;
   };
   // generatore delle bandiere composte (stessi file dell'app): script uno dopo l'altro, una volta sola
   let genP = null;
@@ -1851,6 +1858,19 @@
     num.append(cell(String(t.count), L("territori", "territories")), cell(fmtPop(t.pop), L("abitanti", "people")), cell("×" + fmtN(G.multiplier(o)), L("forza", "strength")));
     void p;
     kids.push(num);
+    const faith = {
+      islam: [L("Islam come riferimento costituzionale", "Islam as a constitutional reference"),
+        L("La costituzione della potenza riconosce l’Islam come riferimento istituzionale.", "The state's constitution recognizes Islam as an institutional reference.")],
+      plural: [L("Pluralismo religioso", "Religious pluralism"),
+        L("La carta della federazione riconosce le diverse comunità di fede.", "The federal charter recognizes different faith communities.")],
+      lutheran: [L("Chiesa evangelico-luterana riconosciuta", "Established Evangelical Lutheran Church"),
+        L("La costituzione danese riconosce e sostiene la Chiesa evangelico-luterana.", "Denmark's constitution establishes and supports the Evangelical Lutheran Church.")],
+      buddhist: [L("Patrimonio spirituale buddhista", "Buddhist spiritual heritage"),
+        L("La costituzione del Bhutan riconosce il buddhismo come patrimonio spirituale e affida al sovrano la tutela di tutte le religioni.", "Bhutan's constitution recognizes Buddhism as spiritual heritage and entrusts the monarch with the protection of all religions.")],
+      secular: [L("Istituzioni laiche", "Secular institutions"),
+        L("Le istituzioni politiche della potenza sono separate dalle confessioni religiose.", "The state's political institutions are separate from religious denominations.")],
+    }[G.religion(o)];
+    if (faith) kids.push(sezione(L("Stato e religione", "State and religion") + " · " + faith[0], el("p", "muted", faith[1])));
     // veduta della capitale oggi (web/js/capitali.js): cambia con anno, regime, tecnologie, guerre
     const cf = window.GD_CAPITALI && window.GD_CAPITALI.foto(o, { id });
     if (cf) {
