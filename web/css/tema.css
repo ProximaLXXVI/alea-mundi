@@ -159,6 +159,9 @@ button { font-family: var(--sans); }
 .agcerca:focus { outline: none; border-color: var(--brass); }
 .aglist { max-height: min(46vh, 420px); overflow-y: auto; display: grid; gap: 6px; padding-right: 2px; overscroll-behavior: contain; }
 .agrow { display: grid; grid-template-columns: 40px 1fr 40px; align-items: center; gap: 12px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 12px; background: rgba(255, 255, 255, 0.03); color: var(--text); cursor: pointer; text-align: center; }
+.agrow.agfronte { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; text-align: left; }
+.agrow.agfronte[hidden] { display: none; }
+.agrow.agfronte b { white-space: normal; }
 .agrow .flag { width: 36px; height: 24px; justify-self: start; }
 .agrow .agt { display: flex; flex-direction: column; align-items: center; min-width: 0; }
 .agrow b { font: 600 15px var(--sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
@@ -852,6 +855,15 @@ body:has(.scheda:not(.hidden)) .tgb, body:has(.fight:not(.hidden)) .tgb { displa
 .live-importo input { width: 6ch; padding: 5px 7px; color: var(--text); background: #202b3c; border: 1px solid var(--line); border-radius: 7px; font: inherit; }
 .live-calcolo { margin-top: 8px; color: var(--muted); font-size: 12px; font-weight: 500; text-align: left; }
 .live-calcolo summary { padding: 4px 0; cursor: pointer; }
+body:is(.giro-notizie, :has(#news:not(.hidden))) .prossima-battaglia { display: none; }
+@media (max-width: 760px) {
+  #news {
+    top: var(--sotto-stagione, 120px);
+    max-height: calc(100dvh - var(--sotto-stagione, 120px) - 12px);
+    overflow-y: auto;
+  }
+  body:is(.giro-notizie, :has(#news:not(.hidden))) :is(#bAdesso, #bMappaMobile) { display: none; }
+}
 @media (max-width: 640px) { .prossima-battaglia { top: calc(var(--sotto-stagione, 120px) + 44px); } }
 #frontiLive small { display: block; font-weight: 500; opacity: 0.75; }
 @media (max-width: 640px) { .lampo-azioni button { flex: 1 1 45%; } }

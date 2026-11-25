@@ -11,6 +11,7 @@
 <link rel="apple-touch-icon" href="icon.png">
 <meta name="theme-color" content="#0b1020">
 <link rel="stylesheet" href="css/sala.css">
+<link rel="stylesheet" href="css/tema.css">
 <link rel="stylesheet" href="css/potenza.css">
 </head>
 <body class="pot">
@@ -18,16 +19,18 @@
 
 <header class="top">
   <div class="brand"><a class="logo" href="./" id="logo">Alea Mundi</a><span class="sub mono" id="subT">LA TUA POTENZA</span></div>
-  <div class="hud mono" id="hud" hidden>
-    <span id="hTurno">TURNO 1/10</span>
+  <div class="hud" id="hud" hidden>
+    <div class="seg"><small id="hTurnoLabel">Turno</small><b id="hTurno">1/10</b></div>
     <button type="button" id="hCapitali" aria-controls="listaCapitali" aria-expanded="false" hidden></button>
-    <span class="tim" id="hTimer">60</span>
-    <span id="hRinf" title="Rinforzi da piazzare">+0</span>
-    <span id="hEn" title="Energia per le carte"><span class="ico-f" data-ico="fulmine"></span><span id="hEnN">0</span></span>
-    <span id="hSaldo" hidden></span>
+    <div class="seg" id="hTempo" hidden><small id="hTempoLabel">Tempo</small><b class="tim" id="hTimer">60</b></div>
+    <div class="seg"><small id="hRinfLabel">Rinforzi</small><b id="hRinf">+0</b></div>
+    <div class="seg" id="hEn"><small id="hEnLabel">Energia</small><b id="hEnN">0</b></div>
+    <div class="seg" id="hPortafoglio" hidden><small id="hSaldoLabel">Saldo</small><b id="hSaldo">0</b></div>
   </div>
-  <button type="button" class="pronto" id="bPronto" hidden>Pronto ▶</button>
-  <a class="casa" href="./" id="bCasa" data-ico="casa">Menu</a>
+  <div class="btns risiko-comandi">
+    <button type="button" class="primary" id="bPronto" hidden>Pronto ▶</button>
+    <a href="./" id="bCasa" data-ico="casa">Torna al Live</a>
+  </div>
 </header>
 
 <!-- elenco delle potenze -->
@@ -35,16 +38,17 @@
 <aside class="potlist" id="listaCapitali" hidden></aside>
 
 <!-- territorio selezionato: rinforzi e ordini -->
-<div class="selbox" id="selBox" hidden></div>
+<section class="selbox" id="selBox" aria-labelledby="selTitolo" hidden></section>
 
 <!-- carte -->
 <div class="carte" id="carte" hidden></div>
-<p class="hint" id="hint" hidden></p>
+<p class="hint" id="hint" role="status" hidden></p>
 <div class="tip" id="tip" hidden></div>
 
 <!-- creazione della potenza -->
 <div class="overlay" id="setup">
   <div class="box setbox">
+    <div class="btns setup-nav"><a href="./" id="bIndietro" data-ico="casa">Torna al Live</a></div>
     <div class="k mono" id="sK">LA TUA POTENZA</div>
     <h1 id="sH">Fonda la tua potenza e conquista il mondo</h1>
     <p id="sP">Partita a turni: ogni turno tutti dispongono i rinforzi, danno gli ordini e giocano le carte nello stesso momento; poi gli scontri si risolvono insieme, a colpi di dadi.</p>
@@ -62,7 +66,6 @@
     <div class="btns">
       <button type="button" class="primary" id="bInizia">Inizia la partita</button>
       <button type="button" id="bRiprendi" hidden>Riprendi ultima partita</button>
-      <a href="./" id="bIndietro" data-ico="casa">Torna al menu</a>
     </div>
     <div class="fld online-accesso" id="pCodice" hidden>
       <label for="fCodice" id="lCodice">Codice stanza</label>
@@ -82,6 +85,7 @@
     <div class="btns">
       <button type="button" id="stAvvia" class="primary">Avvia partita</button>
       <button type="button" id="stEsci">Torna alla scelta</button>
+      <a href="./" id="stLive" data-ico="casa">Torna al Live</a>
     </div>
     <p id="stStato" class="note" role="status"></p>
   </div>
@@ -93,7 +97,7 @@
     <div class="k mono" id="fK">FINE DELLA PARTITA</div>
     <h1 id="fH">—</h1>
     <ol class="potrank" id="fRank"></ol>
-    <div class="btns"><button type="button" class="primary" id="bRivincita">Rivincita</button><button type="button" id="bNuova">Nuova potenza</button></div>
+    <div class="btns"><button type="button" class="primary" id="bRivincita">Rivincita</button><button type="button" id="bNuova">Nuova potenza</button><a href="./" id="fineLive" data-ico="casa">Torna al Live</a></div>
   </div>
 </div>
 
@@ -112,6 +116,7 @@
 <script src="js/map.js"></script>
 <script src="js/icone.js"></script>
 <script src="js/en.js"></script>
+<script src="js/globo.js"></script>
 <script src="js/potenza-motore.js"></script>
 <script src="js/potenza.js"></script>
 </body>

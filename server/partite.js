@@ -141,10 +141,11 @@ async function http(ctx, via, { json, giocatore }) {
   if (post && via === "crea") {
     if (!["solo", "multi"].includes(b.tipo) || !["rapida", "classica"].includes(b.modo) ||
         !Number.isInteger(b.posti) || b.posti < 2 || b.posti > 6 || ![0, 60, 90].includes(b.secondi)) return errore("configurazione");
-    if (!await giocatore(ctx, id, true)) return errore("profilo", 429);
     const asset = await ASSETS.fetch(new Request(new URL("/js/potenza-mondo.json", url)));
     if (!asset.ok) return errore("mappa", 503);
     const mondo = await asset.text(), p = profilo(b, JSON.parse(mondo));
+    if ((b.preset === -1 || b.bandiera != null) && !p.bandiera) return errore("bandiera");
+    if (!await giocatore(ctx, id, true)) return errore("profilo", 429);
     const codice = nuovoCodice(), secondi = b.tipo === "multi" && b.secondi === 0 ? 60 : b.secondi;
     await DB.batch([
       DB.prepare("INSERT INTO pot_stanze (codice, capo, tipo, modo, posti, secondi, mondo) VALUES (?, ?, ?, ?, ?, ?, ?)")
@@ -162,8 +163,9 @@ async function http(ctx, via, { json, giocatore }) {
   if (!room) return errore("stanza", 404);
   if (post && via === "entra") {
     if (room.tipo !== "multi") return errore("stanza", 404);
-    if (!await giocatore(ctx, id, true)) return errore("profilo", 429);
     const p = profilo(b, JSON.parse(room.mondo));
+    if ((b.preset === -1 || b.bandiera != null) && !p.bandiera) return errore("bandiera");
+    if (!await giocatore(ctx, id, true)) return errore("profilo", 429);
     await DB.prepare(`INSERT OR IGNORE INTO pot_membri (codice, id, posto, nome, casa, bandiera, preset)
       SELECT s.codice, ?, (SELECT COUNT(*) FROM pot_membri WHERE codice = s.codice), ?, ?, ?, ?
       FROM pot_stanze s WHERE s.codice = ? AND s.fase = 'attesa'

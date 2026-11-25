@@ -56,6 +56,7 @@ const ricevuta = (DB, mercato, id) => DB.prepare("SELECT mercato, lato, posta, q
 
 function stessoQuadro(fissato, attuale) {
   return fissato && attuale && fissato.id === attuale.id && fissato.ma === attuale.ma && fissato.md === attuale.md &&
+    (fissato.sa || 0) === (attuale.sa || 0) && (fissato.sd || 0) === (attuale.sd || 0) &&
     fissato.fronte.a === attuale.fronte.a && fissato.fronte.d === attuale.fronte.d &&
     fissato.fronte.ta === attuale.fronte.ta && fissato.fronte.td === attuale.fronte.td;
 }
@@ -91,7 +92,7 @@ async function convalidaEsito(DB, riga) {
   if (!mercato || mercato.stato !== "aperto") return;
   const { quadro } = JSON.parse(mercato.quadro);
   const { ma, md } = riga.scontro;
-  if (stessoQuadro(quadro, { id: riga.id, fronte: riga.scontro, ma, md })) riga.mercato = riga.id;
+  if (stessoQuadro(quadro, { id: riga.id, fronte: riga.scontro, ma, md, sa: riga.tiro.sostegno?.a.n, sd: riga.tiro.sostegno?.d.n })) riga.mercato = riga.id;
 }
 
 async function punta(DB, { mercato, id, lato, posta }, attuale, ora) {
@@ -121,4 +122,4 @@ async function recente(DB, id) {
   return { mercato: m.mercato, lato: m.lato, posta: m.posta, quota: m.quota / 100, stato: m.stato, incasso: m.incasso, fronte: quadro.fronte, at: quadro.at };
 }
 
-module.exports = { schema, segreto, apri, vista, punta, convalidaEsito, recente, annulla };
+module.exports = { schema, segreto, apri, vista, punta, convalidaEsito, recente, annulla, leggi: rigaMercato };

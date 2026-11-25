@@ -48,10 +48,12 @@
   };
 
   // ---------- ricetta (piccola, salvabile) ----------
+  const VERSION = 2;
   const POOLS = {
-    union: [8, 3, 4, 12, 2, 1, 8, 15, 21, 24, 18, 15, 21, 24], com: [11, 3, 4, 12, 11, 13, 20, 22, 14], isl: [6, 7, 11, 4, 17, 16, 20, 17, 19],
-    mil: [10, 3, 11, 12, 13, 22, 23, 18], naz: [1, 10, 6, 5, 10, 9, 13, 23, 22, 16],
-    mon: [1, 2, 5, 6, 1, 9, 16, 18, 23, 17, 14], rep: [2, 4, 5, 12, 7, 3, 9, 14, 16, 19, 20, 22, 18],
+    union: [8, 14, 18, 22, 25, 26, 29, 30], com: [11, 13, 20, 22, 27, 29],
+    isl: [6, 7, 17, 20, 25, 28, 29], mil: [10, 12, 16, 22, 26, 27, 29],
+    naz: [9, 10, 13, 16, 23, 26, 27, 29], mon: [1, 5, 6, 9, 14, 18, 25, 26, 28, 30],
+    rep: [2, 7, 12, 16, 19, 20, 22, 25, 27, 28, 29, 30],
   };
   function typeOf(name, gov, ideo) {
     if (gov === "C") return "com";
@@ -63,17 +65,26 @@
   }
   // info = { members: [iso…] (fondatore per primo), gov, ideo, union }
   function recipe(name, info) {
-    const R = rng(hash(name));
+    const nome = String(name).normalize("NFC").replace(/[’‘]/g, "'").trim().toLowerCase();
     const m = [];
     for (const iso of info.members || []) if (!m.includes(iso) && flagSrcOf(iso)) m.push(iso);
     const t = typeOf(name, info.gov, info.ideo);
+    const R = rng(hash([VERSION, nome, t, ...m.slice(0, 4)].join("|")));
     const pool = info.union && m.length > 1 ? POOLS.union : POOLS[t];
-    let comp = pool[Math.floor(R() * pool.length)];
-    if (comp === 8 && m.length < 2) comp = 1;
-    const cols = [];
-    for (const iso of m.slice(0, 4)) for (const c of palette(iso).slice(0, 3)) if (cols.every((x) => dist(x, c) > 60)) cols.push(c);
-    for (const c of ["#ffffff", GOLD, "#1b2a4a"]) if (cols.length < 3 && cols.every((x) => dist(x, c) > 60)) cols.push(c);
-    return { v: 1, comp, t, m: m.slice(0, 4), cols: cols.slice(0, 5), r: Math.floor(R() * 1e9) };
+    const scelto = pool[Math.floor(R() * pool.length)];
+    // Lo scaglione con stemma ha più alternative, per evitare di ripetere lo stesso impianto nelle unioni.
+    const varianti = [19, 22, 31, 32];
+    const comp = scelto === 22 ? varianti[Math.floor(R() * varianti.length)] : scelto;
+    const cols = [], palettes = m.slice(0, 4).map(palette);
+    const aggiungi = (col) => { if (col && cols.every((x) => dist(x, col) > 60)) cols.push(col); };
+    const fondatore = palettes[0] || [];
+    const colori = fondatore.filter((col) => lum(col) < 0.78 && lum(col) > 0.12);
+    // Prima una tinta del fondatore, poi ciascun membro può portare il proprio colore.
+    aggiungi(colori[Math.floor(R() * Math.min(2, colori.length))] || fondatore[0]);
+    for (const p of palettes.slice(1)) aggiungi(p.find((col) => cols.every((x) => dist(x, col) > 80)));
+    for (const p of palettes) for (const col of p.slice(0, 3)) aggiungi(col);
+    for (const col of ["#f4eddc", "#1b2a4a", GOLD]) if (cols.length < 3) aggiungi(col);
+    return { v: VERSION, comp, t, m: m.slice(0, 4), cols: cols.slice(0, 5), r: Math.floor(R() * 1e9) };
   }
 
   // ---------- disegno ----------
@@ -321,7 +332,57 @@
     // ---------- composizioni ----------
     let body = "";
     const fly = C.length > 1 ? C.slice(1) : [b];
+    const poligono = (points, col) => `<path d="${points.map((p, i) => (i ? "L" : "M") + p.join(" ")).join("")}Z" fill="${col}"/>`;
+    const inchiostro = (fondo) => [b, c, "#f4eddc", "#17253b"].sort((x, y) =>
+      Math.abs(lum(y) - lum(fondo)) - Math.abs(lum(x) - lum(fondo)))[0];
     switch (rec.comp) {
+      case 25: { // campo a rombo, due figure accostate nella stessa insegna
+        const fondo = lum(a) > 0.65 ? d : a, rombo = inchiostro(fondo);
+        body = rect(0, 0, W, H, fondo) + poligono([[80, 296], [421, 47], [846, 296], [421, 553]], c) +
+          poligono([[124, 296], [422, 82], [800, 296], [422, 518]], rombo);
+        if (m[1]) {
+          body += `<path d="M422 149V447" stroke="${inchiostro(rombo)}" stroke-width="5"/>`;
+          body += charge(m[0], 223, 217, 174, 159, inchiostro(rombo)) + charge(m[1], 448, 217, 174, 159, inchiostro(rombo));
+        } else body += charge(m[0], 290, 174, 272, 244, inchiostro(rombo));
+        break;
+      }
+      case 26: { // trinciato con bordo sottile e figure contrapposte
+        const segno = inchiostro(a);
+        body = rect(0, 0, W, H, a) + poligono([[0, 470], [900, 96], [900, 600], [0, 600]], b);
+        body += `<path d="M0 470L900 96" stroke="${segno}" stroke-width="35"/><path d="M0 470L900 96" stroke="${c}" stroke-width="15"/>`;
+        body += charge(m[0], 100, 74, 222, 224, segno);
+        if (m[1]) body += charge(m[1], 643, 325, 165, 154, inchiostro(b));
+        break;
+      }
+      case 27: { // insegna a fascia bassa, con figura decentrata
+        const segno = inchiostro(a), basso = dist(b, a) > 85 ? b : d;
+        body = rect(0, 0, W, H, a) + rect(0, 408, W, 192, basso) +
+          rect(0, 394, W, 16, segno) + rect(0, 477, W, 28, c);
+        body += charge(m[0], 97, 88, 247, 232, segno);
+        break;
+      }
+      case 28: { // doppio pennone geometrico con grande campo araldico sul battente
+        const campo = lum(b) > 0.78 ? d : b, risalto = inchiostro(campo);
+        body = rect(0, 0, W, H, campo) + poligono([[0, 0], [570, 0], [280, 300], [570, 600], [0, 600]], risalto) +
+          poligono([[0, 0], [505, 0], [217, 300], [505, 600], [0, 600]], a);
+        body += charge(m[0], 508, 114, 277, 372, risalto);
+        if (m[1]) body += charge(m[1], 48, 227, 135, 146, inchiostro(a));
+        break;
+      }
+      case 29: { // divisione a gradoni e cantonetto
+        body = rect(0, 0, W, H, b) + poligono([[0, 0], [720, 0], [720, 145], [535, 145], [535, 293],
+          [365, 293], [365, 440], [190, 440], [190, 600], [0, 600]], a);
+        body += rect(0, 0, 328, 302, inchiostro(a)) + rect(16, 16, 296, 270, a);
+        body += charge(m[0], 55, 49, 215, 208, inchiostro(a));
+        if (m[1]) body += rect(620, 548, 280, 52, c);
+        break;
+      }
+      case 30: { // fasce spezzate e scudo all'asta, piccolo e leggibile
+        body = stripesH([a, b, a]) + rect(0, 193, W, 13, c) + rect(0, 394, W, 13, c) +
+          rect(0, 0, 318, H, d) + rect(306, 0, 12, H, inchiostro(d));
+        body += emblem(150, H / 2, 160, { rich: false });
+        break;
+      }
       case 1: { // grande stemma al centro
         const v = R();
         if (v < 0.45) body = stripesH([a, b, a]) + goldLine(0, 200, W, 200, 8) + goldLine(0, 400, W, 400, 8);
@@ -495,7 +556,12 @@
         body += `<path d="M0 0L${W} ${H}M${W} 0L0 ${H}" stroke="${sc}" stroke-width="80"/>`;
         const r0 = H * 0.22;
         body += `<circle cx="${W / 2}" cy="${H / 2}" r="${f1(r0 + 8)}" fill="${GOLD}"/><circle cx="${W / 2}" cy="${H / 2}" r="${f1(r0)}" fill="#ffffff"/>`;
-        body += charge(m[0], W / 2 - r0 * 0.75, H / 2 - r0 * 0.75, r0 * 1.5, r0 * 1.5, tinct(m[0]).field === "#ffffff" ? GOLD : tinct(m[0]).field);
+        const inchiostroSigillo = (iso) => lum(tinct(iso).field) > 0.67 ? "#17253b" : tinct(iso).field;
+        if (rec.v >= 2 && m[1]) {
+          body += `<path d="M450 213V387" stroke="${GOLD}" stroke-width="4"/>`;
+          body += charge(m[0], 353, 252, 84, 96, inchiostroSigillo(m[0]));
+          body += charge(m[1], 463, 252, 84, 96, inchiostroSigillo(m[1]));
+        } else body += charge(m[0], W / 2 - r0 * 0.75, H / 2 - r0 * 0.75, r0 * 1.5, r0 * 1.5, tinct(m[0]).field === "#ffffff" ? GOLD : tinct(m[0]).field);
         break;
       }
       case 19: { // onde: fasce ondulate (paesi di mare e di fiumi) e figura in alto all'asta
@@ -548,6 +614,25 @@
         body += charge(m[0], W * 0.44, H * 0.18, W * 0.44, H * 0.64, light(a) ? "#1c1c1c" : GOLD, { own: true });
         break;
       }
+      case 31: { // campo partito con merli, due tradizioni sulle metà del drappo
+        const merli = [[0, 0], [420, 0]];
+        for (let y = 0; y < H; y += 100) merli.push([420, y + 25], [484, y + 25], [484, y + 75], [420, y + 75]);
+        body = rect(0, 0, W, H, b) + poligono([...merli, [420, H], [0, H]], a);
+        body += rect(0, 0, 78, H, inchiostro(a)) + rect(0, 0, 54, H, c);
+        body += charge(m[0], 120, 169, 253, 262, inchiostro(a));
+        if (m[1]) body += charge(m[1], 562, 187, 237, 226, inchiostro(b));
+        else body += rect(622, 0, 52, H, c);
+        break;
+      }
+      case 32: { // calotta ad arco all'asta, colori del secondo membro sul battente
+        const bordo = dist(c, a) > 85 && dist(c, b) > 85 ? c : inchiostro(a);
+        body = rect(0, 0, W, H, a) + `<path d="M0 0H368C622 118 622 482 368 600H0Z" fill="${bordo}"/>` +
+          `<path d="M0 0H325C562 128 562 472 325 600H0Z" fill="${b}"/>`;
+        body += charge(m[0], 110, 142, 267, 316, inchiostro(b));
+        if (m[1]) body += charge(m[1], 631, 215, 182, 170, inchiostro(a));
+        else body += rect(780, 0, 32, H, bordo);
+        break;
+      }
       default: { // 12: geometria pura con fimbriature
         const v = R();
         if (v < 0.5) {
@@ -565,5 +650,5 @@
     return "data:image/svg+xml;utf8," + encodeURIComponent(svg);
   }
 
-  GD.flagComp = { recipe, render, typeOf };
+  GD.flagComp = { recipe, render, typeOf, version: VERSION };
 })();

@@ -480,6 +480,22 @@ async function schemaDiretta(DB) {
       id TEXT NOT NULL, turno TEXT NOT NULL, fronte TEXT NOT NULL, lato TEXT NOT NULL, costo INTEGER NOT NULL,
       stato TEXT NOT NULL DEFAULT 'attesa', UNIQUE(k, id))`),
     DB.prepare("CREATE INDEX IF NOT EXISTS diretta_aiuti_id ON diretta_aiuti (id, k DESC)"),
+    DB.prepare(`CREATE TABLE IF NOT EXISTS diretta_fronti_live (n INTEGER PRIMARY KEY AUTOINCREMENT,
+      k INTEGER NOT NULL, id TEXT NOT NULL, stagione TEXT NOT NULL, fronte TEXT NOT NULL, passo INTEGER NOT NULL,
+      costo INTEGER NOT NULL, stato TEXT NOT NULL DEFAULT 'attesa', UNIQUE(k, id))`),
+    DB.prepare("CREATE INDEX IF NOT EXISTS diretta_fronti_live_attesa ON diretta_fronti_live (k, stagione) WHERE stato = 'attesa'"),
+    DB.prepare("CREATE INDEX IF NOT EXISTS diretta_fronti_live_profilo ON diretta_fronti_live (id, k DESC)"),
+    DB.prepare(`CREATE TRIGGER IF NOT EXISTS diretta_fronti_live_spesa AFTER INSERT ON diretta_fronti_live BEGIN
+      UPDATE giocatori SET punti = punti - NEW.costo WHERE id = NEW.id;
+    END`),
+    DB.prepare(`CREATE TRIGGER IF NOT EXISTS diretta_fronti_live_rimborso AFTER UPDATE OF stato ON diretta_fronti_live
+      WHEN OLD.stato = 'attesa' AND NEW.stato = 'rimborsato' BEGIN
+        UPDATE giocatori SET punti = punti + NEW.costo WHERE id = NEW.id;
+    END`),
+    DB.prepare(`CREATE TRIGGER IF NOT EXISTS diretta_fronti_live_esito AFTER INSERT ON diretta BEGIN
+      UPDATE diretta_fronti_live SET stato = CASE WHEN k = NEW.k AND n IN (SELECT value FROM json_each(NEW.riga, '$.pressioni'))
+        THEN 'applicato' ELSE 'rimborsato' END WHERE k <= NEW.k AND stato = 'attesa';
+    END`),
     DB.prepare("CREATE INDEX IF NOT EXISTS diretta_aiuti_attesa ON diretta_aiuti (k) WHERE stato = 'attesa'"),
     DB.prepare(`CREATE TRIGGER IF NOT EXISTS diretta_aiuti_addebito AFTER INSERT ON diretta_aiuti BEGIN
       UPDATE giocatori SET punti = punti - NEW.costo WHERE id = NEW.id;
@@ -514,12 +530,71 @@ async function effettiDiretta(DB, u, conDanni = true) {
   };
 }
 
+const COSTO_FRONTE = 20, MAX_FRONTE = 3, DURATA_SOSTEGNI = 5 * 60e3;
+const stagioneLive = (u) => u.id.slice(0, 3);
+const aprePuntate = (p) => p.at - p.cadenza + DURATA_SOSTEGNI;
+async function pressioniLive(DB, stagione, da, a = da) {
+  const { results } = await DB.prepare(`SELECT n, k, fronte, passo FROM diretta_fronti_live
+    WHERE k BETWEEN ? AND ? AND stagione = ? AND stato = 'attesa' ORDER BY n`).bind(da, a, stagione).all();
+  return results || [];
+}
 async function prossimoScontro(DB, u, ultima, ora) {
   const mondo = u?.diretta && mondoDiretta(u), corrente = DIR.slotDi(ora);
   if (!mondo?.classica || !u.live || u.stagioneFinita || ultima?.k !== corrente) return null;
   const k = DIR.prossimoK(corrente, mondo);
   const effetti = await effettiDiretta(DB, u, liveQuindici(u));
-  return DIR.anteprimaClassica({ turno: u.id, prev: ultima, k, mondo, effetti: effetti(DIR.inizio(k), ultima) });
+  const live = liveQuindici(u);
+  const pressioni = live ? await pressioniLive(DB, stagioneLive(u), k) : [];
+  const quadro = DIR.anteprimaClassica({ turno: u.id, prev: ultima, k, mondo, effetti: effetti(DIR.inizio(k), ultima), pressioni });
+  if (!live || !quadro) return quadro;
+  const { results } = await DB.prepare(`SELECT lato, COUNT(*) AS n FROM diretta_aiuti
+    WHERE k = ? AND substr(turno, 1, 3) = ? AND fronte = ? AND stato = 'attesa' GROUP BY lato`)
+    .bind(k, stagioneLive(u), quadro.chiave).all();
+  const conta = Object.fromEntries((results || []).map((x) => [x.lato, x.n]));
+  return { ...quadro, sa: conta.a || 0, sd: conta.d || 0 };
+}
+
+async function frontiFuturi(DB, u, ultima, ora, o) {
+  const mondo = mondoDiretta(u);
+  if (!mondo || ultima?.k !== DIR.slotDi(ora)) return null;
+  const chiude = DIR.prossimoK(ultima.k, mondo), k = DIR.prossimoK(chiude, mondo);
+  const effetti = await effettiDiretta(DB, u);
+  const pressioni = await pressioniLive(DB, stagioneLive(u), k);
+  const fronti = DIR.probabilitaFronti({ mondo, effetti: effetti(DIR.inizio(k), ultima), presi: ultima.presi, pressioni });
+  return { k, at: DIR.inizio(k), scade: DIR.inizio(chiude), turno: u.id, versione: pressioni.at(-1)?.n || 0,
+    costo: COSTO_FRONTE, max: MAX_FRONTE, fronti: o ? fronti.filter((f) => f.a === o || f.d === o) : fronti };
+}
+
+async function azioneFronte(DB, u, ultima, ora, request, url) {
+  if (request.method === "GET") {
+    const vista = await frontiFuturi(DB, u, ultima, ora, url.searchParams.get("o"));
+    return vista ? json(vista) : json({ errore: "chiuso" }, 409);
+  }
+  const b = await corpo(request);
+  const passo = b?.tipo === "incidente" ? 1 : b?.tipo === "negoziati" ? -1 : 0;
+  if (!passo || !ID_RE.test(String(b.id || "")) || !Number.isSafeInteger(b.k) || typeof b.fronte !== "string") {
+    return json({ errore: "richiesta" }, 400);
+  }
+  const stagione = stagioneLive(u);
+  const ricevuta = () => DB.prepare("SELECT fronte, passo, stato FROM diretta_fronti_live WHERE k = ? AND id = ? AND stagione = ?")
+    .bind(b.k, b.id, stagione).first();
+  const risposta = (x) => x.fronte === b.fronte && x.passo === passo
+    ? json({ ok: true, stato: x.stato }) : json({ errore: "duplicato" }, 409);
+  const gia = await ricevuta();
+  if (gia) return risposta(gia);
+  const vista = await frontiFuturi(DB, u, ultima, ora);
+  const f = vista?.fronti.find((x) => x.chiave === b.fronte);
+  if (!f || b.k !== vista.k || b.turno !== vista.turno || Date.now() >= vista.scade) return json({ errore: "scaduto" }, 409);
+  if (vista.versione !== b.versione || b.prima !== f.attuale || b.dopo !== f[b.tipo]) return json({ errore: "aggiornato" }, 409);
+  if (f.n >= MAX_FRONTE) return json({ errore: "limite" }, 409);
+  await DB.prepare(`INSERT OR IGNORE INTO diretta_fronti_live (k, id, stagione, fronte, passo, costo)
+    SELECT ?, id, ?, ?, ?, ? FROM giocatori WHERE id = ? AND punti >= ?
+    AND NOT EXISTS (SELECT 1 FROM diretta WHERE k = ?)
+    AND (SELECT coalesce(max(n), 0) FROM diretta_fronti_live WHERE k = ? AND stagione = ? AND stato = 'attesa') = ?`)
+    .bind(b.k, stagione, b.fronte, passo, COSTO_FRONTE, b.id, COSTO_FRONTE,
+      DIR.slotDi(vista.scade), b.k, stagione, vista.versione).run();
+  const dopo = await ricevuta();
+  return dopo ? risposta(dopo) : json({ errore: "aggiornato_o_saldo" }, 409);
 }
 
 async function direttaAvanza(DB, u, ora) {
@@ -527,6 +602,7 @@ async function direttaAvanza(DB, u, ora) {
   const classica = u?.diretta?.classica;
   const quindici = liveQuindici(u);
   if (!u || (!F.length && !classica) || u.stagioneFinita) return null;
+  const stagione = stagioneLive(u);
   const kOra = DIR.slotDi(ora);
   const ult = await DB.prepare("SELECT k, riga FROM diretta ORDER BY k DESC LIMIT 1").first();
   let prev = ult ? JSON.parse(ult.riga) : null;
@@ -548,9 +624,11 @@ async function direttaAvanza(DB, u, ora) {
   const effettiA = await effettiDiretta(DB, u), mondo = mondoDiretta(u);
   // a pezzi: al massimo 20 scontri per richiesta (piano gratuito di Cloudflare: poca CPU per richiesta); il resto alla prossima
   const kFine = Math.min(kOra, k0 + 19);
-  const { results: aiuti } = classica && !quindici
+  const { results: aiuti } = classica && (!quindici || DIR.prossimoK(k0 - 1, mondo) <= kFine)
     ? await DB.prepare("SELECT n, k, turno, fronte, lato FROM diretta_aiuti WHERE k BETWEEN ? AND ? AND stato = 'attesa' ORDER BY n").bind(k0, kFine).all()
     : {};
+  const pressioni = quindici && DIR.prossimoK(k0 - 1, mondo) <= kFine
+    ? await pressioniLive(DB, stagione, k0, kFine) : [];
   for (let k = k0; k <= kFine; k++) {
     const t0 = DIR.inizio(k);
     const { results: vv } = classica ? {} : await DB.prepare("SELECT f, COUNT(*) AS n FROM diretta_voti WHERE k = ? AND creato < ? GROUP BY f").bind(k, t0).all();
@@ -559,7 +637,8 @@ async function direttaAvanza(DB, u, ora) {
     const { results: ss } = classica ? {} : await DB.prepare("SELECT n, f AS k, lato FROM diretta_sostegni WHERE k IS NULL AND creato < ? ORDER BY n").bind(t0).all();
     const segreto = quindici && k % DIR.passoDi(mondo) === 0 ? await MERCATO.segreto(DB, DIR.idScontro(mondo, u.id, k)) : undefined;
     let riga = DIR.risolvi({ turno: u.id, F, prev, k, voti, sostegni: ss || [],
-      aiuti: aiuti?.filter((x) => x.k === k), effetti: effettiA(t0, prev), mondo, segreto });
+      aiuti: aiuti?.filter((x) => x.k === k && (!quindici || x.turno.startsWith(stagione))),
+      pressioni: pressioni.filter((x) => x.k === k), effetti: effettiA(t0, prev), mondo, segreto });
     if (quindici) await MERCATO.convalidaEsito(DB, riga);
     const ins = await DB.prepare("INSERT OR IGNORE INTO diretta (k, turno, riga, creato) VALUES (?, ?, ?, ?)").bind(k, u.id, JSON.stringify(riga), ora).run();
     if (ins.meta && ins.meta.changes) {
@@ -587,7 +666,14 @@ async function diretta(ctx, via, DB, url) {
   const quindici = liveQuindici(u);
   if (quindici || u?.stagioneFinita) await MERCATO.schema(DB);
   if (u?.stagioneFinita) await DB.prepare("UPDATE diretta_aiuti SET stato = 'rimborsato' WHERE stato = 'attesa'").run();
-  if (u?.stagioneFinita && u?.id) await MERCATO.annulla(DB, u.id.slice(0, 3));
+  if (u?.stagioneFinita && u?.id) {
+    await DB.prepare("UPDATE diretta_fronti_live SET stato = 'rimborsato' WHERE stato = 'attesa'").run();
+    await MERCATO.annulla(DB, stagioneLive(u));
+  }
+  if ((request.method === "GET" || request.method === "POST") && via === "diretta/fronti") {
+    if (!quindici || u.stagioneFinita) return json({ errore: "chiuso" }, 409);
+    return await azioneFronte(DB, u, await direttaAvanza(DB, u, ora), ora, request, url);
+  }
   if (request.method === "GET" && via === "diretta/assenza") {
     const da = url.searchParams.get("da");
     if (!da || !/^\d{1,15}$/.test(da)) return json({ errore: "Ora di partenza non valida" }, 400);
@@ -625,7 +711,13 @@ async function diretta(ctx, via, DB, url) {
     const intervallo = u?.diretta?.classica ? DIR.passoDi(mondoDiretta(u)) : 1;
     const out = { ora, slot: DIR.SLOT, turno: u ? u.id : null, classica: !!u?.diretta?.classica, quindici,
       ritmo: DIR.SLOT * intervallo, scontri: [], fronti: F.map((f) => ({ k: f.k, a: f.a, d: f.d, na: f.na, nd: f.nd, fa: f.fa, fd: f.fd, c: f.c, coppie: f.coppie, p: ultima && ultima.press ? ultima.press[f.k] || 0 : 0 })) };
-    if (quindici) out.ultimaPuntata = await MERCATO.recente(DB, id);
+    if (quindici) {
+      out.ultimaPuntata = await MERCATO.recente(DB, id);
+      if (id) {
+        const { results } = await DB.prepare("SELECT n, k, fronte, passo, stato, costo FROM diretta_fronti_live WHERE id = ? ORDER BY k DESC LIMIT 5").bind(id).all();
+        out.miePressioni = results || [];
+      }
+    }
     if (!ultima) return json(out);
     const { results } = await DB.prepare("SELECT riga FROM diretta WHERE k >= ? AND k % ? = 0 ORDER BY k")
       .bind(ultima.k - (quindici ? 2 : 4 * intervallo - 1), intervallo).all();
@@ -637,8 +729,18 @@ async function diretta(ctx, via, DB, url) {
     if (out.classica) {
       const prossimo = await prossimoScontro(DB, u, ultima, ora);
       if (quindici) {
-        const mercato = prossimo ? await MERCATO.apri(DB, prossimo, QUOTE.quote, ora) : null;
-        out.mercato = await MERCATO.vista(DB, mercato, id, prossimo, ora);
+        if (prossimo) {
+          const apre = aprePuntate(prossimo);
+          const mercato = ora >= apre ? await MERCATO.apri(DB, prossimo, QUOTE.quote, ora) : await MERCATO.leggi(DB, prossimo.id);
+          out.mercato = await MERCATO.vista(DB, mercato, id, prossimo, ora);
+          out.prossimo = { ...prossimo, apre, sostegniAperti: !mercato && ora < apre,
+            costo: DIR.P.SOSTEGNO_COSTO, bonus: DIR.P.SOSTEGNO_CLASSICO, max: DIR.P.SOSTEGNO_MAX,
+            conta: { a: prossimo.sa, d: prossimo.sd } };
+        }
+        if (id) {
+          const { results } = await DB.prepare("SELECT n, k, turno, fronte, lato, stato, costo FROM diretta_aiuti WHERE id = ? ORDER BY k DESC LIMIT 5").bind(id).all();
+          out.mieiAiuti = results || [];
+        }
         return json(out);
       }
       if (prossimo) {
@@ -677,29 +779,33 @@ async function diretta(ctx, via, DB, url) {
     return json(esito, esito.ok ? 200 : 409);
   }
   if (request.method === "POST" && via === "diretta/sostegno-classico") {
-    if (quindici) return json({ errore: "Sostegno sospeso durante le puntate", codice: "non_disponibile" }, 410);
     const b = await corpo(request);
     if (!b || !ID_RE.test(String(b.id || "")) || !Number.isSafeInteger(b.k) ||
         !["a", "d"].includes(b.lato) || typeof b.fronte !== "string" || typeof b.turno !== "string") {
       return json({ errore: "Richiesta non valida", codice: "richiesta" }, 400);
     }
     const ricevuta = () => DB.prepare("SELECT turno, fronte, lato, stato FROM diretta_aiuti WHERE k = ? AND id = ?").bind(b.k, b.id).first();
-    const risposta = (x) => x.turno === b.turno && x.fronte === b.fronte && x.lato === b.lato
+    const risposta = (x) => (quindici ? x.turno.slice(0, 3) === b.turno.slice(0, 3) : x.turno === b.turno)
+      && x.fronte === b.fronte && x.lato === b.lato
       ? json({ ok: true, k: b.k, stato: x.stato })
       : json({ errore: "Hai già sostenuto questa battaglia", codice: "duplicato" }, 409);
     const gia = await ricevuta();
     if (gia) return risposta(gia);
     const cambiato = () => json({ errore: "La battaglia è iniziata o il fronte è cambiato", codice: "scaduto" }, 409);
-    if (!u?.diretta?.classica || u.id !== b.turno || ora >= DIR.inizio(b.k)) return cambiato();
+    if (!u?.diretta?.classica || (quindici ? stagioneLive(u) !== b.turno.slice(0, 3) : u.id !== b.turno) ||
+        ora >= DIR.inizio(b.k)) return cambiato();
     const ultima = await direttaAvanza(DB, u, ora);
     const prossimo = await prossimoScontro(DB, u, ultima, ora);
-    if (!prossimo || prossimo.k !== b.k || prossimo.chiave !== b.fronte || Date.now() >= prossimo.at) return cambiato();
+    if (!prossimo || prossimo.k !== b.k || prossimo.chiave !== b.fronte ||
+        Date.now() >= (quindici ? aprePuntate(prossimo) : prossimo.at)) return cambiato();
     const r = await DB.prepare(`INSERT OR IGNORE INTO diretta_aiuti (k, id, turno, fronte, lato, costo)
       SELECT ?, id, ?, ?, ?, ? FROM giocatori WHERE id = ? AND punti >= ?
       AND NOT EXISTS (SELECT 1 FROM diretta WHERE k = ?)
-      AND (SELECT COUNT(*) FROM diretta_aiuti WHERE k = ? AND turno = ? AND fronte = ?
-        AND lato = ? AND stato = 'attesa') < ?`).bind(b.k, b.turno, b.fronte, b.lato, DIR.P.SOSTEGNO_COSTO,
-      b.id, DIR.P.SOSTEGNO_COSTO, b.k, b.k, b.turno, b.fronte, b.lato, DIR.P.SOSTEGNO_MAX).run();
+      ${quindici ? "AND NOT EXISTS (SELECT 1 FROM live_mercati WHERE id = ?)" : ""}
+      AND (SELECT COUNT(*) FROM diretta_aiuti WHERE k = ? AND ${quindici ? "substr(turno, 1, 3)" : "turno"} = ? AND fronte = ?
+        AND lato = ? AND stato = 'attesa') < ?`).bind(b.k, u.id, b.fronte, b.lato, DIR.P.SOSTEGNO_COSTO,
+      b.id, DIR.P.SOSTEGNO_COSTO, b.k, ...(quindici ? [prossimo.id] : []),
+      b.k, quindici ? stagioneLive(u) : u.id, b.fronte, b.lato, DIR.P.SOSTEGNO_MAX).run();
     if (r.meta?.changes) return json({ ok: true, k: b.k, stato: "attesa" });
     const concorrente = await ricevuta();
     if (concorrente) return risposta(concorrente);
