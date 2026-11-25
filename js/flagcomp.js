@@ -824,7 +824,7 @@
     "maghreb-nilo": { motifs: ["dune", "palm", "atlasic", "lotusNile"], colors: ["#285744", "#884038", "#38466d"] },
     "africa-ovest": { motifs: ["baobab", "calabash", "millet", "wovenKite"], colors: ["#285c45", "#8a3d2e", "#706332"] },
     congo: { motifs: ["okapi", "riverBend", "canopy", "raffia"], colors: ["#1b5348", "#2e5272", "#86452c"] },
-    "africa-est": { motifs: ["crane", "rift", "acacia", "coffee"], colors: ["#305544", "#793934", "#335574"] },
+    "africa-est": { motifs: ["crestedCrane", "rift", "acacia", "coffee"], colors: ["#305544", "#793934", "#335574"] },
     "africa-sud": { motifs: ["protea", "oryx", "karoo", "zambezi"], colors: ["#27565a", "#8a4833", "#52476c"] },
     "asia-ovest": { motifs: ["datePalm", "dune", "cedar", "waterGate"], colors: ["#205448", "#893e39", "#37496e"] },
     "asia-centrale": { motifs: ["tulpar", "yurt", "pamir", "steppeWind"], colors: ["#25616a", "#873a33", "#425987"] },
@@ -840,7 +840,7 @@
     ir: ["interlace", "cedar", "waterGate"], tr: ["tulpar", "eightPoint"], ca: ["atlasic", "chamois"],
     sin: ["riverSeal", "ginkgo", "radiance"], jp: ["radiance", "monsoon"], kor: ["crane", "riverSeal"],
     lah: ["maize", "terrace", "quetzal", "condor", "andean"], bra: ["riverFork", "ceiba"],
-    hrn: ["rift", "coffee"], eaf: ["crane", "acacia"], caf: ["riverBend", "raffia"], nor: ["fjord", "spruce"],
+    hrn: ["rift", "coffee"], eaf: ["crestedCrane", "acacia"], caf: ["riverBend", "raffia"], nor: ["fjord", "spruce"],
   };
   const HABITATS = {
     archipelago: ["cays", "shell", "outrigger", "reef", "oceanBird", "monsoon"], coast: ["breakwater", "harbor", "tradeWind", "beacon"],
@@ -878,42 +878,46 @@
   function recipe(name, info) {
     const fullname = String(name).normalize("NFC").replace(/[’‘]/g, "'").trim().toLowerCase();
     const m = (info.members || []).filter((id) => GD.META?.[id]).slice(0, 4);
-    const fallback = { area: "transregionale", culture: "", continent: "", terrain: "inland", climate: "temperate" };
+    const fallback = { area: "transregionale", culture: "", continent: "", terrain: "inland", climate: "temperate", shore: "inland" };
     const p = info.profile || window.GD_POLITICA?.flagProfile(GD.META, m, m) || fallback;
     const origin = info.origin || (info.union ? "pact" : "state"), t = typeOf(name, info.gov, info.ideo);
     const faith = info.faith || "unspecified";
-    const R = rng(hash([VERSION, fullname, origin, t, info.gov, faith, p.area, p.terrain, p.climate, ...m].join("|")));
+    const special = KNOWN[fullname];
+    const matched = special && (special[2] === m[0] || p.continent.includes(special[2]));
+    const design = matched ? window.GD_POLITICA?.flagProfile(GD.META, m, m) || p : p;
+    const R = rng(hash([VERSION, fullname, origin, t, info.gov, faith, p.area, p.culture, design.terrain, design.climate, design.shore, ...m].join("|")));
     const pick = (values) => values[Math.floor(R() * values.length)];
     const regional = REGIONS[p.area] || REGIONS.transregionale;
     const local = regional.motifs;
     const cultural = (CULTURAL_MOTIFS[p.culture] || []).filter((x) => local.includes(x) || ["eightPoint", "interlace"].includes(x));
-    const landscape = local.filter((x) => (HABITATS[p.terrain] || []).includes(x));
+    const landscape = local.filter((x) => (HABITATS[design.terrain] || []).includes(x));
     const spiritual = faith === "islam" ? ["crescent", "eightPoint", "interlace"] :
       faith === "buddhist" ? ["dharma", "lotus"] : faith === "lutheran" ? ["nordicCross"] : [];
     const institutional = info.union ? (p.continent === "Europe" ? ["ring", "rosette"] :
       p.continent.includes("America") ? ["linkedDiamond"] : p.continent === "Africa" ? ["federalSun"] : []) :
-      t === "com" ? (p.continent === "Europe" || p.continent === "Asia" ? ["equipment"] :
+      t === "com" ? (["europa-est", "asia-est", "asia-sudest"].includes(p.area) ? ["equipment"] :
         p.continent.includes("America") ? ["risingStar"] : []) :
       t === "mon" && p.continent === "Europe" ? ["diadem"] : [];
     let motif = pick([...landscape, ...landscape, ...cultural, ...local]);
     if (spiritual.length && R() < 0.78) motif = pick(spiritual);
     else if (institutional.length && R() < 0.30) motif = pick(institutional);
-    const established = p.area === "nordico" && (t === "mon" || faith === "lutheran");
-    const natureForms = p.terrain === "archipelago" ? ["triskelion", "stepped"] :
-      p.terrain === "mountain" ? ["chevron", "diamond"] : p.terrain === "river" ? ["split", "diagonal"] :
-      p.terrain === "desert" ? ["border", "octagon"] : p.climate === "rainforest" ? ["adinkraField", "pale"] : [];
+    const established = design.area === "nordico" && (t === "mon" || t === "rep" || faith === "lutheran");
+    const natureForms = design.terrain === "archipelago" ? ["triskelion", "stepped"] :
+      design.terrain === "mountain" ? ["chevron", "diamond"] : design.terrain === "river" ? ["split", "diagonal"] :
+      design.terrain === "desert" ? ["border", "octagon"] : design.climate === "rainforest" ? ["adinkraField", "pale"] :
+      design.shore === "coast" ? ["triskelion"] : ["border"];
     let comp = pick([...(FORMS[origin] || FORMS.state), ...GOVERNMENT[t], ...natureForms]);
     if (established && R() < 0.38) comp = "nordic";
-    const special = KNOWN[fullname];
-    if (special && (special[2] === m[0] || p.continent.includes(special[2]))) [comp, motif] = special;
+    if (matched) [comp, motif] = special;
     const origins = m.map(palette);
     const shades = regional.colors.map((c) => shade(c, (Math.floor(R() * 11) - 5) / 31));
     const founder = (origins[0] || []).filter((c) => lum(c) > 0.13 && lum(c) < 0.49);
     const dark = shade(pick(founder.length && R() < 0.55 ? founder : shades), -0.04 - R() * 0.13);
     const light = pick(["#fff2d4", "#f9f5e8", "#e8f4f2", "#f2dab0", "#eee2ce"]);
     const partner = (origins[1] || []).filter((col) => lum(col) > 0.18 && lum(col) < 0.64 && dist(dark, col) > 85);
-    const regionalAccents = p.climate === "desert" ? ["#d5a05b", "#b76d40", "#297672"] :
-      p.climate === "boreal" ? ["#a2bfcc", "#b7534a", "#47867e"] : p.climate === "rainforest" ? ["#47895c", "#b56343", "#d9aa55"] :
+    const regionalAccents = design.climate === "desert" ? ["#d5a05b", "#b76d40", "#297672"] :
+      design.climate === "boreal" ? ["#a2bfcc", "#b7534a", "#47867e"] : design.climate === "rainforest" ? ["#47895c", "#b56343", "#d9aa55"] :
+      design.climate === "tropical" ? ["#4f9a81", "#e2ad59", "#bb554d", "#5796af"] :
       ["#d2a052", "#458a78", "#ba594d", "#6d94b3", "#8d5680"];
     const complementary = regionalAccents.filter((c) => dist(c, dark) > 67);
     const accent = shade(pick(partner.length ? partner : complementary.length ? complementary : regionalAccents), (R() - .5) * .20);
@@ -968,6 +972,7 @@
     canopy: "M2 34q4-15 15-14 3-11 15-11 11 0 14 13v14H29v9h-7v-9H2Z",
     raffia: "M21 45V8h6v37Zm-5-13L4 20l5-5 12 13Zm13-4 13-13 5 5-13 12ZM16 18 9 7l5-5 9 13Zm10-3 9-13 5 5-8 11Z",
     crane: "M4 15q12 2 21 12l9-17 8-4 6 6-8 2-5 18-9 4-5 8h-6l7-10Q8 35 4 15Z",
+    crestedCrane: "M3 25q14-4 22 2l7-15-4-9 6 4 3-5 3 7 6 5-9 2-5 17-7 4-2 8h-6l3-9Q7 37 3 25Z",
     rift: "M1 14h15l8 11 8-11h15v7H36L24 41 11 21H1Z",
     acacia: "M20 43V26L5 23v-6l8-7h22l8 7v6l-16 3v17Z",
     coffee: "M8 35C-3 23 11 3 30 6q1 16-6 24-8 10-16 5Zm3-4c7-3 10-10 13-20-5 2-7 8-15 16Zm20 12q14 3 15-14-3-14-13-10l-1 8 7-2v4l-8 6Z",

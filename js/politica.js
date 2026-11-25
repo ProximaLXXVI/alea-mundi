@@ -205,7 +205,7 @@
   };
   function flagProfile(meta, members, territory) {
     const founder = members[0], md = meta[founder] || {}, culture = CULT[founder] || "";
-    const area = CULT[founder] === "nor" ? "nordico" :
+    const area = culture === "nor" && founder !== "GRL" ? "nordico" :
       ["hrn", "eaf"].includes(culture) ? "africa-est" :
       ["car","mal"].includes(culture) ? (culture === "car" ? "caraibi" : "asia-sudest") :
       ["ar", "ir", "ca"].includes(culture) && md.cont === "Asia" ? "asia-ovest" :
@@ -226,8 +226,12 @@
       .sort((a,b) => tally[b] - tally[a] || a.localeCompare(b));
     const primary = (features[0] && tally[features[0]] >= ((tally.inland || 0) + (tally.coast || 0)) * 0.32) ? features[0] :
       (tally.inland || 0) > (tally.coast || 0) ? "inland" : "coast";
-    const climate = ["rainforest","desert","boreal"].find((trait) => (tally[trait] || 0) >= ((tally.coast || 0) + (tally.inland || 0)) * 0.42) || "temperate";
-    return { area, culture, continent: md.cont || "", terrain: primary, climate };
+    const shore = (tally.coast || 0) > (tally.inland || 0) ? "coast" : "inland";
+    const tropical = ["caraibi","pacifico","asia-sudest"].includes(area);
+    const climate = ["rainforest","desert","boreal"].find((trait) => (tally[trait] || 0) > ((tally.coast || 0) + (tally.inland || 0)) * 0.42) ||
+      (tropical ? "tropical" : "temperate");
+    const continent = area === "caraibi" ? "North America" : area === "africa-est" ? "Africa" : md.cont || "";
+    return { area, culture, continent, terrain: primary, climate, shore };
   }
 
   window.GD_POLITICA = { GOV, CULT, UNIONS, BLOCS, SUB, CONT, AREAS, title, flagProfile };

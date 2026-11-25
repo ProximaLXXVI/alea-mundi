@@ -222,7 +222,7 @@
       const previous = k + "|" + info.origin + "|" + info.faith;
       if (legacy === 3) return previous;
       const p = info.profile;
-      return previous + "|4:" + (p ? [p.area, p.culture, p.terrain, p.climate].join(",") : "") + ":" + (info.gov === "D" && info.ideo === "naz" ? "naz" : "");
+      return previous + "|4:" + (p ? [p.area, p.culture, p.terrain, p.climate, p.shore].join(",") : "") + ":" + (info.gov === "D" && info.ideo === "naz" ? "naz" : "");
     },
     compFlag(id) {
       const name = this.name(id), info = this.compInfo(id);
