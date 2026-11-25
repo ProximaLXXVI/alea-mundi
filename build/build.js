@@ -40,6 +40,8 @@ const bboxOf = (polys) => {
 };
 const overlap = (a, b, pad = 0.2) => !(a[2] + pad < b[0] || b[2] + pad < a[0] || a[3] + pad < b[1] || b[3] + pad < a[1]);
 
+// codici di Natural Earth già usati da una regione di build/regioni.js (Andrea 24/11: Musandam "MUS" copriva Mauritius)
+const ID_FIX = { MUS: "MRI" };
 const countries = {};
 const sovHome = {};
 for (const f of src.features) {
@@ -47,15 +49,16 @@ for (const f of src.features) {
   if (EXCLUDE.has(p.ADM0_A3) || p.POP_EST < 1000) continue;
   const iso2 = (p.ISO_A2_EH && p.ISO_A2_EH !== "-99" ? p.ISO_A2_EH : "").toLowerCase();
   const dep = p.HOMEPART !== 1 || p.TYPE === "Dependency";
-  countries[p.ADM0_A3] = {
-    id: p.ADM0_A3, polys: polysOf(f.geometry),
+  const id = ID_FIX[p.ADM0_A3] || p.ADM0_A3;
+  countries[id] = {
+    id, polys: polysOf(f.geometry),
     props: {
       n: NAME_FIX[p.ADM0_A3] || p.NAME_IT || p.NAME, en: p.NAME_EN || p.NAME,
       f: FLAG_FIX[p.ADM0_A3] || iso2, pop: p.POP_EST, cont: p.CONTINENT, sub: p.SUBREGION,
       cat: DE_FACTO.has(p.ADM0_A3) ? "df" : dep ? "dep" : "", sovA3: p.SOV_A3,
     },
   };
-  if (!dep && (!sovHome[p.SOV_A3] || sovHome[p.SOV_A3].pop < p.POP_EST)) sovHome[p.SOV_A3] = { id: p.ADM0_A3, pop: p.POP_EST };
+  if (!dep && (!sovHome[p.SOV_A3] || sovHome[p.SOV_A3].pop < p.POP_EST)) sovHome[p.SOV_A3] = { id, pop: p.POP_EST };
 }
 // Niente terra senza padrone (Andrea 24/11: "non possiamo omettere nulla"; Baikonur era un punto vuoto nel Kazakistan).
 // Le unità escluse sopra non diventano territori nuovi (la stagione in corso resta valida): vanno al paese che le

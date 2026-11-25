@@ -29,7 +29,7 @@
     AUS: "Canberra", GRL: "Nuuk", FJI: "Suva", NZL: "Wellington", NCL: "Nouméa", MDG: "Antananarivo", PHL: "Manila", LKA: "Colombo", CUW: "Willemstad", ABW: "Oranjestad", BHS: "Nassau", TCA: "Cockburn Town",
     TWN: "Taipei", JPN: "Tokyo", SPM: "Saint-Pierre", ISL: "Reykjavík", PYF: "Papeete", SYC: "Victoria", KIR: "Tarawa", MHL: "Majuro", TTO: "Port of Spain", GRD: "Saint George's", VCT: "Kingstown",
     BRB: "Bridgetown", LCA: "Castries", DMA: "Roseau", MSR: "Brades", ATG: "Saint John's", KNA: "Basseterre", VIR: "Charlotte Amalie", BLM: "Gustavia", PRI: "San Juan", AIA: "The Valley", VGB: "Road Town",
-    JAM: "Kingston", CYM: "George Town", BMU: "Hamilton", SHN: "Jamestown", MUS: "Khasab", COM: "Moroni", STP: "São Tomé", CPV: "Praia", MLT: "La Valletta|Valletta", JEY: "Saint Helier", GGY: "Saint Peter Port",
+    JAM: "Kingston", CYM: "George Town", BMU: "Hamilton", SHN: "Jamestown", MUS: "Khasab", MRI: "Port Louis", COM: "Moroni", STP: "São Tomé", CPV: "Praia", MLT: "La Valletta|Valletta", JEY: "Saint Helier", GGY: "Saint Peter Port",
     IMN: "Douglas", ALD: "Mariehamn", FRO: "Tórshavn", IOT: "Diego Garcia", SGP: "Singapore", NFK: "Kingston", COK: "Avarua", TON: "Nukuʻalofa", WLF: "Mata-Utu", WSM: "Apia", SLB: "Honiara", TUV: "Funafuti",
     MDV: "Malé", NRU: "Yaren", FSM: "Palikir", FLK: "Stanley", VUT: "Port Vila", NIU: "Alofi", ASM: "Pago Pago", PLW: "Ngerulmud", GUM: "Hagåtña", MNP: "Saipan", BHR: "Manama", MAC: "Macao|Macau",
     TRN: "Tiraspol", ABK: "Sukhumi", OSS: "Tskhinvali", ART: "Stepanakert", DNR: "Doneck|Donetsk", LNR: "Lugansk|Luhansk", SCO: "Edimburgo|Edinburgh", WLS: "Cardiff", CAT: "Barcellona|Barcelona",

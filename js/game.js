@@ -297,14 +297,24 @@
           }
           s.v6 = true; s.v7 = true; this.save();
         }
-        // territori nuovi della mappa (oltremare ed exclave): nelle partite salvate vanno a chi possiede il paese madre
-        let added = 0;
-        for (const id in META) if (!(id in s.owner) && META[id].parent && META[id].parent in s.owner) { s.owner[id] = s.owner[META[id].parent]; added++; }
-        if (added) { this.buildAdj(); this.save(); }
+        if (this.nuoviTerritori()) { this.buildAdj(); this.save(); }
         if (!s.v4) { for (const n of Object.values(s.nations)) if (n.kind !== "ascesa" && !n.n0) { n.n0 = n.n; n.f0 = n.flag; } for (const o of this.owners()) this.updateTitle(o, "init"); s.v4 = true; this.save(); }
         return true;
       }
       return false;
+    },
+    // territori nuovi della mappa in una partita già iniziata: oltremare ed exclave vanno a chi possiede il paese madre;
+    // un paese indipendente (Andrea 24/11: Mauritius, prima coperta per errore dalla regione Musandam) entra libero.
+    // Lo usano il gioco locale (load) e il server della partita pubblica (server/episodio.js). Restituisce quanti ne aggiunge
+    nuoviTerritori() {
+      const s = this.state; let added = 0;
+      for (const id in META) {
+        if (id in s.owner) continue;
+        const m = META[id];
+        if (m.parent && m.parent in s.owner) { s.owner[id] = s.owner[m.parent]; added++; }
+        else if (!m.cat && !m.parent) { s.owner[id] = id; added++; }
+      }
+      return added;
     },
     newGame(mode) {
       // partita nuova = tutto da capo: via nomi, bandiere e bonus personalizzati (le nazioni nuove riusano i codici N1, N2…)
@@ -409,6 +419,7 @@
       if (this.ecoMod) m *= this.ecoMod(o); // commercio (js/economia.js, solo con l economia accesa)
       if (this.risMod && this.ecoOn && this.ecoOn()) m *= this.risMod(o); // risorse strategiche (js/risorse.js): +3% per tipo
       if (this.techMod && this.ecoOn && this.ecoOn()) m *= this.techMod(o); // tecnologie (js/tecnica.js): +1% ciascuna
+      if (this.futMod && this.ecoOn && this.ecoOn()) m *= this.futMod(o); // ascensore spaziale (js/eventi.js)
       if (role === "d") m *= s.defenseBonus;
       return Math.round(m * 100) / 100;
     },
@@ -1647,7 +1658,7 @@
         const alive = this.owners();
         const addMod = (good) => {
           const o = alive[Math.floor(Math.random() * alive.length)];
-          const lab = NG.pick(good ? ["Età dell'oro", "Boom economico", "Riforma militare", "Scoperta del petrolio", "Mobilitazione generale", "Svolta tecnologica", "Aiuti internazionali"] : ["Epidemia", "Carestia", "Crisi economica", "Terremoto", "Scandalo di Stato", "Ammutinamento nell'esercito", "Crollo della valuta", "Siccità"]);
+          const lab = NG.pick(good ? ["Età dell'oro", "Boom economico", "Riforma militare", "Scoperta del petrolio", "Mobilitazione generale", "Svolta tecnologica", "Aiuti internazionali"] : ["Epidemia", "Carestia", "Crisi economica", "Scandalo di Stato", "Ammutinamento nell'esercito", "Crollo della valuta"]);
           const m = good ? 1.25 : 0.8;
           (st.mods[o] = st.mods[o] || []).push({ m, until: st.round + 3, label: lab });
           ev.push({ type: good ? "boom" : "crisis", ids: this.ownedBy(o), o, text: `${lab} ${this.prep("in", this.name(o))}: forza ${good ? "+25%" : "−20%"} per 3 round` });
@@ -1665,6 +1676,7 @@
       if (E.economy && this.rollTrade) this.rollTrade(ev); // tratte commerciali (js/economia.js)
       if (E.economy && this.rollRisorse) this.rollRisorse(ev); // scoperte di giacimenti (js/risorse.js)
       if (E.economy && this.rollTech) this.rollTech(ev); // ricerca e scoperte tecnologiche (js/tecnica.js)
+      if (E.economy && this.rollEventi) this.rollEventi(ev); // terremoti, tsunami, alluvioni, scoperte del 2107 (js/eventi.js)
       if (this.settings.epidemie && this.rollEpidemie) this.rollEpidemie(ev); // epidemie lungo le tratte (js/economia.js)
       for (const e of ev) if (e.from && e.from !== e.o && !this.ownedBy(e.from).length) st.eliminated[e.from] = { round: st.round, by: e.o };
       for (const e of ev) { if (e.from) this.updateTitle(e.from, true); if (e.o && e.type !== "coup") this.updateTitle(e.o, true); }

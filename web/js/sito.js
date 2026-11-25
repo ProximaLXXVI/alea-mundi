@@ -165,7 +165,7 @@
     if (s === "ok") return [L("attiva", "active"), "ok"];
     if (s === "guerra") return [L("sospesa · guerra", "suspended · war"), "ko"];
     const by = t.x && t.x.by != null ? " · " + G.name(t.x.by) : "";
-    const lab = EN ? { blocco: "naval blockade", embargo: "embargo", dirottamento: "hijacking", sabotaggio: "sabotage", calamita: "interrupted" } : { blocco: "blocco navale", embargo: "embargo", dirottamento: "dirottamento", sabotaggio: "sabotaggio", calamita: "interrotta" };
+    const lab = EN ? { blocco: "naval blockade", embargo: "embargo", dirottamento: "hijacking", sabotaggio: "sabotage", calamita: "interrupted", zona: "war zone" } : { blocco: "blocco navale", embargo: "embargo", dirottamento: "dirottamento", sabotaggio: "sabotaggio", calamita: "interrotta", zona: "zona di guerra" };
     return [(lab[s] || s) + by, s === "calamita" ? "mid" : "ko"];
   }
   function updateTrade() {

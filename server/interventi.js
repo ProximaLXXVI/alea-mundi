@@ -72,7 +72,7 @@
   const ACCETTA = { paci: 0.9, prud: 0.75, opp: 0.55, para: 0.3, conq: 0.1 };
   // voglia di guerra dopo un incidente di confine, per carattere
   const GUERRA = { conq: 0.9, para: 0.75, opp: 0.5, prud: 0.25, paci: 0.05 };
-  const NEGATIVI = new Set(["Epidemia", "Carestia", "Crisi economica", "Terremoto", "Scandalo di Stato", "Ammutinamento nell'esercito", "Crollo della valuta", "Siccità", "Blocco navale", "Embargo", "Dirottamento", "Sabotaggio"]);
+  const NEGATIVI = new Set(["Epidemia", "Carestia", "Crisi economica", "Terremoto", "Tsunami", "Alluvione", "Scandalo di Stato", "Ammutinamento nell'esercito", "Crollo della valuta", "Siccità", "Blocco navale", "Embargo", "Dirottamento", "Sabotaggio"]);
   const MAX_EPISODIO = 10; // interventi eseguiti al massimo in un episodio (22/11: da 5 a 10, ognuno ne può fare 3)
   const MAX_GIOCATORE = 3; // interventi in attesa per ogni spettatore (Andrea 22/11: 3 a episodio; prima 1)
   const MAX_BERSAGLIO = 2; // sullo stesso impero al massimo 2 interventi a episodio
@@ -569,7 +569,7 @@
       if (!T || o == null) { risolti.push({ n: x.n, esito: "scartato" }); continue; }
       const scudo = st.scudo && st.scudo[o] >= r ? (x.tipo === "nucleare" ? 6000 : 400) : 0; // scudo antimissile degli spettatori
       // tecnologie (js/tecnica.js, 23/11): satelliti +25% e costellazione di navigazione +25% alla difesa di base
-      const tec = G.tecHa && G.ecoOn && G.ecoOn() ? (G.tecHa(o, "satelliti") ? 0.25 : 0) + (G.tecHa(o, "gps") ? 0.25 : 0) : 0;
+      const tec = G.tecHa && G.ecoOn && G.ecoOn() ? (G.tecHa(o, "satelliti") ? 0.25 : 0) + (G.tecHa(o, "gps") ? 0.25 : 0) + (G.futHa && G.futHa(o, "scudo") ? 0.35 : 0) : 0; // scudo orbitale (js/eventi.js)
       const att = Math.max(1, +x.att || T.costo), dif = T.base * (1 + tec) + Math.max(0, +x.dif || 0) + scudo;
       let p = att / (att + dif);
       const chi = String(x.nome || "uno spettatore").slice(0, 40), dove = G.origName ? G.origName(x.a) : x.a;

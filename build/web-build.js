@@ -63,7 +63,7 @@ for (const id of idsPotenza) {
 }
 fs.writeFileSync(path.join(DIST, "js", "potenza-mondo.json"), JSON.stringify(mondoPotenza));
 // motore del gioco (stessi file dell'app) e librerie, servite dal sito stesso: niente CDN esterni
-for (const f of ["data.js", "flagcolors.js", "flaggen.js", "names.js", "storici.js", "politica.js", "lore.js", "game.js", "centri.js", "porti.js", "mare.js", "mare-rotta.js", "economia.js", "risorse.js", "tecnica.js", "potenze.js"]) cp("js/" + f, "js/" + f);
+for (const f of ["data.js", "flagcolors.js", "flaggen.js", "names.js", "storici.js", "politica.js", "lore.js", "game.js", "centri.js", "porti.js", "mare.js", "mare-rotta.js", "economia.js", "risorse.js", "tecnica.js", "eventi.js", "potenze.js"]) cp("js/" + f, "js/" + f);
 cp("server/patch.js", "js/patch.js");
 // generatore delle bandiere composte come nell'app (scaricato dal sito dopo l'avvio, ~1,5 MB compresso)
 for (const f of ["emblems.js", "armoria-charges.js", "armoria.js", "armoria-bbox.js", "flagcomp.js"]) cp("js/" + f, "js/" + f);
