@@ -296,16 +296,23 @@ try {
   ok(doppio.every(([status]) => status === 200) && saldo(A) === 80, "due invii identici, un solo addebito");
   ok((await aiuta({ ...scelta, lato: "d" }))[0] === 409, "un solo sostegno per battaglia e profilo");
   ok((await aiuta({ ...scelta, id: Bb, fronte: "scaduto" }))[0] === 409 && saldo(Bb) === 100, "fronte diverso: nessun addebito");
-  const altri = await Promise.all([Bb, C, D].map((id) => aiuta({ ...scelta, id })));
-  ok(altri.filter(([status]) => status === 200).length === 2, "massimo tre sostegni per lato con richieste concorrenti");
+  // sostegno cumulativo (Andrea 25/11): nessun tetto di spettatori, importo a scelta tra min e max
+  ok((await aiuta({ ...scelta, id: Bb, monete: 5 }))[0] === 400 && (await aiuta({ ...scelta, id: Bb, monete: 500 }))[0] === 400 &&
+    saldo(Bb) === 100, "importo fuori dai limiti rifiutato senza addebito");
+  ok((await aiuta({ ...scelta, id: C, monete: 150 }))[0] === 409 && saldo(C) === 100, "monete insufficienti: nessun addebito");
+  const altri = await Promise.all([[Bb, 45], [C, 15], [D, undefined]].map(([id, monete]) => aiuta({ ...scelta, id, monete })));
+  ok(altri.every(([status]) => status === 200) && saldo(Bb) === 55 && saldo(C) === 85 && saldo(D) === 80,
+    "tutti gli spettatori possono sostenere, ciascuno con il suo importo");
   const [, anonimo] = await api("diretta");
-  ok(anonimo.prossimo.conta.a === 3 && !Object.hasOwn(anonimo, "mieiAiuti"), "conteggio pubblico e ricevute private");
+  ok(anonimo.prossimo.conta.a === 4 && anonimo.prossimo.monete.a === 100 && anonimo.prossimo.bonusLati.a === DIR.bonusSostegno(100) &&
+    !Object.hasOwn(anonimo, "mieiAiuti"), "conteggio pubblico, monete e bonus del lato, ricevute private");
   oraClassica = p.at + 500;
   await api("diretta/turno"); // risolve anche se il browser che ha pagato è chiuso
   const [, dopo] = await api("diretta?id=" + A);
   const scontro = dopo.scontri.find((x) => x.k === p.k);
-  ok(scontro.tiro.sostegno.a.n === 3 && scontro.tiro.ta === +(scontro.tiro.pa * 1.15).toFixed(2) &&
-    dopo.mieiAiuti[0].stato === "applicato", "verdetto condiviso con +15%, ricevuta applicata e punteggio corretto");
+  ok(scontro.tiro.sostegno.a.n === 4 && scontro.tiro.sostegno.a.monete === 100 &&
+    scontro.tiro.ta === +(scontro.tiro.pa * (1 + DIR.bonusSostegno(100) / 100)).toFixed(2) &&
+    dopo.mieiAiuti[0].stato === "applicato", "verdetto condiviso con il bonus delle 100 monete, ricevuta applicata e punteggio corretto");
   ok((await aiuta({ ...scelta, id: E }))[0] === 409 && saldo(E) === 100, "sostegno chiuso al lancio");
 
   // Un nuovo patto può far sparire il fronte annunciato tra la conferma e il lancio.
@@ -391,7 +398,7 @@ try {
   const [, live] = await api("diretta?id=" + A);
   const m = live.mercato;
   ok(!live.prossimo.sostegniAperti && (await aiuta(C))[0] === 409 && saldoStanze(C) === 100, "sostegno chiuso all’apertura delle puntate");
-  ok(m.quadro.sa === 1 && m.quadro.sd === 0 && m.stime.prob.a > m.stime.prob.d, "le quote includono il sostegno confermato");
+  ok(m.quadro.sa === 20 && m.quadro.sd === 0 && m.stime.prob.a > m.stime.prob.d, "le quote includono il sostegno confermato (20 monete)");
   const probabilita = m.stime.prob;
   ok(live.quindici && live.ritmo === 900000 && m.aperto && m.quadro.k === slotMercato &&
     Math.abs(probabilita.a + probabilita.d + probabilita.pari - 1) < 0.001 && !JSON.stringify(live).includes("seme"),

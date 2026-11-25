@@ -24,10 +24,15 @@
     MAX_TURNO: 40,      // conquiste al massimo per turno (mezz'ora) su tutto il mondo: freno di sicurezza
     SOSTEGNO_COSTO: 20, // punti gratuiti per un sostegno
     SOSTEGNO_MAX: 3,    // sostegni in attesa per lato di un fronte
-    SOSTEGNO_CLASSICO: 5, // percentuale aggiunta al punteggio da ciascun sostegno
+    SOSTEGNO_CLASSICO: 5, // percentuale di un sostegno da 20 monete (riferimento mostrato nel sito)
+    // Andrea 25/11: sostegno cumulativo, tutti gli spettatori possono sostenere e ciascuno sceglie quante monete mettere.
+    // Bonus del lato = TETTO × monete / (monete + MEZZO): 20 monete +5%, 60 +10%, 180 +15%, mai oltre +20%.
+    SOSTEGNO_MIN: 10, SOSTEGNO_MAX_MONETE: 200, SOSTEGNO_TETTO: 20, SOSTEGNO_MEZZO: 60,
     RECUPERO: 120,      // scontri recuperati al massimo in una volta (un.ora); prima si riparte puliti
     LONTANO_KM: 3000,   // il secondo fronte proposto, se c'è, sta lontano dal primo
   };
+  // percentuale aggiunta al punteggio di un lato dalle monete di sostegno raccolte (stessa formula in server/quote-live.js)
+  const bonusSostegno = (m) => (m > 0 ? +(P.SOSTEGNO_TETTO * m / (m + P.SOSTEGNO_MEZZO)).toFixed(1) : 0);
   const slotDi = (ms) => Math.floor(ms / SLOT);
   const inizio = (k) => k * SLOT;
 
@@ -273,10 +278,11 @@
     const pd = D.reduce((n, x) => n + x, 0);
     // Live: il sostegno vale per lo scontro k (id stabile), anche se nel frattempo il motore ha pubblicato un turno
     const validi = aiuti.filter((x) => x.fronte === chiaveClassica(fronte) && (live ? x.k === k : x.turno === turno));
-    const sa = validi.filter((x) => x.lato === "a").slice(0, P.SOSTEGNO_MAX);
-    const sd = validi.filter((x) => x.lato === "d").slice(0, P.SOSTEGNO_MAX);
-    const punti = (n, m, aiuti = 0) => +(n * m * (1 + aiuti * P.SOSTEGNO_CLASSICO / 100)).toFixed(2);
-    const taP = punti(pa, ma, sa.length), tdP = punti(pd, md, sd.length);
+    const sa = validi.filter((x) => x.lato === "a"), sd = validi.filter((x) => x.lato === "d");
+    const monete = (xs) => xs.reduce((n, x) => n + (x.costo || P.SOSTEGNO_COSTO), 0);
+    const mA = monete(sa), mD = monete(sd);
+    const punti = (n, m, bonus = 0) => +(n * m * (1 + bonus / 100)).toFixed(2);
+    const taP = punti(pa, ma, bonusSostegno(mA)), tdP = punti(pd, md, bonusSostegno(mD));
     const vincitore = (a, d) => a > d ? "a" : d > a ? "d" : null;
     const vince = vincitore(taP, tdP);
     riga.scontro = { ...fronte, ma, md };
@@ -287,8 +293,8 @@
       const delta = (x, y) => +(x - y).toFixed(2);
       riga.aiuti = [...sa, ...sd].map((x) => x.n);
       riga.tiro.sostegno = {
-        a: { n: sa.length, punti: delta(taP, baseA), singolo: sa.length ? delta(taP, punti(pa, ma, sa.length - 1)) : 0 },
-        d: { n: sd.length, punti: delta(tdP, baseD), singolo: sd.length ? delta(tdP, punti(pd, md, sd.length - 1)) : 0 },
+        a: { n: sa.length, monete: mA, bonus: bonusSostegno(mA), punti: delta(taP, baseA) },
+        d: { n: sd.length, monete: mD, bonus: bonusSostegno(mD), punti: delta(tdP, baseD) },
         inciso: vincitore(baseA, baseD) !== vince,
       };
     }
@@ -441,7 +447,7 @@
   }
   // primo scontro dopo lo slot kOra con la cadenza del mondo pubblicato (lo usa l'API per anteprima e puntate)
   const prossimoK = (kOra, mondo) => { const p = passoDi(mondo); return kOra + p - (((kOra % p) + p) % p); };
-  const api = { mondoClassico, PASSO_CLASSICO, PASSO_LIVE, CADENZA_LIVE, passoDi, prossimoK, forze, firma, idScontro, SLOT, P, slotDi, inizio, fronti, risolvi, anteprimaClassica, probabilitaFronti, applicaSfondamenti, mondoDiretta, pubblica, rng, km };
+  const api = { bonusSostegno, mondoClassico, PASSO_CLASSICO, PASSO_LIVE, CADENZA_LIVE, passoDi, prossimoK, forze, firma, idScontro, SLOT, P, slotDi, inizio, fronti, risolvi, anteprimaClassica, probabilitaFronti, applicaSfondamenti, mondoDiretta, pubblica, rng, km };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.GD_DIRETTA = api;
 })(typeof window !== "undefined" ? window : this);

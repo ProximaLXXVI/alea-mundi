@@ -1390,57 +1390,73 @@
     prossimaBattaglia.hidden = !visibile;
     if (!visibile) return;
     const [summary, contenuto] = prossimaBattaglia.children;
-    const testo = L(`Sostieni la prossima battaglia · ${resta} s`, `Back the next battle · ${resta}s`);
+    const tempo = resta < 60 ? `${resta} s` : `${Math.floor(resta / 60)}:${pad2(resta % 60)}`;
+    const testo = L(`Sostieni la prossima battaglia · ${tempo}`, `Back the next battle · ${tempo}`);
     if (summary.textContent !== testo) summary.textContent = testo;
     const mio = r.mieiAiuti?.find((x) => x.k === p.k);
-    const firma = JSON.stringify([p.k, p.chiave, p.conta, mio?.lato, mio?.fronte, aiutoInInvio]);
+    const firma = JSON.stringify([p.k, p.chiave, p.conta, p.monete, mio?.lato, mio?.fronte, aiutoInInvio]);
     if (contenuto.dataset.firma === firma) return;
+    const vecchio = contenuto.querySelector("input")?.value;
     contenuto.dataset.firma = firma;
-    const { fronte: f, costo, max, bonus } = p;
+    const f = p.fronte, min = p.min || p.costo, max = p.max || p.costo;
+    // sostegno cumulativo (Andrea 25/11): ognuno sceglie quante monete mettere, il bonus del lato cresce con il totale
+    const monete = el("input");
+    monete.type = "number"; monete.min = min; monete.max = max; monete.step = 1; monete.inputMode = "numeric";
+    monete.value = mio?.costo || vecchio || p.costo; monete.disabled = !!mio || aiutoInInvio;
+    const importo = el("label", "live-importo", L("Monete", "Coins"));
+    importo.append(monete);
     const scelta = el("div", "lampo-azioni");
     const focus = document.activeElement?.dataset.lato;
     for (const [lato, nome] of [["a", f.na], ["d", f.nd]]) {
       const scelto = mio?.lato === lato && mio.fronte === p.chiave;
-      const pieno = (p.conta[lato] || 0) >= max;
-      const b = el("button", null, scelto ? L(`Sostenuto · ${cap(nome)}`, `Backed · ${cap(nome)}`)
-        : pieno ? L(`${cap(nome)} · al completo`, `${cap(nome)} · full`) : L(`Sostieni ${cap(nome)} · ${costo}`, `Back ${cap(nome)} · ${costo}`));
+      const b = el("button", null, scelto ? L(`Sostenuto · ${cap(nome)} · ${mio.costo}`, `Backed · ${cap(nome)} · ${mio.costo}`)
+        : L(`Sostieni ${cap(nome)}`, `Back ${cap(nome)}`));
       b.type = "button";
       b.dataset.lato = lato;
-      b.disabled = !!mio || pieno || aiutoInInvio;
-      b.onclick = () => sostieniProssimaBattaglia(p, r.turno, lato);
+      b.disabled = !!mio || aiutoInInvio;
+      b.onclick = () => { if (monete.reportValidity()) sostieniProssimaBattaglia(p, r.turno, lato, Number(monete.value)); };
       scelta.append(b);
     }
+    const stato = (lato, nome) => {
+      const n = p.conta?.[lato] || 0;
+      return n ? `${cap(nome)} +${dec(String(p.bonusLati?.[lato] ?? 0))}% (${n} · ${p.monete?.[lato] || 0} ${L("monete", "coins")})` : `${cap(nome)} +0%`;
+    };
     contenuto.replaceChildren(el("p", null, L(`${cap(f.na)} contro ${cap(f.nd)}`, `${cap(f.na)} versus ${cap(f.nd)}`)),
-      el("small", null, L(`+${bonus}% al punteggio della parte scelta`, `+${bonus}% to the chosen side’s score`)), scelta);
+      el("small", null, L(`Sostegno di tutti gli spettatori: più monete, più bonus (fino a +${p.tetto || 20}%)`,
+        `Support from all viewers: more coins, more bonus (up to +${p.tetto || 20}%)`)),
+      el("p", "lampo-inciso", `${stato("a", f.na)} · ${stato("d", f.nd)}`), importo, scelta);
     if (focus) Array.from(scelta.children).find((b) => b.dataset.lato === focus && !b.disabled)?.focus();
   }
 
-  async function sostieniProssimaBattaglia(p, turno, lato) {
+  async function sostieniProssimaBattaglia(p, turno, lato, monete = p.costo) {
     const U = window.AM_UTENTE;
     if (!U || aiutoInInvio) return;
+    // stima del bonus del lato dopo questo sostegno (stessa formula del server: tetto × m / (m + mezzo))
+    const tot = (p.monete?.[lato] || 0) + monete, tetto = p.tetto || 20, mezzo = p.mezzo || 60;
+    const dopo = +(tetto * tot / (tot + mezzo)).toFixed(1), prima = p.bonusLati?.[lato] || 0;
     if (p.apre && (!p.sostegniAperti || p.apre <= oraS())) {
       U.toast(L("Sostegni chiusi. Le quote sono fissate.", "Support closed. Odds are locked.")); return;
     }
     if (p.at <= oraS()) { U.toast(L("La battaglia è già iniziata.", "The battle has already started.")); return; }
-    if (!U.pronto()) { U.richiedi(() => sostieniProssimaBattaglia(p, turno, lato)); return; }
+    if (!U.pronto()) { U.richiedi(() => sostieniProssimaBattaglia(p, turno, lato, monete)); return; }
     const nome = cap(lato === "a" ? p.fronte.na : p.fronte.nd);
     const unita = p.apre ? L("monete", "coins") : L("punti", "points");
     const ok = await U.conferma(L(`Sostieni ${nome}`, `Back ${nome}`),
-      L(`Aggiungi il ${p.bonus}% al punteggio di ${nome} in questa battaglia. Se cambia il fronte, recuperi ${p.costo} ${unita}.`,
-        `Add ${p.bonus}% to ${nome}’s score in this battle. If the front changes, your ${p.costo} ${unita} are refunded.`),
-      L(`Conferma · ${p.costo} ${unita}`, `Confirm · ${p.costo} ${unita}`));
+      L(`Con le tue ${monete} ${unita} il bonus di ${nome} in questa battaglia passa da +${dec(String(prima))}% a circa +${dec(String(dopo))}%. Se cambia il fronte, recuperi le ${unita}.`,
+        `With your ${monete} ${unita}, ${nome}’s bonus in this battle goes from +${prima}% to about +${dopo}%. If the front changes, your ${unita} are refunded.`),
+      L(`Conferma · ${monete} ${unita}`, `Confirm · ${monete} ${unita}`));
     if (!ok || aiutoInInvio) return;
     aiutoInInvio = true;
     renderProssimaBattaglia();
     try {
-      const j = await U.api("diretta/sostegno-classico", { id: U.id, k: p.k, fronte: p.chiave, turno, lato });
+      const j = await U.api("diretta/sostegno-classico", { id: U.id, k: p.k, fronte: p.chiave, turno, lato, monete });
       if (j?.ok) {
         U.toast(j.stato === "rimborsato" ? L("Il sostegno è stato rimborsato.", "Support was refunded.")
           : L("Sostegno confermato.", "Support confirmed."));
         U.load();
       } else {
         U.toast(j?.codice === "scaduto" ? L("La battaglia è iniziata o il fronte è cambiato.", "The battle started or the front changed.")
-          : L("Sostegno non disponibile. Controlla i punti o scegli un altro lato.", "Support unavailable. Check your points or choose the other side."));
+          : L("Sostegno non disponibile. Controlla le monete che hai.", "Support unavailable. Check your coins."));
       }
       await lampoCarica();
       return !!j?.ok;
@@ -1520,9 +1536,11 @@
       contenuto.append(el("p", "lampo-inciso", L("Il fronte è cambiato. Le puntate vengono rimborsate.", "The front changed. Bets will be refunded.")));
     }
     if (m.quadro.sa || m.quadro.sd) {
-      const a = m.quadro.sa || 0, d = m.quadro.sd || 0;
-      contenuto.append(el("p", "lampo-inciso", L(`Sostegni confermati · ${cap(f.na)} +${a * 5}% · ${cap(f.nd)} +${d * 5}%`,
-        `Confirmed support · ${cap(f.na)} +${a * 5}% · ${cap(f.nd)} +${d * 5}%`)));
+      // sa/sd = monete di sostegno raccolte; bonus con la formula del server (20 × m / (m + 60))
+      const pc = (x) => dec(String(x > 0 ? +(20 * x / (x + 60)).toFixed(1) : 0));
+      const a = pc(m.quadro.sa || 0), d = pc(m.quadro.sd || 0);
+      contenuto.append(el("p", "lampo-inciso", L(`Sostegni confermati · ${cap(f.na)} +${a}% · ${cap(f.nd)} +${d}%`,
+        `Confirmed support · ${cap(f.na)} +${a}% · ${cap(f.nd)} +${d}%`)));
     }
     if (r.ultimaPuntata) contenuto.append(el("p", "lampo-inciso", testoIncasso(r.ultimaPuntata)));
   }
@@ -1663,8 +1681,8 @@
       const mio = LP.dati?.mieiAiuti?.find((x) => x.k === k && x.stato === "applicato");
       supporto = el("p", "lampo-inciso",
         L(`Sostegno degli spettatori · ${note.join(" · ")}`, `Viewer support · ${note.join(" · ")}`));
-      if (mio) supporto.append(document.createTextNode(L(` · Il tuo aiuto: +${dec(bonus[mio.lato].singolo.toFixed(2))}`,
-        ` · Your support: +${dec(bonus[mio.lato].singolo.toFixed(2))}`)));
+      if (mio) supporto.append(document.createTextNode(L(` · Le tue monete: ${mio.costo} su ${bonus[mio.lato].monete || mio.costo}`,
+        ` · Your coins: ${mio.costo} of ${bonus[mio.lato].monete || mio.costo}`)));
       if (bonus.inciso) supporto.append(document.createTextNode(L(" · Ha cambiato il verdetto", " · Changed the result")));
       $("#result").append(supporto);
     }
