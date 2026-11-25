@@ -92,7 +92,7 @@ async function convalidaEsito(DB, riga) {
   if (!mercato || mercato.stato !== "aperto") return;
   const { quadro } = JSON.parse(mercato.quadro);
   const { ma, md } = riga.scontro;
-  if (stessoQuadro(quadro, { id: riga.id, fronte: riga.scontro, ma, md, sa: riga.tiro.sostegno?.a.n, sd: riga.tiro.sostegno?.d.n })) riga.mercato = riga.id;
+  if (stessoQuadro(quadro, { id: riga.id, fronte: riga.scontro, ma, md, sa: riga.tiro.sostegno?.a.monete, sd: riga.tiro.sostegno?.d.monete })) riga.mercato = riga.id;
 }
 
 async function punta(DB, { mercato, id, lato, posta }, attuale, ora) {

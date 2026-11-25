@@ -203,20 +203,30 @@
         contenuto.append(info(L("I sostegni per questo scontro sono chiusi.", "Support for this battle is closed.")));
         return;
       }
-      contenuto.append(info(L(`+${p.bonus}% al punteggio · ${p.costo} monete · fino alle ${oraLive(p.apre)}`,
-        `+${p.bonus}% to the score · ${p.costo} coins · until ${oraLive(p.apre)}`)));
+      // sostegno cumulativo (Andrea 25/11): importo a scelta, il bonus del lato cresce con le monete di tutti
+      contenuto.append(info(L(`Più monete, più bonus (fino a +${p.tetto || 20}%) · fino alle ${oraLive(p.apre)}`,
+        `More coins, more bonus (up to +${p.tetto || 20}%) · until ${oraLive(p.apre)}`)));
+      contenuto.append(info([["a", f.na], ["d", f.nd]].map(([lato, potenza]) =>
+        `${potenza} +${p.bonusLati?.[lato] ?? 0}% (${p.conta?.[lato] || 0})`).join(" · ")));
+      const monete = el("input");
+      monete.type = "number"; monete.min = p.min || p.costo; monete.max = p.max || p.costo; monete.step = 1;
+      monete.inputMode = "numeric"; monete.value = mio?.costo || p.costo; monete.disabled = !!mio;
+      const importo = el("label", "live-importo", L("Monete", "Coins"));
+      importo.append(monete);
       const scelte = el("div", "lampo-azioni");
       for (const [lato, potenza] of [["a", f.na], ["d", f.nd]]) {
-        const pieno = (p.conta[lato] || 0) >= p.max;
-        const stato = mio?.lato === lato ? L(" · sostenuto", " · backed") : pieno ? L(" · al completo", " · full") : "";
+        const stato = mio?.lato === lato ? L(` · sostenuto · ${mio.costo}`, ` · backed · ${mio.costo}`) : "";
         const b = el("button", "agmb", potenza + stato);
-        b.type = "button"; b.disabled = !!mio || pieno;
-        b.onclick = () => sito.azioniLive().sostieni(p, r.turno, lato).then(() => {
-          if (visibile()) apriAzioneLive(tipo, nome, ctx);
-        });
+        b.type = "button"; b.disabled = !!mio;
+        b.onclick = () => {
+          if (!monete.reportValidity()) return;
+          sito.azioniLive().sostieni(p, r.turno, lato, Number(monete.value)).then(() => {
+            if (visibile()) apriAzioneLive(tipo, nome, ctx);
+          });
+        };
         scelte.append(b);
       }
-      contenuto.append(scelte);
+      contenuto.append(importo, scelte);
       return;
     }
     const v = await u?.api("diretta/fronti" + (ctx?.o == null ? "" : "?o=" + encodeURIComponent(ctx.o)));

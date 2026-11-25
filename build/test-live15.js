@@ -71,16 +71,19 @@ for (const x of ["a", "d", "pari"]) {
   assert(Math.abs(esiti[x] - atteso) < 4 * sd, `frequenza ${x}: ${esiti[x]} contro ${atteso.toFixed(0)} attesi`);
   assert(esiti[x] > 0, "stesso quadro pubblico, esiti diversi al variare del seme");
 }
-// sostegni (+5% ciascuno) nelle quote come nel motore
+// sostegno cumulativo (Andrea 25/11): il bonus del lato dipende dalle monete raccolte, stessa formula in motore e quote
+for (const m of [0, 10, 20, 35, 60, 180, 2000, 100000]) assert.equal(DIR.bonusSostegno(m), Q.bonus(m), `bonus per ${m} monete`);
+assert.equal(DIR.bonusSostegno(20), 5); assert.equal(DIR.bonusSostegno(60), 10);
+assert(DIR.bonusSostegno(100 * 200) < DIR.P.SOSTEGNO_TETTO, "100 spettatori al massimo: bonus sempre sotto il tetto");
 const fr = ant.fronte, chiave = [fr.a, fr.d, fr.ta, fr.td].join("|");
-const aiuti = [{ n: 1, k: k0, fronte: chiave, lato: "d" }, { n: 2, k: k0, fronte: chiave, lato: "d" }, { n: 3, k: k0 + 30, fronte: chiave, lato: "a" }];
+const aiuti = [{ n: 1, k: k0, fronte: chiave, lato: "d", costo: 15 }, { n: 2, k: k0, fronte: chiave, lato: "d", costo: 25 }, { n: 3, k: k0 + 30, fronte: chiave, lato: "a", costo: 50 }];
 const conS = { a: 0, d: 0, pari: 0 };
 for (let i = 0; i < 20000; i++) {
   const r = DIR.risolvi({ turno: i % 2 ? turno : "S02E061", k: k0, mondo: base, segreto: SEGRETO + "/" + i, aiuti });
   assert.deepEqual(r.aiuti, [1, 2], "sostegni dello scontro k anche dopo un turno nuovo; non quelli di un altro scontro");
   conS[r.tiro.vince || "pari"]++;
 }
-const prS = Q.probabilita({ ma: ant.ma, md: ant.md, sd: 2 });
+const prS = Q.probabilita({ ma: ant.ma, md: ant.md, sd: 40 });
 for (const x of ["a", "d"]) assert(Math.abs(conS[x] / 20000 - prS[x]) < 0.015, `con sostegni ${x}`);
 
 // --- 4. confini: ogni scontro su territori confinanti dei due imperi, mappa aggiornata scontro dopo scontro ---

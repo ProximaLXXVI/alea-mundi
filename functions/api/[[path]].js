@@ -531,6 +531,9 @@ async function effettiDiretta(DB, u, conDanni = true) {
 }
 
 const COSTO_FRONTE = 20, MAX_FRONTE = 3, DURATA_SOSTEGNI = 5 * 60e3;
+// sostegno cumulativo (Andrea 25/11): importo a scelta tra min e max, nessun tetto di spettatori per lato
+const regoleSostegno = () => ({ costo: DIR.P.SOSTEGNO_COSTO, min: DIR.P.SOSTEGNO_MIN, max: DIR.P.SOSTEGNO_MAX_MONETE,
+  bonus: DIR.P.SOSTEGNO_CLASSICO, tetto: DIR.P.SOSTEGNO_TETTO, mezzo: DIR.P.SOSTEGNO_MEZZO });
 const stagioneLive = (u) => u.id.slice(0, 3);
 const aprePuntate = (p) => p.at - p.cadenza + DURATA_SOSTEGNI;
 async function pressioniLive(DB, stagione, da, a = da) {
@@ -547,11 +550,12 @@ async function prossimoScontro(DB, u, ultima, ora) {
   const pressioni = live ? await pressioniLive(DB, stagioneLive(u), k) : [];
   const quadro = DIR.anteprimaClassica({ turno: u.id, prev: ultima, k, mondo, effetti: effetti(DIR.inizio(k), ultima), pressioni });
   if (!live || !quadro) return quadro;
-  const { results } = await DB.prepare(`SELECT lato, COUNT(*) AS n FROM diretta_aiuti
+  const { results } = await DB.prepare(`SELECT lato, COUNT(*) AS n, SUM(costo) AS m FROM diretta_aiuti
     WHERE k = ? AND substr(turno, 1, 3) = ? AND fronte = ? AND stato = 'attesa' GROUP BY lato`)
     .bind(k, stagioneLive(u), quadro.chiave).all();
-  const conta = Object.fromEntries((results || []).map((x) => [x.lato, x.n]));
-  return { ...quadro, sa: conta.a || 0, sd: conta.d || 0 };
+  const conta = Object.fromEntries((results || []).map((x) => [x.lato, x]));
+  // sa/sd = monete di sostegno raccolte da ciascun lato (sostegno cumulativo, Andrea 25/11); na/nd = quanti spettatori
+  return { ...quadro, sa: conta.a?.m || 0, sd: conta.d?.m || 0, na: conta.a?.n || 0, nd: conta.d?.n || 0 };
 }
 
 async function frontiFuturi(DB, u, ultima, ora, o) {
@@ -625,7 +629,7 @@ async function direttaAvanza(DB, u, ora) {
   // a pezzi: al massimo 20 scontri per richiesta (piano gratuito di Cloudflare: poca CPU per richiesta); il resto alla prossima
   const kFine = Math.min(kOra, k0 + 19);
   const { results: aiuti } = classica && (!quindici || DIR.prossimoK(k0 - 1, mondo) <= kFine)
-    ? await DB.prepare("SELECT n, k, turno, fronte, lato FROM diretta_aiuti WHERE k BETWEEN ? AND ? AND stato = 'attesa' ORDER BY n").bind(k0, kFine).all()
+    ? await DB.prepare("SELECT n, k, turno, fronte, lato, costo FROM diretta_aiuti WHERE k BETWEEN ? AND ? AND stato = 'attesa' ORDER BY n").bind(k0, kFine).all()
     : {};
   const pressioni = quindici && DIR.prossimoK(k0 - 1, mondo) <= kFine
     ? await pressioniLive(DB, stagione, k0, kFine) : [];
@@ -733,9 +737,9 @@ async function diretta(ctx, via, DB, url) {
           const apre = aprePuntate(prossimo);
           const mercato = ora >= apre ? await MERCATO.apri(DB, prossimo, QUOTE.quote, ora) : await MERCATO.leggi(DB, prossimo.id);
           out.mercato = await MERCATO.vista(DB, mercato, id, prossimo, ora);
-          out.prossimo = { ...prossimo, apre, sostegniAperti: !mercato && ora < apre,
-            costo: DIR.P.SOSTEGNO_COSTO, bonus: DIR.P.SOSTEGNO_CLASSICO, max: DIR.P.SOSTEGNO_MAX,
-            conta: { a: prossimo.sa, d: prossimo.sd } };
+          out.prossimo = { ...prossimo, apre, sostegniAperti: !mercato && ora < apre, ...regoleSostegno(),
+            conta: { a: prossimo.na, d: prossimo.nd }, monete: { a: prossimo.sa, d: prossimo.sd },
+            bonusLati: { a: DIR.bonusSostegno(prossimo.sa), d: DIR.bonusSostegno(prossimo.sd) } };
         }
         if (id) {
           const { results } = await DB.prepare("SELECT n, k, turno, fronte, lato, stato, costo FROM diretta_aiuti WHERE id = ? ORDER BY k DESC LIMIT 5").bind(id).all();
@@ -744,10 +748,12 @@ async function diretta(ctx, via, DB, url) {
         return json(out);
       }
       if (prossimo) {
-        const { results: conta } = await DB.prepare(`SELECT lato, COUNT(*) AS n FROM diretta_aiuti
+        const { results: conta } = await DB.prepare(`SELECT lato, COUNT(*) AS n, SUM(costo) AS m FROM diretta_aiuti
           WHERE k = ? AND turno = ? AND fronte = ? AND stato = 'attesa' GROUP BY lato`).bind(prossimo.k, u.id, prossimo.chiave).all();
-        out.prossimo = { ...prossimo, costo: DIR.P.SOSTEGNO_COSTO, bonus: DIR.P.SOSTEGNO_CLASSICO, max: DIR.P.SOSTEGNO_MAX,
-          conta: Object.fromEntries((conta || []).map((x) => [x.lato, x.n])) };
+        const per = Object.fromEntries((conta || []).map((x) => [x.lato, x]));
+        out.prossimo = { ...prossimo, ...regoleSostegno(),
+          conta: { a: per.a?.n || 0, d: per.d?.n || 0 }, monete: { a: per.a?.m || 0, d: per.d?.m || 0 },
+          bonusLati: { a: DIR.bonusSostegno(per.a?.m || 0), d: DIR.bonusSostegno(per.d?.m || 0) } };
       }
       if (id) {
         const { results } = await DB.prepare("SELECT k, turno, fronte, lato, stato, costo FROM diretta_aiuti WHERE id = ? ORDER BY k DESC LIMIT 5").bind(id).all();
@@ -784,6 +790,11 @@ async function diretta(ctx, via, DB, url) {
         !["a", "d"].includes(b.lato) || typeof b.fronte !== "string" || typeof b.turno !== "string") {
       return json({ errore: "Richiesta non valida", codice: "richiesta" }, 400);
     }
+    // importo a scelta (Andrea 25/11); chi non lo manda (versione vecchia del sito) mette il sostegno classico da 20
+    const monete = b.monete == null ? DIR.P.SOSTEGNO_COSTO : b.monete;
+    if (!Number.isSafeInteger(monete) || monete < DIR.P.SOSTEGNO_MIN || monete > DIR.P.SOSTEGNO_MAX_MONETE) {
+      return json({ errore: `Puoi mettere da ${DIR.P.SOSTEGNO_MIN} a ${DIR.P.SOSTEGNO_MAX_MONETE} monete`, codice: "importo" }, 400);
+    }
     const ricevuta = () => DB.prepare("SELECT turno, fronte, lato, stato FROM diretta_aiuti WHERE k = ? AND id = ?").bind(b.k, b.id).first();
     const risposta = (x) => (quindici ? x.turno.slice(0, 3) === b.turno.slice(0, 3) : x.turno === b.turno)
       && x.fronte === b.fronte && x.lato === b.lato
@@ -801,15 +812,12 @@ async function diretta(ctx, via, DB, url) {
     const r = await DB.prepare(`INSERT OR IGNORE INTO diretta_aiuti (k, id, turno, fronte, lato, costo)
       SELECT ?, id, ?, ?, ?, ? FROM giocatori WHERE id = ? AND punti >= ?
       AND NOT EXISTS (SELECT 1 FROM diretta WHERE k = ?)
-      ${quindici ? "AND NOT EXISTS (SELECT 1 FROM live_mercati WHERE id = ?)" : ""}
-      AND (SELECT COUNT(*) FROM diretta_aiuti WHERE k = ? AND ${quindici ? "substr(turno, 1, 3)" : "turno"} = ? AND fronte = ?
-        AND lato = ? AND stato = 'attesa') < ?`).bind(b.k, u.id, b.fronte, b.lato, DIR.P.SOSTEGNO_COSTO,
-      b.id, DIR.P.SOSTEGNO_COSTO, b.k, ...(quindici ? [prossimo.id] : []),
-      b.k, quindici ? stagioneLive(u) : u.id, b.fronte, b.lato, DIR.P.SOSTEGNO_MAX).run();
+      ${quindici ? "AND NOT EXISTS (SELECT 1 FROM live_mercati WHERE id = ?)" : ""}`)
+      .bind(b.k, u.id, b.fronte, b.lato, monete, b.id, monete, b.k, ...(quindici ? [prossimo.id] : [])).run();
     if (r.meta?.changes) return json({ ok: true, k: b.k, stato: "attesa" });
     const concorrente = await ricevuta();
     if (concorrente) return risposta(concorrente);
-    return json({ errore: "Posti esauriti, punti insufficienti o battaglia iniziata", codice: "non_disponibile" }, 409);
+    return json({ errore: "Monete insufficienti o battaglia iniziata", codice: "non_disponibile" }, 409);
   }
   if (request.method === "POST" && u?.diretta?.classica && (via === "diretta/voto" || via === "diretta/sostegno")) {
     return json({ errore: "Gli scontri ora sono sorteggiati", codice: "sorteggio" }, 410);

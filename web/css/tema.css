@@ -907,3 +907,14 @@ body:is(.giro-notizie, :has(#news:not(.hidden))) .prossima-battaglia { display: 
 .vai-fight:hover { background: rgba(240, 181, 74, 0.26); }
 .vai-fight[hidden], #fight.fronti-scelta .vai-fight { display: none; }
 @media (max-width: 760px) { .vai-fight { top: 4px; right: 6px; padding: 3px 8px; font-size: 10px; } }
+
+/* Andrea 25/11: barra in alto allineata. Stagione / nel mondo / prossimo sorteggio, paese seguito, profilo e menu hanno la
+   stessa altezza (prima il riquadro della stagione era molto più alto degli altri). Solo schermi larghi: il mobile ha le sue regole. */
+@media (min-width: 761px) {
+  .top { --alto-top: 52px; }
+  .top .hud { box-sizing: border-box; height: var(--alto-top); padding: 0 6px; border-radius: 14px; }
+  .top .hud .seg small { font-size: 9.5px; }
+  .top .hud .seg b { font-size: 18px; line-height: 1.1; }
+  .top .mio, .top #bMe { box-sizing: border-box; height: var(--alto-top); }
+  .top .menub { box-sizing: border-box; width: var(--alto-top); height: var(--alto-top); }
+}
