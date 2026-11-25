@@ -1471,8 +1471,7 @@
     if (!visibile) return;
     const resta = Math.max(0, Math.ceil((m.quadro.at - oraS()) / 1000)), aperto = m.aperto && resta > 0;
     const [summary, contenuto] = pannelloMercato.children;
-    const durata = `${Math.floor(resta / 60)}:${String(resta % 60).padStart(2, "0")}`;
-    const titolo = aperto ? L(`Punta sul prossimo scontro · ${durata}`, `Bet on the next battle · ${durata}`)
+    const titolo = aperto ? L("Punta sul prossimo scontro", "Bet on the next battle")
       : L("Puntate chiuse", "Bets closed");
     if (summary.textContent !== titolo) summary.textContent = titolo;
     const firma = JSON.stringify([m.id, aperto, m.mia?.stato, r.ultimaPuntata?.mercato, mercatoInInvio]);
