@@ -2657,6 +2657,7 @@
   async function giroNovita(nv) {
     if (!dir || dir.occ) return;
     dir.occ = true; giroOn = true; giroStop = false; // i momenti in diretta aspettano la fine del giro
+    document.body.classList.add("giro-notizie");
     try {
       await W(700);
       const n = nv.scelte.length;
@@ -2664,7 +2665,10 @@
         const c = nv.scelte[i], ids = c.ids || G.ownedBy(c.o);
         await news({ type: c.k, tx: T(c.t), ids, salta: n > 1 && i < n - 1, kk: L(`Mentre eri via · ${i + 1} di ${n}`, `While you were away · ${i + 1} of ${n}`) });
       }
-    } catch (err) { console.error(err); } finally { dir.occ = false; giroOn = false; giroStop = false; }
+    } catch (err) { console.error(err); } finally {
+      dir.occ = false; giroOn = false; giroStop = false;
+      document.body.classList.remove("giro-notizie");
+    }
   }
   function curiosita() {
     const st = G.state, ch = st.chron || [];
