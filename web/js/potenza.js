@@ -88,14 +88,14 @@
   function nuovoTurno() {
     piano = { metti: {}, ordini: [], carte: [] };
     sel = null; carta = null;
-    const turno = L(`TURNO ${s.turno}`, `TURN ${s.turno}`);
-    $("#hTurno").textContent = s.modo === "rapida" && s.turno > s.turni
-      ? L(`SPAREGGIO · ${turno}`, `TIEBREAK · ${turno}`)
-      : (s.modo === "rapida" || s.modo === "capitali") ? `${turno}/${s.turni}` : turno;
+    const spareggio = s.modo === "rapida" && s.turno > s.turni;
+    $("#hTurnoLabel").textContent = spareggio ? L("Spareggio", "Tiebreak") : L("Turno", "Turn");
+    $("#hTurno").textContent = !spareggio && (s.modo === "rapida" || s.modo === "capitali")
+      ? `${s.turno}/${s.turni}` : String(s.turno);
     const sec = cfgTempo;
     clearInterval(timer);
     if (sala) {
-      $("#hTimer").hidden = sala.chiude == null;
+      $("#hTempo").hidden = sala.chiude == null;
       if (sala.chiude != null) {
         const aggiorna = () => {
           const r = Math.max(0, Math.ceil((sala.chiude - (Date.now() + serverOff)) / 1000));
@@ -109,8 +109,8 @@
     } else if (sec) {
       tEnd = Date.now() + sec * 1000;
       timer = setInterval(() => { const r = Math.max(0, Math.ceil((tEnd - Date.now()) / 1000)); $("#hTimer").textContent = r; $("#hTimer").classList.toggle("poco", r <= 10); if (!r) pronto(); }, 250);
-      $("#hTimer").hidden = false;
-    } else $("#hTimer").hidden = true;
+      $("#hTempo").hidden = false;
+    } else $("#hTempo").hidden = true;
     $("#bPronto").disabled = manoInviata || !!(sala && s.pl[ME].fuori);
     if (s.pl[ME].fuori) {
       hint(L("La tua potenza è stata eliminata: guardi la fine della partita.", "Your power has been eliminated: watching the rest of the game."));
@@ -140,8 +140,8 @@
     $("#hRinf").textContent = `+${rinfTot() - rinfUsati()}`;
     $("#hRinf").classList.toggle("todo", rinfTot() - rinfUsati() > 0);
     $("#hEnN").textContent = String(enLibera());
-    $("#hSaldo").hidden = !sala;
-    if (sala) $("#hSaldo").textContent = L(`${sala.punti} monete`, `${sala.punti} coins`);
+    $("#hPortafoglio").hidden = !sala;
+    if (sala) $("#hSaldo").textContent = String(sala.punti);
     renderLista(); renderCarte(); renderSel();
     M.refresh();
   }
@@ -149,7 +149,7 @@
     const box = $("#potList"); box.replaceChildren();
     const c = classificaPartita(), tot = Object.keys(s.own).length;
     for (const r of c) {
-      const p = s.pl[r.p], row = el("div", "prow" + (r.p === ME ? " me" : "") + (p.fuori ? " out" : ""));
+      const p = s.pl[r.p], row = el("div", "prow" + (r.p === ME ? " p-mio" : "") + (p.fuori ? " out" : ""));
       const f = el("img", "pflag"); f.src = p.bandiera; f.alt = "";
       const sw = el("i", "psw"); sw.style.background = COL[r.p];
       row.append(sw, f, el("span", "pn", p.nome), (() => { const t = el("span", "pt mono"); if (p.fuori) t.append(ICO("teschio")); else t.textContent = s.modo === "capitali" ? contiCapitali(r.p) : `${r.terr} · ${r.truppe}`; return t; })());
@@ -225,7 +225,9 @@
     if (!sel || s.own[sel] !== ME || anim) { box.hidden = true; return; }
     box.replaceChildren();
     const head = el("div", "sh");
-    head.append(el("b", null, NT(sel)), el("span", "mono", `${s.tr[sel] + extra(sel)} ${L("truppe", "troops")}${usciti(sel) ? ` (${usciti(sel)} ${L("in uscita", "leaving")})` : ""}`));
+    const titolo = el("h2", null, NT(sel));
+    titolo.id = "selTitolo";
+    head.append(titolo, el("span", "mono", `${s.tr[sel] + extra(sel)} ${L("truppe", "troops")}${usciti(sel) ? ` (${usciti(sel)} ${L("in uscita", "leaving")})` : ""}`));
     const x = el("button", "sx"); x.append(ICO("chiudi")); x.setAttribute("aria-label", L("Chiudi", "Close")); x.type = "button"; x.onclick = () => { sel = null; render(); }; head.append(x);
     box.append(head);
     const libere = rinfTot() - rinfUsati();
@@ -365,7 +367,7 @@
     $("#fK").textContent = s.fine.p === ME ? L("VITTORIA", "VICTORY") : L("FINE DELLA PARTITA", "GAME OVER");
     $("#fH").textContent = `${w.nome} ${perche}`;
     const ol = $("#fRank"); ol.replaceChildren();
-    for (const r of c) { const li = el("li", r.p === ME ? "me" : ""), f = el("img"); f.src = s.pl[r.p].bandiera; f.alt = ""; li.append(f, el("span", null, s.pl[r.p].nome), el("span", "mono", s.modo === "capitali" ? `${contiCapitali(r.p)} · ${r.terr}` : `${r.terr}/${tot} · ${r.truppe}`)); ol.append(li); }
+    for (const r of c) { const li = el("li", r.p === ME ? "p-mio" : ""), f = el("img"); f.src = s.pl[r.p].bandiera; f.alt = ""; li.append(f, el("span", null, s.pl[r.p].nome), el("span", "mono", s.modo === "capitali" ? `${contiCapitali(r.p)} · ${r.terr}` : `${r.terr}/${tot} · ${r.truppe}`)); ol.append(li); }
     $("#fine").classList.remove("hidden");
     $("#bPronto").hidden = true; hint("");
   }
@@ -522,7 +524,7 @@
       return;
     }
     if (dati.turno === s.turno) {
-      if (dati.partita.pl[ME].energia !== s.pl[ME].energia || $("#hSaldo").textContent !== L(`${dati.punti} monete`, `${dati.punti} coins`)) {
+      if (dati.partita.pl[ME].energia !== s.pl[ME].energia || $("#hSaldo").textContent !== String(dati.punti)) {
         s.pl[ME].energia = dati.partita.pl[ME].energia;
         render();
       }
@@ -713,6 +715,8 @@
   if (EN) {
     const set = (q, t) => { const e = $(q); if (!e) return; if (e.dataset.ico && window.GD_ICO) window.GD_ICO.label(e, e.dataset.ico, t); else e.textContent = t; };
     document.documentElement.lang = "en";
+    set("#hTempoLabel", "Time"); set("#hRinfLabel", "Reinforcements");
+    set("#hEnLabel", "Energy"); set("#hSaldoLabel", "Balance");
     set("#subT", "YOUR POWER"); set("#sK", "YOUR POWER"); set("#sH", "Found your power and conquer the world");
     set("#sP", "Turn-based game: each turn everyone places reinforcements, gives orders and plays cards at the same time; then all battles are resolved together, by the dice.");
     set("#lNome", "Name of your power"); set("#lBand", "Flag"); set("#lUpl", "Upload your flag"); set("#lCasa", "Starting country"); set("#lBot", "Opponents (bots)");
@@ -730,10 +734,13 @@
   G.settings.showNames = "never";
   preparaMondo();
   M.init($("#map"), (id) => clic(id), (id, e) => tip(id, e));
-  const testata = $(".top");
-  new ResizeObserver(() => {
-    document.body.style.setProperty("--pot-top", (testata.offsetHeight + 4) + "px");
-  }).observe(testata);
+  const testata = $(".top"), messaggio = $("#hint");
+  const misuraPannelli = new ResizeObserver(() => {
+    document.body.style.setProperty("--pot-top", (Math.ceil(testata.getBoundingClientRect().bottom) + 8) + "px");
+    document.body.style.setProperty("--pot-avviso", Math.ceil(messaggio.getBoundingClientRect().height) + "px");
+  });
+  misuraPannelli.observe(testata);
+  misuraPannelli.observe(messaggio);
   M.rebuild();
   setup();
   if (tipoOnline) {
@@ -745,8 +752,7 @@
     $("#sNote").textContent = L("Usi le stesse monete del Live. Guadagni monete a ogni turno in cui confermi gli ordini.",
       "Use the same coins as Live. Earn coins each turn you submit orders.");
     $("#hEn").title = L("Monete spendibili in carte in questo turno", "Coins you can spend on cards this turn");
-    $("#hEn .ico-f").removeAttribute("data-ico");
-    $("#hEn .ico-f").textContent = "◉";
+    $("#hEnLabel").textContent = L("Carte", "Cards");
     $("#bRiprendi").hidden = !codiceValido.test(ultimoCodice());
     $("#bRiprendi").textContent = L("Riprendi ultima partita", "Resume last game");
     $("#bRivincita").hidden = multi;
