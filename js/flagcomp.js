@@ -1,7 +1,7 @@
 // Alea Mundi — generatore di bandiere composte per gli stati nati in partita.
 // Compone le bandiere VERE dei paesi che formano lo stato (scudi partiti, cantoni, quarti, triangoli) con ornamenti
-// araldici secondo chi governa o come nasce lo stato. Le stelle rappresentano una federazione o un emblema politico.
-// Nome, fondatori e istituzioni danno la stessa ricetta in tutte le modalità.
+// araldici che dipendono da chi governa (corona, alloro, ingranaggio e spighe, mezzaluna, spade). Niente stelle aggiunte.
+// Lo stesso nome dà sempre la stessa "ricetta" (seme = nome), e la ricetta viene salvata nel database delle bandiere.
 (function () {
   const GD = (window.GD = window.GD || {});
   const W = 900, H = 600;
@@ -48,30 +48,11 @@
   };
 
   // ---------- ricetta (piccola, salvabile) ----------
-  const VERSION = 4;
   const POOLS = {
-    pact: [33, 34, 35, 36, 38, 39, 40, 44, 45, 46],
-    dual: [14, 25, 26, 33, 34, 35, 39, 40, 45, 46],
-    world: [34, 37, 39, 42, 44, 46],
-    com: [13, 35, 37, 38, 41, 42, 44],
-    isl: [6, 35, 36, 37, 40, 42, 43, 45],
-    mil: [9, 23, 33, 36, 38, 40, 41, 45],
-    naz: [9, 16, 35, 38, 41],
-    mon: [1, 5, 14, 18, 25, 33, 36, 37, 39, 41, 43, 45],
-    rep: [2, 7, 19, 33, 34, 35, 36, 37, 38, 40, 42, 44, 45, 46],
+    union: [8, 3, 4, 12, 2, 1, 8, 15, 21, 24, 18, 15, 21, 24], com: [11, 3, 4, 12, 11, 13, 20, 22, 14], isl: [6, 7, 11, 4, 17, 16, 20, 17, 19],
+    mil: [10, 3, 11, 12, 13, 22, 23, 18], naz: [1, 10, 6, 5, 10, 9, 13, 23, 22, 16],
+    mon: [1, 2, 5, 6, 1, 9, 16, 18, 23, 17, 14], rep: [2, 4, 5, 12, 7, 3, 9, 14, 16, 19, 20, 22, 18],
   };
-  const PALETTES = {
-    "Northern Africa": ["#18453b", "#fff1cb", "#a92924", "#cf9849"],
-    "Western Africa": ["#174b3f", "#d23c33", "#f2c760", "#fff1cb"],
-    "Eastern Africa": ["#172d4c", "#ead18b", "#8e292c", "#1f6049"],
-    "Western Asia": ["#1a4a43", "#f7eacf", "#922d35", "#cda052"],
-    "Eastern Asia": ["#932b34", "#f7eacf", "#1d384f", "#d1a64c"],
-    "Southern Asia": ["#572b52", "#f5d487", "#184632", "#af452e"],
-    "Caribbean": ["#173b59", "#f4d778", "#1e6962", "#b93646"],
-    "South America": ["#183a59", "#f5db9d", "#187263", "#9b2538"],
-    "Northern Europe": ["#183453", "#f5edda", "#913d3a", "#d4aa54"],
-  };
-  const NEUTRAL = ["#203851", "#f4e9d0", "#914239", "#caa358", "#255947"];
   function typeOf(name, gov, ideo) {
     if (gov === "C") return "com";
     if (gov === "I" || gov === "E" || /^(Califfato|Emirato|Repubblica Islamica)/.test(name)) return "isl";
@@ -81,38 +62,22 @@
     return "rep";
   }
   // info = { members: [iso…] (fondatore per primo), gov, ideo, union }
-  function legacyRecipe(name, info) {
-    const nome = String(name).normalize("NFC").replace(/[’‘]/g, "'").trim().toLowerCase();
+  function recipe(name, info) {
+    const R = rng(hash(name));
     const m = [];
     for (const iso of info.members || []) if (!m.includes(iso) && flagSrcOf(iso)) m.push(iso);
     const t = typeOf(name, info.gov, info.ideo);
-    const origin = info.origin || (info.union ? "pact" : "state");
-    const faith = info.faith || (t === "isl" ? "islam" : "unspecified");
-    const R = rng(hash([3, nome, origin, faith, info.gov, t, ...m.slice(0, 4)].join("|")));
-    const pool = POOLS[origin] || POOLS[t];
-    const brit = nome === "impero britannico" && m[0] === "GBR";
-    const africa = nome === "stati uniti d'africa" && GD.META?.[m[0]]?.cont === "Africa";
-    const comp = brit ? 47 : africa ? 48 : pool[Math.floor(R() * pool.length)];
-    const country = m.slice(0, 4).map(palette);
-    const region = PALETTES[GD.META?.[m[0]]?.sub] || NEUTRAL;
-    const rich = country[0]?.filter((col) => lum(col) > 0.09 && lum(col) < 0.64) || [];
-    const varied = (xs) => xs.slice().sort((x, y) => hash(nome + x) - hash(nome + y));
-    const base = varied(rich.length && R() < 0.76 ? rich : region.filter((col) => lum(col) < 0.49))[0];
-    const candidates = [
-      ...country.slice(1).map((colors) => varied(colors)[0]), ...(country[0] || []), ...varied(region), ...NEUTRAL,
-      "#fdf7e9", "#111d2e",
-    ];
-    const cols = [base];
-    for (const col of candidates) if (col && cols.every((prev) => dist(prev, col) >= 89)) cols.push(col);
-    if (cols.length < 3) cols.push(...NEUTRAL.filter((col) => !cols.includes(col)));
-    // Varianti di tintura entro la stessa famiglia, come nelle insegne di stati imparentati.
-    const dyes = [-0.13, -0.07, 0, 0.07, 0.14];
-    const colors = cols.slice(0, 5).map((color) => shade(color, dyes[Math.floor(R() * dyes.length)]));
-    return { v: 3, comp, t, faith, m: m.slice(0, 4), cols: colors, r: Math.floor(R() * 1e9) };
+    const pool = info.union && m.length > 1 ? POOLS.union : POOLS[t];
+    let comp = pool[Math.floor(R() * pool.length)];
+    if (comp === 8 && m.length < 2) comp = 1;
+    const cols = [];
+    for (const iso of m.slice(0, 4)) for (const c of palette(iso).slice(0, 3)) if (cols.every((x) => dist(x, c) > 60)) cols.push(c);
+    for (const c of ["#ffffff", GOLD, "#1b2a4a"]) if (cols.length < 3 && cols.every((x) => dist(x, c) > 60)) cols.push(c);
+    return { v: 1, comp, t, m: m.slice(0, 4), cols: cols.slice(0, 5), r: Math.floor(R() * 1e9) };
   }
 
   // ---------- disegno ----------
-  function renderLegacy(rec) {
+  function render(rec) {
     const R = rng(rec.r || 1);
     let uid = 0;
     const id = (p) => `${p}${++uid}`;
@@ -341,7 +306,7 @@
       if (t === "mon") { front += crown(cx, y0 - s * 0.02, w * 0.78); if (rich) back += wreath(cx, cy + s * 0.05, s * 0.66, GOLD, R() < 0.5 ? "#3f7a34" : GOLD); }
       else if (t === "rep") { if (rich) back += wreath(cx, cy + s * 0.05, s * 0.66, "#3f7a34", "#3f7a34"); }
       else if (t === "com") { back += cog(cx, cy + s * 0.12, s * 0.52) + (rich ? wheat(cx, cy + s * 0.05, s * 0.7) : ""); }
-      else if (t === "isl") front += crescent(cx, y0 - s * 0.05, s * 0.2, GOLD, "#000");
+      else if (t === "isl") { front += crescent(cx, y0 - s * 0.05, s * 0.2, GOLD, "#000"); if (rich) back += sword(cx, cy + s * 0.1, s * 1.25, -38) + sword(cx, cy + s * 0.1, s * 1.25, 38); }
       else if (t === "mil") { back += sword(cx, cy, s * 1.3, -35) + sword(cx, cy, s * 1.3, 35); if (rich) back += wreath(cx, cy + s * 0.05, s * 0.66, GOLD, GOLD); }
       else if (t === "naz") { const v = R(); back += v < 0.4 ? spear(cx, cy, s * 1.45, -32) + spear(cx, cy, s * 1.45, 32) : v < 0.75 ? sword(cx, cy, s * 1.3, -35) + sword(cx, cy, s * 1.3, 35) : ""; if (rich) back += wreath(cx, cy + s * 0.05, s * 0.66, "#3f7a34", R() < 0.5 ? "#3f7a34" : GOLD); if (R() < 0.4) front += tower(cx, y0 - s * 0.01, w * 0.32, GOLD); }
       if (opt.sup && (t === "mon" || t === "naz")) {
@@ -356,86 +321,7 @@
     // ---------- composizioni ----------
     let body = "";
     const fly = C.length > 1 ? C.slice(1) : [b];
-    const poligono = (points, col) => `<path d="${points.map((p, i) => (i ? "L" : "M") + p.join(" ")).join("")}Z" fill="${col}"/>`;
-    const inchiostro = (fondo) => [b, c, "#f4eddc", "#17253b"].sort((x, y) =>
-      Math.abs(lum(y) - lum(fondo)) - Math.abs(lum(x) - lum(fondo)))[0];
-    const disk = (x, y, r, col) => `<circle cx="${f1(x)}" cy="${f1(y)}" r="${f1(r)}" fill="${col}"/>`;
-    function starAt(x, y, size, col, count = 5) {
-      return poligono(Array.from({ length: count * 2 }, (_, i) => {
-        const angle = i * Math.PI / count - Math.PI / 2, radius = i % 2 ? size * 0.43 : size;
-        return [f1(x + Math.cos(angle) * radius), f1(y + Math.sin(angle) * radius)];
-      }), col);
-    }
-    const isDark = (col) => lum(col) < 0.48;
-    const ink = (col) => isDark(col) ? "#faf0ce" : "#172841";
-    const contrast = (col, preferred) => Math.abs(lum(col) - lum(preferred)) > 0.30 ? preferred : ink(col);
-    const pale = contrast(a, b);
-    const field = rect(0, 0, W, H, a);
-    const measure = (lo, hi, tiers = 4) => lo + (hi - lo) * Math.floor(R() * tiers) / (tiers - 1);
-    const insignia = (x, y, size, col, variant = 0) => {
-      if (rec.t === "com" && variant === 0) return starAt(x, y, size * 0.46, col, 5);
-      if (rec.faith === "islam" && variant === 0) return crescent(x - size * 0.05, y, size * 0.43, col) + starAt(x + size * 0.23, y, size * 0.13, col, 8);
-      if (rec.faith === "lutheran" && variant === 0) return charge(m[0], x - size / 2, y - size / 2, size, size, col, { arm: "crossPattee", fig: "cross" });
-      if (rec.faith === "buddhist" && variant === 0) {
-        const rim = size * 0.39;
-        return disk(x, y, rim, col) + disk(x, y, rim * 0.79, ink(col)) +
-          stars(x, y, rim * 0.57, col, 8, rim * 0.10) + starAt(x, y, rim * 0.51, col, 8);
-      }
-      if (rec.t === "mon" && variant === 0) return crown(x, y + size * 0.20, size * 0.83);
-      return charge(m[0], x - size / 2, y - size / 2, size, size, col);
-    };
-    const stars = (x, y, radius, col, n, size) => Array.from({ length: n }, (_, i) => {
-      const angle = i * Math.PI * 2 / n - Math.PI / 2;
-      return starAt(x + radius * Math.cos(angle), y + radius * Math.sin(angle), size, col);
-    }).join("");
     switch (rec.comp) {
-      case 25: { // campo a rombo, due figure accostate nella stessa insegna
-        const fondo = lum(a) > 0.65 ? d : a, rombo = inchiostro(fondo);
-        body = rect(0, 0, W, H, fondo) + poligono([[80, 296], [421, 47], [846, 296], [421, 553]], c) +
-          poligono([[124, 296], [422, 82], [800, 296], [422, 518]], rombo);
-        if (m[1]) {
-          body += `<path d="M422 149V447" stroke="${inchiostro(rombo)}" stroke-width="5"/>`;
-          body += charge(m[0], 223, 217, 174, 159, inchiostro(rombo)) + charge(m[1], 448, 217, 174, 159, inchiostro(rombo));
-        } else body += charge(m[0], 290, 174, 272, 244, inchiostro(rombo));
-        break;
-      }
-      case 26: { // trinciato con bordo sottile e figure contrapposte
-        const segno = inchiostro(a);
-        body = rect(0, 0, W, H, a) + poligono([[0, 470], [900, 96], [900, 600], [0, 600]], b);
-        body += `<path d="M0 470L900 96" stroke="${segno}" stroke-width="35"/><path d="M0 470L900 96" stroke="${c}" stroke-width="15"/>`;
-        body += charge(m[0], 100, 74, 222, 224, segno);
-        if (m[1]) body += charge(m[1], 643, 325, 165, 154, inchiostro(b));
-        break;
-      }
-      case 27: { // insegna a fascia bassa, con figura decentrata
-        const segno = inchiostro(a), basso = dist(b, a) > 85 ? b : d;
-        body = rect(0, 0, W, H, a) + rect(0, 408, W, 192, basso) +
-          rect(0, 394, W, 16, segno) + rect(0, 477, W, 28, c);
-        body += charge(m[0], 97, 88, 247, 232, segno);
-        break;
-      }
-      case 28: { // doppio pennone geometrico con grande campo araldico sul battente
-        const campo = lum(b) > 0.78 ? d : b, risalto = inchiostro(campo);
-        body = rect(0, 0, W, H, campo) + poligono([[0, 0], [570, 0], [280, 300], [570, 600], [0, 600]], risalto) +
-          poligono([[0, 0], [505, 0], [217, 300], [505, 600], [0, 600]], a);
-        body += charge(m[0], 508, 114, 277, 372, risalto);
-        if (m[1]) body += charge(m[1], 48, 227, 135, 146, inchiostro(a));
-        break;
-      }
-      case 29: { // divisione a gradoni e cantonetto
-        body = rect(0, 0, W, H, b) + poligono([[0, 0], [720, 0], [720, 145], [535, 145], [535, 293],
-          [365, 293], [365, 440], [190, 440], [190, 600], [0, 600]], a);
-        body += rect(0, 0, 328, 302, inchiostro(a)) + rect(16, 16, 296, 270, a);
-        body += charge(m[0], 55, 49, 215, 208, inchiostro(a));
-        if (m[1]) body += rect(620, 548, 280, 52, c);
-        break;
-      }
-      case 30: { // fasce spezzate e scudo all'asta, piccolo e leggibile
-        body = stripesH([a, b, a]) + rect(0, 193, W, 13, c) + rect(0, 394, W, 13, c) +
-          rect(0, 0, 318, H, d) + rect(306, 0, 12, H, inchiostro(d));
-        body += emblem(150, H / 2, 160, { rich: false });
-        break;
-      }
       case 1: { // grande stemma al centro
         const v = R();
         if (v < 0.45) body = stripesH([a, b, a]) + goldLine(0, 200, W, 200, 8) + goldLine(0, 400, W, 400, 8);
@@ -445,11 +331,12 @@
         break;
       }
       case 9: { // grande figura araldica del fondatore sul campo, con bordo
-        const margin = measure(28, 66), size = measure(258, 370);
-        body = field + `<rect x="0" y="0" width="${W}" height="${H}" fill="none" stroke="${pale}" stroke-width="${f1(margin * 2)}"/>`;
-        body += `<rect x="${f1(margin)}" y="${f1(margin)}" width="${f1(W - margin * 2)}" height="${f1(H - margin * 2)}" fill="none" stroke="${c}" stroke-width="12"/>`;
-        if (m[1]) body += rect(margin, H - margin - 48, W - margin * 2, 48, contrast(a, tinct(m[1]).field));
-        body += charge(m[0], (W - size) / 2, (H - size) / 2, size, size, pale);
+        const t = tinct(m[0]), fieldCol = t.field;
+        body = rect(0, 0, W, H, fieldCol);
+        const bc = (palette(m[0])[1] && dist(palette(m[0])[1], fieldCol) > 60) ? palette(m[0])[1] : GOLD;
+        body += `<rect x="0" y="0" width="${W}" height="${H}" fill="none" stroke="${bc}" stroke-width="70"/><rect x="35" y="35" width="${W - 70}" height="${H - 70}" fill="none" stroke="${GOLD}" stroke-width="8"/>`;
+        if (m[1]) body += rect(35, H - 35 - 46, W - 70, 46, tinct(m[1]).field) + goldLine(35, H - 35 - 50, W - 35, H - 35 - 50, 6);
+        body += charge(m[0], W * 0.22, H * 0.12, W * 0.56, H * (m[1] ? 0.62 : 0.76), t.fig === "#1c1c1c" ? GOLD : t.fig, { own: true });
         break;
       }
       case 2: { // stemma sulla fascia, verso l'asta
@@ -509,8 +396,8 @@
         break;
       }
       case 7: { // fascia con la figura di ogni membro (una per paese, tutte diverse) su riquadri dei loro colori
-        const k = Math.max(1, Math.min(4, m.length)), bh = measure(224, 308), y0 = (H - bh) / 2;
-        body = field + rect(0, y0, W, bh, pale) + goldLine(0, y0, W, y0, 7) + goldLine(0, y0 + bh, W, y0 + bh, 7);
+        const k = Math.max(1, Math.min(4, m.length)), y0 = H * 0.26, bh = H * 0.48;
+        body = rect(0, 0, W, H, a) + rect(0, y0, W, bh, b) + goldLine(0, y0, W, y0, 7) + goldLine(0, y0 + bh, W, y0 + bh, 7);
         const cw = Math.min(W * 0.3, (W * 0.86) / k), gap = (W - cw * k) / (k + 1);
         for (let i = 0; i < k; i++) {
           const iso = m[i], t = tinct(iso), x = gap + i * (cw + gap), pad = bh * 0.1;
@@ -556,18 +443,16 @@
         break;
       }
       case 13: { // sole nascente: raggi dal punto all'asta o dal centro, disco con figura
-        const cx = measure(241, 480), cy = H / 2, n = measure(10, 18, 5);
-        const red = [a, b, c, d].find((color) => { const [r, g, bl] = rgb(color); return r > 125 && r > g * 1.5 && r > bl * 1.45; });
-        const rays = rec.t === "com" && R() < 0.65 ? [red || "#a52d30", contrast(red || "#a52d30", c)] : [a, pale];
+        const cx = R() < 0.5 ? W * 0.32 : W / 2, cy = H / 2, n = 16, rays = rec.t === "com" ? ["#b3141c", GOLD] : [a, light(b) ? b : "#ffffff"];
         body = rect(0, 0, W, H, rays[0]);
         for (let i = 0; i < n; i += 2) {
           const a1 = (i / n) * Math.PI * 2, a2 = ((i + 1) / n) * Math.PI * 2, L2 = W * 1.5;
           body += `<path d="M${f1(cx)} ${f1(cy)}L${f1(cx + Math.cos(a1) * L2)} ${f1(cy + Math.sin(a1) * L2)}L${f1(cx + Math.cos(a2) * L2)} ${f1(cy + Math.sin(a2) * L2)}Z" fill="${rays[1]}"/>`;
         }
-        const r0 = measure(115, 161), dc = contrast(rays[0], c);
+        const r0 = H * 0.24, dc = rec.t === "com" ? GOLD : c === a ? GOLD : c;
         body += `<circle cx="${f1(cx)}" cy="${f1(cy)}" r="${f1(r0 + 12)}" fill="${GOLD_D}"/><circle cx="${f1(cx)}" cy="${f1(cy)}" r="${f1(r0 + 6)}" fill="${GOLD}"/><circle cx="${f1(cx)}" cy="${f1(cy)}" r="${f1(r0)}" fill="${dc}"/>`;
         const fc = light(dc) ? (light(a) ? "#1c1c1c" : a) : GOLD;
-        body += rec.t === "com" ? cog(cx, cy, r0 * 0.6, contrast(dc, rays[0])) : charge(m[0], cx - r0 * 0.72, cy - r0 * 0.72, r0 * 1.44, r0 * 1.44, fc);
+        body += rec.t === "com" ? cog(cx, cy, r0 * 0.6, "#b3141c") : charge(m[0], cx - r0 * 0.72, cy - r0 * 0.72, r0 * 1.44, r0 * 1.44, fc);
         break;
       }
       case 14: { // pall (Y): tre campi e una banda dorata che si apre dall'asta
@@ -610,12 +495,7 @@
         body += `<path d="M0 0L${W} ${H}M${W} 0L0 ${H}" stroke="${sc}" stroke-width="80"/>`;
         const r0 = H * 0.22;
         body += `<circle cx="${W / 2}" cy="${H / 2}" r="${f1(r0 + 8)}" fill="${GOLD}"/><circle cx="${W / 2}" cy="${H / 2}" r="${f1(r0)}" fill="#ffffff"/>`;
-        const inchiostroSigillo = (iso) => lum(tinct(iso).field) > 0.67 ? "#17253b" : tinct(iso).field;
-        if (rec.v >= 2 && m[1]) {
-          body += `<path d="M450 213V387" stroke="${GOLD}" stroke-width="4"/>`;
-          body += charge(m[0], 353, 252, 84, 96, inchiostroSigillo(m[0]));
-          body += charge(m[1], 463, 252, 84, 96, inchiostroSigillo(m[1]));
-        } else body += charge(m[0], W / 2 - r0 * 0.75, H / 2 - r0 * 0.75, r0 * 1.5, r0 * 1.5, tinct(m[0]).field === "#ffffff" ? GOLD : tinct(m[0]).field);
+        body += charge(m[0], W / 2 - r0 * 0.75, H / 2 - r0 * 0.75, r0 * 1.5, r0 * 1.5, tinct(m[0]).field === "#ffffff" ? GOLD : tinct(m[0]).field);
         break;
       }
       case 19: { // onde: fasce ondulate (paesi di mare e di fiumi) e figura in alto all'asta
@@ -668,130 +548,6 @@
         body += charge(m[0], W * 0.44, H * 0.18, W * 0.44, H * 0.64, light(a) ? "#1c1c1c" : GOLD, { own: true });
         break;
       }
-      case 31: { // campo partito con merli, due tradizioni sulle metà del drappo
-        const merli = [[0, 0], [420, 0]];
-        for (let y = 0; y < H; y += 100) merli.push([420, y + 25], [484, y + 25], [484, y + 75], [420, y + 75]);
-        body = rect(0, 0, W, H, b) + poligono([...merli, [420, H], [0, H]], a);
-        body += rect(0, 0, 78, H, inchiostro(a)) + rect(0, 0, 54, H, c);
-        body += charge(m[0], 120, 169, 253, 262, inchiostro(a));
-        if (m[1]) body += charge(m[1], 562, 187, 237, 226, inchiostro(b));
-        else body += rect(622, 0, 52, H, c);
-        break;
-      }
-      case 32: { // calotta ad arco all'asta, colori del secondo membro sul battente
-        const bordo = dist(c, a) > 85 && dist(c, b) > 85 ? c : inchiostro(a);
-        body = rect(0, 0, W, H, a) + `<path d="M0 0H368C622 118 622 482 368 600H0Z" fill="${bordo}"/>` +
-          `<path d="M0 0H325C562 128 562 472 325 600H0Z" fill="${b}"/>`;
-        body += charge(m[0], 110, 142, 267, 316, inchiostro(b));
-        if (m[1]) body += charge(m[1], 631, 215, 182, 170, inchiostro(a));
-        else body += rect(780, 0, 32, H, bordo);
-        break;
-      }
-      case 33: { // palo all'asta, con banda stretta al battente
-        const width = measure(218, 337);
-        body = field + rect(0, 0, width, H, pale) + rect(width, 0, 24, H, c);
-        body += insignia(width / 2, 300, width * 0.67, ink(pale));
-        if (m[1]) body += charge(m[1], 526, 168, 220, 264, pale);
-        else body += rect(793, 0, 32, H, c);
-        break;
-      }
-      case 34: { // anello federale con il numero dei paesi fondatori rappresentati
-        const n = Math.max(3, m.length), band = measure(42, 105);
-        body = field + rect(0, 0, W, band, c) + rect(0, H - band, W, band, c);
-        body += stars(450, 300, measure(135, 190), pale, n, 25);
-        body += insignia(450, 300, 166, pale, 1);
-        break;
-      }
-      case 35: { // tricolore verticale, con il segno di stato sul pannello centrale
-        const aft = contrast(pale, c), width = measure(218, 305);
-        body = rect(0, 0, W, H, pale) + rect(0, 0, width, H, a) + rect(W - width, 0, width, H, aft);
-        body += insignia(450, 300, width * 0.64, ink(pale), R() < 0.5 ? 0 : 1);
-        break;
-      }
-      case 36: { // fascia obliqua corta e insegna nell'angolo libero
-        const reverse = R() < 0.5, x = reverse ? 710 : 190;
-        body = field + (reverse ? poligono([[0, 0], [W, H], [0, H]], c) : poligono([[0, H], [W, 0], [W, H]], c));
-        body += `<path d="${reverse ? "M0 0L900 600" : "M0 600L900 0"}" stroke="${pale}" stroke-width="37"/>`;
-        body += insignia(x, 166, 205, pale, 1);
-        break;
-      }
-      case 37: { // campo singolo, disco e insegna
-        const x = measure(310, 520), r = measure(141, 192);
-        body = field + disk(x, 300, r, pale);
-        body += insignia(x, 300, r * 1.32, ink(pale), R() < 0.75 ? 0 : 1);
-        break;
-      }
-      case 38: { // due fasce sottili e cantone a tinta piatta
-        const b0 = contrast(a, c);
-        const y = measure(322, 456), size = measure(265, 375);
-        body = field + rect(0, y, W, 31, pale) + rect(0, y + 31, W, 61, b0) + rect(0, y + 92, W, 31, pale);
-        body += rect(0, 0, size, 300, b0) + insignia(size / 2, 146, size * 0.61, ink(b0), 1);
-        break;
-      }
-      case 39: { // diagonale federale, a quarti non simmetrici
-        const right = contrast(pale, c);
-        body = field + rect(0, 0, 330, 290, pale) + rect(330, 290, 570, 310, right);
-        body += insignia(620, 146, 184, pale, 1);
-        if (m[1]) body += charge(m[1], 75, 345, 180, 188, pale);
-        else body += starAt(165, 445, 52, pale, 8);
-        break;
-      }
-      case 40: { // fascia centrale con losanga
-        const r = measure(216, 326), aft = contrast(a, c);
-        body = field + rect(0, 212, W, 176, pale);
-        body += poligono([[450, 80], [450 + r, 300], [450, 520], [450 - r, 300]], aft);
-        body += insignia(450, 300, 193, ink(aft), 1);
-        break;
-      }
-      case 41: { // croce spostata verso l'asta, con insegna nel cantone alto
-        body = field + rect(0, 238, W, 124, pale) + rect(258, 0, 124, H, pale);
-        body += rect(0, 276, W, 48, c) + rect(296, 0, 48, H, c);
-        body += insignia(122, 115, 135, pale, 1);
-        break;
-      }
-      case 42: { // banda in capo su un bicolore, figura civica o confessionale
-        const mid = contrast(a, c), band = measure(92, 142);
-        body = field + rect(0, 0, W, band, pale) + rect(0, H - band, W, band, mid);
-        body += insignia(measure(241, 515), 295, 218, pale);
-        break;
-      }
-      case 43: { // stendardo con bordura e una sola figura grande
-        body = rect(0, 0, W, H, pale) + rect(52, 52, 796, 496, a) + rect(82, 82, 736, 436, c) + rect(99, 99, 702, 402, a);
-        body += insignia(450, 301, 282, pale);
-        break;
-      }
-      case 44: { // banda orizzontale larga con tre emblemi civici
-        const band = measure(250, 342), y = 300, color = ink(pale);
-        body = field + rect(0, y - band / 2, W, band, pale);
-        body += insignia(450, y, 204, color, rec.t === "com" ? 0 : 1);
-        for (const [i, x] of [176, 724].entries()) {
-          body += m[i + 1] ? charge(m[i + 1], x - 61, y - 61, 122, 122, color) : starAt(x, y, 55, color, 5);
-        }
-        break;
-      }
-      case 45: { // mantello dalla base, adatto alle insegne regionali
-        const half = measure(300, 450);
-        body = field + poligono([[450 - half, 600], [450, 181], [450 + half, 600]], pale);
-        body += rect(0, 0, W, measure(38, 96), contrast(a, c)) + insignia(450, 448, 145, ink(pale), 1);
-        break;
-      }
-      case 46: { // due campi collegati da un simbolo comune
-        const split = measure(353, 566);
-        body = field + rect(split, 0, W - split, H, c) + disk(split, 300, 151, pale);
-        body += insignia(split, 300, 208, ink(pale), 1);
-        break;
-      }
-      case 47: { // insegna britannica, cantone originale e distintivo dinastico
-        body = rect(0, 0, W, H, "#13294b") + img("GBR", 0, 0, 465, 232);
-        body += charge("GBR", 565, 180, 251, 294, "#e7bf5f", { arm: "lionRampant" });
-        break;
-      }
-      case 48: { // insegna panafricana di fantasia, segno federale e fasce
-        body = rect(0, 0, W, H, "#163b35") + rect(0, 0, W, 121, "#9e3435") + rect(0, 121, W, 22, "#e7b857");
-        body += rect(0, 478, W, 122, "#202a35") + rect(0, 456, W, 22, "#e7b857");
-        body += stars(450, 301, 115, "#f0cf73", 5, 20) + disk(450, 301, 43, "#f0cf73");
-        break;
-      }
       default: { // 12: geometria pura con fimbriature
         const v = R();
         if (v < 0.5) {
@@ -805,315 +561,9 @@
         }
       }
     }
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}"><defs>${defs.join("")}</defs>${field}${body}</svg>`;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}"><defs>${defs.join("")}</defs>${body}</svg>`;
     return "data:image/svg+xml;utf8," + encodeURIComponent(svg);
   }
 
-
-  // Modelli locali: forme grandi, senza contorni sottili o stemmi denaturalizzati.
-  const REGIONS = {
-    nordamerica: { motifs: ["bear", "maple", "prairie", "divide"], colors: ["#223654", "#9a3436", "#245750"] },
-    mesoamerica: { motifs: ["quetzal", "terrace", "maize", "volcano"], colors: ["#176557", "#283e65", "#813d3d"] },
-    caraibi: { motifs: ["shell", "hibiscus", "cays", "tradeWind"], colors: ["#124f70", "#13746e", "#683a5e"] },
-    sudamerica: { motifs: ["condor", "andean", "riverFork", "ceiba", "rhea"], colors: ["#254c64", "#1b6549", "#833e37"] },
-    nordico: { motifs: ["fjord", "polarStar", "spruce", "pineCone"], colors: ["#183d62", "#8b333d", "#336765"] },
-    "europa-nord": { motifs: ["harp", "breakwater", "oak", "tower"], colors: ["#1b4062", "#315c53", "#734153"] },
-    "europa-ovest": { motifs: ["oak", "tower", "fleur", "chamois"], colors: ["#294167", "#7b3748", "#346444"] },
-    "europa-sud": { motifs: ["olive", "amphora", "harbor", "rosette"], colors: ["#255271", "#7c3437", "#455c37"] },
-    "europa-est": { motifs: ["stork", "sheaf", "nineLozenges", "oak"], colors: ["#345681", "#863a42", "#515078"] },
-    "maghreb-nilo": { motifs: ["dune", "palm", "atlasic", "lotusNile"], colors: ["#285744", "#884038", "#38466d"] },
-    "africa-ovest": { motifs: ["baobab", "calabash", "millet", "wovenKite"], colors: ["#285c45", "#8a3d2e", "#706332"] },
-    congo: { motifs: ["okapi", "riverBend", "canopy", "raffia"], colors: ["#1b5348", "#2e5272", "#86452c"] },
-    "africa-est": { motifs: ["crestedCrane", "rift", "acacia", "coffee"], colors: ["#305544", "#793934", "#335574"] },
-    "africa-sud": { motifs: ["protea", "oryx", "karoo", "zambezi"], colors: ["#27565a", "#8a4833", "#52476c"] },
-    "asia-ovest": { motifs: ["datePalm", "dune", "cedar", "waterGate"], colors: ["#205448", "#893e39", "#37496e"] },
-    "asia-centrale": { motifs: ["tulpar", "yurt", "pamir", "steppeWind"], colors: ["#25616a", "#873a33", "#425987"] },
-    "asia-sud": { motifs: ["lotus", "himalaya", "mango", "delta"], colors: ["#653b61", "#235e54", "#884130"] },
-    "asia-est": { motifs: ["radiance", "riverSeal", "ginkgo", "crane"], colors: ["#8e3038", "#2e4d69", "#335c54"] },
-    "asia-sudest": { motifs: ["hornbill", "terrace", "mekong", "monsoon"], colors: ["#255f5e", "#543b64", "#8a3934"] },
-    australasia: { motifs: ["fern", "emu", "southernSky", "reef"], colors: ["#1f4c68", "#415e46", "#884e38"] },
-    pacifico: { motifs: ["outrigger", "tapa", "reef", "oceanBird"], colors: ["#175b74", "#237273", "#643c65"] },
-    transregionale: { motifs: ["compass", "ring", "beacon"], colors: ["#254563", "#633c5e", "#2b6257"] },
-  };
-  const CULTURAL_MOTIFS = {
-    ar: ["eightPoint", "datePalm", "waterGate", "interlace"], mg: ["wovenKite", "atlasic", "eightPoint"],
-    ir: ["interlace", "cedar", "waterGate"], tr: ["tulpar", "eightPoint"], ca: ["atlasic", "chamois"],
-    sin: ["riverSeal", "ginkgo", "radiance"], jp: ["radiance", "monsoon"], kor: ["crane", "riverSeal"],
-    lah: ["maize", "terrace", "quetzal", "condor", "andean"], bra: ["riverFork", "ceiba"],
-    hrn: ["rift", "coffee"], eaf: ["crestedCrane", "acacia"], caf: ["riverBend", "raffia"], nor: ["fjord", "spruce"],
-  };
-  const HABITATS = {
-    archipelago: ["cays", "shell", "outrigger", "reef", "oceanBird", "monsoon"], coast: ["breakwater", "harbor", "tradeWind", "beacon"],
-    mountain: ["divide", "volcano", "andean", "atlasic", "pamir", "himalaya", "rift", "chamois"], inland: ["prairie", "millet", "yurt", "tulpar"],
-    desert: ["dune", "palm", "datePalm", "karoo", "oryx"], rainforest: ["ceiba", "canopy", "raffia", "okapi", "hornbill", "quetzal"],
-    river: ["delta", "riverFork", "riverSeal", "riverBend", "mekong", "zambezi", "waterGate", "lotusNile"],
-    boreal: ["fjord", "spruce", "pineCone", "polarStar", "maple", "bear"], plains: ["prairie", "maize", "rhea", "sheaf", "steppeWind"],
-  };
-  const FORMS = {
-    pact: ["diamond", "quarter", "triskelion", "vertical", "doubleChevron", "disk", "stepped"],
-    world: ["octagon", "doubleChevron", "diagonal", "border", "radial"],
-    realm: ["diagonal", "saltire", "doubleChevron", "pale", "stepped", "triskelion", "border"],
-    claim: ["border", "pale", "quarter", "split", "saltire", "diagonal"],
-    dual: ["split", "diagonal", "quarter", "diamond", "pale", "stepped"],
-    coup: ["diagonal", "chevron", "horizontal", "border", "disk", "pale", "vertical", "octagon"],
-    civil: ["chevron", "vertical", "disk", "pale", "diagonal", "stepped"],
-    revolt: ["chevron", "vertical", "disk", "pale", "triskelion", "split"],
-    state: ["horizontal", "vertical", "disk", "chevron", "border", "diagonal", "split", "pale"],
-  };
-  const GOVERNMENT = {
-    mon: ["border", "quarter", "pale", "saltire", "vertical"], rep: ["disk", "vertical", "split", "diamond", "triskelion"],
-    mil: ["doubleChevron", "diagonal", "chevron", "pale", "stepped"], naz: ["chevron", "split", "pale", "border"],
-    com: ["radial", "disk", "vertical", "diagonal", "horizontal"], isl: ["octagon", "border", "diamond", "pale", "split"],
-  };
-  const KNOWN = {
-    "impero britannico": ["royalQuarter", "britishLions", "GBR"],
-    "stati uniti d'africa": ["adinkraField", "federalSun", "Africa"],
-    "repubblica unita delle americhe": ["doubleChevron", "compass", "America"],
-    "repubblica unita d'europa": ["octagon", "ring", "Europe"],
-    "repubblica della cina": ["split", "riverSeal", "CHN"],
-    "direttorio militare del rd del congo": ["diagonal", "riverBend", "COD"],
-    "repubblica delle figi": ["stepped", "outrigger", "FJI"],
-  };
-
-  function recipe(name, info) {
-    const fullname = String(name).normalize("NFC").replace(/[’‘]/g, "'").trim().toLowerCase();
-    const m = (info.members || []).filter((id) => GD.META?.[id]).slice(0, 4);
-    const fallback = { area: "transregionale", culture: "", continent: "", terrain: "inland", climate: "temperate", shore: "inland" };
-    const p = info.profile || window.GD_POLITICA?.flagProfile(GD.META, m, m) || fallback;
-    const origin = info.origin || (info.union ? "pact" : "state"), t = typeOf(name, info.gov, info.ideo);
-    const faith = info.faith || "unspecified";
-    const special = KNOWN[fullname];
-    const matched = special && (special[2] === m[0] || p.continent.includes(special[2]));
-    const design = matched ? window.GD_POLITICA?.flagProfile(GD.META, m, m) || p : p;
-    const R = rng(hash([VERSION, fullname, origin, t, info.gov, faith, p.area, p.culture, design.terrain, design.climate, design.shore, ...m].join("|")));
-    const pick = (values) => values[Math.floor(R() * values.length)];
-    const regional = REGIONS[p.area] || REGIONS.transregionale;
-    const local = regional.motifs;
-    const cultural = (CULTURAL_MOTIFS[p.culture] || []).filter((x) => local.includes(x) || ["eightPoint", "interlace"].includes(x));
-    const landscape = local.filter((x) => (HABITATS[design.terrain] || []).includes(x));
-    const spiritual = faith === "islam" ? ["crescent", "eightPoint", "interlace"] :
-      faith === "buddhist" ? ["dharma", "lotus"] : faith === "lutheran" ? ["nordicCross"] : [];
-    const institutional = info.union ? (p.continent === "Europe" ? ["ring", "rosette"] :
-      p.continent.includes("America") ? ["linkedDiamond"] : p.continent === "Africa" ? ["federalSun"] : []) :
-      t === "com" ? (["europa-est", "asia-est", "asia-sudest"].includes(p.area) ? ["equipment"] :
-        p.continent.includes("America") ? ["risingStar"] : []) :
-      t === "mon" && p.continent === "Europe" ? ["diadem"] : [];
-    let motif = pick([...landscape, ...landscape, ...cultural, ...local]);
-    if (spiritual.length && R() < 0.78) motif = pick(spiritual);
-    else if (institutional.length && R() < 0.30) motif = pick(institutional);
-    const established = design.area === "nordico" && (t === "mon" || t === "rep" || faith === "lutheran");
-    const natureForms = design.terrain === "archipelago" ? ["triskelion", "stepped"] :
-      design.terrain === "mountain" ? ["chevron", "diamond"] : design.terrain === "river" ? ["split", "diagonal"] :
-      design.terrain === "desert" ? ["border", "octagon"] : design.climate === "rainforest" ? ["adinkraField", "pale"] :
-      design.shore === "coast" ? ["triskelion"] : ["border"];
-    let comp = pick([...(FORMS[origin] || FORMS.state), ...GOVERNMENT[t], ...natureForms]);
-    if (established && R() < 0.38) comp = "nordic";
-    if (matched) [comp, motif] = special;
-    const origins = m.map(palette);
-    const shades = regional.colors.map((c) => shade(c, (Math.floor(R() * 11) - 5) / 31));
-    const founder = (origins[0] || []).filter((c) => lum(c) > 0.13 && lum(c) < 0.49);
-    const dark = shade(pick(founder.length && R() < 0.55 ? founder : shades), -0.04 - R() * 0.13);
-    const light = pick(["#fff2d4", "#f9f5e8", "#e8f4f2", "#f2dab0", "#eee2ce"]);
-    const partner = (origins[1] || []).filter((col) => lum(col) > 0.18 && lum(col) < 0.64 && dist(dark, col) > 85);
-    const regionalAccents = design.climate === "desert" ? ["#d5a05b", "#b76d40", "#297672"] :
-      design.climate === "boreal" ? ["#a2bfcc", "#b7534a", "#47867e"] : design.climate === "rainforest" ? ["#47895c", "#b56343", "#d9aa55"] :
-      design.climate === "tropical" ? ["#4f9a81", "#e2ad59", "#bb554d", "#5796af"] :
-      ["#d2a052", "#458a78", "#ba594d", "#6d94b3", "#8d5680"];
-    const complementary = regionalAccents.filter((c) => dist(c, dark) > 67);
-    const accent = shade(pick(partner.length ? partner : complementary.length ? complementary : regionalAccents), (R() - .5) * .20);
-    return { v: VERSION, comp, motif, ...p, t, m, cols: [dark, light, accent], variant: Math.floor(R() * 8), r: Math.floor(R() * 1e9) };
-  }
-
-  // Ogni simbolo ha un riquadro 48 × 48, con tratti larghi almeno quattro unità.
-  const SYMBOLS = {
-    bear: "M3 32v-8l6-7 8 1 4-5h10l7 5 7 2v12h-5l-2-5h-7l-1 9h-6l-2-9h-9l-2 9H5l2-4Z",
-    maple: "m24 3 5 11 6-4-2 11 10-3-3 7 5 5-15 4 1 5-5-2v8h-4v-8l-5 2 1-5-15-4 5-5-3-7 10 3-2-11 6 4Z",
-    prairie: "M3 34Q14 22 26 27t19-9v9Q34 39 22 35T3 43Zm0-10Q14 13 26 18T45 9v6Q34 26 22 23T3 31Z",
-    divide: "m1 38 15-26 8 14 8-18 15 30H35l-5-12-6 12H18l-5-11-6 11Z",
-    quetzal: "M3 12q10 1 17 9l8-9h9l8 5-7 5-4 11h-6L19 45l-4-2 6-12-7 7-3-4 6-8Q9 23 3 12Z",
-    terrace: "M4 33h12v-8h9v-8h9V8h8v32H4Z",
-    maize: "M24 4q12 5 12 23l-7 16H19l-7-16Q12 9 24 4Zm-2 8v24h4V12Z",
-    volcano: "m2 41 11-16 8-2 4-9 8 8 13 19H33l-8-14-7 14ZM21 9l5-7 10 4-3 5Z",
-    shell: "M24 42 4 23q-4-14 9-16l4 9 1-11h12l1 11 4-9q13 2 9 16Z",
-    hibiscus: "M24 17Q12 0 10 11 8 14 16 21-1 16 4 28q2 6 13 2-11 12-2 13 6 2 10-12 6 15 13 9 4-5-5-12 14 2 14-7-2-7-16 0l7-16-4-2Z",
-    cays: "M3 33h15l-4-5H8Zm19-7h21l-7-9h-7ZM7 39h34v4H7Z",
-    tradeWind: "M4 13h27q12 0 12-8h5q0 14-17 14H4Zm0 10h34q9 0 9 10t-12 10v-5q7-1 7-5 0-4-4-4H4Zm0 10h18v6H4Z",
-    condor: "M2 12q13 1 21 10l4-5 8-1 4 6-6 2q9-4 13-12-1 22-16 22l-4 8h-5l-3-8Q5 32 2 12Z",
-    andean: "m1 41 10-16 6 2L29 5l18 36H34l-6-19-7 13-9-3-5 9Z",
-    riverFork: "M19 46c-1-18 6-20-14-38l6-4 13 14L36 3l7 3-15 20q-4 10 0 20Z",
-    ceiba: "M20 42V27H5v-6h6v-7h7V7h12v7h8v7h5v6H27v15h10v4H11v-4Z",
-    rhea: "M5 15q10-5 21 1l5 4 3-12 6-4 5 4-4 5-4 1-2 17-8 4 1 8h-5l-3-10Q9 33 5 15Z",
-    fjord: "m1 13 10 2L24 36l8-23 15-6-1 8-9 4-10 23-12-4Z",
-    polarStar: "m24 1 4 16 12-9-8 14 15 3-15 3 8 13-12-8-4 15-4-15-12 8 8-13-15-3 15-3L8 8l12 9Z",
-    spruce: "m24 2 10 15h-5l9 12h-7l10 12H27v5h-6v-5H7l10-12h-7l9-12h-5Z",
-    pineCone: "M24 5 36 16l5 14-5 12-12 4-12-4-5-12 5-14Zm-8 15-2 5 10 5 10-5-2-5-8 4Zm-2 10 2 6 8 4 8-4 2-6-10 4Z",
-    harp: "M8 4h7v27l18-18h7l-7 25-18 7H8Zm10 31v4l4-2v-6Zm8-8v9l4-2V23Z",
-    breakwater: "M3 37h42v6H3Zm0-8q8-9 18 0t24-8v6q-10 16-25 8-8-5-17 0ZM23 4h7v21h-7Zm-5 4h17v6H18Z",
-    oak: "M22 44V29Q9 39 6 27l3-6Q0 16 10 12q4-1 7 3-1-10 7-11t7 11q12-8 14 1l-5 6q5 9-5 11l-9-4v15Z",
-    tower: "M10 44V20H7V7h7v7h7V7h6v7h7V7h7v13h-3v24H27V30h-6v14Z",
-    fleur: "M21 43v-8H9v-5h10Q2 28 6 20q5-8 13 4Q12 10 24 3q12 7 5 21 8-12 13-4 4 8-13 10h10v5H27v8Z",
-    chamois: "M7 33 4 22l9-7 15 5 5-9-4-6 5-2 6 9 6 3-4 9-6 2-3 14h-5l-1-10-8 3-3 10h-5l1-11Z",
-    olive: "M6 41q16-5 30-32l5 3Q26 40 8 46Zm7-3Q2 35 4 23q11 1 11 11Zm11-10Q12 25 14 13q11 2 13 10Zm8-12Q27 6 37 3l3 9Zm-10 17q8-10 17-7-3 10-17 12Z",
-    amphora: "M15 3h18v5h-5v5q13 0 13 11l-7 16-7 3v4h-6v-4l-7-3-7-16q0-11 13-11V8h-5Zm1 16q-5 1-3 8l4 5Zm16 0-1 13 4-5q2-7-3-8Z",
-    harbor: "M4 34h40l-7 9H12Zm20-30 15 25H24ZM20 13v16H7Z",
-    stork: "M3 17q13 0 22 7l7-18 10 2 6 5-12 1-5 16-8 4-6 12h-5l4-11Q6 34 3 17Z",
-    sheaf: "M21 7h6v39h-6Zm-11 4q11 0 11 13Q7 21 10 11Zm28 0q3 10-11 13 0-13 11-13ZM7 25q10-2 14 11Q8 37 7 25Zm34 0q-1 12-14 11 4-13 14-11Z",
-    nineLozenges: "M24 2l7 7-7 7-7-7ZM9 17l7 7-7 7-7-7Zm30 0 7 7-7 7-7-7ZM24 16l8 8-8 8-8-8Zm0 16 7 7-7 7-7-7Z",
-    dune: "M3 35q15-19 25-14 9 7 17 1v10q-15 8-25 0-6-3-17 12ZM17 9a6 6 0 1 0 0 .01Z",
-    palm: "M21 45V21Q9 16 7 22 7 8 20 15 14 8 11 8q9-8 14 5 6-13 15-7-7 3-9 9 12-6 13 9-6-5-16-2v23Z",
-    atlasic: "M2 38 16 15l6 9L34 7l12 31h-9l-6-17-10 13-6-8-7 12Z",
-    lotusNile: "M2 33q13-2 19-14h6q6 12 19 14-5 9-19 9v5h-6v-5Q7 42 2 33Zm10-13V6l9 13Zm24 0-9-1 9-13Z",
-    baobab: "M19 44q3-10 1-18l-13-5 1-13 7 4 2 8 4 2V5h6v17l6-4 2-8 7-3-2 14-11 5q-3 9 0 18Z",
-    calabash: "M19 4h10v6l-3 8q16 2 17 14 0 14-19 14T5 32q1-12 17-14l-3-8Z",
-    millet: "M22 46V8h5v38ZM7 12q15-1 15 13-12 0-15-13Zm34 0q-3 13-14 13 0-14 14-13ZM3 25q9-5 19 10Q6 40 3 25Zm42 0q-3 15-18 10 10-15 18-10Z",
-    wovenKite: "m24 1 23 23-23 23L1 24Zm0 9L10 24l14 14 14-14Zm0 8 6 6-6 6-6-6Z",
-    okapi: "M5 13h10l6 6 10-3 2-10 6-3 2 7 5 1-3 7-5 2-2 18h-5l-1-8-8 1-2 11h-5l-1-11-6-5Zm4 7 4 4h7l-4-4Z",
-    riverBend: "M5 46c-2-10 8-19 22-21 14-2 12-6 5-11L17 5l7-4 16 10c14 9 6 18-11 22-13 3-17 7-16 13Z",
-    canopy: "M2 34q4-15 15-14 3-11 15-11 11 0 14 13v14H29v9h-7v-9H2Z",
-    raffia: "M21 45V8h6v37Zm-5-13L4 20l5-5 12 13Zm13-4 13-13 5 5-13 12ZM16 18 9 7l5-5 9 13Zm10-3 9-13 5 5-8 11Z",
-    crane: "M4 15q12 2 21 12l9-17 8-4 6 6-8 2-5 18-9 4-5 8h-6l7-10Q8 35 4 15Z",
-    crestedCrane: "M3 25q14-4 22 2l7-15-4-9 6 4 3-5 3 7 6 5-9 2-5 17-7 4-2 8h-6l3-9Q7 37 3 25Z",
-    rift: "M1 14h15l8 11 8-11h15v7H36L24 41 11 21H1Z",
-    acacia: "M20 43V26L5 23v-6l8-7h22l8 7v6l-16 3v17Z",
-    coffee: "M8 35C-3 23 11 3 30 6q1 16-6 24-8 10-16 5Zm3-4c7-3 10-10 13-20-5 2-7 8-15 16Zm20 12q14 3 15-14-3-14-13-10l-1 8 7-2v4l-8 6Z",
-    "protea": "M1 13q8 3 13 13l2-18 8 15 8-15 2 18q5-10 13-13-1 23-18 29v5H19v-5Q2 36 1 13Z",
-    oryx: "M4 34V19l8-6 12 6h7l1-16h4l2 14 6 3v7l-6 1-4 15h-5l1-13H17l-4 13H7l4-13Z",
-    karoo: "M3 37q9-16 18-4l8-12 16 7v10H3Zm9-19h24v-8H12Z",
-    zambezi: "M9 2h10v14q0 14 18 15v8Q11 38 9 19Zm15 0h11v12q0 6 8 9v7q-19-4-19-16Z",
-    datePalm: "M20 47V19L5 25l-3-7 15-4L7 8l4-5 13 8 13-8 4 5-10 6 15 4-3 7-15-6v28Z",
-    cedar: "m24 3 10 12-5 1 11 12-10 1 13 10H28v7h-8v-7H5l13-10-10-1 11-12-5-1Z",
-    waterGate: "M5 39V20L24 4l19 16v19h-9V24L24 16l-10 8v15Zm12-3h14v7H17Z",
-    tulpar: "M5 34V16l8-7 6 7 18 2 4-6 6 2-4 14-11 4v9h-6l-2-9H15l-3 10H6l4-12Z",
-    yurt: "M4 39V25Q7 12 24 7q17 5 20 18v14H30V25H18v14Z",
-    pamir: "M1 37 18 9l6 10 8-8 15 26h-9l-7-13-9 9-6-12-8 16Z",
-    steppeWind: "M2 13h25l8-7 7 4-12 10H2Zm0 13h33l8-7 5 5-10 9H2Zm6 12h26v7H8Z",
-    lotus: "M24 41Q4 41 3 24q9-1 16 5-5-10 5-22 10 12 5 22 7-6 16-5-1 17-21 17Z",
-    himalaya: "M2 40 17 20l6 4L33 4l14 36h-9l-6-17-5 10-8-1-5 8Z",
-    mango: "M7 38Q2 25 12 15q5-6 15-5L39 4l5 5-9 6Q37 37 17 44c-5 1-8-3-10-6Z",
-    delta: "M21 3h6v16l16 22-6 4-10-16v16h-6V29L10 45l-6-4 17-22Z",
-    riverSeal: "M8 7h32v7H15v20h19V22H19v-6h22v26H8Z",
-    ginkgo: "M22 45V31Q1 29 2 15L13 7l11 8 11-8 11 8q1 14-20 16v14Z",
-    hornbill: "M4 15q16-3 22 7l4-12 9-2 9 8-9 6-5 12-14 5-7-4 8-5Q8 29 4 15Z",
-    mekong: "M6 4h7q24 5 14 17-7 9 9 11l8 2-2 9-13-3Q12 36 19 22 24 13 6 12Z",
-    monsoon: "M5 23q9-9 15 0 6-8 12 0 9-7 14 0v7H5Zm5 12h6l-3 10H7Zm13 0h6l-3 10h-6Zm13 0h6l-3 10h-6ZM9 17l9-10 10 6 4-3 9 7Z",
-    fern: "M6 41 35 6l5 4L11 45Zm9-11-6-1-4-8 8 2Zm8-10-3-10 3-6 5 9Zm-2 11 10-3 7 4-10 5ZM31 20l9-3 8 4-9 5Z",
-    emu: "M3 20q7-11 18-2l12 5-1-15 7-5 8 5-8 5 1 17-10 6-2 9h-5l1-11-7-1-6 12H6l4-15Z",
-    southernSky: "m24 2 3 8 8 2-8 2-3 8-3-8-8-2 8-2Zm0 25 3 6 7 2-7 2-3 8-3-8-7-2 7-2ZM7 18l2 4 5 1-5 2-2 5-2-5-5-2 5-1Zm33-2 2 5 6 1-6 2-2 6-2-6-5-2 5-1Z",
-    reef: "M5 39h16v-9L9 24l-3-8h5l4 6 6 2V5h6v19l6-7V9h6v13L27 34v5h17v6H5Z",
-    outrigger: "M2 32h43l-6 9H10Zm20-28v25H8Zm4 5 14 20H26Z",
-    tapa: "M4 4h40v40H4Zm20 5-15 15 15 15 15-15Zm0 7 8 8-8 8-8-8Z",
-    oceanBird: "M1 17q12-6 23 7 11-13 23-7l-17 14-6 8-6-8Z",
-    eightPoint: "M24 1 30 9l11-2-2 11 8 6-8 6 2 11-11-2-6 8-6-8-11 2 2-11-8-6 8-6L7 7l11 2Zm0 10-6 7-7 6 7 6 6 7 6-7 7-6-7-6Z",
-    interlace: "M4 9h17l3-6 3 6h17v15l-6 4 6 5v6H28l-4 6-4-6H4v-6l6-5-6-4Zm7 6v6l13 10 13-10v-6h-7l-6 8-6-8Zm4 21h18l-9-6Z",
-    linkedDiamond: "m14 9 12 12-4 4-8-8-8 8 8 8 7-7 4 4-11 11L0 25Zm20 0 14 16-14 16-12-12 4-4 8 8 8-8-8-8-7 7-4-4Z",
-    diadem: "M3 10 15 23l9-15 9 15 12-13-5 25H8Zm6 30h30v5H9Z",
-    nordicCross: "M18 3h12v15h15v12H30v15H18V30H3V18h15Z",
-  };
-  const CIRCLES = {
-    radiance: [12, 20, 10], compass: [4, 22, 9], rosette: [8, 20, 11], risingStar: [5, 22, 8],
-    federalSun: [5, 19, 12], ring: [6, 18, 4], dharma: [8, 18, 13], equipment: [8, 22, 16],
-  };
-
-  function render(rec) {
-    if (rec.v !== VERSION) return renderLegacy(rec);
-    const [dark, light, accent] = rec.cols;
-    const v = rec.variant;
-    const rect = (x, y, w, h, fill) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}"/>`;
-    const path = (d, fill) => `<path d="${d}" fill="${fill}" fill-rule="evenodd"/>`;
-    const circle = (x, y, r, fill) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}"/>`;
-    let x = 45, y = 30, size = 25, ink = light;
-    let body = rect(0, 0, 90, 60, dark);
-    const k = v * 1.3;
-    switch (rec.comp) {
-      case "horizontal":
-        body += rect(0, 0, 90, 12 + k, accent) + rect(0, 49 - k, 90, 11 + k, light); break;
-      case "vertical":
-        body += rect(0, 0, 23 + k, 60, accent) + rect(66 + k / 2, 0, 24, 60, light); x += k / 3; break;
-      case "pale":
-        body += rect(0, 0, 14 + k, 60, light) + rect(69, 0, 21, 60, accent); x = 46 + k / 3; break;
-      case "diagonal":
-        body += path(v % 2 ? "M0 60V51L90 9V60Z" : "M0 60V44L90 2V60Z", accent);
-        body += path(v % 2 ? "M0 48L90 6V1L0 43Z" : "M0 43L90 1V0H80L0 37Z", light); x = 60 + k; y = 43; size = 22; ink = dark; break;
-      case "chevron":
-        body += path(`M0 0L${27+k} 30 0 60Z`, light) + path(`M0 6L${20+k} 30 0 54Z`, accent);
-        x = 58 + k / 3; break;
-      case "doubleChevron":
-        body += path(`M0 0H${22+k}L${41+k} 21 90 5V14L${43+k} 28 0 8ZM0 60H${22+k}L${41+k} 39 90 55V46L${43+k} 32 0 52Z`, accent);
-        x = 64 + k / 4; size = 21; break;
-      case "disk":
-        x = 36 + k; body += circle(x, y, 17 + k / 5, light) + circle(x, y, 15 + k / 6, accent); ink = dark; break;
-      case "split":
-        body += rect(0, 0, 29 + k, 60, accent) + rect(29 + k, 0, 4.5, 60, light); x = 60 + k / 3; break;
-      case "diamond":
-        body += path(`M45 ${3+k/2}L${86-k/3} 30 45 ${57-k/2} ${4+k/3} 30Z`, light);
-        body += path(`M45 9L${76-k/2} 30 45 51 ${14+k/2} 30Z`, accent); ink = dark; size = 22; break;
-      case "quarter":
-        body += rect(0, 0, 35 + k, 29, accent) + rect(35 + k, 29, 55 - k, 31, light);
-        x = 64 + k / 5; y = 14.5; size = 20; break;
-      case "saltire":
-        body += path("M0 0H7L45 23 83 0H90V7L54 30 90 53V60H83L45 37 7 60H0V53L36 30 0 7Z", accent);
-        body += circle(45, 30, 16 + k / 8, dark); break;
-      case "border":
-        body += path(`M0 0H90V60H0ZM${5+k/4} ${5+k/4}V${55-k/4}H${85-k/4}V${5+k/4}Z`, accent);
-        body += rect(13, 12 + k / 4, 64, 2, light) + rect(13, 46 - k / 4, 64, 2, light); break;
-      case "octagon":
-        body += path(`M${24+k/3} 6H${66-k/3}L80 20V40L${66-k/3} 54H${24+k/3}L10 40V20ZM26 11 15 22V38L26 49H64L75 38V22L64 11Z`, accent);
-        size = 30; break;
-      case "stepped":
-        body += path(`M0 45H${18+k}V39H${42+k}V46H65V39H90V60H0Z`, accent);
-        body += path(`M0 47H${20+k}V41H${40+k}V48H67V41H90V44H70V51H${37+k}V44H${23+k}V50H0Z`, light);
-        y = 23; size = 26; break;
-      case "triskelion":
-        body += path(`M0 0H${49+k}L33 22H0ZM90 60H${41-k}L57 38H90ZM81 0H90V31L66 21Z`, accent);
-        break;
-      case "adinkraField":
-        body += path(`M0 0H${18+k}L${10+k} 30 ${18+k} 60H0ZM90 0H${72-k}L${80-k} 30 ${72-k} 60H90Z`, accent);
-        body += path("m17 23 7 7-7 7-7-7Zm56 0 7 7-7 7-7-7Z", light); break;
-      case "radial":
-        body += path(`M0 0H${19+k}L42 22 68 0H90L53 26 90 49V60H78L48 37 18 60H0V52L36 31 0 10Z`, accent);
-        body += circle(45, 30, 15, dark); break;
-      case "nordic":
-        body += rect(24 + k / 3, 0, 12, 60, light) + rect(0, 24, 90, 12, light);
-        body += rect(27 + k / 3, 0, 6, 60, accent) + rect(0, 27, 90, 6, accent);
-        if (rec.motif !== "nordicCross") { x = 63; y = 15; size = 18; } else size = 0;
-        break;
-      case "royalQuarter":
-        body += rect(0, 46, 90, 7, "#ab3443") + rect(0, 45, 90, 2, light);
-        if (flagSrcOf("GBR")) body += `<image href="${flagSrcOf("GBR")}" x="0" y="0" width="40" height="20"/>`;
-        x = 65; y = 26; size = 30; break;
-    }
-    if (size) {
-      // Sceglie l'inchiostro del centro in base al fondo effettivo, soprattutto sui colori dei cofondatori.
-      if (ink === dark && Math.abs(lum(dark) - lum(accent)) < 0.27) ink = light;
-      body += `<svg x="${x-size/2}" y="${y-size/2}" width="${size}" height="${size}" viewBox="0 0 48 48">${drawMotif(rec.motif, ink)}</svg>`;
-    }
-    return "data:image/svg+xml;utf8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="900" height="600" viewBox="0 0 90 60">${body}</svg>`);
-  }
-
-  function drawMotif(motif, ink) {
-    const shape = (d) => `<path d="${d}" fill="${ink}" fill-rule="evenodd"/>`;
-    if (SYMBOLS[motif]) return shape(SYMBOLS[motif]);
-    if (motif === "crescent") return shape("M35 6a20 20 0 1 0 5 27 17 17 0 0 1-5-27Zm5 6 2 5 5 1-4 4 1 5-4-3-5 3 1-5-4-4 6-1Z");
-    if (motif === "beacon") return shape("M18 46h12V19H18ZM5 6l11 9h16l11-9v5l-10 9v4H15v-4L5 11Z");
-    if (motif === "britishLions") {
-      const charge = window.ARMORIA_CHARGES?.lionPassant;
-      const bb = window.ARMORIA_BBOX?.lionPassant;
-      if (!charge || !bb) return shape(SYMBOLS.diadem);
-      return [1, 17, 33].map((y) => `<svg x="2" y="${y}" width="44" height="14" viewBox="${bb.join(" ")}"><g stroke="${ink}" fill="${ink}">${charge.replace(' id="@"', "")}</g></svg>`).join("");
-    }
-    const [n, outer, inner] = CIRCLES[motif];
-    if (motif === "ring") return Array.from({length:n}, (_, i) => {
-      const angle = i * Math.PI * 2 / n;
-      return `<circle cx="${f1(24+outer*Math.cos(angle))}" cy="${f1(24+outer*Math.sin(angle))}" r="${inner}" fill="${ink}"/>`;
-    }).join("");
-    const angle = (i) => i * Math.PI / n - Math.PI / 2;
-    const d = Array.from({length:n*2}, (_, i) => {
-      const r = i % 2 ? inner : outer, a = angle(i);
-      return (i ? "L" : "M") + f1(24 + r * Math.cos(a)) + " " + f1(24 + r * Math.sin(a));
-    }).join("") + "Z";
-    const center = motif === "dharma" ? `<circle cx="24" cy="24" r="19" stroke="${ink}" stroke-width="4" fill="none"/>` : "";
-    return shape(d) + center;
-  }
-
-  GD.flagComp = { recipe, render, legacyRecipe, typeOf, version: VERSION };
+  GD.flagComp = { recipe, render, typeOf };
 })();
