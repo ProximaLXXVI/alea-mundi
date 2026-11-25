@@ -159,6 +159,9 @@ button { font-family: var(--sans); }
 .agcerca:focus { outline: none; border-color: var(--brass); }
 .aglist { max-height: min(46vh, 420px); overflow-y: auto; display: grid; gap: 6px; padding-right: 2px; overscroll-behavior: contain; }
 .agrow { display: grid; grid-template-columns: 40px 1fr 40px; align-items: center; gap: 12px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 12px; background: rgba(255, 255, 255, 0.03); color: var(--text); cursor: pointer; text-align: center; }
+.agrow.agfronte { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; text-align: left; }
+.agrow.agfronte[hidden] { display: none; }
+.agrow.agfronte b { white-space: normal; }
 .agrow .flag { width: 36px; height: 24px; justify-self: start; }
 .agrow .agt { display: flex; flex-direction: column; align-items: center; min-width: 0; }
 .agrow b { font: 600 15px var(--sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }

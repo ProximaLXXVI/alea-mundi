@@ -128,6 +128,7 @@
   function chiudi() { if (box) box.classList.add("hidden"); bA.focus(); }
   function apriAgisci() {
     if (window.GD_SITO && window.GD_SITO.libera()) { apri(true); window.GD_SITO.openPane("spect"); titolo(); return; }
+    if (window.GD_SITO?.liveQuindici?.()) return apriMenuLive();
     if (!box) crea();
     passo1(); box.classList.remove("hidden");
     if (U()) U().load().then(() => { if (box && !box.classList.contains("hidden") && corpo.dataset.passo === "1") passo1(); });
@@ -144,6 +145,135 @@
       corpo.replaceChildren(el("h2", null, L("Interventi temporaneamente sospesi", "Interventions temporarily paused")), retry);
     } else u?.richiedi(apriAgisci);
   };
+  const azioniLive = [
+    ["sostegno", L("Sostieni", "Support"), L("Aumenta il punteggio di una potenza prima delle puntate.", "Boost one side's score before betting opens.")],
+    ["incidente", L("Incidente di confine", "Border incident"), L("Aumenta la probabilità che due potenze si affrontino.", "Make a battle between two powers more likely.")],
+    ["negoziati", L("Negoziati", "Negotiations"), L("Riduce la probabilità che due potenze si affrontino.", "Make a battle between two powers less likely.")],
+  ];
+  const oraLive = (at) => new Date(at).toLocaleTimeString(EN ? "en-GB" : "it-IT", { hour: "2-digit", minute: "2-digit" });
+  const percentoFronte = (f) => (f * 100).toLocaleString(EN ? "en-GB" : "it-IT", { maximumFractionDigits: 3 }) + "%";
+
+  function pulsantiLive(ctx, destinazione) {
+    const griglia = el("div", "aggrid");
+    for (const [tipo, nome, descrizione] of azioniLive) {
+      const b = el("button", "agcard");
+      b.type = "button"; b.dataset.azione = tipo;
+      b.append(el("b", null, nome), el("small", null, descrizione));
+      b.onclick = () => {
+        if (destinazione) window.GD_SITO?.closeScheda?.();
+        apriAzioneLive(tipo, nome, ctx);
+      };
+      griglia.append(b);
+    }
+    return griglia;
+  }
+  function apriMenuLive(ctx) {
+    if (!box) crea();
+    corpo.dataset.passo = "live";
+    const h = el("div", "aghead");
+    h.append(el("h2", null, ctx?.o != null ? G.name(ctx.o) : L("Agisci", "Act")), moneta(punti()));
+    corpo.replaceChildren(h, pulsantiLive(ctx));
+    box.classList.remove("hidden");
+    corpo.querySelector("button")?.focus();
+  }
+  async function apriAzioneLive(tipo, nome, ctx) {
+    if (!box) crea();
+    corpo.dataset.passo = "live-azione";
+    const indietro = el("button", "agback", "‹"), h = el("div", "aghead"), contenuto = el("div");
+    indietro.type = "button"; indietro.setAttribute("aria-label", L("Indietro", "Back"));
+    indietro.onclick = () => apriMenuLive(ctx);
+    h.append(indietro, el("h2", null, nome));
+    contenuto.setAttribute("aria-busy", "true");
+    corpo.replaceChildren(h, contenuto);
+    box.classList.remove("hidden");
+    indietro.focus();
+    const visibile = () => contenuto.isConnected && !box.classList.contains("hidden");
+    const sito = window.GD_SITO, u = U();
+    const info = (testo) => el("p", "agsub", testo);
+    if (tipo === "sostegno") {
+      const prima = sito.azioniLive?.();
+      const r = await prima?.aggiorna() || prima?.r;
+      if (!visibile()) return;
+      contenuto.removeAttribute("aria-busy");
+      const p = r?.prossimo;
+      if (!p) { contenuto.append(info(L("Nessuno scontro annunciato.", "No battle announced."))); return; }
+      const f = p.fronte, mio = r.mieiAiuti?.find((x) => x.k === p.k);
+      contenuto.append(info(`${f.na} · ${f.nd}`));
+      if (!p.sostegniAperti || p.apre <= sito.azioniLive().ora) {
+        contenuto.append(info(L("I sostegni per questo scontro sono chiusi.", "Support for this battle is closed.")));
+        return;
+      }
+      contenuto.append(info(L(`+${p.bonus}% al punteggio · ${p.costo} monete · fino alle ${oraLive(p.apre)}`,
+        `+${p.bonus}% to the score · ${p.costo} coins · until ${oraLive(p.apre)}`)));
+      const scelte = el("div", "lampo-azioni");
+      for (const [lato, potenza] of [["a", f.na], ["d", f.nd]]) {
+        const pieno = (p.conta[lato] || 0) >= p.max;
+        const stato = mio?.lato === lato ? L(" · sostenuto", " · backed") : pieno ? L(" · al completo", " · full") : "";
+        const b = el("button", "agmb", potenza + stato);
+        b.type = "button"; b.disabled = !!mio || pieno;
+        b.onclick = () => sito.azioniLive().sostieni(p, r.turno, lato).then(() => {
+          if (visibile()) apriAzioneLive(tipo, nome, ctx);
+        });
+        scelte.append(b);
+      }
+      contenuto.append(scelte);
+      return;
+    }
+    const v = await u?.api("diretta/fronti" + (ctx?.o == null ? "" : "?o=" + encodeURIComponent(ctx.o)));
+    if (!visibile()) return;
+    contenuto.removeAttribute("aria-busy");
+    if (!v?.fronti?.length) { contenuto.append(info(L("Nessun fronte disponibile per il sorteggio successivo.", "No eligible front for the following draw."))); return; }
+    contenuto.append(info(L(`Sorteggio delle ${oraLive(v.at)} · ${v.costo} monete · stima sui confini attuali.`,
+      `Draw at ${oraLive(v.at)} · ${v.costo} coins · estimate based on current borders.`)));
+    const cerca = el("input", "agcerca");
+    cerca.type = "search"; cerca.placeholder = L("Cerca una potenza", "Find a power");
+    cerca.setAttribute("aria-label", cerca.placeholder);
+    const lista = el("div", "aglist"), msg = el("p", "agmsg");
+    msg.setAttribute("role", "status");
+    const conferma = async (f, testo) => {
+      if (!u?.pronto()) { u?.richiedi(() => conferma(f, testo)); return; }
+      if ((u.io?.punti || 0) < v.costo) { msg.textContent = L("Monete insufficienti.", "Not enough coins."); return; }
+      const ok = await u.conferma(nome, L(`${testo}. Se il fronte sparisce, recuperi le monete.`, `${testo}. If the front disappears, your coins are refunded.`),
+        L(`Conferma · ${v.costo} monete`, `Confirm · ${v.costo} coins`));
+      if (!ok || !visibile()) return;
+      lista.inert = true;
+      const r = await u.api("diretta/fronti", { id: u.id, tipo, fronte: f.chiave, k: v.k, turno: v.turno, versione: v.versione, prima: f.attuale, dopo: f[tipo] });
+      if (!visibile()) return;
+      if (r?.ok) {
+        await u.load();
+        if (!visibile()) return;
+        const stati = {
+          attesa: L("Azione confermata.", "Action confirmed."),
+          applicato: L("Effetto applicato al sorteggio.", "Effect applied to the draw."),
+          rimborsato: L("Monete rimborsate.", "Coins refunded."),
+        };
+        contenuto.replaceChildren(info(stati[r.stato] || stati.attesa));
+      } else if (["aggiornato", "aggiornato_o_saldo", "scaduto", "limite"].includes(r?.errore)) {
+        await u.load();
+        u.toast(L("La selezione è cambiata. Controlla le probabilità e il saldo.", "The selection changed. Check the probabilities and your balance."));
+        if (visibile()) apriAzioneLive(tipo, nome, ctx);
+      } else {
+        lista.inert = false;
+        msg.textContent = r?.errore === "duplicato" ? L("Hai già scelto un’azione per questo sorteggio.", "You already chose an action for this draw.")
+          : L("Azione non disponibile. Riprova.", "Action unavailable. Try again.");
+      }
+    };
+    for (const f of [...v.fronti].sort((a, b) => b.attuale - a.attuale)) {
+      const nomi = `${f.na} · ${f.nd}`;
+      const odds = `${percentoFronte(f.attuale)} → ${percentoFronte(f[tipo])}`;
+      const b = el("button", "agrow agfronte");
+      b.type = "button"; b.dataset.nomi = nomi.toLocaleLowerCase(); b.disabled = f.n >= v.max;
+      b.append(el("b", null, nomi), el("small", null, b.disabled ? L("Limite raggiunto", "Limit reached") : odds));
+      b.onclick = () => conferma(f, `${nomi} · ${odds}`);
+      lista.append(b);
+    }
+    cerca.oninput = () => {
+      const q = cerca.value.trim().toLocaleLowerCase();
+      for (const b of lista.children) b.hidden = !b.dataset.nomi.includes(q);
+    };
+    contenuto.append(cerca, lista, msg);
+  }
+
   const costo = (k) => (ATT(k) ? INTV.ATTACCHI[k].costo : INTV.TIPI[k].costo);
   const prossimoAggiornamento = () => window.GD_ADESSO?.prossimoAggiornamento?.() ?? L("al prossimo aggiornamento del mondo", "at the next world update");
   const azioneRapida = (k) => ["missile", "nucleare", "scudo"].includes(k) && window.GD_ADESSO?.lanciRapidi?.();
@@ -614,6 +744,11 @@
 
   function apriContesto(ctx, azioneId, destinazione) {
     if (!ctx?.stato || ctx.o == null || window.GD_SITO?.libera?.()) return false;
+    if (window.GD_SITO?.liveQuindici?.()) {
+      if (destinazione) destinazione.replaceChildren(pulsantiLive(ctx, destinazione));
+      else apriMenuLive(ctx);
+      return true;
+    }
     const disponibili = [...azioniMappa.values()].filter((x) => x.quando(ctx));
     if (!disponibili.length) return false;
     const diretta = azioneId && disponibili.find((a) => a.id === azioneId);

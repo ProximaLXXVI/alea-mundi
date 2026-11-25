@@ -359,7 +359,7 @@ ok(soloStatus === 200 && solo.chiude === null && solo.partita.pl[1].bot && solis
   ripresaSolo.turno === 2 && saldoStanze(C) === 100 + solista.ultimo.premio, "Singleplayer contro bot, turno immediato e ripresa con saldo condiviso");
 
 const slotMercato = (Math.floor(DIR.slotDi(oraReale()) / DIR.PASSO_LIVE) + 2) * DIR.PASSO_LIVE;
-let oraMercato = DIR.inizio(slotMercato - 1) + 500;
+let oraMercato = DIR.inizio(slotMercato - DIR.PASSO_LIVE + 1) + 500;
 Date.now = () => oraMercato;
 try {
   const potenze = (forza) => Object.fromEntries(["FRA", "DEU"].map((o) => [o, { n: o, f: o, ma: forza, md: 1, stab: 80 }]));
@@ -367,14 +367,23 @@ try {
   U = { ...U, id: "S03E001", stagione: 3, at: new Date(oraMercato).toISOString(),
     mappa: { FRA: "FRA", DEU: "DEU" }, diretta: quadroLive(1), stagioneFinita: false };
   sql.exec("DELETE FROM diretta; UPDATE giocatori SET punti = 100");
+  const [, prima] = await api("diretta?id=" + E);
+  const p = prima.prossimo;
+  const aiuta = (id = E) => api("diretta/sostegno-classico", { id, k: p.k, turno: prima.turno, fronte: p.chiave, lato: "a" });
+  const punta = (id, lato, data = p.id, posta = 20) => api("diretta/punta", { id, mercato: data, lato, posta });
+  ok(!prima.mercato && p.sostegniAperti && p.apre === p.at - 10 * 60e3 && (await punta(C, "a"))[0] === 409,
+    "primi cinque minuti riservati ai sostegni");
+  const sostegni = await Promise.all([aiuta(), aiuta()]);
+  ok(sostegni.every(([st]) => st === 200) && saldoStanze(E) === 80, "sostegno concorrente addebitato una sola volta");
+  oraMercato = p.apre;
   const [, live] = await api("diretta?id=" + A);
   const m = live.mercato;
+  ok(!live.prossimo.sostegniAperti && (await aiuta(C))[0] === 409 && saldoStanze(C) === 100, "sostegno chiuso all’apertura delle puntate");
+  ok(m.quadro.sa === 1 && m.quadro.sd === 0 && m.stime.prob.a > m.stime.prob.d, "le quote includono il sostegno confermato");
   const probabilita = m.stime.prob;
   ok(live.quindici && live.ritmo === 900000 && m.aperto && m.quadro.k === slotMercato &&
     Math.abs(probabilita.a + probabilita.d + probabilita.pari - 1) < 0.001 && !JSON.stringify(live).includes("seme"),
     "Live a 15 minuti: probabilità pubbliche e nessun seme o dado futuro");
-  const punta = (id, lato, data = m.id, posta = 20) => api("diretta/punta", { id, mercato: data, lato, posta });
-  ok((await api("diretta/sostegno-classico", { id: A }))[0] === 410, "sostegno sospeso nel Live con quote");
   const stesse = await Promise.all([punta(A, "a"), punta(A, "a")]);
   ok(stesse.every(([s, x]) => s === 200 && x.quota === m.stime.quote.a) && saldoStanze(A) === 80, "puntata Live ripetuta senza doppio addebito");
   ok((await punta(A, "d"))[0] === 409, "una puntata per profilo e scontro");
@@ -383,7 +392,10 @@ try {
   await Promise.all([api("diretta/turno"), api("diretta/turno")]);
   const [, aEsito] = await api("diretta?id=" + A);
   const [, bEsito] = await api("diretta?id=" + Bb);
-  const vince = aEsito.scontri.find((x) => x.k === slotMercato).tiro.vince;
+  const tiro = aEsito.scontri.find((x) => x.k === slotMercato).tiro;
+  ok(tiro.sostegno.a.n === 1 && tiro.sostegno.d.n === 0 &&
+    tiro.ta === +(tiro.pa * m.quadro.ma * 1.05).toFixed(2), "i sostegni fissati nelle quote sono quelli usati nel verdetto");
+  const vince = tiro.vince;
   const atteso = (lato) => vince == null ? 20 : vince === lato ? Math.floor(20 * Math.round(m.stime.quote[lato] * 100) / 100) : 0;
   ok(aEsito.ultimaPuntata.incasso === atteso("a") && bEsito.ultimaPuntata.incasso === atteso("d") &&
     saldoStanze(A) === 80 + atteso("a") && saldoStanze(Bb) === 80 + atteso("d"), "liquidazione atomica di vincita, perdita o pareggio sul saldo condiviso");
@@ -408,6 +420,70 @@ try {
   const [, restituita] = await api("diretta?id=" + D);
   ok(saldoStanze(D) === 100 && restituita.ultimaPuntata.stato === "rimborsata" &&
     restituita.ultimaPuntata.incasso === 20, "quadro diverso al verdetto: rimborso integrale");
+} finally {
+  Date.now = oraReale;
+}
+
+const slotPressione = slotMercato + DIR.PASSO_LIVE * 4;
+let oraPressione = DIR.inizio(slotPressione - DIR.PASSO_LIVE + 1) + 500;
+Date.now = () => oraPressione;
+try {
+  const paesi = ["FRA", "DEU", "ITA", "ESP", "GBR", "PRT"];
+  const mappa = Object.fromEntries(paesi.map((o) => [o, o]));
+  const adj = Object.fromEntries(paesi.map((o) => [o, paesi.filter((x) => x !== o)]));
+  const potenze = Object.fromEntries(paesi.map((o) => [o, { n: o, f: o, ma: 1, md: 1, stab: 80 }]));
+  U = { ...U, id: "S04E001", stagione: 4, at: new Date(oraPressione).toISOString(), mappa,
+    diretta: { adj, classica: { passo: DIR.PASSO_LIVE, stagione: "S04", potenze, patti: [] } } };
+  sql.exec("DELETE FROM diretta; UPDATE giocatori SET punti = 100");
+  const [, live] = await api("diretta?id=" + A);
+  const [, v] = await api("diretta/fronti");
+  const { sa, sd, ...quadroPrecedente } = live.prossimo;
+  const quotePrecedenti = { quote: { a: 2, d: 2 } };
+  sql.prepare("INSERT INTO live_mercati (id, k, chiude, quadro, quota_a, quota_d) VALUES (?, ?, ?, ?, 200, 200)")
+    .run(quadroPrecedente.id, quadroPrecedente.k, quadroPrecedente.at, JSON.stringify({ quadro: quadroPrecedente, stime: quotePrecedenti }));
+  const [, legacy] = await api("diretta?id=" + D);
+  const [statoAiutoLegacy] = await api("diretta/sostegno-classico", { id: D, k: quadroPrecedente.k,
+    turno: U.id, fronte: quadroPrecedente.chiave, lato: "a" });
+  ok(legacy.mercato.aperto && !legacy.prossimo.sostegniAperti && legacy.mercato.stime.quote.a === 2 &&
+    statoAiutoLegacy === 409 && saldoStanze(D) === 100, "una quota già aperta prima dell’aggiornamento resta fissata e chiude i sostegni");
+  const { a, d } = live.prossimo.fronte;
+  const candidati = v.fronti.filter((f) => ![a, d].includes(f.a) && ![a, d].includes(f.d));
+  const [incidente, negoziati] = candidati;
+  const azione = (id, tipo, vista, f) => api("diretta/fronti", { id, tipo, k: vista.k, turno: vista.turno,
+    versione: vista.versione, fronte: f.chiave, prima: f.attuale, dopo: f[tipo] });
+  ok(v.k === live.prossimo.k + DIR.PASSO_LIVE && v.scade === live.prossimo.at && incidente.incidente > incidente.attuale &&
+    negoziati.negoziati < negoziati.attuale && Math.abs(v.fronti.reduce((n, f) => n + f.attuale, 0) - 1) < 1e-9,
+    "le pressioni mostrano probabilità e orario del sorteggio seguente prima dell’addebito");
+  const tentativi = await Promise.all([azione(A, "incidente", v, incidente), azione(A, "incidente", v, incidente)]);
+  ok(tentativi.every(([st]) => st === 200) && saldoStanze(A) === 80, "incidente concorrente addebitato una sola volta");
+  ok((await azione(C, "negoziati", v, negoziati))[0] === 409 && saldoStanze(C) === 100, "stima obsoleta respinta senza addebito");
+  const [, v2] = await api("diretta/fronti");
+  const f2 = v2.fronti.find((f) => f.chiave === negoziati.chiave);
+  const i2 = v2.fronti.find((f) => f.chiave === incidente.chiave);
+  ok(Math.abs(i2.attuale - incidente.incidente) < 1e-12 && (await azione(C, "negoziati", v2, f2))[0] === 200 && saldoStanze(C) === 80,
+    "il peso aggiornato corrisponde all’anteprima, negoziati accettati con la nuova stima");
+  const avanza = async () => {
+    await api("diretta/turno");
+    await api("diretta/turno");
+  };
+  oraPressione = live.prossimo.at + 500;
+  await avanza();
+  const [, controllo] = await api("diretta?id=" + A);
+  ok(controllo.scontri.find((x) => x.k === live.prossimo.k)?.f.k === live.prossimo.fronte.k &&
+    controllo.miePressioni[0].stato === "attesa", "le pressioni lasciano invariata la battaglia già annunciata");
+  // Un patto blocca il fronte dei negoziati prima del sorteggio finanziato.
+  U.diretta.classica.patti = [f2.chiave];
+  const [, conPatto] = await api("diretta?id=" + A);
+  const prevista = conPatto.prossimo;
+  oraPressione = v.at + 500;
+  await avanza();
+  const [, dopo] = await api("diretta?id=" + A);
+  const [, rimborso] = await api("diretta?id=" + C);
+  ok(dopo.scontri.find((x) => x.k === prevista.k)?.f.k === prevista.fronte.k &&
+    dopo.miePressioni[0].stato === "applicato" && saldoStanze(A) === 80,
+    "la stessa scelta ponderata compare in anteprima e al verdetto");
+  ok(rimborso.miePressioni[0].stato === "rimborsato" && saldoStanze(C) === 100,
+    "fronte dei negoziati bloccato prima del sorteggio, rimborso una sola volta");
 } finally {
   Date.now = oraReale;
 }

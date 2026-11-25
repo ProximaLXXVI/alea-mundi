@@ -1082,6 +1082,7 @@
     setInterval(() => { registraAzioniDiretta(); corsaAggiorna(); }, 5000); setTimeout(() => { registraAzioniDiretta(); corsaAggiorna(); }, 1500);
     window.GD_SITO.lampo = () => ({ giocato: LP.giocato, dati: LP.dati, busy: LP.busy }); // per le prove (build/test-diretta.js)
     window.GD_SITO.liveQuindici = () => ultimo?.diretta?.cadenza === 900000 || LP.dati?.quindici === true;
+    window.GD_SITO.azioniLive = () => ({ r: LP.dati, ora: oraS(), sostieni: sostieniProssimaBattaglia, aggiorna: lampoCarica });
   }
   // un momento senza animazione: cambia il mondo e lascia la riga nel registro
   function inSilenzio(m) {
@@ -1213,6 +1214,14 @@
       LP.ultimoRimborso = Math.max(...rimborsi.map((x) => x.k));
       const totale = rimborsi.reduce((n, x) => n + x.costo, 0);
       U?.toast(L(`Sostegno rimborsato. +${totale} punti.`, `Support refunded. +${totale} points.`));
+      U?.load();
+    }
+    const pressione = r.miePressioni?.find((x) => x.stato !== "attesa" && x.n > (LP.ultimaPressioneVista || 0));
+    if (pressione && r.ora - pressione.k * r.slot < r.ritmo) {
+      LP.ultimaPressioneVista = pressione.n;
+      const nome = pressione.passo > 0 ? L("Incidente di confine", "Border incident") : L("Negoziati", "Negotiations");
+      U?.toast(pressione.stato === "applicato" ? nome + L(" · effetto applicato al sorteggio.", " · applied to the draw.")
+        : nome + L(` · rimborsato. +${pressione.costo} monete.`, ` · refunded. +${pressione.costo} coins.`));
       U?.load();
     }
     return r;
@@ -1363,8 +1372,8 @@
   let prossimaBattaglia, aiutoInInvio = false;
   function renderProssimaBattaglia() {
     const r = LP.dati, p = r?.prossimo;
-    const resta = p ? Math.ceil((p.at - oraS()) / 1000) : 0;
-    const visibile = !!(r?.classica && r.turno === ep?.id && resta > 0 && !libera && !assenza && !document.hidden && guardando());
+    const resta = p ? Math.ceil(((r.quindici ? p.apre : p.at) - oraS()) / 1000) : 0;
+    const visibile = !!(r?.classica && (!r.quindici || p?.sostegniAperti) && r.turno === ep?.id && resta > 0 && !libera && !assenza && !document.hidden && guardando());
     if (!prossimaBattaglia && !visibile) return;
     if (!prossimaBattaglia) {
       prossimaBattaglia = el("details", "prossima-battaglia");
@@ -1402,13 +1411,17 @@
   async function sostieniProssimaBattaglia(p, turno, lato) {
     const U = window.AM_UTENTE;
     if (!U || aiutoInInvio) return;
+    if (p.apre && (!p.sostegniAperti || p.apre <= oraS())) {
+      U.toast(L("Sostegni chiusi. Le quote sono fissate.", "Support closed. Odds are locked.")); return;
+    }
     if (p.at <= oraS()) { U.toast(L("La battaglia è già iniziata.", "The battle has already started.")); return; }
     if (!U.pronto()) { U.richiedi(() => sostieniProssimaBattaglia(p, turno, lato)); return; }
     const nome = cap(lato === "a" ? p.fronte.na : p.fronte.nd);
+    const unita = p.apre ? L("monete", "coins") : L("punti", "points");
     const ok = await U.conferma(L(`Sostieni ${nome}`, `Back ${nome}`),
-      L(`Aggiungi il ${p.bonus}% al punteggio di ${nome} in questa battaglia. Se cambia il fronte, recuperi i ${p.costo} punti.`,
-        `Add ${p.bonus}% to ${nome}’s score in this battle. If the front changes, your ${p.costo} points are refunded.`),
-      L(`Conferma · ${p.costo} punti`, `Confirm · ${p.costo} points`));
+      L(`Aggiungi il ${p.bonus}% al punteggio di ${nome} in questa battaglia. Se cambia il fronte, recuperi ${p.costo} ${unita}.`,
+        `Add ${p.bonus}% to ${nome}’s score in this battle. If the front changes, your ${p.costo} ${unita} are refunded.`),
+      L(`Conferma · ${p.costo} ${unita}`, `Confirm · ${p.costo} ${unita}`));
     if (!ok || aiutoInInvio) return;
     aiutoInInvio = true;
     renderProssimaBattaglia();
@@ -1423,6 +1436,7 @@
           : L("Sostegno non disponibile. Controlla i punti o scegli un altro lato.", "Support unavailable. Check your points or choose the other side."));
       }
       await lampoCarica();
+      return !!j?.ok;
     } finally {
       aiutoInInvio = false;
       renderProssimaBattaglia();
@@ -1442,7 +1456,7 @@
     const visibile = !!(r?.quindici && r.turno === ep?.id && m && !libera && !assenza && !document.hidden && guardando());
     if (!pannelloMercato && !visibile) return;
     if (!pannelloMercato) {
-      pannelloMercato = el("details", "prossima-battaglia");
+      pannelloMercato = el("details", "prossima-battaglia mercato-live");
       pannelloMercato.append(el("summary"), el("div", "prossima-scelte"));
       document.body.append(pannelloMercato);
     }
@@ -1498,6 +1512,11 @@
         `You bet ${m.mia.posta} on ${cap(nome)} at ${mostraQuota(m.mia.quota)}`)));
     } else if (!aperto && resta > 0) {
       contenuto.append(el("p", "lampo-inciso", L("Il fronte è cambiato. Le puntate vengono rimborsate.", "The front changed. Bets will be refunded.")));
+    }
+    if (m.quadro.sa || m.quadro.sd) {
+      const a = m.quadro.sa || 0, d = m.quadro.sd || 0;
+      contenuto.append(el("p", "lampo-inciso", L(`Sostegni confermati · ${cap(f.na)} +${a * 5}% · ${cap(f.nd)} +${d * 5}%`,
+        `Confirmed support · ${cap(f.na)} +${a * 5}% · ${cap(f.nd)} +${d * 5}%`)));
     }
     if (r.ultimaPuntata) contenuto.append(el("p", "lampo-inciso", testoIncasso(r.ultimaPuntata)));
   }
