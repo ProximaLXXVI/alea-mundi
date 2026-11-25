@@ -33,7 +33,7 @@
     { n: L("Rosa dei venti", "Compass rose"), locked: true, s: svg(`<rect width="300" height="200" fill="#1a1a2e"/><path d="M150 25 L163 87 L225 100 L163 113 L150 175 L137 113 L75 100 L137 87Z" fill="#d9d9e6"/><path d="M150 60 L157 93 L190 100 L157 107 L150 140 L143 107 L110 100 L143 93Z" fill="#c1272d"/>`) },
     { n: L("Monte e sole", "Mountain and sun"), locked: true, s: svg(`<rect width="300" height="200" fill="#7fb7e6"/><circle cx="210" cy="70" r="28" fill="#ffd36b"/><path d="M0 200 L110 60 L170 140 L210 100 L300 200Z" fill="#2f4858"/><path d="M110 60 L132 88 L118 84 L102 92 L95 80Z" fill="#fff"/>`) },
   ];
-  let bandiera = PRESET[0].s, presetSel = 0;
+  let bandiera = PRESET[0].s, presetSel = 0, caricamentoBandiera = 0;
 
   // ---------- mondo: territori, confini, aree ----------
   let mondo = null;
@@ -371,26 +371,47 @@
   }
 
   // ---------- disegno sopra la mappa: truppe e frecce ----------
-  M.overlay = function (X, k) {
+  let bersagliTruppe = [];
+  M.bersaglioGlobo = (x, y) => bersagliTruppe.find((b) => Math.abs(b.x - x) <= b.w / 2 && Math.abs(b.y - y) <= 9)?.id;
+  M.bandieraGlobo = (id) => !mostra || mostra.own[id] != null;
+  M.overlay = (X, k) => disegnaMappa(X, k, (id) => M.labelOf(id), (ids, contorno) => {
+    for (const id of ids) {
+      const p = M.pathOf(id);
+      if (p) { if (contorno) X.stroke(p); else X.fill(p); }
+    }
+  });
+  M.overlayGlobo = (X, punto, traccia) => {
+    bersagliTruppe = [];
+    disegnaMappa(X, 1, punto, (ids, contorno) => {
+      X.beginPath();
+      for (const id of ids) traccia(id);
+      if (contorno) X.stroke(); else X.fill();
+    }, bersagliTruppe);
+  };
+
+  function disegnaMappa(X, k, punto, disegna, bersagli) {
     if (!mostra) return;
-    const items = [];
+    const items = [], territori = Array.from({ length: COL.length }, () => []), neutrali = [];
     for (const id in mostra.own) {
-      const p = M.labelOf(id); if (!p) continue;
-      const o = mostra.own[id], n = mostra.tr[id] + (!anim && o === ME && piano ? extra(id) : 0);
+      const o = mostra.own[id];
+      (o == null ? neutrali : territori[o]).push(id);
+      const p = punto(id);
+      if (!p || (bersagli && (p[0] < 0 || p[0] > innerWidth || p[1] < 0 || p[1] > innerHeight))) continue;
+      const n = mostra.tr[id] + (!anim && o === ME && piano ? extra(id) : 0);
       items.push({ id, x: p[0], y: p[1], o, n, pri: o === ME ? 3 : o != null ? 2 : 1 });
     }
-    items.sort((a, b) => b.pri - a.pri || b.n - a.n);
+    items.sort((a, b) => Number(b.id === sel) - Number(a.id === sel) || b.pri - a.pri || b.n - a.n);
     const placed = [], R = 10 / k;
     X.save();
     // neutrali in ombra, potenze con il bordo del loro colore: si vede subito chi ha cosa
     X.fillStyle = "rgba(4, 8, 14, 0.58)";
-    for (const id in mostra.own) if (mostra.own[id] == null) { const pa = M.pathOf(id); if (pa) X.fill(pa); }
+    disegna(neutrali, false);
     X.lineWidth = 2 / k; X.lineJoin = "round";
-    for (const id in mostra.own) { const o = mostra.own[id]; if (o == null) continue; const pa = M.pathOf(id); if (pa) { X.strokeStyle = COL[o]; X.stroke(pa); } }
+    territori.forEach((ids, o) => { X.strokeStyle = COL[o]; disegna(ids, true); });
     // frecce degli ordini (miei in pianificazione, quello in corso durante l'animazione)
     const ord = anim ? frecce : piano ? piano.ordini.map((o) => ({ ...o, p: ME })) : [];
     for (const o of ord) {
-      const a = M.labelOf(o.da), b = M.labelOf(o.a); if (!a || !b) continue;
+      const a = punto(o.da), b = punto(o.a); if (!a || !b) continue;
       freccia(X, a, b, COL[o.p], k, o.para);
     }
     X.font = `700 ${11 / k}px ui-monospace, Consolas, monospace`; X.textAlign = "center"; X.textBaseline = "middle";
@@ -399,13 +420,14 @@
       if (placed.some((q) => Math.abs(q[0] - sx) < 19 && Math.abs(q[1] - sy) < 15) && it.id !== sel) continue;
       placed.push([sx, sy]);
       const t = String(it.n), w = Math.max(R * 2, (t.length * 7 + 8) / k);
+      bersagli?.push({ id: it.id, x: it.x, y: it.y, w });
       X.beginPath(); X.roundRect ? X.roundRect(it.x - w / 2, it.y - R * 0.8, w, R * 1.6, R * 0.8) : X.rect(it.x - w / 2, it.y - R * 0.8, w, R * 1.6);
       X.fillStyle = it.o == null ? "rgba(20,28,40,0.85)" : COL[it.o]; X.fill();
       if (it.id === sel) { X.lineWidth = 2.5 / k; X.strokeStyle = "#fff"; X.stroke(); }
       X.fillStyle = it.o == null ? "#cfd8e3" : "#071018"; X.fillText(t, it.x, it.y + 0.5 / k);
     }
     X.restore();
-  };
+  }
   function freccia(X, a, b, col, k, para) {
     const dx = b[0] - a[0], dy = b[1] - a[1], L0 = Math.hypot(dx, dy) || 1, ux = dx / L0, uy = dy / L0;
     const s0 = 12 / k, e0 = 14 / k, ax = a[0] + ux * s0, ay = a[1] + uy * s0, bx = b[0] - ux * e0, by = b[1] - uy * e0;
@@ -468,6 +490,7 @@
       carte: L("Una carta non è valida o il saldo disponibile è cambiato.", "A card is invalid or your available balance changed."),
       saldo_turno: L("Saldo o turno cambiato. Controlla gli ordini.", "Your balance or the turn changed. Check your orders."),
       profilo: L("Profilo monete non disponibile in questo browser.", "Your coin profile is unavailable in this browser."),
+      bandiera: L("La bandiera non è stata salvata. Carica di nuovo l’immagine.", "Your flag could not be saved. Upload the image again."),
     }[codice] || L("Servizio temporaneamente non disponibile. Riprova.", "Service temporarily unavailable. Try again.");
   }
   function messaggioAttesa() {
@@ -559,6 +582,9 @@
     clearInterval(timer);
     sala = null;
     s = null;
+    mostra = null;
+    preparaMondo();
+    M.rebuild();
     ME = 0;
     manoInviata = false;
     memorizzaSala(null);
@@ -578,7 +604,13 @@
       b.title = p.locked ? L(`${p.n}: si sblocca con una donazione libera (presto)`, `${p.n}: unlocked with a free donation (soon)`) : p.n;
       b.setAttribute("aria-pressed", String(i === presetSel));
       b.disabled = !!p.locked;
-      b.onclick = () => { presetSel = i; bandiera = p.s; setup(); };
+      b.onclick = () => {
+        caricamentoBandiera = 0;
+        $("#fFile").value = "";
+        $("#fFlagStatus").textContent = "";
+        presetSel = i; bandiera = p.s;
+        setup();
+      };
       pr.append(b);
     });
     if (presetSel < 0) { const b = el("button", "pf"); b.type = "button"; b.setAttribute("aria-pressed", "true"); const im = el("img"); im.src = bandiera; im.alt = L("La tua bandiera", "Your flag"); b.append(im); pr.append(b); }
@@ -588,41 +620,57 @@
       Object.keys(META).filter((id) => !META[id].cat && META[id].pop > 1e6).sort((a, b) => NT(a).localeCompare(NT(b), EN ? "en" : "it")).forEach((id) => sc.append(new Option(NT(id), id)));
     }
   }
-  // bandiera caricata: ridisegnata 3:2 senza tagliare (bande ai lati del colore del bordo)
+  // Il file resta un'immagine anche nel caso di SVG e viene ricodificato prima dell'invio.
   $("#fFile").addEventListener("change", async ({ target }) => {
-    const f = target.files?.[0], status = $("#fFlagStatus");
-    status.textContent = "";
-    if (!f) return;
-    if (f.size > 4e6) {
-      status.textContent = L("Scegli un’immagine fino a 4 MB.", "Choose an image up to 4 MB.");
-      return;
-    }
+    const file = target.files?.[0], status = $("#fFlagStatus");
+    if (!file) return;
+    const richiesta = Symbol();
+    caricamentoBandiera = richiesta;
+    status.textContent = L("Caricamento della bandiera…", "Loading your flag…");
     try {
-      const url = await new Promise((resolve, reject) => {
+      if (file.size > 4e6) {
+        status.textContent = L("Scegli un’immagine fino a 4 MB.", "Choose an image up to 4 MB.");
+        return;
+      }
+      const src = await new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(reader.result);
         reader.onerror = reject;
-        reader.readAsDataURL(f);
+        reader.readAsDataURL(file);
       });
-      // La politica del sito consente data: per le immagini, comprese le bandiere incorporate.
       const img = new Image();
-      img.src = url;
+      img.src = src;
       await img.decode();
-      if (target.files?.[0] !== f) return;
-      const W = 360, H = 240, cv = document.createElement("canvas");
-      cv.width = W; cv.height = H;
-      const x = cv.getContext("2d"), sc = Math.min(W / img.width, H / img.height), w = img.width * sc, h = img.height * sc;
-      x.drawImage(img, 0, 0, 1, 1, 0, 0, W, H);
-      x.drawImage(img, (W - w) / 2, (H - h) / 2, w, h);
-      bandiera = cv.toDataURL("image/png");
+      if (caricamentoBandiera !== richiesta) return;
+      const cv = document.createElement("canvas");
+      const disegna = (larghezza) => {
+        cv.width = larghezza; cv.height = larghezza * 2 / 3;
+        const x = cv.getContext("2d"), sc = Math.min(cv.width / img.width, cv.height / img.height);
+        const w = img.width * sc, h = img.height * sc;
+        x.drawImage(img, 0, 0, 1, 1, 0, 0, cv.width, cv.height);
+        x.drawImage(img, (cv.width - w) / 2, (cv.height - h) / 2, w, h);
+      };
+      disegna(360);
+      let immagine = cv.toDataURL("image/webp", 0.9);
+      // Alcuni browser esportano PNG quando manca il codificatore WebP.
+      if (immagine.length > 390000) { disegna(270); immagine = cv.toDataURL("image/png"); }
+      if (!["data:image/png;base64,", "data:image/webp;base64,"].some((tipo) => immagine.startsWith(tipo))) throw new Error("formato bandiera");
+      bandiera = immagine;
       presetSel = -1;
       setup();
-    } catch (e) {
-      if (target.files?.[0] === f) status.textContent = L("L’immagine non si apre. Prova un altro file.", "The image could not be opened. Try another file.");
+      status.textContent = L("Bandiera caricata.", "Flag uploaded.");
+    } catch {
+      if (caricamentoBandiera === richiesta) status.textContent = L("L’immagine non si apre. Prova un altro file.", "The image could not be opened. Try another file.");
+    } finally {
+      if (caricamentoBandiera === richiesta) {
+        caricamentoBandiera = 0;
+        target.value = "";
+      }
     }
   });
   const BOTN = [["Impero", "Empire"], ["Regno", "Kingdom"], ["Repubblica", "Republic"], ["Confederazione", "Confederation"], ["Dominio", "Dominion"], ["Unione", "Union"]];
   $("#bInizia").onclick = () => {
+    if (caricamentoBandiera) return;
     if (tipoOnline) return aggiornaSala("crea", { ...impostazioniOnline(), tipo: tipoOnline,
       posti: +$("#fBot").value + 1, modo: $("#fModo").value, secondi: +$("#fTempo").value });
     const nome = ($("#fNome").value || "").trim().slice(0, 32) || L("Impero di Atlantide", "Empire of Atlantis");
@@ -648,6 +696,7 @@
   $("#bNuova").onclick = lasciaSala;
   $("#bRiprendi").onclick = () => aggiornaSala(ultimoCodice());
   $("#bEntra").onclick = () => {
+    if (caricamentoBandiera) return;
     const codice = $("#fCodice").value.trim().toUpperCase();
     if (!codiceValido.test(codice)) { $("#pStato").textContent = L("Inserisci un codice stanza di 8 caratteri.", "Enter an 8-character room code."); return; }
     aggiornaSala("entra", { ...impostazioniOnline(), codice });
@@ -667,7 +716,8 @@
     set("#subT", "YOUR POWER"); set("#sK", "YOUR POWER"); set("#sH", "Found your power and conquer the world");
     set("#sP", "Turn-based game: each turn everyone places reinforcements, gives orders and plays cards at the same time; then all battles are resolved together, by the dice.");
     set("#lNome", "Name of your power"); set("#lBand", "Flag"); set("#lUpl", "Upload your flag"); set("#lCasa", "Starting country"); set("#lBot", "Opponents (bots)");
-    set("#lModo", "Game"); set("#lTempo", "Time per turn"); set("#bInizia", "Start the game"); set("#bIndietro", "Back to the menu"); set("#bCasa", "Menu");
+    set("#lModo", "Game"); set("#lTempo", "Time per turn"); set("#bInizia", "Start the game"); set("#bIndietro", "Back to Live"); set("#bCasa", "Back to Live");
+    set("#stLive", "Back to Live"); set("#fineLive", "Back to Live");
     set("#sNote", "For now against bots, on your device. Coming soon: rooms with friends."); set("#bRivincita", "Rematch"); set("#bNuova", "New power"); set("#bPronto", "Ready ▶");
     $("#fModo").options[2].text = "Capitals: capture two and hold them for a turn";
     $("#fModo").options[0].text = "Quick: most territories after 10 turns, tiebreak if tied"; $("#fModo").options[1].text = "Classic: two thirds of the world or elimination";
@@ -680,6 +730,10 @@
   G.settings.showNames = "never";
   preparaMondo();
   M.init($("#map"), (id) => clic(id), (id, e) => tip(id, e));
+  const testata = $(".top");
+  new ResizeObserver(() => {
+    document.body.style.setProperty("--pot-top", (testata.offsetHeight + 4) + "px");
+  }).observe(testata);
   M.rebuild();
   setup();
   if (tipoOnline) {

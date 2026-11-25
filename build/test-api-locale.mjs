@@ -327,10 +327,17 @@ const configura = { posti: 3, modo: "rapida", secondi: 60 };
 const vuoto = { metti: {}, ordini: [], carte: [] };
 const saldoStanze = (id) => sql.prepare("SELECT punti FROM giocatori WHERE id = ?").get(id).punti;
 sql.exec("UPDATE giocatori SET punti = 100");
-const [creazione, lobby] = await api("potenza/crea", { ...configura, tipo: "multi", id: A, nome: "Ospitante", casa: "P0" });
+const bandieraRisiko = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg==";
+const creaRisiko = { ...configura, tipo: "multi", id: A, nome: "Ospitante", casa: "P0" };
+const [bandieraInvalida, rispostaBandiera] = await api("potenza/crea", { ...creaRisiko, preset: -1, bandiera: "data:image/svg+xml,%3Csvg%3E" });
+ok(bandieraInvalida === 400 && rispostaBandiera.errore === "bandiera", "la stanza segnala il formato bandiera non salvabile");
+const [creazione, lobby] = await api("potenza/crea", { ...creaRisiko, preset: -1, bandiera: bandieraRisiko });
 ok(creazione === 200 && lobby.fase === "attesa" && lobby.capo, "Risiko: stanza per tre, ospitante in attesa");
 ok((await api("potenza/" + lobby.codice + "?id=" + C))[0] === 404, "stato e ordini riservati ai partecipanti");
-const [accesso, invitato] = await api("potenza/entra", { id: Bb, codice: lobby.codice, nome: "Ospite", casa: "P1" });
+const entraRisiko = { id: Bb, codice: lobby.codice, nome: "Ospite", casa: "P1" };
+const [entraBandiera, erroreBandiera] = await api("potenza/entra", { ...entraRisiko, preset: -1, bandiera: "data:image/png;base64," + "A".repeat(390000) });
+ok(entraBandiera === 400 && erroreBandiera.errore === "bandiera", "l’accesso alla stanza segnala la bandiera troppo grande");
+const [accesso, invitato] = await api("potenza/entra", { ...entraRisiko, preset: -1, bandiera: bandieraRisiko });
 ok(accesso === 200 && invitato.posto === 1 && !invitato.capo, "secondo profilo nella stessa stanza");
 ok((await api("potenza/avvia", { id: Bb, codice: lobby.codice }))[0] === 403, "avvio riservato all’ospitante");
 const [avvio, match] = await api("potenza/avvia", { id: A, codice: lobby.codice });
@@ -352,9 +359,14 @@ ok(risolto.turno === 2 && aDopo.turno === 2 && JSON.stringify(risolto.partita.ow
 await api("potenza/ordini", primoOrdine);
 ok(saldoStanze(A) === saldoDopo, "riprova del turno concluso senza nuovo addebito o premio");
 
-const [soloStatus, solo] = await api("potenza/crea", { ...configura, posti: 2, secondi: 0, tipo: "solo", id: C, nome: "Solista" });
+const [, bandiereStanza] = await api("potenza/" + lobby.codice + "?id=" + Bb);
+ok(bandiereStanza.partita.pl[0].bandiera === bandieraRisiko && bandiereStanza.partita.pl[1].bandiera === bandieraRisiko,
+  "le bandiere caricate restano disponibili agli altri giocatori dopo il turno");
+const [soloStatus, solo] = await api("potenza/crea", { ...configura, posti: 2, secondi: 0, tipo: "solo", id: C, nome: "Solista",
+  preset: -1, bandiera: bandieraRisiko });
 const [, solista] = await api("potenza/ordini", { id: C, codice: solo.codice, turno: 1, piano: vuoto });
 const [, ripresaSolo] = await api("potenza/" + solo.codice + "?id=" + C);
+ok(ripresaSolo.partita.pl[0].bandiera === bandieraRisiko, "la bandiera caricata rimane alla ripresa del Singleplayer");
 ok(soloStatus === 200 && solo.chiude === null && solo.partita.pl[1].bot && solista.turno === 2 &&
   ripresaSolo.turno === 2 && saldoStanze(C) === 100 + solista.ultimo.premio, "Singleplayer contro bot, turno immediato e ripresa con saldo condiviso");
 

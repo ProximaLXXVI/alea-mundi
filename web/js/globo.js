@@ -26,7 +26,7 @@
   }
   function cyObiettivo() {
     let basso = h;
-    for (const id of ["fight", "scheda"]) { const r = libero(id); if (r && r.top > 160 && r.bottom > h - 140) basso = Math.min(basso, r.top); }
+    for (const id of ["fight", "scheda", "carte"]) { const r = libero(id); if (r && r.top > 160 && r.bottom > h - 140) basso = Math.min(basso, r.top); }
     return basso < h ? Math.max(150, (84 + basso) / 2) : h / 2 + 10;
   }
   function cxObiettivo() {
@@ -806,12 +806,16 @@ void main(){
       if (fw) { bordo(fw[0], "#ff9466", 2.4); bordo(fw[1], "#62d9e0", 2.4); }
       evidenziaTerritorio(proj, path);
       if (risVista && G.risorse) { colpi = []; risorseGlobo(proj, R); }
-      else bandierine(proj, R, now, !fisica || !terraOk);
+      else bandierine(proj, R, now, !M.bandieraGlobo && (!fisica || !terraOk));
       if (livelli.satelliti) satelliti(now);
     } else {
       disegna2d(now, R, proj, path, fw);
       evidenziaTerritorio(proj, path);
-      bandierine(proj, R, now, true);
+      bandierine(proj, R, now, !M.bandieraGlobo);
+    }
+    if (M.overlayGlobo) {
+      geo();
+      M.overlayGlobo(X, (id) => punto(proj, CEN[id]), (id) => { if (feats[id]) path(feats[id]); });
     }
     // tratte commerciali sul globo (web/js/rotte.js): navi, aerei, convogli; quelli dietro la Terra non si vedono
     if (window.GD_ROTTE && window.GD_ROTTE.drawGlobe) { const c = proj.invert([CX, CY]); if (c) window.GD_ROTTE.drawGlobe(X, { proj, c, R, now, fight: !!fw, livelli, selezionato: spot }); }
@@ -914,7 +918,7 @@ void main(){
       // dito, 5 col mouse) o se è rimasto giù più di 0,6 s
       const soglia = e.pointerType === "touch" ? 12 : 5;
       if (e.type === "pointerup" && drag && !drag.multi && drag.moved < soglia && performance.now() - drag.t0 < 600 && pts.size === 0) {
-        const bandiera = bandieraIn(e.clientX, e.clientY), id = bandiera || trova(e.clientX, e.clientY);
+        const bandiera = bandieraIn(e.clientX, e.clientY), id = M.bersaglioGlobo?.(e.clientX, e.clientY) || bandiera || trova(e.clientX, e.clientY);
         let gestito = false, v;
         if (!window.GD_SITO?.inMira?.()) {
           v = livelli.voli && window.GD_MILITARI?.voloIn(e.clientX, e.clientY);
@@ -1074,7 +1078,8 @@ void main(){
       rv.onclick = cambiaRisorse;
       b.append(rv);
     }
-    pannelloMappaMobile(b, controlliLivelli(b, en), en);
+    if (M.overlayGlobo) document.body.append(b);
+    else pannelloMappaMobile(b, controlliLivelli(b, en), en);
   }
   // territorio sotto il puntatore
   function trova(x, y) {
@@ -1098,7 +1103,9 @@ void main(){
       // l'impero e non compare il riquadro; resta solo la manina sulle bandierine (si apre tutto col clic)
       const f = bandieraIn(e.clientX, e.clientY);
       const v = livelli.voli && window.GD_MILITARI?.voloIn(e.clientX, e.clientY);
-      cv.style.cursor = f || v ? "pointer" : "grab";
+      const gioco = M.bersaglioGlobo?.(e.clientX, e.clientY) || (M.overlayGlobo ? f || trova(e.clientX, e.clientY) : null);
+      cv.style.cursor = f || v || gioco ? "pointer" : "grab";
+      if (M.overlayGlobo) onHover?.(gioco, e);
     });
   }
 
@@ -1203,7 +1210,7 @@ void main(){
       // regioni indipendentiste ancora dentro il paese madre (Scozia, Padania…): niente bandierina finché non si staccano
       const m = META[id];
       if (m && m.cat === "ind" && m.parent && own[id] === own[m.parent]) continue;
-      if (own[id] == null) continue;
+      if (own[id] == null || M.bandieraGlobo?.(id) === false) continue;
       const p = punto(proj, CEN[id]);
       if (!p || p[0] < 0 || p[0] > w || p[1] < 0 || p[1] > h) continue;
       const img = miniImg(G.flagSrc(own[id]));
