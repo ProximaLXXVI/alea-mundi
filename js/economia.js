@@ -530,11 +530,11 @@
       const big = (o) => this.ownedBy(o).length && this.isSig(o);
       const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
       const colpisci = (o, x) => {
-        const dur = 3 + rnd(3);
+        const med = this.futHa && this.futHa(o, "medicina"), dur = med ? 2 + rnd(2) : 3 + rnd(3); // medicina rigenerativa (js/eventi.js): dimezzata
         E.inf[o] = { e: x.id, until: r + dur };
         st.mods[o] = (st.mods[o] || []).filter((m) => m.label !== LAB);
-        st.mods[o].push({ m: 0.85, until: r + dur, label: LAB });
-        if (st.pol && st.pol[o]) st.pol[o].stab = Math.max(0, st.pol[o].stab - 6);
+        st.mods[o].push({ m: med ? 0.925 : 0.85, until: r + dur, label: LAB });
+        if (st.pol && st.pol[o]) st.pol[o].stab = Math.max(0, st.pol[o].stab - (med ? 3 : 6));
         x.c++;
       };
       // guarigioni: immuni per 20 round

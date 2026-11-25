@@ -373,6 +373,7 @@
       if (this.ecoMod) m *= this.ecoMod(o); // commercio (js/economia.js, solo con l economia accesa)
       if (this.risMod && this.ecoOn && this.ecoOn()) m *= this.risMod(o); // risorse strategiche (js/risorse.js): +3% per tipo
       if (this.techMod && this.ecoOn && this.ecoOn()) m *= this.techMod(o); // tecnologie (js/tecnica.js): +1% ciascuna
+      if (this.futMod && this.ecoOn && this.ecoOn()) m *= this.futMod(o); // ascensore spaziale (js/eventi.js)
       if (role === "d") m *= s.defenseBonus;
       return Math.round(m * 100) / 100;
     },
@@ -1602,7 +1603,7 @@
         const alive = this.owners();
         const addMod = (good) => {
           const o = alive[Math.floor(Math.random() * alive.length)];
-          const lab = NG.pick(good ? ["Età dell'oro", "Boom economico", "Riforma militare", "Scoperta del petrolio", "Mobilitazione generale", "Svolta tecnologica", "Aiuti internazionali"] : ["Epidemia", "Carestia", "Crisi economica", "Terremoto", "Scandalo di Stato", "Ammutinamento nell'esercito", "Crollo della valuta", "Siccità"]);
+          const lab = NG.pick(good ? ["Età dell'oro", "Boom economico", "Riforma militare", "Scoperta del petrolio", "Mobilitazione generale", "Svolta tecnologica", "Aiuti internazionali"] : ["Epidemia", "Carestia", "Crisi economica", "Scandalo di Stato", "Ammutinamento nell'esercito", "Crollo della valuta"]);
           const m = good ? 1.25 : 0.8;
           (st.mods[o] = st.mods[o] || []).push({ m, until: st.round + 3, label: lab });
           ev.push({ type: good ? "boom" : "crisis", ids: this.ownedBy(o), o, text: `${lab} ${this.prep("in", this.name(o))}: forza ${good ? "+25%" : "−20%"} per 3 round` });
@@ -1620,6 +1621,7 @@
       if (E.economy && this.rollTrade) this.rollTrade(ev); // tratte commerciali (js/economia.js)
       if (E.economy && this.rollRisorse) this.rollRisorse(ev); // scoperte di giacimenti (js/risorse.js)
       if (E.economy && this.rollTech) this.rollTech(ev); // ricerca e scoperte tecnologiche (js/tecnica.js)
+      if (E.economy && this.rollEventi) this.rollEventi(ev); // terremoti, tsunami, alluvioni, scoperte del 2107 (js/eventi.js)
       if (this.settings.epidemie && this.rollEpidemie) this.rollEpidemie(ev); // epidemie lungo le tratte (js/economia.js)
       for (const e of ev) if (e.from && e.from !== e.o && !this.ownedBy(e.from).length) st.eliminated[e.from] = { round: st.round, by: e.o };
       for (const e of ev) { if (e.from) this.updateTitle(e.from, true); if (e.o && e.type !== "coup") this.updateTitle(e.o, true); }

@@ -151,7 +151,7 @@
   const IDEO1 = { liberale: "liberal", conservatore: "conservative", socialdemocratico: "social democratic", nazionalista: "nationalist", comunista: "communist", islamista: "Islamist", militare: "military", monarchico: "monarchist" };
   const GOV = { "Repubblica democratica": "Democratic republic", "Repubblica federale": "Federal republic", "Monarchia costituzionale": "Constitutional monarchy", "Monarchia assoluta": "Absolute monarchy", "Repubblica islamica": "Islamic republic", "Emirato islamico": "Islamic emirate", "Partito unico comunista": "Communist one-party state", "Regime autoritario": "Authoritarian regime", "Giunta militare": "Military junta" };
   const FORT = {
-    "Età dell'oro": "Golden age", "Sostegno degli spettatori": "Viewers' support", "Rifornimenti lontani": "Distant supply lines", "Ciclone": "Cyclone", "Epidemia": "Epidemic", "Disordini fomentati": "Stirred unrest", "Boom economico": "Economic boom", "Riforma militare": "Military reform", "Scoperta del petrolio": "Oil discovered",
+    "Età dell'oro": "Golden age", "Sostegno degli spettatori": "Viewers' support", "Rifornimenti lontani": "Distant supply lines", "Ciclone": "Cyclone", "Tsunami": "Tsunami", "Alluvione": "Flood", "Nuovo materiale": "New material", "Epidemia": "Epidemic", "Disordini fomentati": "Stirred unrest", "Boom economico": "Economic boom", "Riforma militare": "Military reform", "Scoperta del petrolio": "Oil discovered",
     "Mobilitazione generale": "General mobilisation", "Svolta tecnologica": "Technological breakthrough", "Aiuti internazionali": "International aid",
     Epidemia: "Epidemic", Carestia: "Famine", "Crisi economica": "Economic crisis", Terremoto: "Earthquake", "Scandalo di Stato": "State scandal",
     "Ammutinamento nell'esercito": "Army mutiny", "Crollo della valuta": "Currency collapse", "Siccità": "Drought", "Nuova dinastia": "New dynasty", "Scandalo a corte": "Court scandal",
@@ -246,6 +246,17 @@
   const born = (s) => (s ? `: ${P(s)} is proclaimed` : "");
   const R = [];
   const rule = (re, fn) => R.push([new RegExp("^" + re + "$"), fn]);
+  // eventi del mondo (js/eventi.js)
+  rule(`Terremoto devastante di magnitudo ([0-9.]+) (?:in |nel |nella |nello |nei |negli |nelle |nell')(.+?): città distrutte, tratte ferme`, (m) => `Devastating magnitude ${m[1]} earthquake in ${P(m[2])}: cities destroyed, routes halted`);
+  rule(`Terremoto di magnitudo ([0-9.]+) (?:in |nel |nella |nello |nei |negli |nelle |nell')(.+?): crolli e vittime`, (m) => `Magnitude ${m[1]} earthquake in ${P(m[2])}: collapses and casualties`);
+  rule(`(Tsunami dopo il terremoto|Tsunami): onde sulle coste di (.+?)(?: e altri ([0-9]+) territori)?, porti chiusi`, (m) => `${m[1] === "Tsunami" ? "Tsunami" : "Tsunami after the earthquake"}: waves hit the coasts of ${m[2].split(", ").map((x) => P(x)).join(", ")}${m[3] ? ` and ${m[3]} more territories` : ""}, ports closed`);
+  rule(`Alluvione (?:in |nel |nella |nello |nei |negli |nelle |nell')(.+?): fiumi esondati, raccolti perduti`, (m) => `Flood in ${P(m[1])}: rivers overflow, harvests lost`);
+  {
+    const MAT = { "un superconduttore a temperatura ambiente": "a room-temperature superconductor", "il grafene strutturale": "structural graphene", "l'idrogeno metallico stabile": "stable metallic hydrogen", "un metamateriale che piega la luce": "a light-bending metamaterial", "una lega autoriparante": "a self-healing alloy", "l'elio-3 dalle miniere lunari": "helium-3 from lunar mines" };
+    rule(`Nuovo materiale (?:in |nel |nella |nello |nei |negli |nelle |nell')(.+?): i laboratori scoprono (.+)`, (m) => `New material in ${P(m[1])}: labs discover ${MAT[m[2]] || m[2]}`);
+    const FUT = { "Scudo orbitale": ["Orbital shield", "a shield against missiles goes into orbit"], "Desalinizzazione a fusione": ["Fusion desalination", "seawater becomes fresh water thanks to fusion"], "Agricoltura verticale": ["Vertical farming", "cities feed themselves with skyscraper farms"], "Medicina rigenerativa": ["Regenerative medicine", "organs and tissues regrown in labs, epidemics are less feared"], "Ascensore spaziale": ["Space elevator", "the first space elevator opens"], "IA di governo": ["Governing AI", "administration handed to an artificial intelligence"] };
+    rule(`(Scudo orbitale|Desalinizzazione a fusione|Agricoltura verticale|Medicina rigenerativa|Ascensore spaziale|IA di governo) (?:in |nel |nella |nello |nei |negli |nelle |nell')(.+?): .+`, (m) => `${FUT[m[1]][0]} in ${P(m[2])}: ${FUT[m[1]][1]}`);
+  }
   rule(`(.+): il governo ${DI}(.+?) contesta il nuovo titolo`, (m) => { const f = frase(m[1]); return f ? `${f}: the government of ${P(m[2])} disputes the new title` : null; });
   // traduzione delle notizie generate prima del trasferimento di sede
   rule(`(.+): il governo ${DI}(.+?) in esilio non la riconosce`, (m) => { const f = frase(m[1]); return f ? `${f}: the government of ${P(m[2])} in exile does not recognise it` : null; });
@@ -470,7 +481,7 @@
   rule(`Embargo: (.+?) sospende i commerci con ${ART}(.+)`, (m) => `Embargo: ${P(m[1])} suspends trade with ${P(m[2])}`);
   rule(`Sanzioni ${DI}(.+?) contro ${ART}(.+): tratte chiuse`, (m) => `Sanctions by ${P(m[1])} against ${P(m[2])}: routes closed`);
   rule(`Uragano sulla rotta (.+): traffico sospeso`, (m) => `Hurricane on route ${route(m[1])}: traffic suspended`);
-  rule(`(Uragano|Tifone|Ciclone) (\S+) tocca terra: danni e allagamenti a (.+?)(?: e altri (\d+) territori)?$`, (m) => `${{ Uragano: "Hurricane", Tifone: "Typhoon", Ciclone: "Cyclone" }[m[1]]} ${m[2]} makes landfall: damage and flooding in ${m[3].split(", ").map((x) => P(x)).join(", ")}${m[4] ? ` and ${m[4]} more territories` : ""}`);
+  rule(`(Uragano|Tifone|Ciclone) ([^ ]+) tocca terra: danni e allagamenti a (.+?)(?: e altri ([0-9]+) territori)?`, (m) => `${{ Uragano: "Hurricane", Tifone: "Typhoon", Ciclone: "Cyclone" }[m[1]]} ${m[2]} makes landfall: damage and flooding in ${m[3].split(", ").map((x) => P(x)).join(", ")}${m[4] ? ` and ${m[4]} more territories` : ""}`);
   // risorse (js/risorse.js)
   rule(`Scoperta (?:in |nel |nella |nello |nei |negli |nelle |nell')(.+?): un'enorme falda di acqua dolce`, (m) => `Discovery in ${P(m[1])}: a huge freshwater aquifer`);
   rule(`Scoperta (?:in |nel |nella |nello |nei |negli |nelle |nell')(.+?): un giacimento di terre rare e litio`, (m) => `Discovery in ${P(m[1])}: a deposit of rare earths and lithium`);

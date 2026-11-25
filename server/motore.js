@@ -5,7 +5,7 @@ const path = require("path");
 const vm = require("vm");
 
 const JS = path.join(__dirname, "..", "js");
-const FILES = ["../vendor/topojson-client.min.js", "data.js", "flaggen.js", "names.js", "storici.js", "politica.js", "lore.js", "game.js", "centri.js", "porti.js", "mare.js", "mare-rotta.js", "economia.js", "risorse.js", "tecnica.js", "potenze.js"];
+const FILES = ["../vendor/topojson-client.min.js", "data.js", "flaggen.js", "names.js", "storici.js", "politica.js", "lore.js", "game.js", "centri.js", "porti.js", "mare.js", "mare-rotta.js", "economia.js", "risorse.js", "tecnica.js", "eventi.js", "potenze.js"];
 
 let CHIAVI = null;
 function chiaviBandiere() {
