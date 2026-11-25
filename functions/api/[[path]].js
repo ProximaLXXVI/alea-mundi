@@ -39,6 +39,7 @@ import LANCI from "../../server/lanci.js";
 import PARTITE from "../../server/partite.js";
 import MERCATO from "../../server/mercato-live.js";
 import QUOTE from "../../server/quote-live.js";
+import XP from "../../server/esperienza.js";
 
 const BENVENUTO = 1000; // punti di partenza (Andrea 23/11: 1000; il 22/11 erano 5000, prima 20). I saldi già fatti restano
 const REGALO = { k: "benvenuto5000", punti: 5000 }; // regalo una tantum ai giocatori già iscritti (Andrea 22/11)
@@ -241,6 +242,10 @@ async function schema(DB) {
   if (!ha("missioni")) await DB.prepare("ALTER TABLE giocatori ADD COLUMN missioni TEXT").run();
   if (!ha("paeseDa")) await DB.prepare("ALTER TABLE giocatori ADD COLUMN paeseDa INTEGER").run();
   if (!ha("influenza")) await DB.prepare("ALTER TABLE giocatori ADD COLUMN influenza INTEGER NOT NULL DEFAULT 0").run(); // 23/11
+  if (!ha("xp")) { // 25/11: esperienza e livelli (server/esperienza.js)
+    try { await DB.prepare("ALTER TABLE giocatori ADD COLUMN xp INTEGER NOT NULL DEFAULT 0").run(); }
+    catch (err) { const { results } = await DB.prepare("PRAGMA table_info(giocatori)").all(); if (!results.some((x) => x.name === "xp")) throw err; }
+  }
   await DB.prepare("CREATE TABLE IF NOT EXISTS accessi (ip TEXT NOT NULL, giorno TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (ip, giorno))").run();
   if (!ha("google")) await DB.prepare("ALTER TABLE giocatori ADD COLUMN google TEXT").run(); // 18/11: impronta dell'account Google
   await DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS giocatori_google ON giocatori (google)").run();
@@ -277,6 +282,8 @@ async function schema(DB) {
     DB.prepare("UPDATE giocatori SET punti = punti + ? WHERE creato < ? AND NOT EXISTS (SELECT 1 FROM regali WHERE k = ?)").bind(REGALO.punti, ora, REGALO.k),
     DB.prepare("INSERT OR IGNORE INTO regali (k, creato) VALUES (?, ?)").bind(REGALO.k, ora),
   ]);
+  await DB.batch(XP.BASE.map((q) => DB.prepare(q)));
+  await XP.storico(DB);
   pronto = true;
 }
 
@@ -497,6 +504,7 @@ async function schemaDiretta(DB) {
         THEN 'applicato' ELSE 'rimborsato' END WHERE k <= NEW.k AND stato = 'attesa';
     END`),
     DB.prepare("CREATE INDEX IF NOT EXISTS diretta_aiuti_attesa ON diretta_aiuti (k) WHERE stato = 'attesa'"),
+    ...XP.SOSTEGNI.map((q) => DB.prepare(q)),
     DB.prepare(`CREATE TRIGGER IF NOT EXISTS diretta_aiuti_addebito AFTER INSERT ON diretta_aiuti BEGIN
       UPDATE giocatori SET punti = punti - NEW.costo WHERE id = NEW.id;
     END`),
@@ -976,8 +984,8 @@ export async function onRequest(ctx) {
       return json({ coda: results.map((x) => (x.piano == null ? { n: x.n, tipo: x.tipo, a: x.a, b: x.b, ...(x.c ? { c: x.c } : {}), ...(x.missione ? { missione: true } : {}), nome: nomeDi(x.id, x.nome), ...(x.volo ? { volo: JSON.parse(x.volo) } : {}) } : { n: x.n, tipo: x.tipo, a: x.a, b: x.b, piano: x.piano })) });
     }
     if (request.method === "GET" && via === "classifica") {
-      const { results } = await DB.prepare("SELECT id, nome, punti, giuste, influenza FROM giocatori ORDER BY influenza DESC, punti DESC LIMIT 20").all();
-      return json({ classifica: results.map((r) => ({ nome: nomeDi(r.id, r.nome), punti: r.punti, giuste: r.giuste, influenza: r.influenza || 0 })) });
+      const { results } = await DB.prepare("SELECT id, nome, punti, giuste, influenza, xp FROM giocatori ORDER BY influenza DESC, punti DESC LIMIT 20").all();
+      return json({ classifica: results.map((r) => { const l = XP.LIV.livello(r.xp); return { nome: nomeDi(r.id, r.nome), punti: r.punti, giuste: r.giuste, influenza: r.influenza || 0, livello: l, cornice: l >= 9 }; }) });
     }
     if (request.method === "GET" && via === "io") {
       const id = url.searchParams.get("id") || "";
@@ -988,6 +996,7 @@ export async function onRequest(ctx) {
       // bonus del giorno: una volta per giorno italiano (il primo giorno vale il benvenuto)
       const bonus = await DB.prepare("UPDATE giocatori SET punti = punti + ?, giorno = ? WHERE id = ? AND (giorno IS NULL OR giorno <> ?)").bind(GIORNALIERO, oggi(), id, oggi()).run();
       const presi = bonus.meta && bonus.meta.changes ? GIORNALIERO : 0;
+      await XP.giorno(DB, id);
       const u = await ultimo(ctx);
       await segnaEseguiti(DB, u);
       const esito = await valuta(ctx, g, u);
@@ -1016,7 +1025,8 @@ export async function onRequest(ctx) {
       const azioni = [...attacchi.map((x) => ({ n: x.n, tipo: x.tipo, a: x.a, da: x.da, stato: x.stato, creato: x.creato,
         quando: x.stato === "attivo" ? quando(x.impatto) : null, att: x.att, dif: x.dif + (INT.ATTACCHI[x.tipo]?.base || 0),
         rimborso: x.rimborso || 0 })), ...lanci].sort((a, b) => b.creato.localeCompare(a.creato)).slice(0, 5);
-      return json({ nome: nomeDi(id, me.nome), scelto: !!me.nome, punti: me.punti, influenza: me.influenza || 0, bonus: presi, giornaliero: GIORNALIERO, posto: sopra.c + 1, giocatori: tutti.c,
+      const esperienza = await XP.vista(DB, me);
+      return json({ nome: nomeDi(id, me.nome), scelto: !!me.nome, punti: me.punti, influenza: me.influenza || 0, esperienza, bonus: presi, giornaliero: GIORNALIERO, posto: sopra.c + 1, giocatori: tutti.c,
         giuste: me.giuste, serie: me.serie, ep: u && u.id, attesa: att, esito, interventi: miei, coda: coda.c, max: INT.MAX_EPISODIO, tipi: INT.TIPI,
         azioni,
         presenza: { punti: PRESENZA.PREMIO, minuti: PRESENZA.BLOCCO * PRESENZA.SCATTO / 60000,

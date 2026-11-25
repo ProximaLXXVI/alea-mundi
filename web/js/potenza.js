@@ -17,6 +17,9 @@
   const urlPartita = new URL(location.href);
   const tipoOnline = ["solo", "multi"].includes(urlPartita.searchParams.get("gioco")) ? urlPartita.searchParams.get("gioco") : null;
   let sala = null, manoInviata = false, richiestaSala = false, serverOff = 0;
+  // livello del profilo (Andrea 25/11): carte e bandiere sbloccate. null = non ancora noto
+  const LV = window.AM_LIVELLI;
+  let mioLivello = null;
 
   // ---------- bandiere preimpostate (5 libere, 5 da sbloccare con una donazione: per ora bloccate) ----------
   const svg = (body) => "data:image/svg+xml;utf8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 200">${body}</svg>`);
@@ -40,9 +43,13 @@
   function preparaMondo() {
     G.newGame("classica");
     G.buildAdj();
-    const ids = Object.keys(G.state.owner), adj = {}, meta = {};
-    for (const id of ids) { adj[id] = [...(G.adj[id] || [])].filter((x) => G.state.owner[x] != null); meta[id] = { pop: META[id].pop, sub: META[id].sub || META[id].cont }; }
-    mondo = { ids, adj, meta };
+    const ids = Object.keys(G.state.owner), adj = {}, meta = {}, terra = {};
+    for (const id of ids) {
+      adj[id] = [...(G.adj[id] || [])].filter((x) => G.state.owner[x] != null);
+      meta[id] = { pop: META[id].pop, sub: META[id].sub || META[id].cont };
+      terra[id] = adj[id].filter((x) => (META[id].land || []).includes(x)); // il resto è via mare (Blocco navale)
+    }
+    mondo = { ids, adj, meta, terra };
   }
 
   // ---------- partita ----------
@@ -129,7 +136,9 @@
   // quanto resta da piazzare / energia ancora libera, contando il piano
   const rinfTot = () => POT.rinforzi(s, mondo, ME);
   const rinfUsati = () => Object.values(piano.metti).reduce((a, b) => a + b, 0);
-  const enUsata = () => piano.carte.reduce((a, c) => a + POT.CARTE[c.c].costo, 0) + piano.ordini.filter((o) => o.para).length * POT.CARTE.paracadutisti.costo;
+  const enUsata = () => piano.carte.reduce((a, c) => a + POT.CARTE[c.c].costo, 0) + piano.ordini.filter((o) => o.para).length * POT.CARTE.paracadutisti.costo
+    + piano.ordini.filter((o) => o.ponte).length * POT.CARTE.ponte.costo;
+  const cartaOrdine = (k, o) => (k === "paracadutisti" && o.para) || (k === "ponte" && o.ponte);
   const enLibera = () => Math.max(0, s.pl[ME].energia - (manoInviata ? 0 : enUsata()));
   const usciti = (id) => piano.ordini.filter((o) => o.da === id).reduce((a, o) => a + o.n, 0);
   const extra = (id) => (piano.metti[id] || 0) + piano.carte.filter((c) => c.c === "rinforzi" && c.t === id).length * 5;
@@ -187,21 +196,30 @@
   }
   function renderCarte() {
     const box = $("#carte"); box.replaceChildren();
-    for (const k in POT.CARTE) {
+    const ordine = Object.keys(POT.CARTE);
+    if (LV) ordine.sort((a, b) => LV.livelloCarta(a) - LV.livelloCarta(b)); // nell'ordine in cui si sbloccano
+    for (const k of ordine) {
       const C = POT.CARTE[k], b = el("button", "carta");
       b.type = "button";
-      const usata = piano.carte.some((c) => c.c === k) || (k === "paracadutisti" && piano.ordini.some((o) => o.para));
-      b.disabled = anim || manoInviata || s.pl[ME].fuori || (!usata && enLibera() < C.costo);
+      const usata = piano.carte.some((c) => c.c === k) || piano.ordini.some((o) => cartaOrdine(k, o));
+      const bloccata = !POT.permessa(s, ME, k);
+      b.disabled = anim || manoInviata || s.pl[ME].fuori || bloccata || (!usata && enLibera() < C.costo);
       b.setAttribute("aria-pressed", String(carta === k || usata));
       b.title = EN ? C.den : C.dit;
       const prezzo = el("b", "cc mono");
-      if (sala) prezzo.textContent = L(`${C.costo} monete`, `${C.costo} coins`);
+      if (bloccata) {
+        // carta non ancora sbloccata: si vede il livello che serve
+        const l = LV ? LV.livelloCarta(k) : 0;
+        b.classList.add("bloccata");
+        prezzo.append(ICO("lucchetto"), L(` Livello ${l}`, ` Level ${l}`));
+        b.title = L(`Si sblocca al livello ${l} del profilo. `, `Unlocks at profile level ${l}. `) + b.title;
+      } else if (sala) prezzo.textContent = L(`${C.costo} monete`, `${C.costo} coins`);
       else prezzo.append(ICO("fulmine"), String(C.costo));
       b.append(prezzo, el("span", null, EN ? C.en : C.it));
       b.onclick = () => {
         if (usata) { // annulla la carta già giocata
           piano.carte = piano.carte.filter((c) => c.c !== k);
-          if (k === "paracadutisti") piano.ordini = piano.ordini.filter((o) => !o.para);
+          piano.ordini = piano.ordini.filter((o) => !cartaOrdine(k, o));
           carta = null; hint(L("Carta annullata.", "Card cancelled.")); render(); return;
         }
         carta = carta === k ? null : k;
@@ -215,6 +233,9 @@
     if (B === "mio") return L("Scegli un tuo territorio.", "Choose one of your territories.");
     if (B === "vicino") return L("Scegli un territorio nemico o neutrale che confina con te.", "Choose an enemy or neutral territory bordering you.");
     if (B === "potenza") return L("Scegli un territorio della potenza da colpire.", "Choose a territory of the power to target.");
+    if (B === "costa") return L("Scegli un territorio sul mare: per questo turno niente attacchi via mare da lì o verso lì.", "Choose a coastal territory: no attacks by sea to or from it this turn.");
+    if (B === "debole") return L("Scegli un territorio di un'altra potenza con 1 o 2 truppe.", "Choose another power's territory with 1 or 2 troops.");
+    if (B === "ponte") return sel ? L(`Scegli un tuo territorio lontano da ${NT(sel)} dove far arrivare le truppe.`, `Choose one of your territories far from ${NT(sel)} to fly the troops to.`) : L("Prima scegli il tuo territorio da cui partono le truppe, poi quello di arrivo.", "First choose your territory the troops leave from, then the destination.");
     return sel ? L(`Scegli un territorio a due passi da ${NT(sel)}.`, `Choose a territory two steps from ${NT(sel)}.`) : L("Prima scegli un tuo territorio da cui partire, poi il bersaglio a due passi.", "First choose one of your territories to launch from, then the target two steps away.");
   }
   function hint(t, ico) { const h = $("#hint"); h.replaceChildren(); if (ico && t) h.append(ICO(ico)); h.append(t || ""); h.hidden = !t; }
@@ -240,9 +261,9 @@
     for (const o of ord) {
       const r = el("div", "srow ord");
       const q = s.own[o.a];
-      r.append((() => { const t = el("span"); t.append(ICO(o.para ? "paracadute" : q === ME ? "freccia" : "spade"), NT(o.a)); return t; })());
+      r.append((() => { const t = el("span"); t.append(ICO(o.para ? "paracadute" : q === ME ? "freccia" : "spade"), (o.ponte ? L("Ponte aereo → ", "Airlift → ") : "") + NT(o.a)); return t; })());
       const n = el("b", "mono", String(o.n));
-      const st = (d) => { const b = el("button", null, d > 0 ? "+" : "−"); b.type = "button"; b.onclick = () => { o.n = Math.max(1, Math.min(o.n + d, o.n + disp(sel), o.para ? POT.OPZ.paraMax : 1e9)); render(); }; return b; };
+      const st = (d) => { const b = el("button", null, d > 0 ? "+" : "−"); b.type = "button"; b.onclick = () => { o.n = Math.max(1, Math.min(o.n + d, o.n + disp(sel), o.para ? POT.OPZ.paraMax : o.ponte ? POT.OPZ.ponteMax : 1e9)); render(); }; return b; };
       const del = el("button"); del.append(ICO("chiudi")); del.setAttribute("aria-label", L("Togli", "Remove")); del.type = "button"; del.onclick = () => { piano.ordini = piano.ordini.filter((y) => y !== o); render(); };
       r.append(st(-1), n, st(1), del);
       box.append(r);
@@ -266,7 +287,17 @@
         if (n < 1) { hint(L("Non ci sono truppe libere qui.", "No free troops here.")); return; }
         piano.ordini.push({ da: sel, a: id, n, para: true }); carta = null; hint(primoAiuto()); render(); return;
       }
+      if (B === "ponte") {
+        if (!mio) { hint(cartaAiuto(carta)); return; }
+        if (!sel || sel === id) { sel = id; hint(cartaAiuto(carta)); render(); return; }
+        if (mondo.adj[sel].includes(id)) { hint(L("Per un territorio confinante basta un normale spostamento. Il ponte aereo serve per quelli lontani.", "A bordering territory only needs a normal move. The airlift is for distant ones.")); return; }
+        const n = Math.min(POT.OPZ.ponteMax, disp(sel));
+        if (n < 1) { hint(L("Non ci sono truppe libere qui.", "No free troops here.")); return; }
+        piano.ordini.push({ da: sel, a: id, n, ponte: true }); carta = null; hint(primoAiuto()); render(); return;
+      }
       let t = id;
+      if (B === "costa" && !POT.haMare(mondo, id)) { hint(L(`${NT(id)} non ha collegamenti via mare.`, `${NT(id)} has no sea links.`)); return; }
+      if (B === "debole" && (mio || s.own[id] === null || s.tr[id] > 2)) { hint(cartaAiuto(carta)); return; }
       if (B === "mio" && !mio) { hint(cartaAiuto(carta)); return; }
       if (B === "vicino" && (mio || !mondo.adj[id].some((x) => s.own[x] === ME))) { hint(cartaAiuto(carta)); return; }
       if (B === "potenza") { if (s.own[id] === null || mio) { hint(cartaAiuto(carta)); return; } t = s.own[id]; }
@@ -318,18 +349,25 @@
         const C = POT.CARTE[e.c], cn = EN ? C.en : C.it;
         if (e.c === "rinforzi") mostra.tr[e.t] += 5;
         if (e.c === "kamikaze") mostra.tr[e.t] = Math.max(1, mostra.tr[e.t] - e.n);
+        if (e.c === "insurrezione" && e.preso) { mostra.own[e.t] = e.p; G.state.owner[e.t] = oid(e.p); M.rebuild(); }
+        if (e.c === "insurrezione" && !e.preso && (e.p === ME || e.q === ME)) { hint(L(`Insurrezione fallita a ${NT(e.t)}.`, `Uprising failed in ${NT(e.t)}.`), "fulmine"); await wait(700); }
         const dove = typeof e.t === "string" ? NT(e.t) : nm(e.t);
         linee.push(`${nm(e.p)}: ${cn} → ${dove}`);
         if (typeof e.t === "string") { M.pulse(e.t, COL[e.p]); }
         if (mio(e) || e.t === ME || (typeof e.t === "string" && (v.own[e.t] === ME))) { hint(`${nm(e.p)}: ${cn} → ${dove}`, "fulmine"); await wait(900); }
       } else if (e.k === "rinforzi") {
         for (const id in e.metti) mostra.tr[id] += e.metti[id];
-      } else if (e.k === "attacco" || e.k === "sposta" || e.k === "scudo" || e.k === "tregua") {
+      } else if (e.k === "attacco" || e.k === "sposta" || e.k === "scudo" || e.k === "tregua" || e.k === "blocco") {
         // partenza (le truppe escono tutte insieme: qui una alla volta, per farle vedere)
         mostra.tr[e.da] = Math.max(1, mostra.tr[e.da] - (e.n || 0));
         frecce = [{ da: e.da, a: e.a, p: e.p, n: e.n }];
         M.refresh();
         if (e.k === "sposta") { mostra.tr[e.a] += e.n; await wait(120); continue; }
+        if (e.k === "blocco") {
+          mostra.tr[e.da] += e.n || 0;
+          if (mio(e)) { hint(L(`Blocco navale: l'attacco via mare di ${nm(e.p)} verso ${NT(e.a)} non parte.`, `Naval blockade: ${nm(e.p)}'s sea attack on ${NT(e.a)} is stopped.`), "ancora"); await wait(900); }
+          continue;
+        }
         if (e.k === "scudo" || e.k === "tregua") {
           mostra.tr[e.da] += e.n || 0;
           if (mio(e)) { hint(e.k === "scudo" ? L(`Lo scudo protegge ${NT(e.a)}: l'attacco ${s.pl[e.p] ? "di " + nm(e.p) : ""} rimbalza.`, `The shield protects ${NT(e.a)}: the attack bounces off.`) : L(`Tregua: ${nm(e.p)} non può attaccare ${NT(e.a)}.`, `Truce: ${nm(e.p)} cannot attack ${NT(e.a)}.`)); await wait(900); }
@@ -599,13 +637,16 @@
   }
   function setup() {
     const pr = $("#fPreset"); pr.replaceChildren();
+    const sbloccate = LV && mioLivello ? LV.stato(LV.SOGLIE[mioLivello - 1]).bandiere : [];
     PRESET.forEach((p, i) => {
-      const b = el("button", "pf" + (p.locked ? " lock" : "")); b.type = "button";
+      const daLivello = LV && i === LV.SBLOCCHI[7].bandiera, chiusa = !!p.locked && !sbloccate.includes(i);
+      const b = el("button", "pf" + (chiusa ? " lock" : "")); b.type = "button";
       const im = el("img"); im.src = p.s; im.alt = p.n; b.append(im);
-      if (p.locked) { const t = el("span", "lk"); t.append(ICO("lucchetto")); b.append(t); }
-      b.title = p.locked ? L(`${p.n}: si sblocca con una donazione libera (presto)`, `${p.n}: unlocked with a free donation (soon)`) : p.n;
+      if (chiusa) { const t = el("span", "lk"); t.append(ICO("lucchetto")); b.append(t); }
+      b.title = !chiusa ? p.n : daLivello ? L(`${p.n}: si sblocca al livello 7 del profilo`, `${p.n}: unlocks at profile level 7`)
+        : L(`${p.n}: si sblocca con una donazione libera (presto)`, `${p.n}: unlocked with a free donation (soon)`);
       b.setAttribute("aria-pressed", String(i === presetSel));
-      b.disabled = !!p.locked;
+      b.disabled = chiusa;
       b.onclick = () => {
         caricamentoBandiera = 0;
         $("#fFile").value = "";
@@ -674,11 +715,12 @@
   $("#bInizia").onclick = () => {
     if (caricamentoBandiera) return;
     if (tipoOnline) return aggiornaSala("crea", { ...impostazioniOnline(), tipo: tipoOnline,
-      posti: +$("#fBot").value + 1, modo: $("#fModo").value, secondi: +$("#fTempo").value });
+      posti: +$("#fBot").value + 1, modo: $("#fModo").value, secondi: +$("#fTempo").value, tutte: !!$("#fTutte")?.checked });
     const nome = ($("#fNome").value || "").trim().slice(0, 32) || L("Impero di Atlantide", "Empire of Atlantis");
     const nb = +$("#fBot").value, casa = $("#fCasa").value || null;
     cfgTempo = +$("#fTempo").value;
     const g = [{ nome, bandiera, casa }];
+    if (LV && mioLivello) g[0].carte = LV.carte(mioLivello); // carte del livello del profilo (anche contro i bot sul dispositivo)
     for (let i = 0; i < nb; i++) g.push({ bot: true, nome: null });
     ultimaCfg = { giocatori: g, modo: $("#fModo").value, seed: Math.floor(Math.random() * 2 ** 31) };
     avvia(ultimaCfg);
@@ -743,6 +785,18 @@
   misuraPannelli.observe(messaggio);
   M.rebuild();
   setup();
+  // livello del profilo per carte e bandiere: senza profilo si parte dal livello 1, senza rete nessun limite sul dispositivo
+  (async () => {
+    const id = (() => { try { return localStorage.getItem("alea.id") || ""; } catch { return ""; } })();
+    if (!LV) return;
+    if (!/^[0-9a-f]{32}$/.test(id)) { mioLivello = 1; setup(); return; }
+    try {
+      const r = await fetch(`api/io?id=${id}&crea=0`, { cache: "no-store" });
+      if (r.status === 404) mioLivello = 1;
+      else if (r.ok) mioLivello = (await r.json()).esperienza?.livello || 1;
+    } catch { /* senza rete: nessun limite */ }
+    if (mioLivello) setup();
+  })();
   if (tipoOnline) {
     const multi = tipoOnline === "multi", titolo = multi ? "Risiko Multiplayer" : "Risiko Singleplayer";
     $("#sK").textContent = titolo;
@@ -768,6 +822,11 @@
       $("#stTitolo").textContent = L("Stanza Multiplayer", "Multiplayer room");
       $("#stAvvia").textContent = L("Avvia partita", "Start game");
       $("#stEsci").textContent = L("Torna alla scelta", "Back to setup");
+      // il creatore della stanza può dare tutte le carte a tutti (altrimenti ognuno ha quelle del suo livello)
+      const tutte = el("label", "fld tutte"), cb = el("input");
+      cb.type = "checkbox"; cb.id = "fTutte";
+      tutte.append(cb, el("span", null, L("Tutte le carte per tutti (senza i livelli dei profili)", "All cards for everyone (ignore profile levels)")));
+      $("#bInizia").parentElement.before(tutte);
     }
     const codice = urlPartita.searchParams.get("stanza");
     if (codiceValido.test(codice || "")) aggiornaSala(codice);

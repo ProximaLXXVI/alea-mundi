@@ -68,7 +68,7 @@
   }
 
   // ---------- badge in alto ----------
-  let badge = null, bNome = null, bPunti = null, bAv = null;
+  let badge = null, bNome = null, bPunti = null, bAv = null, bLiv = null;
   const tinta = (s) => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
   const iniziali = (n) => String(n || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
   function avatar(e, nome) { e.textContent = iniziali(nome); e.style.background = `hsl(${tinta(id)} 55% 32%)`; e.style.borderColor = `hsl(${tinta(id)} 70% 60%)`; }
@@ -79,7 +79,8 @@
     bAv = el("span", "meav"); bAv.setAttribute("aria-hidden", "true");
     bNome = el("span", "menm");
     bPunti = el("b", "mept mono");
-    badge.append(bAv, bNome, bPunti);
+    bLiv = el("span", "meliv mono"); bLiv.hidden = true; // livello del profilo (Andrea 25/11)
+    badge.append(bAv, bLiv, bNome, bPunti);
     badge.onclick = () => { if (pronto()) apri(); else richiedi(apri); };
     top.insertBefore(badge, document.getElementById("bMenu") || document.getElementById("bLang"));
   }
@@ -94,14 +95,22 @@
     if (!badge) return;
     badge.classList.toggle("hidden", U.stato === "attesa");
     if (!pronto()) {
-      avatar(bAv, "?"); bNome.textContent = L("Ospite", "Guest"); bPunti.textContent = "";
+      avatar(bAv, "?"); bNome.textContent = L("Ospite", "Guest"); bPunti.textContent = ""; bLiv.hidden = true;
       badge.setAttribute("aria-label", L("Accedi o crea il profilo", "Sign in or create a profile"));
       return;
     }
     bNome.textContent = io.nome;
     bPunti.textContent = String(io.punti);
     avatar(bAv, io.nome);
-    badge.setAttribute("aria-label", L(`${io.nome}: ${io.punti} punti. Apri il tuo profilo`, `${io.nome}: ${io.punti} points. Open your profile`));
+    const lv = io.esperienza?.livello;
+    bLiv.hidden = !lv; bLiv.textContent = lv ? String(lv) : "";
+    bLiv.title = lv ? L(`Livello ${lv}`, `Level ${lv}`) : "";
+    bLiv.classList.toggle("cornice", !!io.esperienza?.cornice);
+    badge.setAttribute("aria-label", L(`${io.nome}: livello ${lv || 1}, ${io.punti} punti. Apri il tuo profilo`, `${io.nome}: level ${lv || 1}, ${io.punti} points. Open your profile`));
+    if (prima?.esperienza && lv > prima.esperienza.livello) {
+      setTimeout(() => volo(L(`Livello ${lv}!`, `Level ${lv}!`), true), 900);
+      if (window.AM_LIVELLI) toast(L(`Sei al livello ${lv}. Sbloccato: ${AM_LIVELLI.testo(lv, false)}`, `You reached level ${lv}. Unlocked: ${AM_LIVELLI.testo(lv, true)}`));
+    }
     if (prima && prima.punti !== io.punti) volo((io.punti > prima.punti ? "+" : "−") + Math.abs(io.punti - prima.punti), io.punti > prima.punti);
     else if (!prima && io.bonus) volo("+" + io.bonus, true);
   }
@@ -385,6 +394,37 @@
   function contaRovescia() { if (!corpo) return; for (const e of corpo.querySelectorAll("[data-quando]")) e.textContent = mancano(e.dataset.quando); }
 
   let modifica = false;
+  function schedaLivello(x) {
+    const LV = window.AM_LIVELLI, out = [];
+    out.push(el("h3", null, L(`Livello ${x.livello} di ${x.max}`, `Level ${x.livello} of ${x.max}`)));
+    const barra = el("div", "mexp"), riemp = el("i");
+    const quota = x.a == null ? 1 : (x.xp - x.da) / (x.a - x.da);
+    riemp.style.width = Math.round(Math.max(0, Math.min(1, quota)) * 100) + "%";
+    barra.append(riemp);
+    barra.setAttribute("role", "progressbar"); barra.setAttribute("aria-valuemin", String(x.da)); barra.setAttribute("aria-valuemax", String(x.a ?? x.xp)); barra.setAttribute("aria-valuenow", String(x.xp));
+    out.push(barra);
+    out.push(el("p", "memuted", x.a == null
+      ? L(`${x.xp} XP · livello massimo raggiunto`, `${x.xp} XP · top level reached`)
+      : L(`${x.xp} XP · ne mancano ${x.manca} per il livello ${x.livello + 1}: ${LV.testo(x.livello + 1, false)}`, `${x.xp} XP · ${x.manca} to level ${x.livello + 1}: ${LV.testo(x.livello + 1, true)}`)));
+    out.push(el("p", "memuted", L(`Oggi ${x.oggi}/${x.tetto} XP. L'esperienza non si spende e non si compra.`, `Today ${x.oggi}/${x.tetto} XP. Experience can't be spent or bought.`)));
+    const ul = el("ul", "melivelli");
+    for (let l = 1; l <= x.max; l++) {
+      const li = el("li", l <= x.livello ? "ok" : "");
+      li.append(el("b", "mono", String(l)), el("span", null, LV.testo(l, EN)), el("small", "mono", l <= x.livello ? "✓" : `${LV.SOGLIE[l - 1]} XP`));
+      ul.append(li);
+    }
+    const det = el("details", "mealtro"), sm = el("summary", null, L("Cosa sblocca ogni livello e come si guadagna XP", "What each level unlocks and how to earn XP"));
+    const X = LV.XP, come = el("ul", "mecome");
+    for (const t of [
+      L(`+${X.giorno} ogni giorno in cui torni`, `+${X.giorno} every day you come back`),
+      L(`Live: +${X.puntata} per puntata, +${X.puntataVinta} se vince; +${X.sostegno} per sostegno, +${X.sostegnoVinto} se il lato vince`, `Live: +${X.puntata} per bet, +${X.puntataVinta} if it wins; +${X.sostegno} per support, +${X.sostegnoVinto} if that side wins`),
+      L(`Pronostico giusto +${X.pronostico}, impero cresciuto +${X.pronosticoCresciuto}`, `Correct pick +${X.pronostico}, empire grew +${X.pronosticoCresciuto}`),
+      L(`Risiko: +${X.turno} per turno confermato, +${X.partita} a fine partita, vittoria +${X.vittoria} (+${X.vittoriaMulti} in Multiplayer)`, `Risiko: +${X.turno} per confirmed turn, +${X.partita} at the end, win +${X.vittoria} (+${X.vittoriaMulti} in Multiplayer)`),
+    ]) come.append(el("li", null, t));
+    det.append(sm, ul, come);
+    out.push(det);
+    return out;
+  }
   function scheda() {
     const io = U.io, kids = [];
     if (!io) {
@@ -425,6 +465,8 @@
     const cella = (v, k) => { const d = el("div"); d.append(el("b", "mono", v), el("span", null, k)); return d; };
     num.append(cella(String(io.punti), L("punti", "points")), cella(`${io.influenza || 0} ✦`, L("influenza", "influence")), cella(`${io.posto}°`, L(`su ${io.giocatori} spettatori`, `of ${io.giocatori} viewers`)), cella(String(io.giuste || 0), L("pronostici giusti", "correct picks")));
     kids.push(num);
+    // esperienza e livello (Andrea 25/11): barra, prossimo sblocco e tutti gli sblocchi
+    if (io.esperienza && window.AM_LIVELLI) kids.push(...schedaLivello(io.esperienza));
     // in corso
     const azioni = io.azioni || [], interventi = io.interventi || [];
     const inCorso = azioni.filter((x) => x.stato === "attivo"), attesa = interventi.filter((x) => x.stato === "coda");

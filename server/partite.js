@@ -1,4 +1,5 @@
 const POT = require("../web/js/potenza-motore.js");
+const XP = require("./esperienza.js");
 
 const ID = /^[0-9a-f]{32}$/;
 const CODICE = /^[A-HJ-NP-Z2-9]{8}$/;
@@ -35,8 +36,16 @@ function schema(DB) {
         WHEN OLD.premio IS NULL AND NEW.premio > 0 BEGIN
         UPDATE giocatori SET punti = punti + NEW.premio WHERE id = NEW.id;
       END`,
+      ...XP.RISIKO, // 25/11: esperienza per turno, partita finita e vittoria
     ];
-    const pronto = DB.batch(definizioni.map((q) => DB.prepare(q))).catch((err) => { schemaPerDb.delete(DB); throw err; });
+    // 25/11: stanze in cui il creatore dà tutte le carte a tutti (altrimenti ognuno ha le carte del suo livello)
+    const pronto = DB.batch(definizioni.map((q) => DB.prepare(q))).then(async () => {
+      const { results } = await DB.prepare("PRAGMA table_info(pot_stanze)").all();
+      if (!results.some((x) => x.name === "tutte")) {
+        try { await DB.prepare("ALTER TABLE pot_stanze ADD COLUMN tutte INTEGER NOT NULL DEFAULT 0").run(); }
+        catch (err) { const { results: r } = await DB.prepare("PRAGMA table_info(pot_stanze)").all(); if (!r.some((x) => x.name === "tutte")) throw err; }
+      }
+    }).catch((err) => { schemaPerDb.delete(DB); throw err; });
     schemaPerDb.set(DB, pronto);
   }
   return schemaPerDb.get(DB);
@@ -47,10 +56,12 @@ const membri = async (DB, codice) => (await DB.prepare("SELECT * FROM pot_membri
 const ordini = async (DB, room) => (await DB.prepare("SELECT * FROM pot_ordini WHERE codice = ? AND turno = ?").bind(room.codice, room.turno).all()).results;
 const chiusura = (room, ora) => room.secondi ? ora + room.secondi * 1000 : null;
 
-function profilo(body, mondo) {
+function profilo(body, mondo, xp = 0) {
   const nome = typeof body.nome === "string" ? body.nome.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 32) : "";
   const casa = typeof body.casa === "string" && mondo.ids.includes(body.casa) ? body.casa : null;
-  const preset = Number.isInteger(body.preset) && body.preset >= 0 && body.preset < 5 ? body.preset : null;
+  // bandiere preimpostate: le prime 5 libere, più quelle sbloccate dal livello (livello 7: la sesta)
+  const sbloccate = XP.LIV.stato(xp).bandiere;
+  const preset = Number.isInteger(body.preset) && body.preset >= 0 && (body.preset < 5 || sbloccate.includes(body.preset)) ? body.preset : null;
   const bandiera = typeof body.bandiera === "string" && body.bandiera.length <= 390000 &&
     /^data:image\/(?:png|webp);base64,[a-z0-9+/]+={0,2}$/i.test(body.bandiera) ? body.bandiera : null;
   return { nome: nome || "Alea Mundi", casa, preset, bandiera };
@@ -61,7 +72,7 @@ function pianoValido(piano) {
       Array.isArray(piano.metti) || !Array.isArray(piano.ordini) || !Array.isArray(piano.carte)) return false;
   return Object.entries(piano.metti).every(([id, n]) => /^[A-Z0-9]+$/.test(id) && Number.isSafeInteger(n)) &&
     piano.ordini.every((o) => o && typeof o.da === "string" && typeof o.a === "string" && Number.isSafeInteger(o.n) &&
-      (o.para === undefined || typeof o.para === "boolean")) &&
+      (o.para === undefined || typeof o.para === "boolean") && (o.ponte === undefined || typeof o.ponte === "boolean")) &&
     piano.carte.every((c) => c && Object.hasOwn(POT.CARTE, c.c) && (typeof c.t === "string" || Number.isInteger(c.t)));
 }
 
@@ -72,7 +83,13 @@ async function avvia(DB, room, ora) {
   const giocatori = umani.map(({ nome, casa, bandiera }) => ({ nome, casa, bandiera }));
   while (giocatori.length < room.posti) giocatori.push({ nome: `Bot ${giocatori.length + 1}`, bot: true });
   const partita = POT.nuova(mondo, giocatori, { modo: room.modo, seed: nuovoSeme(), risiko: true, truppeIniz: 1 });
-  for (const [i, m] of umani.entries()) partita.pl[i].preset = m.preset;
+  // carte del livello di ciascuno (fissate all'avvio), oppure tutte se il creatore l'ha scelto; i bot le hanno tutte
+  const { results: livelli } = await DB.prepare("SELECT m.posto, g.xp FROM pot_membri m JOIN giocatori g ON g.id = m.id WHERE m.codice = ?").bind(room.codice).all();
+  const xpDi = new Map((livelli || []).map((x) => [x.posto, x.xp || 0]));
+  for (const [i, m] of umani.entries()) {
+    partita.pl[i].preset = m.preset;
+    if (!room.tutte) partita.pl[i].carte = XP.LIV.carte(XP.LIV.livello(xpDi.get(m.posto) || 0));
+  }
   await DB.prepare(`UPDATE pot_stanze SET fase = 'partita', turno = ?, chiude = ?, partita = ?, versione = versione + 1
     WHERE codice = ? AND fase = 'attesa' AND versione = ?`)
     .bind(partita.turno, chiusura(room, ora), JSON.stringify(partita), room.codice, room.versione).run();
@@ -116,7 +133,7 @@ async function vista(DB, room, id, da = 0) {
   const corrente = room.fase === "partita" ? await ordini(DB, room) : [];
   const ultimo = room.eventi && room.turno === da + 1
     ? { turno: da, eventi: JSON.parse(room.eventi), premio: JSON.parse(room.premi)[mio.posto] || 0 } : null;
-  return { codice: room.codice, tipo: room.tipo, fase: room.fase, capo: room.capo === id, posto: mio.posto, posti: room.posti,
+  return { codice: room.codice, tipo: room.tipo, fase: room.fase, capo: room.capo === id, posto: mio.posto, posti: room.posti, tutte: !!room.tutte,
     turno: room.turno, chiude: room.chiude, ora: Date.now(), punti, partita, ultimo,
     membri: partecipanti.map(({ posto, nome }) => ({ posto, nome, pronto: corrente.some((x) => x.posto === posto) })) };
 }
@@ -143,13 +160,14 @@ async function http(ctx, via, { json, giocatore }) {
         !Number.isInteger(b.posti) || b.posti < 2 || b.posti > 6 || ![0, 60, 90].includes(b.secondi)) return errore("configurazione");
     const asset = await ASSETS.fetch(new Request(new URL("/js/potenza-mondo.json", url)));
     if (!asset.ok) return errore("mappa", 503);
-    const mondo = await asset.text(), p = profilo(b, JSON.parse(mondo));
+    const g = await giocatore(ctx, id, true);
+    if (!g) return errore("profilo", 429);
+    const mondo = await asset.text(), p = profilo(b, JSON.parse(mondo), g.xp);
     if ((b.preset === -1 || b.bandiera != null) && !p.bandiera) return errore("bandiera");
-    if (!await giocatore(ctx, id, true)) return errore("profilo", 429);
     const codice = nuovoCodice(), secondi = b.tipo === "multi" && b.secondi === 0 ? 60 : b.secondi;
     await DB.batch([
-      DB.prepare("INSERT INTO pot_stanze (codice, capo, tipo, modo, posti, secondi, mondo) VALUES (?, ?, ?, ?, ?, ?, ?)")
-        .bind(codice, id, b.tipo, b.modo, b.posti, secondi, mondo),
+      DB.prepare("INSERT INTO pot_stanze (codice, capo, tipo, modo, posti, secondi, mondo, tutte) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+        .bind(codice, id, b.tipo, b.modo, b.posti, secondi, mondo, b.tipo === "multi" && b.tutte === true ? 1 : 0),
       DB.prepare("INSERT INTO pot_membri (codice, id, posto, nome, casa, bandiera, preset) VALUES (?, ?, 0, ?, ?, ?, ?)")
         .bind(codice, id, p.nome, p.casa, p.bandiera, p.preset),
     ]);
@@ -163,9 +181,10 @@ async function http(ctx, via, { json, giocatore }) {
   if (!room) return errore("stanza", 404);
   if (post && via === "entra") {
     if (room.tipo !== "multi") return errore("stanza", 404);
-    const p = profilo(b, JSON.parse(room.mondo));
+    const g = await giocatore(ctx, id, true);
+    if (!g) return errore("profilo", 429);
+    const p = profilo(b, JSON.parse(room.mondo), g.xp);
     if ((b.preset === -1 || b.bandiera != null) && !p.bandiera) return errore("bandiera");
-    if (!await giocatore(ctx, id, true)) return errore("profilo", 429);
     await DB.prepare(`INSERT OR IGNORE INTO pot_membri (codice, id, posto, nome, casa, bandiera, preset)
       SELECT s.codice, ?, (SELECT COUNT(*) FROM pot_membri WHERE codice = s.codice), ?, ?, ?, ?
       FROM pot_stanze s WHERE s.codice = ? AND s.fase = 'attesa'
@@ -196,7 +215,7 @@ async function http(ctx, via, { json, giocatore }) {
   partita.pl[posto].energia = budget;
   const legali = POT.valida(partita, JSON.parse(room.mondo), posto, b.piano);
   const spesa = budget - legali.energia;
-  if (legali.carte.length !== b.piano.carte.length + b.piano.ordini.filter((o) => o.para).length) return errore("carte", 409);
+  if (legali.carte.length !== b.piano.carte.length + b.piano.ordini.filter((o) => o.para || o.ponte).length) return errore("carte", 409);
   const esito = await DB.prepare(`INSERT OR IGNORE INTO pot_ordini (codice, turno, id, posto, piano, budget, spesa)
     SELECT s.codice, s.turno, g.id, ?, ?, ?, ? FROM pot_stanze s JOIN giocatori g ON g.id = ?
     WHERE s.codice = ? AND s.fase = 'partita' AND s.turno = ? AND (s.chiude IS NULL OR s.chiude > ?) AND g.punti >= ?`)

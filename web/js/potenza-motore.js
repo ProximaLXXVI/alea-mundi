@@ -9,7 +9,9 @@
   "use strict";
 
   // carte: costo in energia; bersaglio: "mio" (un tuo territorio), "vicino" (territorio altrui che confina con te),
-  // "potenza" (un'altra potenza), "salto" (ordine verso un territorio a due passi)
+  // "potenza" (un'altra potenza), "salto" (ordine verso un territorio a due passi), "ponte" (ordine tra due tuoi territori
+  // lontani), "costa" (territorio con collegamenti via mare), "debole" (territorio di un'altra potenza con 1-2 truppe).
+  // Le ultime tre arrivano con i livelli del profilo (web/js/livelli.js, Andrea 25/11): s.pl[i].carte = carte permesse.
   const CARTE = {
     rinforzi: { costo: 2, bersaglio: "mio", it: "Rinforzi", en: "Reinforcements", dit: "+5 truppe subito su un tuo territorio", den: "+5 troops now on one of your territories" },
     scudo: { costo: 3, bersaglio: "mio", it: "Scudo", en: "Shield", dit: "Un tuo territorio non può essere conquistato in questo turno", den: "One of your territories cannot be taken this turn" },
@@ -17,8 +19,16 @@
     paracadutisti: { costo: 4, bersaglio: "salto", it: "Paracadutisti", en: "Paratroopers", dit: "Attacca un territorio a due passi con fino a 8 truppe", den: "Attack a territory two steps away with up to 8 troops" },
     sabotaggio: { costo: 3, bersaglio: "potenza", it: "Sabotaggio", en: "Sabotage", dit: "Una potenza riceve metà rinforzi al prossimo turno", den: "A power gets half its reinforcements next turn" },
     tregua: { costo: 3, bersaglio: "potenza", it: "Tregua lampo", en: "Flash truce", dit: "Per 2 turni niente attacchi tra te e una potenza", den: "No attacks between you and a power for 2 turns" },
+    ponte: { costo: 3, bersaglio: "ponte", it: "Ponte aereo", en: "Airlift", dit: "Sposta fino a 10 truppe tra due tuoi territori, anche lontani", den: "Move up to 10 troops between two of your territories, even far apart" },
+    blocco: { costo: 3, bersaglio: "costa", it: "Blocco navale", en: "Naval blockade", dit: "Per questo turno niente attacchi via mare da o verso un territorio", den: "No attacks by sea to or from a territory this turn" },
+    insurrezione: { costo: 6, bersaglio: "debole", it: "Insurrezione", en: "Uprising", dit: "Un territorio di un'altra potenza con 1 o 2 truppe passa a te", den: "A territory of another power with 1 or 2 troops switches to you" },
   };
-  const OPZ = { turni: 10, energiaIniz: 2, energiaTurno: 2, energiaMax: 12, truppeIniz: 8, paraMax: 8 };
+  const OPZ = { turni: 10, energiaIniz: 2, energiaTurno: 2, energiaMax: 12, truppeIniz: 8, paraMax: 8, ponteMax: 10 };
+  // collegamento via mare: i vicini che non sono "di terra" (mondo.terra, scritto da build/web-build.js). Senza l'elenco
+  // (stanze create prima) non si sa e il blocco navale non ha effetto.
+  const viaMare = (mondo, a, b) => !!mondo.terra && !(mondo.terra[a] || []).includes(b);
+  const haMare = (mondo, t) => (mondo.adj[t] || []).some((x) => viaMare(mondo, t, x));
+  const permessa = (s, i, c) => !Array.isArray(s.pl[i].carte) || s.pl[i].carte.includes(c);
 
   // numeri casuali ripetibili (partite in rete: stesso seme, stesso risultato su tutti i dispositivi)
   function rng(seed) {
@@ -37,7 +47,7 @@
       const p = (mondo.meta[id] && mondo.meta[id].pop) || 0;
       tr[id] = p < 5e6 ? 1 : p < 40e6 ? 2 : p < 150e6 ? 3 : 4; // neutrali: più gente, più difesa (ma deboli: le potenze si incontrano presto)
     }
-    const pl = giocatori.map((g, i) => ({ i, nome: g.nome, bandiera: g.bandiera || null, bot: !!g.bot, casa: null, energia: o.energiaIniz, fuori: false, sab: 0 }));
+    const pl = giocatori.map((g, i) => ({ i, nome: g.nome, bandiera: g.bandiera || null, bot: !!g.bot, casa: null, energia: o.energiaIniz, fuori: false, sab: 0, ...(Array.isArray(g.carte) ? { carte: g.carte.slice() } : {}) }));
     // territori di partenza: quello scelto, oppure a caso tra i più popolosi, lontano dagli altri
     const big = mondo.ids.filter((id) => mondo.adj[id] && mondo.adj[id].length).sort((a, b) => mondo.meta[b].pop - mondo.meta[a].pop).slice(0, 70);
     const dist = distanze(mondo);
@@ -109,12 +119,17 @@
     const dist = distanze(mondo);
     for (const c of (piano && piano.carte) || []) {
       const C = Object.hasOwn(CARTE, c?.c) ? CARTE[c.c] : null;
-      if (!C || usate.has(c.c) || en < C.costo) continue;
+      if (!C || usate.has(c.c) || en < C.costo || !permessa(s, i, c.c)) continue;
       const t = c.t;
       if (C.bersaglio === "mio" && s.own[t] !== i) continue;
       if (C.bersaglio === "vicino" && (s.own[t] === i || !(mondo.adj[t] || []).some((x) => s.own[x] === i))) continue;
       if (C.bersaglio === "potenza" && !(Number.isInteger(t) && t !== i && s.pl[t] && !s.pl[t].fuori)) continue;
-      if (C.bersaglio === "salto") continue; // i paracadutisti passano dagli ordini (para: true)
+      if (C.bersaglio === "costa" && !(typeof t === "string" && s.own[t] !== undefined && haMare(mondo, t))) continue;
+      if (C.bersaglio === "debole") {
+        const q = typeof t === "string" ? s.own[t] : null;
+        if (q == null || q === i || !s.pl[q] || s.pl[q].fuori || s.tr[t] > 2 || inTregua(s, i, q)) continue;
+      }
+      if (C.bersaglio === "salto" || C.bersaglio === "ponte") continue; // paracadutisti e ponte aereo passano dagli ordini
       usate.add(c.c); en -= C.costo; out.carte.push({ c: c.c, t });
     }
     const usciti = {};
@@ -122,19 +137,25 @@
     for (const o of (piano && piano.ordini) || []) {
       if (!o || s.own[o.da] !== i || o.da === o.a || s.own[o.a] === undefined) continue;
       const vic = (mondo.adj[o.da] || []).includes(o.a);
-      let para = false;
-      if (!vic) {
-        if (!o.para || usate.has("paracadutisti") || en < CARTE.paracadutisti.costo || dist(o.da, o.a) !== 2) continue;
+      let para = false, ponte = false;
+      if (o.ponte) {
+        if (vic || s.own[o.a] !== i || usate.has("ponte") || en < CARTE.ponte.costo || !permessa(s, i, "ponte")) continue;
+        ponte = true;
+      } else if (!vic) {
+        if (!o.para || usate.has("paracadutisti") || en < CARTE.paracadutisti.costo || dist(o.da, o.a) !== 2 || !permessa(s, i, "paracadutisti")) continue;
         para = true;
       }
       const disp = s.tr[o.da] + (out.metti[o.da] || 0) + (rinforzoCarta === o.da ? 5 : 0) - 1 - (usciti[o.da] || 0);
-      const n = Math.min(Math.max(0, Math.floor(o.n) || 0), disp, para ? s.opz.paraMax : 1e9);
+      const n = Math.min(Math.max(0, Math.floor(o.n) || 0), disp, para ? s.opz.paraMax : ponte ? (s.opz.ponteMax || OPZ.ponteMax) : 1e9);
       if (n < 1) continue;
       if (para) {
         usate.add("paracadutisti"); en -= CARTE.paracadutisti.costo; out.carte.push({ c: "paracadutisti", t: o.a });
       }
+      if (ponte) {
+        usate.add("ponte"); en -= CARTE.ponte.costo; out.carte.push({ c: "ponte", t: o.a });
+      }
       usciti[o.da] = (usciti[o.da] || 0) + n;
-      out.ordini.push({ da: o.da, a: o.a, n, para });
+      out.ordini.push(ponte ? { da: o.da, a: o.a, n, para, ponte } : { da: o.da, a: o.a, n, para });
     }
     out.energia = en;
     return out;
@@ -168,7 +189,7 @@
     const R = rng(s.seed + s.turno * 7919);
     const capitali = s.modo === "capitali" ? new Set(s.pl.map((p) => p.casa)) : null;
     const ev = [], P = s.pl.map((p, i) => (p.fuori ? null : valida(s, mondo, i, piani[i])));
-    const scudi = new Set(), prossimoSab = [];
+    const scudi = new Set(), prossimoSab = [], bloccati = new Set();
     // 1. energia spesa e carte
     P.forEach((pp, i) => { if (pp) s.pl[i].energia = pp.energia; });
     P.forEach((pp, i) => {
@@ -178,6 +199,20 @@
         else if (c.c === "rinforzi") { s.tr[c.t] += 5; ev.push({ k: "carta", c: c.c, p: i, t: c.t, n: 5 }); }
         else if (c.c === "sabotaggio") { prossimoSab.push(c.t); ev.push({ k: "carta", c: c.c, p: i, t: c.t }); }
         else if (c.c === "tregua") { s.tregue.push({ a: i, b: c.t, fino: s.turno + 1 }); ev.push({ k: "carta", c: c.c, p: i, t: c.t }); }
+        else if (c.c === "blocco") { bloccati.add(c.t); ev.push({ k: "carta", c: c.c, p: i, t: c.t }); }
+      }
+    });
+    // insurrezioni: dopo gli scudi, prima dei kamikaze; il territorio passa con le sue truppe se è ancora debole
+    P.forEach((pp, i) => {
+      if (!pp) return;
+      for (const c of pp.carte) {
+        if (c.c !== "insurrezione") continue;
+        const q = s.own[c.t], ok = q != null && q !== i && s.tr[c.t] <= 2 && !scudi.has(c.t) && !inTregua(s, i, q);
+        ev.push({ k: "carta", c: c.c, p: i, t: c.t, q, preso: ok });
+        if (!ok) continue;
+        capitali?.delete(c.t);
+        s.own[c.t] = i;
+        if (!terrDi(s, q).length && !s.pl[q].fuori) { s.pl[q].fuori = s.turno; ev.push({ k: "eliminato", p: q, da: i }); }
       }
     });
     P.forEach((pp, i) => {
@@ -186,15 +221,25 @@
     });
     // 2. rinforzi
     P.forEach((pp, i) => { if (!pp) return; for (const id in pp.metti) s.tr[id] += pp.metti[id]; ev.push({ k: "rinforzi", p: i, metti: pp.metti }); });
+    // ponte aereo: le truppe arrivano prima degli altri ordini (partenza e arrivo devono essere ancora miei)
+    P.forEach((pp, i) => {
+      if (!pp) return;
+      for (const o of pp.ordini) {
+        if (!o.ponte || s.own[o.da] !== i || s.own[o.a] !== i) continue;
+        const n = Math.min(o.n, s.tr[o.da] - 1); if (n < 1) continue;
+        s.tr[o.da] -= n; s.tr[o.a] += n; ev.push({ k: "sposta", p: i, da: o.da, a: o.a, n, ponte: true });
+      }
+    });
     // 3. tutti gli ordini partono insieme, poi si risolvono in ordine casuale (a giro tra le potenze)
     const ordini = [];
-    P.forEach((pp, i) => { if (!pp) return; for (const o of pp.ordini) { const n = Math.min(o.n, s.tr[o.da] - 1); if (n < 1) continue; s.tr[o.da] -= n; ordini.push({ ...o, n, p: i }); } });
+    P.forEach((pp, i) => { if (!pp) return; for (const o of pp.ordini) { if (o.ponte || s.own[o.da] !== i) continue; const n = Math.min(o.n, s.tr[o.da] - 1); if (n < 1) continue; s.tr[o.da] -= n; ordini.push({ ...o, n, p: i }); } });
     for (let k = ordini.length - 1; k > 0; k--) { const j = Math.floor(R() * (k + 1)); [ordini[k], ordini[j]] = [ordini[j], ordini[k]]; }
     for (const o of ordini) {
       const q = s.own[o.a];
       if (q === o.p) { s.tr[o.a] += o.n; ev.push({ k: "sposta", p: o.p, da: o.da, a: o.a, n: o.n }); continue; }
       if (q != null && inTregua(s, o.p, q)) { s.tr[o.da] += o.n; ev.push({ k: "tregua", p: o.p, da: o.da, a: o.a, q }); continue; }
       if (scudi.has(o.a)) { s.tr[o.da] += o.n; ev.push({ k: "scudo", p: o.p, da: o.da, a: o.a, q }); continue; }
+      if ((bloccati.has(o.a) || bloccati.has(o.da)) && viaMare(mondo, o.da, o.a)) { s.tr[o.da] += o.n; ev.push({ k: "blocco", p: o.p, da: o.da, a: o.a, q, n: o.n }); continue; }
       const b = battaglia(R, o.n, s.tr[o.a]);
       const e = { k: "attacco", p: o.p, q, da: o.da, a: o.a, n: o.n, difesa: s.tr[o.a], resta: b.att, restaD: b.dif, lanci: b.lanci, para: o.para, preso: b.dif <= 0 };
       if (b.dif <= 0) {
@@ -282,6 +327,10 @@
     const forte = opz.filter((x) => s.tr[x.a] >= 6).sort((x, y) => s.tr[y.a] - s.tr[x.a])[0];
     if (forte && en >= 4 && R() < 0.7 * forza) { piano.carte.push({ c: "kamikaze", t: forte.a }); en -= 4; tr[forte.a] = Math.max(1, tr[forte.a] - Math.ceil(tr[forte.a] / 2)); }
     if (lead.p !== i && en >= 3 && R() < 0.3 && s.pl[lead.p] && !s.pl[lead.p].fuori) { piano.carte.push({ c: "sabotaggio", t: lead.p }); en -= 3; }
+    if (en >= CARTE.insurrezione.costo && permessa(s, i, "insurrezione") && R() < 0.5 * forza) {
+      const t = Object.keys(s.own).find((t) => s.own[t] != null && s.own[t] !== i && s.tr[t] <= 2 && !inTregua(s, i, s.own[t]) && s.pl[s.own[t]] && !s.pl[s.own[t]].fuori);
+      if (t) { piano.carte.push({ c: "insurrezione", t }); en -= CARTE.insurrezione.costo; }
+    }
     if (en >= 2 && opz[0]) { piano.carte.push({ c: "rinforzi", t: opz[0].da }); en -= 2; tr[opz[0].da] += 5; }
     // rinforzi sui punti di partenza dei bersagli migliori
     const usati = new Set(), scelti = [];
@@ -326,5 +375,5 @@
     return piano;
   }
 
-  return { CARTE, OPZ, nuova, valida, turno, rinforzi, aree, bot, classifica, creditoTurno, contaCapitali, terrDi, distanze, fronte, inTregua, rng };
+  return { CARTE, OPZ, nuova, valida, turno, rinforzi, aree, bot, classifica, creditoTurno, contaCapitali, terrDi, distanze, fronte, inTregua, rng, viaMare, haMare, permessa };
 });

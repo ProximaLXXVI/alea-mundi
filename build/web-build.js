@@ -24,6 +24,7 @@ cp("js/map.js", "js/map.js"); // mappa dell'app, stessa grafica del gioco sul PC
 cp("web/js/sito.js", "js/sito.js");
 cp("web/js/rotte.js", "js/rotte.js"); // tratte commerciali sulla mappa
 cp("web/js/utente.js", "js/utente.js");
+cp("web/js/livelli.js", "js/livelli.js"); // esperienza e livelli dei profili (Andrea 25/11), stesso file del server
 cp("web/js/ui.js", "js/ui.js"); // menu ☰ e pulsante "Agisci" della nuova interfaccia // profilo dello spettatore: badge con nome e punti, scheda personale (Andrea 17/11)
 cp("web/js/adesso.js", "js/adesso.js"); // striscia "Adesso": azioni a tempo in volo (Andrea 16/11)
 cp("web/js/globo.js", "js/globo.js"); // vista globo (Andrea 17/11)
@@ -53,9 +54,10 @@ motorePotenza.newGame("classica");
 motorePotenza.buildAdj();
 const datiMappa = require("node:vm").runInNewContext(fs.readFileSync(path.join(ROOT, "js/data.js"), "utf8") + "\nwindow.GEO_DATA.meta", { window: {} });
 const idsPotenza = Object.keys(motorePotenza.state.owner);
-const mondoPotenza = { ids: idsPotenza, adj: {}, meta: {} };
+const mondoPotenza = { ids: idsPotenza, adj: {}, meta: {}, terra: {} }; // terra: vicini di terra (il resto è via mare, per il Blocco navale)
 for (const id of idsPotenza) {
   mondoPotenza.adj[id] = [...(motorePotenza.adj[id] || [])].filter((x) => motorePotenza.state.owner[x] != null);
+  mondoPotenza.terra[id] = mondoPotenza.adj[id].filter((x) => (datiMappa[id].land || []).includes(x));
   const { pop, sub, cont, n, en } = datiMappa[id];
   mondoPotenza.meta[id] = { pop, sub: sub || cont, n, en };
 }

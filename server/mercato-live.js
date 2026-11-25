@@ -1,3 +1,4 @@
+const XP = require("./esperienza.js");
 const POSTA_MIN = 10, POSTA_MAX = 500;
 const schemaPerDb = new WeakMap();
 
@@ -34,6 +35,7 @@ function schema(DB) {
             vince = json_extract(NEW.riga, '$.tiro.vince')
           WHERE k <= NEW.k AND stato = 'aperto';
       END`,
+      ...XP.PUNTATE, // 25/11: esperienza per puntata fatta e vinta
     ];
     const pronto = DB.batch(ddl.map((q) => DB.prepare(q))).catch((err) => { schemaPerDb.delete(DB); throw err; });
     schemaPerDb.set(DB, pronto);

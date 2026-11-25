@@ -120,3 +120,9 @@
   .pot .logo { font-size: 12px; }
   .pot .risiko-comandi a .ico { display: none; }
 }
+
+/* carte non ancora sbloccate dal livello del profilo (Andrea 25/11) */
+.pot .carta.bloccata .cc { color: var(--muted); display: inline-flex; align-items: center; gap: 3px; }
+.pot .carta.bloccata .cc svg { width: 12px; height: 12px; }
+.pot .tutte { display: flex; align-items: center; gap: 8px; flex-direction: row; }
+.pot .tutte input { width: 18px; height: 18px; accent-color: var(--brass); }

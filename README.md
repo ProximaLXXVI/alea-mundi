@@ -81,3 +81,9 @@ Confini: Natural Earth (pubblico dominio). Bandiere: flag-icons (MIT) e Wikimedi
 - `node server/episodio.js [--dati cartella] [--round 5]`: gioca un episodio di Storia e lo registra in `server/dati/` (stato, episodi, prossimo orario, albo d'oro).
 - `node build/test-episodio.js 45`: gioca 45 episodi e verifica che la registrazione ricostruisca esattamente la partita.
 - `node build/flags-slim.js` → `build/out-flags/` (bandiere leggere per il web), controllo con `build/flags-compare.js`.
+
+## Esperienza e livelli (25/11/2026)
+- Regole in `web/js/livelli.js` (stesso file per sito e server): XP per azione, tetto di 400 XP al giorno, 10 livelli (0 · 100 · 250 · 500 · 900 · 1500 · 2300 · 3300 · 4600 · 6200) e sblocchi (carte del Risiko, bandiera al 7, cornice in classifica al 9).
+- Registro in `server/esperienza.js`: tabella `xp_eventi` scritta da trigger SQL (puntate, sostegni, pronostici, turni e fine partita del Risiko), recupero una tantum dello storico (chi ha già giocato al Risiko parte almeno dal livello 5).
+- Carte nuove nel motore: Ponte aereo (6), Blocco navale (8), Insurrezione (10). Nelle stanze ognuno ha le carte del suo livello; il creatore di una stanza Multiplayer può dare tutte le carte a tutti.
+- Prova: `node build/test-livelli.mjs`.
