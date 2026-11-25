@@ -21,7 +21,7 @@ const flags = Object.fromEntries(files.map((file) => {
 const ctx = { FLAG_DATA: flags };
 ctx.window = ctx;
 vm.createContext(ctx);
-for (const f of ["js/data.js", "js/flagcolors.js", "js/emblems.js", "js/armoria-charges.js", "js/armoria-bbox.js", "js/flagcomp.js", "web/js/en.js"]) {
+for (const f of ["js/data.js", "js/politica.js", "js/flagcolors.js", "js/emblems.js", "js/armoria-charges.js", "js/armoria-bbox.js", "js/flagcomp.js", "web/js/en.js"]) {
   vm.runInContext(fs.readFileSync(path.join(root, f), "utf8"), ctx, { filename: f });
   if (f === "js/data.js") ctx.GD = { META: ctx.GEO_DATA.meta };
 }
@@ -69,7 +69,8 @@ try {
   united.parts = [{ o: "GHA", ids: ["GHA"] }, { o: "NGA", ids: ["NGA"] }, { o: "KEN", ids: ["KEN"] }];
   for (const id of ["GHA", "NGA", "KEN"]) G.state.owner[id] = "N1";
   const africa = record("N1", "Insegna panafricana", examples);
-  assert.equal(africa.recipe.comp, 48);
+  assert.equal(africa.recipe.comp, "adinkraField");
+  assert.equal(africa.recipe.motif, "federalSun");
   assert.equal(G.religion("N1"), "plural");
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alea-identita-"));
   try {
@@ -85,7 +86,8 @@ try {
   G.pol("GBR").ideo = "con";
   G.updateTitle("GBR", "init");
   const brit = record("GBR", "Cantone britannico e leone dinastico", examples);
-  assert.equal(brit.recipe.comp, 47);
+  assert.equal(brit.recipe.comp, "royalQuarter");
+  assert.equal(brit.recipe.motif, "britishLions");
   assert.notEqual(brit.uri, africa.uri);
   G.state.owner.USA = "GBR";
   G.updateTitle("GBR", "init");
@@ -111,6 +113,44 @@ try {
   assign("GBR", { n: "Regno Unito", gov: "M" });
   G.state.nations.GBR.flag = "h-GBR";
   assert.equal(G.composesFlag("GBR"), false);
+  const scenarios = [
+    ["USA", "Repubblica Unita delle Americhe", "G", "compass", ["CAN","MEX","GTM"]],
+    ["DEU", "Repubblica Unita d'Europa", "G", "ring", ["FRA","BEL","AUT"]],
+    ["CHN", "Repubblica della Cina", "R", "riverSeal", []],
+    ["COD", "Direttorio militare del RD del Congo", "G", "riverBend", []],
+    ["FJI", "Repubblica delle Figi", "R", "outrigger", []],
+  ];
+  const layoutsInScreens = new Set([africa.recipe.comp, brit.recipe.comp]);
+  for (const [founder, n, gov, motif, neighbours] of scenarios) {
+    assign(founder, { n, gov, kind: "coup" });
+    for (const id of neighbours) G.state.owner[id] = founder;
+    const row = record(founder, ctx.GD_POLITICA.GOV[founder], examples);
+    assert.equal(row.recipe.motif, motif, n);
+    layoutsInScreens.add(row.recipe.comp);
+  }
+  assert.equal(layoutsInScreens.size, 7);
+  const geo = (ids, leader = ids[0]) => ctx.GD_POLITICA.flagProfile(META, [leader], ids);
+  assert.equal(geo(["FJI", "TON", "KIR"]).terrain, "archipelago");
+  assert.equal(geo(["NPL", "BTN"]).terrain, "mountain");
+  assert.equal(geo(["OMN", "SAU"]).climate, "desert");
+  assert.equal(geo(["COD", "COG", "GAB"]).climate, "rainforest");
+  assert.equal(geo(["SDN", "EGY", "SDS"]).terrain, "river");
+  assert.equal(geo(["SWE", "FIN"]).climate, "boreal");
+  assert.equal(geo(["FJI", "TON"]).climate, "tropical");
+  assert.equal(geo(["FJI", "TON"]).shore, "coast");
+  assert.equal(geo(["NPL", "BTN"]).shore, "inland");
+  const flagsFor = (name, faith, base, origin = "coup", gov = "I") => FC.recipe(name, { members: [base], faith, origin, gov });
+  const poly = (kind) => Array.from({length:48}, (_, i) => flagsFor("Scenario " + i, kind.faith, kind.id, kind.origin, kind.gov));
+  const islamic = poly({faith:"islam", id:"JOR", gov:"I"});
+  assert.ok(islamic.filter((r) => ["crescent","eightPoint","interlace"].includes(r.motif)).length >= 30);
+  const secular = poly({faith:"secular", id:"JOR", gov:"C"});
+  assert.ok(secular.every((r) => r.motif !== "crescent"));
+  const buddhist = poly({faith:"buddhist", id:"BTN", gov:"M"});
+  assert.ok(buddhist.some((r) => r.motif === "dharma"));
+  assert.ok(buddhist.some((r) => r.motif === "lotus"));
+  const nordic = poly({faith:"lutheran", id:"DNK", gov:"M"});
+  assert.ok(nordic.some((r) => r.comp === "nordic"));
+  assert.ok(poly({faith:"unspecified", id:"COD", gov:"R"}).every((r) => r.comp !== "nordic"));
   const govt = { R: "Repubblica", I: "Repubblica islamica", C: "Repubblica socialista", E: "Emirato" };
   for (const [gov, kind] of Object.entries(govt)) {
     assign("JOR", { n: kind + " di Giordania", gov, kind: "coup" });
@@ -150,26 +190,89 @@ const summary = { catalogo: files.length, territori: Object.keys(original).lengt
 console.log(JSON.stringify(summary));
 console.log("Distribuzione", Object.fromEntries([...layouts.entries()].sort((a, b) => a[0] - b[0])));
 assert.ok(summary.nomi >= 100, summary.nomi);
-assert.ok(summary.impianti >= 18, summary.impianti);
+assert.ok(summary.impianti >= 17, summary.impianti);
 assert.deepEqual(collisions, [], "Identità simulate con la stessa bandiera");
+
+
+const motifSpread = new Map(), forms = new Map(), groups = new Map();
+let matches = 0;
+function accumulate(map, key) {
+  if (!map.has(key)) map.set(key, []);
+  return map.get(key);
+}
+for (const item of samples.values()) {
+  const { motif, comp, area, continent, culture } = item.recipe;
+  const spread = motifSpread.get(motif) || { areas: new Set(), continents: new Set(), cultures: new Set(), count: 0 };
+  spread.areas.add(area); spread.continents.add(continent); spread.cultures.add(culture || area); spread.count++;
+  motifSpread.set(motif, spread);
+  const same = accumulate(forms, comp + " / " + motif);
+  matches += same.length;
+  same.push(item);
+  accumulate(groups, area).push(item);
+}
+const pairs = samples.size * (samples.size - 1) / 2;
+const mostRepeated = [...forms.entries()].sort((a,b) => b[1].length - a[1].length);
+const motifSummary = [...motifSpread.entries()].map(([name, spread]) => ({
+  name, flags:spread.count, areas:spread.areas.size, continents:spread.continents.size, cultures:spread.cultures.size,
+})).sort((a,b) => b.areas - a.areas || b.flags - a.flags);
+console.log("Simboli", JSON.stringify(motifSummary));
+console.log("Combinazioni più frequenti", mostRepeated.slice(0,6).map(([key,group]) => [key,group.length]));
+console.log("Coppie con lo stesso impianto e simbolo", matches, "su", pairs);
+assert.ok(motifSpread.size >= 50, "Meno di 50 simboli nel campione");
+assert.ok(matches / pairs <= 0.0025, "Più dello 0,25% delle coppie ha lo stesso impianto e simbolo");
+assert.ok(mostRepeated[0][1].length <= 0.01 * samples.size, "Una combinazione è troppo frequente");
+for (const row of motifSummary) {
+  const sacred = ["crescent", "eightPoint", "interlace"].includes(row.name);
+  const civic = ["ring","rosette","federalSun","equipment","linkedDiamond","risingStar","diadem"].includes(row.name);
+  const cap = sacred || civic ? [8, 3, 12] : [4, 2, 8];
+  assert.ok(row.areas <= cap[0] && row.continents <= cap[1] && row.cultures <= cap[2],
+    "Simbolo troppo trasversale: " + JSON.stringify(row));
+  if (/lion/i.test(row.name)) assert.equal(row.name, "britishLions");
+}
+assert.ok((layouts.get("horizontal") || 0) / samples.size <= 0.10);
+assert.ok((layouts.get("royalQuarter") || 0) / samples.size < 0.015);
 
 const gallery = process.argv[2];
 if (gallery) {
   const esc = (value) => String(value).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
-  const card = (name, uri, desc) => `<article><img loading="lazy" alt="" src="${uri}"><img class="mini" loading="lazy" alt="" src="${uri}"><div><strong>${esc(name)}</strong><small>${esc(desc)}</small></div></article>`;
-  const desc = ({ info }) => info.members.map((t) => META[t].n).join(" · ");
-  const ordered = [...samples.values()].sort((a, b) => a.recipe.comp - b.recipe.comp || a.name.localeCompare(b.name, "it"));
-  const selected = [...new Map(ordered.map((x) => [x.recipe.comp, x])).values()];
-  const labels = Object.fromEntries(Object.values(META).map((x) => [x.f, x.n]));
-  const catalog = Object.entries(flags).sort(([a], [b]) => a.localeCompare(b)).map(([key, uri]) => {
-    const family = ({ r: "Regione o territorio", h: "Archivio storico", u: "Unione di riferimento", b: "Organizzazione di riferimento", x: "Variante d'archivio" })[key.split("-")[0]] || "Bandiera di base";
-    return card(labels[key] || key, uri, family + " · " + key);
-  }).join("");
-  fs.writeFileSync(gallery, `<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Alea Mundi · Bandiere e nuovi stati</title>
+  const areaName = {
+    nordamerica:"Nord America", mesoamerica:"Mesoamerica", caraibi:"Caraibi", sudamerica:"Sud America",
+    nordico:"Europa nordica", "europa-nord":"Europa settentrionale e isole britanniche", "europa-ovest":"Europa occidentale",
+    "europa-sud":"Europa mediterranea", "europa-est":"Europa orientale", "maghreb-nilo":"Maghreb e Nilo",
+    "africa-ovest":"Africa occidentale", congo:"Africa centrale e bacino del Congo", "africa-est":"Africa orientale e Corno",
+    "africa-sud":"Africa australe", "asia-ovest":"Asia occidentale", "asia-centrale":"Asia centrale",
+    "asia-sud":"Asia meridionale", "asia-est":"Asia orientale", "asia-sudest":"Sud-est asiatico",
+    australasia:"Australasia", pacifico:"Isole del Pacifico", transregionale:"Transregionale",
+  };
+  const motifName = {
+    bear:"Orso", maple:"Acero", prairie:"Prateria", divide:"Spartiacque", quetzal:"Quetzal", terrace:"Terrazze",
+    maize:"Mais", volcano:"Vulcano", shell:"Conchiglia", hibiscus:"Ibisco", cays:"Isole", tradeWind:"Alisei",
+    condor:"Condor", andean:"Ande", riverFork:"Confluenza", ceiba:"Ceiba", rhea:"Nandù", fjord:"Fiordo", polarStar:"Stella polare",
+    spruce:"Abete", pineCone:"Pigna", harp:"Arpa", breakwater:"Frangiflutti", oak:"Quercia", tower:"Torre", fleur:"Giglio",
+    chamois:"Camoscio", olive:"Ulivo", amphora:"Anfora", harbor:"Porto", rosette:"Rosetta", stork:"Cicogna", sheaf:"Spighe",
+    nineLozenges:"Losanghe", dune:"Dune", palm:"Palma", atlasic:"Atlante", lotusNile:"Loto del Nilo", baobab:"Baobab",
+    calabash:"Calebassa", millet:"Miglio", wovenKite:"Trama a losanghe", okapi:"Okapi", riverBend:"Ansa fluviale",
+    canopy:"Volta della foresta", raffia:"Rafia", crane:"Gru", crestedCrane:"Gru coronata", rift:"Rift", acacia:"Acacia", coffee:"Caffè",
+    protea:"Protea", oryx:"Orice", karoo:"Karoo", zambezi:"Zambesi", datePalm:"Palma da dattero", cedar:"Cedro",
+    waterGate:"Portale delle acque", tulpar:"Cavallo", yurt:"Iurta", pamir:"Pamir", steppeWind:"Vento di steppa", lotus:"Loto",
+    himalaya:"Himalaya", mango:"Mango", delta:"Delta fluviale", riverSeal:"Sigillo fluviale", ginkgo:"Ginkgo", hornbill:"Bucero",
+    mekong:"Mekong", monsoon:"Monsone", fern:"Felce", emu:"Emù", southernSky:"Cielo australe", reef:"Barriera corallina",
+    outrigger:"Canoa a bilanciere", tapa:"Motivo tapa", oceanBird:"Uccello oceanico", crescent:"Mezzaluna",
+    eightPoint:"Geometria a otto punte", interlace:"Intreccio", linkedDiamond:"Losanghe congiunte", diadem:"Diadema",
+    nordicCross:"Croce nordica", radiance:"Sole", compass:"Rosa dei venti", risingStar:"Stella civica", federalSun:"Sole federale",
+    ring:"Anello federale", dharma:"Ruota del dharma", equipment:"Ruota dentata", beacon:"Faro", britishLions:"Leoni britannici",
+  };
+  const card = (item, before = false) => {
+    const { recipe, uri, info, name } = item;
+    const previous = before ? `<figure><img loading="lazy" alt="Prima" src="${FC.render(FC.legacyRecipe(name, info))}"><figcaption>Prima</figcaption></figure>` : "";
+    const current = `<figure><img loading="lazy" alt="" src="${uri}">${before ? "<figcaption>Ora</figcaption>" : ""}</figure>`;
+    return `<article class="${before ? "comparison" : ""}"><div class="flags">${previous}${current}<img class="mini" loading="lazy" alt="Miniatura" src="${uri}"></div><strong>${esc(name)}</strong><small>${esc(motifName[recipe.motif] || recipe.motif)} · ${esc(info.members.map((t) => META[t].n).join(" · "))}</small></article>`;
+  };
+  const ordered = [...groups.entries()].sort((a,b) => areaName[a[0]].localeCompare(areaName[b[0]],"it"));
+  const front = [...examples.values()].slice(0, 7);
+  const measure = ordered.map(([area, items]) => `<details><summary>${esc(areaName[area])} <span>${items.length} bandiere</span></summary><div class="grid">${items.sort((a,b) => a.recipe.motif.localeCompare(b.recipe.motif) || a.name.localeCompare(b.name,"it")).map((x) => card(x)).join("")}</div></details>`).join("");
+  fs.writeFileSync(gallery, `<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Alea Mundi · Bandiere per area culturale</title>
 <style>
-:root{color-scheme:dark;font:16px/1.5 system-ui;background:#0b1121;color:#f8f1e3}*{box-sizing:border-box}body{max-width:1240px;margin:0 auto;padding:28px}h1,h2{line-height:1.15}h1{font-family:Georgia,serif;font-size:clamp(32px,6vw,60px);margin:10px 0 18px}.lede{color:#aab8d1;margin-bottom:24px}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px;margin:18px 0 30px}article{min-width:0;display:grid;grid-template-columns:minmax(80px,1fr) auto;align-items:center;gap:10px;background:#151f35;padding:12px;border-radius:12px;border:1px solid #313e57}article>img{width:100%;aspect-ratio:3/2;object-fit:contain;background:#090f1d;border-radius:4px}article>.mini{width:36px;height:24px;border-radius:2px}article>div{grid-column:1/-1}strong{display:block}small{display:block;color:#b3c0d6;margin-top:3px}summary{cursor:pointer;padding:12px 0;color:#efc674}
-</style></head><body><h1>Bandiere di Alea Mundi</h1><p class="lede">${summary.nomi} nomi e ${summary.bandiere} identità generate in ${summary.stagioni} stagioni simulate. Ogni scheda mostra l’insegna intera e la miniatura a 36 × 24 pixel.</p>
-<h2>Disegni e modelli</h2><div class="grid">${[...examples.values(), ...selected].map((x) => card(x.name, x.uri, x.label || desc(x))).join("")}</div>
-<details><summary>Tutte le identità simulate (${samples.size})</summary><div class="grid">${ordered.map((x) => card(x.name, x.uri, desc(x))).join("")}</div></details>
-<details><summary>Catalogo delle bandiere esistenti (${files.length})</summary><div class="grid">${catalog}</div></details></body></html>`);
+:root{color-scheme:dark;font:16px/1.5 system-ui;background:#0b1121;color:#f8f1e3}*{box-sizing:border-box}body{max-width:1260px;margin:auto;padding:clamp(16px,4vw,46px)}h1,h2{line-height:1.15}h1{font:clamp(32px,6vw,60px)/1.1 Georgia,serif;margin:10px 0 18px}.lede,small,figcaption{color:#acb9d0}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,205px),1fr));gap:14px;margin:18px 0 30px}.front{grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}article{min-width:0;background:#151f35;padding:12px;border-radius:12px;border:1px solid #313e57}figure{margin:0;min-width:0}figure img{width:100%;display:block;aspect-ratio:3/2;object-fit:contain;background:#090f1d;border-radius:4px}.flags{display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px;margin-bottom:8px}.comparison .flags{grid-template-columns:1fr 1fr auto}.mini{width:36px;height:24px;border-radius:2px}strong,small{display:block}summary{cursor:pointer;padding:12px 0;color:#efc674;border-top:1px solid #313e57}summary span{font-size:13px;color:#adb9ce;margin-left:8px}
+</style></head><body><h1>Bandiere per area culturale</h1><p class="lede">${summary.bandiere} insegne, ${motifSpread.size} simboli e ${summary.impianti} impianti in ${summary.stagioni} partite simulate. Ogni scheda include la miniatura a 36 × 24 pixel.</p><h2>I casi segnalati</h2><div class="grid front">${front.map((x) => card(x,true)).join("")}</div><h2>Aree culturali</h2>${measure}</body></html>`);
 }

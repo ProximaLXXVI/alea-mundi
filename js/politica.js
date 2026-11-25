@@ -183,5 +183,56 @@
     return form === "world" ? name : name + " " + place;
   }
 
-  window.GD_POLITICA = { GOV, CULT, UNIONS, BLOCS, SUB, CONT, AREAS, title };
+  // Tratti utilizzabili come ispirazione grafica, non una classificazione esaustiva dei biomi.
+  const LANDSCAPES = {
+    archipelago: "IDN PHL JPN MYS FJI VUT PNG TON WSM NZL KIR TUV FSM MHL PLW BHS CPV COM SYC MDV GRC SLB BHR KNA GRD",
+    mountain: "BTN NPL AFG TJK KGZ ARM GEO CHE AUT AND LIE SVN ITA MNE ALB BOL PER ECU COL CHL ETH RWA BDI LSO MNG PAK",
+    desert: "DZA MAR LBY EGY MRT SAH MLI NER TCD SDN NAM BWA SAU ARE OMN QAT KWT JOR ISR IRN YEM UZB TKM MNG AUS",
+    rainforest: "COD COG GAB GNQ CAF CMR BRA COL ECU PER GUY SUR VEN CRI PAN BLZ MYS IDN PNG SLB BRN",
+    river: "COD COG GAB SDN SDS EGY BGD IND CHN VNM KHM LAO MMR IRQ BRA PRY URY HUN SRB ROU DEU UKR",
+    boreal: "NOR SWE FIN CAN RUS GRL ISL ALA EST LVA LTU",
+    plains: "ARG URY UKR HUN USA KAZ MNG SEN TZA KEN ZMB BEN BFA",
+  };
+  const TERRAIN = {};
+  for (const [kind, ids] of Object.entries(LANDSCAPES)) for (const id of ids.split(" ")) (TERRAIN[id] ||= []).push(kind);
+  const LANDLOCKED = new Set("AFG AND ARM AUT AZE BDI BFA BLR BOL BTN BWA CAF CHE CZE ETH HUN KAZ KGZ LAO LIE LSO LUX MDA MLI MNG MWI NER NPL PRY RWA SDS SMR SRB SVK SWZ TCD TJK TKM UGA UZB ZMB ZWE KOS".split(" "));
+  const FLAG_REGIONS = {
+    "Northern America": "nordamerica", "Central America": "mesoamerica", Caribbean: "caraibi", "South America": "sudamerica",
+    "Northern Europe": "europa-nord", "Western Europe": "europa-ovest", "Southern Europe": "europa-sud", "Eastern Europe": "europa-est",
+    "Northern Africa": "maghreb-nilo", "Western Africa": "africa-ovest", "Middle Africa": "congo", "Eastern Africa": "africa-est", "Southern Africa": "africa-sud",
+    "Western Asia": "asia-ovest", "Central Asia": "asia-centrale", "Southern Asia": "asia-sud", "Eastern Asia": "asia-est", "South-Eastern Asia": "asia-sudest",
+    "Australia and New Zealand": "australasia", Melanesia: "pacifico", Polynesia: "pacifico", Micronesia: "pacifico",
+  };
+  function flagProfile(meta, members, territory) {
+    const founder = members[0], md = meta[founder] || {}, culture = CULT[founder] || "";
+    const area = culture === "nor" && founder !== "GRL" ? "nordico" :
+      ["hrn", "eaf"].includes(culture) ? "africa-est" :
+      ["car","mal"].includes(culture) ? (culture === "car" ? "caraibi" : "asia-sudest") :
+      ["ar", "ir", "ca"].includes(culture) && md.cont === "Asia" ? "asia-ovest" :
+      FLAG_REGIONS[md.sub] || "transregionale";
+    const tally = {};
+    const ids = territory.length ? territory : members;
+    for (const id of ids) {
+      const m = meta[id];
+      if (!m) continue;
+      // Una microdipendenza non può cambiare il paesaggio di un intero impero.
+      const weight = Math.max(0.12, Math.min(1.5, Math.sqrt((m.area || 0) / 65000)));
+      const parent = m.cat === "ind" ? m.parent : null;
+      const traits = TERRAIN[id] || (parent && TERRAIN[parent]) || [];
+      const shore = LANDLOCKED.has(id) || !(m.sea || []).length ? "inland" : "coast";
+      for (const trait of [...traits, shore]) tally[trait] = (tally[trait] || 0) + weight;
+    }
+    const features = Object.keys(tally).filter((trait) => trait !== "inland" && trait !== "coast")
+      .sort((a,b) => tally[b] - tally[a] || a.localeCompare(b));
+    const primary = (features[0] && tally[features[0]] >= ((tally.inland || 0) + (tally.coast || 0)) * 0.32) ? features[0] :
+      (tally.inland || 0) > (tally.coast || 0) ? "inland" : "coast";
+    const shore = (tally.coast || 0) > (tally.inland || 0) ? "coast" : "inland";
+    const tropical = ["caraibi","pacifico","asia-sudest"].includes(area);
+    const climate = ["rainforest","desert","boreal"].find((trait) => (tally[trait] || 0) > ((tally.coast || 0) + (tally.inland || 0)) * 0.42) ||
+      (tropical ? "tropical" : "temperate");
+    const continent = area === "caraibi" ? "North America" : area === "africa-est" ? "Africa" : md.cont || "";
+    return { area, culture, continent, terrain: primary, climate, shore };
+  }
+
+  window.GD_POLITICA = { GOV, CULT, UNIONS, BLOCS, SUB, CONT, AREAS, title, flagProfile };
 })();

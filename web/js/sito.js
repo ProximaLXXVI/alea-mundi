@@ -102,6 +102,8 @@
       if (!(k in compCache)) { try { compCache[k] = GD.flagComp.render(GD.flagComp.recipe(name, info)); } catch (e) { compCache[k] = null; } }
       if (compCache[k]) return compCache[k];
     }
+    const prior = BAND[G.compKey(name, info, 3)];
+    if (prior) return prior;
     if (!hasLegacyBand) return null;
     return BAND[G.compKey(name, G.legacyCompInfo(id), true)] || null;
   };
