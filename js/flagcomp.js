@@ -1,7 +1,7 @@
 // Alea Mundi — generatore di bandiere composte per gli stati nati in partita.
 // Compone le bandiere VERE dei paesi che formano lo stato (scudi partiti, cantoni, quarti, triangoli) con ornamenti
-// araldici che dipendono da chi governa (corona, alloro, ingranaggio e spighe, mezzaluna, spade). Niente stelle aggiunte.
-// Lo stesso nome dà sempre la stessa "ricetta" (seme = nome), e la ricetta viene salvata nel database delle bandiere.
+// araldici secondo chi governa o come nasce lo stato. Le stelle rappresentano una federazione o un emblema politico.
+// Nome, fondatori e istituzioni danno la stessa ricetta in tutte le modalità.
 (function () {
   const GD = (window.GD = window.GD || {});
   const W = 900, H = 600;
@@ -48,13 +48,30 @@
   };
 
   // ---------- ricetta (piccola, salvabile) ----------
-  const VERSION = 2;
+  const VERSION = 3;
   const POOLS = {
-    union: [8, 14, 18, 22, 25, 26, 29, 30], com: [11, 13, 20, 22, 27, 29],
-    isl: [6, 7, 17, 20, 25, 28, 29], mil: [10, 12, 16, 22, 26, 27, 29],
-    naz: [9, 10, 13, 16, 23, 26, 27, 29], mon: [1, 5, 6, 9, 14, 18, 25, 26, 28, 30],
-    rep: [2, 7, 12, 16, 19, 20, 22, 25, 27, 28, 29, 30],
+    pact: [33, 34, 35, 36, 38, 39, 40, 44, 45, 46],
+    dual: [14, 25, 26, 33, 34, 35, 39, 40, 45, 46],
+    world: [34, 37, 39, 42, 44, 46],
+    com: [13, 35, 37, 38, 41, 42, 44],
+    isl: [6, 35, 36, 37, 40, 42, 43, 45],
+    mil: [9, 23, 33, 36, 38, 40, 41, 45],
+    naz: [9, 16, 35, 38, 41],
+    mon: [1, 5, 14, 18, 25, 33, 36, 37, 39, 41, 43, 45],
+    rep: [2, 7, 19, 33, 34, 35, 36, 37, 38, 40, 42, 44, 45, 46],
   };
+  const PALETTES = {
+    "Northern Africa": ["#18453b", "#fff1cb", "#a92924", "#cf9849"],
+    "Western Africa": ["#174b3f", "#d23c33", "#f2c760", "#fff1cb"],
+    "Eastern Africa": ["#172d4c", "#ead18b", "#8e292c", "#1f6049"],
+    "Western Asia": ["#1a4a43", "#f7eacf", "#922d35", "#cda052"],
+    "Eastern Asia": ["#932b34", "#f7eacf", "#1d384f", "#d1a64c"],
+    "Southern Asia": ["#572b52", "#f5d487", "#184632", "#af452e"],
+    "Caribbean": ["#173b59", "#f4d778", "#1e6962", "#b93646"],
+    "South America": ["#183a59", "#f5db9d", "#187263", "#9b2538"],
+    "Northern Europe": ["#183453", "#f5edda", "#913d3a", "#d4aa54"],
+  };
+  const NEUTRAL = ["#203851", "#f4e9d0", "#914239", "#caa358", "#255947"];
   function typeOf(name, gov, ideo) {
     if (gov === "C") return "com";
     if (gov === "I" || gov === "E" || /^(Califfato|Emirato|Repubblica Islamica)/.test(name)) return "isl";
@@ -69,22 +86,29 @@
     const m = [];
     for (const iso of info.members || []) if (!m.includes(iso) && flagSrcOf(iso)) m.push(iso);
     const t = typeOf(name, info.gov, info.ideo);
-    const R = rng(hash([VERSION, nome, t, ...m.slice(0, 4)].join("|")));
-    const pool = info.union && m.length > 1 ? POOLS.union : POOLS[t];
-    const scelto = pool[Math.floor(R() * pool.length)];
-    // Lo scaglione con stemma ha più alternative, per evitare di ripetere lo stesso impianto nelle unioni.
-    const varianti = [19, 22, 31, 32];
-    const comp = scelto === 22 ? varianti[Math.floor(R() * varianti.length)] : scelto;
-    const cols = [], palettes = m.slice(0, 4).map(palette);
-    const aggiungi = (col) => { if (col && cols.every((x) => dist(x, col) > 60)) cols.push(col); };
-    const fondatore = palettes[0] || [];
-    const colori = fondatore.filter((col) => lum(col) < 0.78 && lum(col) > 0.12);
-    // Prima una tinta del fondatore, poi ciascun membro può portare il proprio colore.
-    aggiungi(colori[Math.floor(R() * Math.min(2, colori.length))] || fondatore[0]);
-    for (const p of palettes.slice(1)) aggiungi(p.find((col) => cols.every((x) => dist(x, col) > 80)));
-    for (const p of palettes) for (const col of p.slice(0, 3)) aggiungi(col);
-    for (const col of ["#f4eddc", "#1b2a4a", GOLD]) if (cols.length < 3) aggiungi(col);
-    return { v: VERSION, comp, t, m: m.slice(0, 4), cols: cols.slice(0, 5), r: Math.floor(R() * 1e9) };
+    const origin = info.origin || (info.union ? "pact" : "state");
+    const faith = info.faith || (t === "isl" ? "islam" : "unspecified");
+    const R = rng(hash([VERSION, nome, origin, faith, info.gov, t, ...m.slice(0, 4)].join("|")));
+    const pool = POOLS[origin] || POOLS[t];
+    const brit = nome === "impero britannico" && m[0] === "GBR";
+    const africa = nome === "stati uniti d'africa" && GD.META?.[m[0]]?.cont === "Africa";
+    const comp = brit ? 47 : africa ? 48 : pool[Math.floor(R() * pool.length)];
+    const country = m.slice(0, 4).map(palette);
+    const region = PALETTES[GD.META?.[m[0]]?.sub] || NEUTRAL;
+    const rich = country[0]?.filter((col) => lum(col) > 0.09 && lum(col) < 0.64) || [];
+    const varied = (xs) => xs.slice().sort((x, y) => hash(nome + x) - hash(nome + y));
+    const base = varied(rich.length && R() < 0.76 ? rich : region.filter((col) => lum(col) < 0.49))[0];
+    const candidates = [
+      ...country.slice(1).map((colors) => varied(colors)[0]), ...(country[0] || []), ...varied(region), ...NEUTRAL,
+      "#fdf7e9", "#111d2e",
+    ];
+    const cols = [base];
+    for (const col of candidates) if (col && cols.every((prev) => dist(prev, col) >= 89)) cols.push(col);
+    if (cols.length < 3) cols.push(...NEUTRAL.filter((col) => !cols.includes(col)));
+    // Varianti di tintura entro la stessa famiglia, come nelle insegne di stati imparentati.
+    const dyes = [-0.13, -0.07, 0, 0.07, 0.14];
+    const colors = cols.slice(0, 5).map((color) => shade(color, dyes[Math.floor(R() * dyes.length)]));
+    return { v: VERSION, comp, t, faith, m: m.slice(0, 4), cols: colors, r: Math.floor(R() * 1e9) };
   }
 
   // ---------- disegno ----------
@@ -317,7 +341,7 @@
       if (t === "mon") { front += crown(cx, y0 - s * 0.02, w * 0.78); if (rich) back += wreath(cx, cy + s * 0.05, s * 0.66, GOLD, R() < 0.5 ? "#3f7a34" : GOLD); }
       else if (t === "rep") { if (rich) back += wreath(cx, cy + s * 0.05, s * 0.66, "#3f7a34", "#3f7a34"); }
       else if (t === "com") { back += cog(cx, cy + s * 0.12, s * 0.52) + (rich ? wheat(cx, cy + s * 0.05, s * 0.7) : ""); }
-      else if (t === "isl") { front += crescent(cx, y0 - s * 0.05, s * 0.2, GOLD, "#000"); if (rich) back += sword(cx, cy + s * 0.1, s * 1.25, -38) + sword(cx, cy + s * 0.1, s * 1.25, 38); }
+      else if (t === "isl") front += crescent(cx, y0 - s * 0.05, s * 0.2, GOLD, "#000");
       else if (t === "mil") { back += sword(cx, cy, s * 1.3, -35) + sword(cx, cy, s * 1.3, 35); if (rich) back += wreath(cx, cy + s * 0.05, s * 0.66, GOLD, GOLD); }
       else if (t === "naz") { const v = R(); back += v < 0.4 ? spear(cx, cy, s * 1.45, -32) + spear(cx, cy, s * 1.45, 32) : v < 0.75 ? sword(cx, cy, s * 1.3, -35) + sword(cx, cy, s * 1.3, 35) : ""; if (rich) back += wreath(cx, cy + s * 0.05, s * 0.66, "#3f7a34", R() < 0.5 ? "#3f7a34" : GOLD); if (R() < 0.4) front += tower(cx, y0 - s * 0.01, w * 0.32, GOLD); }
       if (opt.sup && (t === "mon" || t === "naz")) {
@@ -335,6 +359,35 @@
     const poligono = (points, col) => `<path d="${points.map((p, i) => (i ? "L" : "M") + p.join(" ")).join("")}Z" fill="${col}"/>`;
     const inchiostro = (fondo) => [b, c, "#f4eddc", "#17253b"].sort((x, y) =>
       Math.abs(lum(y) - lum(fondo)) - Math.abs(lum(x) - lum(fondo)))[0];
+    const disk = (x, y, r, col) => `<circle cx="${f1(x)}" cy="${f1(y)}" r="${f1(r)}" fill="${col}"/>`;
+    function starAt(x, y, size, col, count = 5) {
+      return poligono(Array.from({ length: count * 2 }, (_, i) => {
+        const angle = i * Math.PI / count - Math.PI / 2, radius = i % 2 ? size * 0.43 : size;
+        return [f1(x + Math.cos(angle) * radius), f1(y + Math.sin(angle) * radius)];
+      }), col);
+    }
+    const isDark = (col) => lum(col) < 0.48;
+    const ink = (col) => isDark(col) ? "#faf0ce" : "#172841";
+    const contrast = (col, preferred) => Math.abs(lum(col) - lum(preferred)) > 0.30 ? preferred : ink(col);
+    const pale = contrast(a, b);
+    const field = rect(0, 0, W, H, a);
+    const measure = (lo, hi, tiers = 4) => lo + (hi - lo) * Math.floor(R() * tiers) / (tiers - 1);
+    const insignia = (x, y, size, col, variant = 0) => {
+      if (rec.t === "com" && variant === 0) return starAt(x, y, size * 0.46, col, 5);
+      if (rec.faith === "islam" && variant === 0) return crescent(x - size * 0.05, y, size * 0.43, col) + starAt(x + size * 0.23, y, size * 0.13, col, 8);
+      if (rec.faith === "lutheran" && variant === 0) return charge(m[0], x - size / 2, y - size / 2, size, size, col, { arm: "crossPattee", fig: "cross" });
+      if (rec.faith === "buddhist" && variant === 0) {
+        const rim = size * 0.39;
+        return disk(x, y, rim, col) + disk(x, y, rim * 0.79, ink(col)) +
+          stars(x, y, rim * 0.57, col, 8, rim * 0.10) + starAt(x, y, rim * 0.51, col, 8);
+      }
+      if (rec.t === "mon" && variant === 0) return crown(x, y + size * 0.20, size * 0.83);
+      return charge(m[0], x - size / 2, y - size / 2, size, size, col);
+    };
+    const stars = (x, y, radius, col, n, size) => Array.from({ length: n }, (_, i) => {
+      const angle = i * Math.PI * 2 / n - Math.PI / 2;
+      return starAt(x + radius * Math.cos(angle), y + radius * Math.sin(angle), size, col);
+    }).join("");
     switch (rec.comp) {
       case 25: { // campo a rombo, due figure accostate nella stessa insegna
         const fondo = lum(a) > 0.65 ? d : a, rombo = inchiostro(fondo);
@@ -392,12 +445,11 @@
         break;
       }
       case 9: { // grande figura araldica del fondatore sul campo, con bordo
-        const t = tinct(m[0]), fieldCol = t.field;
-        body = rect(0, 0, W, H, fieldCol);
-        const bc = (palette(m[0])[1] && dist(palette(m[0])[1], fieldCol) > 60) ? palette(m[0])[1] : GOLD;
-        body += `<rect x="0" y="0" width="${W}" height="${H}" fill="none" stroke="${bc}" stroke-width="70"/><rect x="35" y="35" width="${W - 70}" height="${H - 70}" fill="none" stroke="${GOLD}" stroke-width="8"/>`;
-        if (m[1]) body += rect(35, H - 35 - 46, W - 70, 46, tinct(m[1]).field) + goldLine(35, H - 35 - 50, W - 35, H - 35 - 50, 6);
-        body += charge(m[0], W * 0.22, H * 0.12, W * 0.56, H * (m[1] ? 0.62 : 0.76), t.fig === "#1c1c1c" ? GOLD : t.fig, { own: true });
+        const margin = measure(28, 66), size = measure(258, 370);
+        body = field + `<rect x="0" y="0" width="${W}" height="${H}" fill="none" stroke="${pale}" stroke-width="${f1(margin * 2)}"/>`;
+        body += `<rect x="${f1(margin)}" y="${f1(margin)}" width="${f1(W - margin * 2)}" height="${f1(H - margin * 2)}" fill="none" stroke="${c}" stroke-width="12"/>`;
+        if (m[1]) body += rect(margin, H - margin - 48, W - margin * 2, 48, contrast(a, tinct(m[1]).field));
+        body += charge(m[0], (W - size) / 2, (H - size) / 2, size, size, pale);
         break;
       }
       case 2: { // stemma sulla fascia, verso l'asta
@@ -457,8 +509,8 @@
         break;
       }
       case 7: { // fascia con la figura di ogni membro (una per paese, tutte diverse) su riquadri dei loro colori
-        const k = Math.max(1, Math.min(4, m.length)), y0 = H * 0.26, bh = H * 0.48;
-        body = rect(0, 0, W, H, a) + rect(0, y0, W, bh, b) + goldLine(0, y0, W, y0, 7) + goldLine(0, y0 + bh, W, y0 + bh, 7);
+        const k = Math.max(1, Math.min(4, m.length)), bh = measure(224, 308), y0 = (H - bh) / 2;
+        body = field + rect(0, y0, W, bh, pale) + goldLine(0, y0, W, y0, 7) + goldLine(0, y0 + bh, W, y0 + bh, 7);
         const cw = Math.min(W * 0.3, (W * 0.86) / k), gap = (W - cw * k) / (k + 1);
         for (let i = 0; i < k; i++) {
           const iso = m[i], t = tinct(iso), x = gap + i * (cw + gap), pad = bh * 0.1;
@@ -504,16 +556,18 @@
         break;
       }
       case 13: { // sole nascente: raggi dal punto all'asta o dal centro, disco con figura
-        const cx = R() < 0.5 ? W * 0.32 : W / 2, cy = H / 2, n = 16, rays = rec.t === "com" ? ["#b3141c", GOLD] : [a, light(b) ? b : "#ffffff"];
+        const cx = measure(241, 480), cy = H / 2, n = measure(10, 18, 5);
+        const red = [a, b, c, d].find((color) => { const [r, g, bl] = rgb(color); return r > 125 && r > g * 1.5 && r > bl * 1.45; });
+        const rays = rec.t === "com" && R() < 0.65 ? [red || "#a52d30", contrast(red || "#a52d30", c)] : [a, pale];
         body = rect(0, 0, W, H, rays[0]);
         for (let i = 0; i < n; i += 2) {
           const a1 = (i / n) * Math.PI * 2, a2 = ((i + 1) / n) * Math.PI * 2, L2 = W * 1.5;
           body += `<path d="M${f1(cx)} ${f1(cy)}L${f1(cx + Math.cos(a1) * L2)} ${f1(cy + Math.sin(a1) * L2)}L${f1(cx + Math.cos(a2) * L2)} ${f1(cy + Math.sin(a2) * L2)}Z" fill="${rays[1]}"/>`;
         }
-        const r0 = H * 0.24, dc = rec.t === "com" ? GOLD : c === a ? GOLD : c;
+        const r0 = measure(115, 161), dc = contrast(rays[0], c);
         body += `<circle cx="${f1(cx)}" cy="${f1(cy)}" r="${f1(r0 + 12)}" fill="${GOLD_D}"/><circle cx="${f1(cx)}" cy="${f1(cy)}" r="${f1(r0 + 6)}" fill="${GOLD}"/><circle cx="${f1(cx)}" cy="${f1(cy)}" r="${f1(r0)}" fill="${dc}"/>`;
         const fc = light(dc) ? (light(a) ? "#1c1c1c" : a) : GOLD;
-        body += rec.t === "com" ? cog(cx, cy, r0 * 0.6, "#b3141c") : charge(m[0], cx - r0 * 0.72, cy - r0 * 0.72, r0 * 1.44, r0 * 1.44, fc);
+        body += rec.t === "com" ? cog(cx, cy, r0 * 0.6, contrast(dc, rays[0])) : charge(m[0], cx - r0 * 0.72, cy - r0 * 0.72, r0 * 1.44, r0 * 1.44, fc);
         break;
       }
       case 14: { // pall (Y): tre campi e una banda dorata che si apre dall'asta
@@ -633,6 +687,111 @@
         else body += rect(780, 0, 32, H, bordo);
         break;
       }
+      case 33: { // palo all'asta, con banda stretta al battente
+        const width = measure(218, 337);
+        body = field + rect(0, 0, width, H, pale) + rect(width, 0, 24, H, c);
+        body += insignia(width / 2, 300, width * 0.67, ink(pale));
+        if (m[1]) body += charge(m[1], 526, 168, 220, 264, pale);
+        else body += rect(793, 0, 32, H, c);
+        break;
+      }
+      case 34: { // anello federale con il numero dei paesi fondatori rappresentati
+        const n = Math.max(3, m.length), band = measure(42, 105);
+        body = field + rect(0, 0, W, band, c) + rect(0, H - band, W, band, c);
+        body += stars(450, 300, measure(135, 190), pale, n, 25);
+        body += insignia(450, 300, 166, pale, 1);
+        break;
+      }
+      case 35: { // tricolore verticale, con il segno di stato sul pannello centrale
+        const aft = contrast(pale, c), width = measure(218, 305);
+        body = rect(0, 0, W, H, pale) + rect(0, 0, width, H, a) + rect(W - width, 0, width, H, aft);
+        body += insignia(450, 300, width * 0.64, ink(pale), R() < 0.5 ? 0 : 1);
+        break;
+      }
+      case 36: { // fascia obliqua corta e insegna nell'angolo libero
+        const reverse = R() < 0.5, x = reverse ? 710 : 190;
+        body = field + (reverse ? poligono([[0, 0], [W, H], [0, H]], c) : poligono([[0, H], [W, 0], [W, H]], c));
+        body += `<path d="${reverse ? "M0 0L900 600" : "M0 600L900 0"}" stroke="${pale}" stroke-width="37"/>`;
+        body += insignia(x, 166, 205, pale, 1);
+        break;
+      }
+      case 37: { // campo singolo, disco e insegna
+        const x = measure(310, 520), r = measure(141, 192);
+        body = field + disk(x, 300, r, pale);
+        body += insignia(x, 300, r * 1.32, ink(pale), R() < 0.75 ? 0 : 1);
+        break;
+      }
+      case 38: { // due fasce sottili e cantone a tinta piatta
+        const b0 = contrast(a, c);
+        const y = measure(322, 456), size = measure(265, 375);
+        body = field + rect(0, y, W, 31, pale) + rect(0, y + 31, W, 61, b0) + rect(0, y + 92, W, 31, pale);
+        body += rect(0, 0, size, 300, b0) + insignia(size / 2, 146, size * 0.61, ink(b0), 1);
+        break;
+      }
+      case 39: { // diagonale federale, a quarti non simmetrici
+        const right = contrast(pale, c);
+        body = field + rect(0, 0, 330, 290, pale) + rect(330, 290, 570, 310, right);
+        body += insignia(620, 146, 184, pale, 1);
+        if (m[1]) body += charge(m[1], 75, 345, 180, 188, pale);
+        else body += starAt(165, 445, 52, pale, 8);
+        break;
+      }
+      case 40: { // fascia centrale con losanga
+        const r = measure(216, 326), aft = contrast(a, c);
+        body = field + rect(0, 212, W, 176, pale);
+        body += poligono([[450, 80], [450 + r, 300], [450, 520], [450 - r, 300]], aft);
+        body += insignia(450, 300, 193, ink(aft), 1);
+        break;
+      }
+      case 41: { // croce spostata verso l'asta, con insegna nel cantone alto
+        body = field + rect(0, 238, W, 124, pale) + rect(258, 0, 124, H, pale);
+        body += rect(0, 276, W, 48, c) + rect(296, 0, 48, H, c);
+        body += insignia(122, 115, 135, pale, 1);
+        break;
+      }
+      case 42: { // banda in capo su un bicolore, figura civica o confessionale
+        const mid = contrast(a, c), band = measure(92, 142);
+        body = field + rect(0, 0, W, band, pale) + rect(0, H - band, W, band, mid);
+        body += insignia(measure(241, 515), 295, 218, pale);
+        break;
+      }
+      case 43: { // stendardo con bordura e una sola figura grande
+        body = rect(0, 0, W, H, pale) + rect(52, 52, 796, 496, a) + rect(82, 82, 736, 436, c) + rect(99, 99, 702, 402, a);
+        body += insignia(450, 301, 282, pale);
+        break;
+      }
+      case 44: { // banda orizzontale larga con tre emblemi civici
+        const band = measure(250, 342), y = 300, color = ink(pale);
+        body = field + rect(0, y - band / 2, W, band, pale);
+        body += insignia(450, y, 204, color, rec.t === "com" ? 0 : 1);
+        for (const [i, x] of [176, 724].entries()) {
+          body += m[i + 1] ? charge(m[i + 1], x - 61, y - 61, 122, 122, color) : starAt(x, y, 55, color, 5);
+        }
+        break;
+      }
+      case 45: { // mantello dalla base, adatto alle insegne regionali
+        const half = measure(300, 450);
+        body = field + poligono([[450 - half, 600], [450, 181], [450 + half, 600]], pale);
+        body += rect(0, 0, W, measure(38, 96), contrast(a, c)) + insignia(450, 448, 145, ink(pale), 1);
+        break;
+      }
+      case 46: { // due campi collegati da un simbolo comune
+        const split = measure(353, 566);
+        body = field + rect(split, 0, W - split, H, c) + disk(split, 300, 151, pale);
+        body += insignia(split, 300, 208, ink(pale), 1);
+        break;
+      }
+      case 47: { // insegna britannica, cantone originale e distintivo dinastico
+        body = rect(0, 0, W, H, "#13294b") + img("GBR", 0, 0, 465, 232);
+        body += charge("GBR", 565, 180, 251, 294, "#e7bf5f", { arm: "lionRampant" });
+        break;
+      }
+      case 48: { // insegna panafricana di fantasia, segno federale e fasce
+        body = rect(0, 0, W, H, "#163b35") + rect(0, 0, W, 121, "#9e3435") + rect(0, 121, W, 22, "#e7b857");
+        body += rect(0, 478, W, 122, "#202a35") + rect(0, 456, W, 22, "#e7b857");
+        body += stars(450, 301, 115, "#f0cf73", 5, 20) + disk(450, 301, 43, "#f0cf73");
+        break;
+      }
       default: { // 12: geometria pura con fimbriature
         const v = R();
         if (v < 0.5) {
@@ -646,7 +805,7 @@
         }
       }
     }
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}"><defs>${defs.join("")}</defs>${body}</svg>`;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}"><defs>${defs.join("")}</defs>${field}${body}</svg>`;
     return "data:image/svg+xml;utf8," + encodeURIComponent(svg);
   }
 

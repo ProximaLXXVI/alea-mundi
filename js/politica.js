@@ -114,7 +114,74 @@
     "Northern Africa": "del Nord Africa", "Western Africa": "dell'Africa Occidentale", "Middle Africa": "dell'Africa Centrale", "Eastern Africa": "dell'Africa Orientale", "Southern Africa": "dell'Africa Australe",
     "Australia and New Zealand": "d'Australasia", Melanesia: "d'Oceania", Micronesia: "d'Oceania", Polynesia: "d'Oceania",
   };
-  const CONT = { Europe: "d'Europa", Asia: "d'Asia", Africa: "d'Africa", "North America": "delle Americhe", "South America": "delle Americhe", Oceania: "d'Oceania" };
+  const CONT = { Europe: "d'Europa", Asia: "d'Asia", Africa: "d'Africa", "North America": "del Nord America", "South America": "del Sud America", Oceania: "d'Oceania" };
 
-  window.GD_POLITICA = { GOV, CULT, UNIONS, BLOCS, SUB, CONT };
+  // Forme costituzionali: lo stesso stato conserva il nome tra elezioni e conquiste minori.
+  const TITLES = {
+    M: ["Regno", "Corona", "Regno costituzionale"],
+    A: ["Impero", "Corona imperiale", "Regno sovrano"],
+    R: ["Repubblica", "Repubblica costituzionale", "Repubblica parlamentare"],
+    F: ["Federazione", "Confederazione", "Repubblica federale", "Stati Uniti", "Comunità federale"],
+    D: ["Stato", "Stato nazionale", "Stato unitario", "Direttorio"],
+    G: ["Consiglio militare", "Giunta", "Direttorio militare"],
+    C: ["Repubblica popolare", "Repubblica socialista", "Unione delle repubbliche socialiste", "Repubblica dei lavoratori"],
+    I: ["Repubblica islamica", "Repubblica islamica federale"],
+    E: ["Emirato islamico", "Emirato"],
+  };
+  const PACTS = {
+    M: ["Regno Unito", "Unione delle Corone", "Regno federale"],
+    A: ["Corona Unita", "Regno Unito", "Unione dinastica"],
+    R: ["Repubblica Unita", "Unione repubblicana", "Comunità costituzionale"],
+    F: ["Federazione", "Confederazione", "Stati Federati", "Unione federale", "Comunità federale"],
+    D: ["Stato Unito", "Unione nazionale", "Direttorio confederato"],
+    G: ["Consiglio militare congiunto", "Direttorio militare", "Amministrazione militare"],
+    C: ["Unione delle repubbliche socialiste", "Federazione popolare", "Repubblica socialista federale"],
+    I: ["Unione islamica", "Federazione di repubbliche islamiche", "Repubblica islamica federale"],
+    E: ["Federazione di emirati", "Unione degli emirati", "Emirati Uniti"],
+  };
+  const BREAKAWAY = {
+    R: ["Repubblica libera", "Consiglio costituente", "Repubblica provvisoria", "Governo di transizione"],
+    G: ["Giunta provvisoria", "Consiglio militare provvisorio", "Comando territoriale"],
+    D: ["Direttorio nazionale", "Governo di salvezza nazionale", "Consiglio nazionale"],
+  };
+  const WORLD = {
+    M: ["Corona della Terra", "Regno costituzionale della Terra"],
+    A: ["Impero della Terra", "Corona imperiale dei continenti", "Impero intercontinentale"],
+    R: ["Repubblica della Terra", "Repubblica mondiale", "Comunità dei continenti"],
+    F: ["Federazione della Terra", "Stati Uniti della Terra", "Confederazione mondiale", "Unione federale dei continenti"],
+    D: ["Direttorio mondiale", "Stato unitario della Terra"],
+    G: ["Direttorio militare mondiale", "Comando unificato dei continenti"],
+    C: ["Repubblica socialista mondiale", "Unione mondiale delle repubbliche popolari"],
+    I: ["Unione mondiale delle repubbliche islamiche", "Repubblica islamica intercontinentale"],
+    E: ["Unione degli emirati della Terra", "Emirato intercontinentale"],
+  };
+  const AREAS = [
+    { label: "del Corno d'Africa", ids: "ETH ERI DJI SOM SOL", min: 3 },
+    { label: "del Maghreb", ids: "MAR DZA TUN LBY MRT SAH", min: 4 },
+    { label: "del Bacino del Congo", ids: "COD COG GAB CAF GNQ CMR", min: 3 },
+    { label: "del Sahel", ids: "MRT SEN MLI BFA NER TCD SDN", min: 4 },
+    { label: "del Mediterraneo Occidentale", ids: "ESP FRA ITA MLT TUN DZA MAR", min: 4 },
+    { label: "dell'Adriatico", ids: "ITA SVN HRV BIH MNE ALB", min: 3 },
+    { label: "del Baltico", ids: "DNK SWE FIN EST LVA LTU POL DEU RUS", min: 4 },
+    { label: "del Levante", ids: "SYR LBN ISR PSX JOR", min: 3 },
+    { label: "della Penisola Arabica", ids: "SAU YEM OMN ARE QAT BHR KWT", min: 4 },
+    { label: "del Caucaso", ids: "GEO ARM AZE", min: 2 },
+    { label: "dell'Indocina", ids: "VNM LAO KHM THA MMR", min: 3 },
+    { label: "dell'Arcipelago Malese", ids: "IDN MYS SGP BRN PHL TLS", min: 3 },
+    { label: "delle Ande", ids: "COL ECU PER BOL CHL ARG VEN", min: 4 },
+    { label: "del Río de la Plata", ids: "ARG URY PRY", min: 2 },
+    { label: "dell'Atlantico Settentrionale", ids: "CAN USA ISL GBR IRL GRL PRT", min: 4 },
+  ];
+  function variant(choices, signature) {
+    let seed = 2166136261;
+    for (const c of signature) seed = Math.imul(seed ^ c.codePointAt(0), 16777619);
+    return choices[(seed >>> 0) % choices.length];
+  }
+  function title(gov, form, place, signature) {
+    const catalog = form === "world" ? WORLD : form === "pact" ? PACTS : form === "breakaway" ? BREAKAWAY : TITLES;
+    const name = variant(catalog[gov] || catalog.R, signature + "|" + form + "|" + gov);
+    return form === "world" ? name : name + " " + place;
+  }
+
+  window.GD_POLITICA = { GOV, CULT, UNIONS, BLOCS, SUB, CONT, AREAS, title };
 })();
