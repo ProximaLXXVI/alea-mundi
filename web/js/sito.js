@@ -1387,83 +1387,123 @@
     else U.toast(T(j?.errore) || L("Sostegno non inviato", "Support not sent"));
   }
 
-  let prossimaBattaglia, aiutoInInvio = false;
+  const mmss = (s) => Math.floor(s / 60) + ":" + pad2(s % 60);
+  // Andrea 26/11: il sostegno, come la puntata, è un bottone in basso a sinistra ("Sostieni · 2:10") che apre un
+  // pop-up da copertina: le due bandiere, il bonus raccolto da ciascun lato, l'importo (tasti rapidi o a mano) e un
+  // bottone per lato con l'effetto già scritto. Le due fasi non si sovrappongono: prima i sostegni, poi le puntate.
+  let sostBtn, sostPop, sostPosta = null, aiutoInInvio = false;
+  function chiudiSostieni() { if (sostPop) sostPop.classList.add("hidden"); sostBtn?.setAttribute("aria-expanded", "false"); }
+  function apriSostieni() {
+    if (!sostPop) return;
+    sostPop.classList.remove("hidden"); sostBtn?.setAttribute("aria-expanded", "true");
+    sostPop.firstChild.dataset.firma = "";
+    renderProssimaBattaglia();
+    sostPop.querySelector(".pchiudi")?.focus();
+  }
   function renderProssimaBattaglia() {
     const r = LP.dati, p = r?.prossimo;
     const resta = p ? Math.ceil(((r.quindici ? p.apre : p.at) - oraS()) / 1000) : 0;
     const visibile = !!(r?.classica && (!r.quindici || p?.sostegniAperti) && r.turno === ep?.id && resta > 0 && !libera && !assenza && !document.hidden && guardando());
-    if (!prossimaBattaglia && !visibile) return;
-    if (!prossimaBattaglia) {
-      prossimaBattaglia = el("details", "prossima-battaglia");
-      prossimaBattaglia.append(el("summary"), el("div", "prossima-scelte"));
-      document.body.append(prossimaBattaglia);
+    if (!sostBtn && !visibile) return;
+    if (!sostBtn) {
+      sostBtn = el("button", "punta-btn sostieni-btn"); sostBtn.type = "button"; sostBtn.setAttribute("aria-haspopup", "dialog"); sostBtn.setAttribute("aria-expanded", "false");
+      sostBtn.onclick = () => (sostPop.classList.contains("hidden") ? apriSostieni() : chiudiSostieni());
+      sostPop = el("div", "punta-pop sostieni-pop hidden"); sostPop.setAttribute("role", "dialog"); sostPop.setAttribute("aria-modal", "true");
+      sostPop.setAttribute("aria-label", L("Sostieni la prossima battaglia", "Back the next battle"));
+      sostPop.append(el("div", "pbox"));
+      sostPop.addEventListener("click", (e) => { if (e.target === sostPop) chiudiSostieni(); });
+      sostPop.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); chiudiSostieni(); sostBtn.focus(); } });
+      document.body.append(sostBtn, sostPop);
     }
-    prossimaBattaglia.hidden = !visibile;
-    if (!visibile) return;
-    const [summary, contenuto] = prossimaBattaglia.children;
-    const tempo = resta < 60 ? `${resta} s` : `${Math.floor(resta / 60)}:${pad2(resta % 60)}`;
-    const testo = L(`Sostieni la prossima battaglia · ${tempo}`, `Back the next battle · ${tempo}`);
-    if (summary.textContent !== testo) summary.textContent = testo;
-    const mio = r.mieiAiuti?.find((x) => x.k === p.k);
-    const firma = JSON.stringify([p.k, p.chiave, p.conta, p.monete, mio?.lato, mio?.fronte, aiutoInInvio]);
-    if (contenuto.dataset.firma === firma) return;
-    const vecchio = contenuto.querySelector("input")?.value;
-    contenuto.dataset.firma = firma;
-    const f = p.fronte, min = p.min || p.costo, max = p.max || p.costo;
-    // sostegno cumulativo (Andrea 25/11): ognuno sceglie quante monete mettere, il bonus del lato cresce con il totale
-    const monete = el("input");
-    monete.type = "number"; monete.min = min; monete.max = max; monete.step = 1; monete.inputMode = "numeric";
-    monete.value = mio?.costo || vecchio || p.costo; monete.disabled = !!mio || aiutoInInvio;
-    const importo = el("label", "live-importo", L("Monete", "Coins"));
-    importo.append(monete);
-    const scelta = el("div", "lampo-azioni");
-    const focus = document.activeElement?.dataset.lato;
-    for (const [lato, nome] of [["a", f.na], ["d", f.nd]]) {
-      const scelto = mio?.lato === lato && mio.fronte === p.chiave;
-      const b = el("button", null, scelto ? L(`Sostenuto · ${cap(nome)} · ${mio.costo}`, `Backed · ${cap(nome)} · ${mio.costo}`)
-        : L(`Sostieni ${cap(nome)}`, `Back ${cap(nome)}`));
-      b.type = "button";
-      b.dataset.lato = lato;
-      b.disabled = !!mio || aiutoInInvio;
-      b.onclick = () => { if (monete.reportValidity()) sostieniProssimaBattaglia(p, r.turno, lato, Number(monete.value)); };
-      scelta.append(b);
+    sostBtn.hidden = !visibile;
+    if (!visibile) { chiudiSostieni(); return; }
+    const f = p.fronte, mio = r.mieiAiuti?.find((x) => x.k === p.k && x.fronte === p.chiave);
+    const tempo = mmss(Math.max(0, resta));
+    const etichetta = mio ? L(`Sostenuto · ${mio.costo}`, `Backed · ${mio.costo}`) : L(`Sostieni · ${tempo}`, `Back · ${tempo}`);
+    if (sostBtn.dataset.t !== etichetta) {
+      sostBtn.dataset.t = etichetta;
+      sostBtn.replaceChildren(ICO("scudo"), el("span", null, etichetta));
+      sostBtn.classList.toggle("fatta", !!mio);
     }
-    const stato = (lato, nome) => {
-      const n = p.conta?.[lato] || 0;
-      return n ? `${cap(nome)} +${dec(String(p.bonusLati?.[lato] ?? 0))}% (${n} · ${p.monete?.[lato] || 0} ${L("monete", "coins")})` : `${cap(nome)} +0%`;
+    if (sostPop.classList.contains("hidden")) return;
+    const pbox = sostPop.firstChild, tEl = pbox.querySelector(".ptempo");
+    if (tEl) tEl.textContent = L(`chiude tra ${tempo}`, `closes in ${tempo}`);
+    const firma = JSON.stringify([p.k, p.chiave, p.monete, p.conta, mio?.lato, mio?.costo, aiutoInInvio, sostPosta, window.AM_UTENTE?.io?.punti]);
+    if (pbox.dataset.firma === firma) return;
+    pbox.dataset.firma = firma;
+    const min = p.min || p.costo, max = p.max || p.costo, tetto = p.tetto || 20, mezzo = p.mezzo || 60;
+    if (sostPosta == null || sostPosta < min || sostPosta > max) sostPosta = Math.min(max, Math.max(min, p.costo || 20));
+    // stessa formula del server: tetto × monete / (monete + mezzo)
+    const bonus = (m) => (m > 0 ? +(tetto * m / (m + mezzo)).toFixed(1) : 0);
+    const pc = (x) => dec(String(x));
+    const nomeDi = (k) => cap(k === "a" ? f.na : f.nd);
+    // testa
+    const testa = el("div", "phead");
+    const x = el("button", "pchiudi", "×"); x.type = "button"; x.setAttribute("aria-label", L("Chiudi", "Close")); x.onclick = () => { chiudiSostieni(); sostBtn.focus(); };
+    testa.append(el("span", "pk", L("Prossima battaglia", "Next battle")), el("span", "ptempo", L(`chiude tra ${tempo}`, `closes in ${tempo}`)), x);
+    // i due sfidanti, con il bonus raccolto finora
+    const lato = (k) => {
+      const d = el("div", "pfig " + k), n = p.conta?.[k] || 0, mon = p.monete?.[k] || 0;
+      d.append(flagImg(k === "a" ? f.a : f.d, "pflag"), el("div", "pnm", nomeDi(k)),
+        el("div", "pbonus", `+${pc(p.bonusLati?.[k] ?? bonus(mon))}%`),
+        el("div", "pfz", n ? L(`${n} ${n === 1 ? "sostenitore" : "sostenitori"} · ${mon} monete`, `${n} ${n === 1 ? "backer" : "backers"} · ${mon} coins`) : L("nessun sostegno", "no support yet")));
+      return d;
     };
-    contenuto.replaceChildren(el("p", null, L(`${cap(f.na)} contro ${cap(f.nd)}`, `${cap(f.na)} versus ${cap(f.nd)}`)),
-      el("small", null, L(`Sostegno di tutti gli spettatori: più monete, più bonus (fino a +${p.tetto || 20}%)`,
-        `Support from all viewers: more coins, more bonus (up to +${p.tetto || 20}%)`)),
-      el("p", "lampo-inciso", `${stato("a", f.na)} · ${stato("d", f.nd)}`), importo, scelta);
-    if (focus) Array.from(scelta.children).find((b) => b.dataset.lato === focus && !b.disabled)?.focus();
+    const vs = el("div", "pvs"); vs.append(lato("a"), el("div", "pvsx", "VS"), lato("d"));
+    const kids = [testa, vs, el("p", "pnota", L(`Le monete di tutti gli spettatori si sommano: più monete, più forza nello scontro (fino a +${tetto}%).`,
+      `Every viewer’s coins add up: more coins, more strength in the battle (up to +${tetto}%).`))];
+    if (mio) {
+      const ok = el("div", "pfatta");
+      ok.append(el("span", "pic", "✓"), el("div", null, L(`Hai sostenuto ${nomeDi(mio.lato)} con ${mio.costo} monete`, `You backed ${nomeDi(mio.lato)} with ${mio.costo} coins`)),
+        el("small", null, L("Se il fronte cambia, le monete ti vengono restituite.", "If the front changes, your coins are refunded.")));
+      kids.push(ok);
+    } else {
+      // importo: tasti rapidi o a mano, da min a max
+      const imp = el("div", "pimp");
+      imp.append(el("div", "pk", L("Quante monete", "Coins")));
+      const rapidi = el("div", "prapidi");
+      for (const v of [10, 20, 50, 100, 200].filter((v) => v >= min && v <= max).slice(-4)) {
+        const b = el("button", v === sostPosta ? "on" : null, String(v)); b.type = "button"; b.setAttribute("aria-pressed", String(v === sostPosta));
+        b.onclick = () => { sostPosta = v; renderProssimaBattaglia(); };
+        rapidi.append(b);
+      }
+      const riga = el("label", "pmano"), inp = el("input");
+      inp.type = "number"; inp.min = min; inp.max = max; inp.step = 1; inp.inputMode = "numeric"; inp.value = sostPosta;
+      inp.onchange = () => { const v = Math.round(Number(inp.value)); sostPosta = Math.min(max, Math.max(min, Number.isFinite(v) ? v : min)); renderProssimaBattaglia(); };
+      riga.append(el("span", null, L("Altro importo", "Other amount")), inp, el("small", null, `max ${max}`));
+      imp.append(rapidi, riga);
+      const saldo = window.AM_UTENTE?.io?.punti;
+      if (saldo != null) imp.append(el("small", "psaldo", L(`Saldo: ${saldo} monete`, `Balance: ${saldo} coins`)));
+      kids.push(imp);
+      const scelte = el("div", "pscelte");
+      for (const k of ["a", "d"]) {
+        const prima = p.bonusLati?.[k] ?? bonus(p.monete?.[k] || 0), dopo = bonus((p.monete?.[k] || 0) + sostPosta);
+        const b = el("button", "pscegli " + k); b.type = "button";
+        b.append(el("span", null, L(`Sostieni ${nomeDi(k)}`, `Back ${nomeDi(k)}`)), el("b", null, `+${pc(prima)}% → +${pc(dopo)}%`));
+        b.disabled = aiutoInInvio;
+        b.onclick = () => sostieniProssimaBattaglia(p, r.turno, k, sostPosta);
+        scelte.append(b);
+      }
+      kids.push(scelte, el("p", "pvinci", L("Il bonus vale solo per questa battaglia. Dopo si aprono le puntate.", "The bonus counts for this battle only. Betting opens next.")));
+    }
+    pbox.replaceChildren(...kids);
   }
 
   async function sostieniProssimaBattaglia(p, turno, lato, monete = p.costo) {
     const U = window.AM_UTENTE;
     if (!U || aiutoInInvio) return;
-    // stima del bonus del lato dopo questo sostegno (stessa formula del server: tetto × m / (m + mezzo))
-    const tot = (p.monete?.[lato] || 0) + monete, tetto = p.tetto || 20, mezzo = p.mezzo || 60;
-    const dopo = +(tetto * tot / (tot + mezzo)).toFixed(1), prima = p.bonusLati?.[lato] || 0;
     if (p.apre && (!p.sostegniAperti || p.apre <= oraS())) {
       U.toast(L("Sostegni chiusi. Le quote sono fissate.", "Support closed. Odds are locked.")); return;
     }
     if (p.at <= oraS()) { U.toast(L("La battaglia è già iniziata.", "The battle has already started.")); return; }
     if (!U.pronto()) { U.richiedi(() => sostieniProssimaBattaglia(p, turno, lato, monete)); return; }
-    const nome = cap(lato === "a" ? p.fronte.na : p.fronte.nd);
-    const unita = p.apre ? L("monete", "coins") : L("punti", "points");
-    const ok = await U.conferma(L(`Sostieni ${nome}`, `Back ${nome}`),
-      L(`Con le tue ${monete} ${unita} il bonus di ${nome} in questa battaglia passa da +${dec(String(prima))}% a circa +${dec(String(dopo))}%. Se cambia il fronte, recuperi le ${unita}.`,
-        `With your ${monete} ${unita}, ${nome}’s bonus in this battle goes from +${prima}% to about +${dopo}%. If the front changes, your ${unita} are refunded.`),
-      L(`Conferma · ${monete} ${unita}`, `Confirm · ${monete} ${unita}`));
-    if (!ok || aiutoInInvio) return;
+    // niente seconda finestra di conferma: il bottone dice già chi sostieni e di quanto sale il bonus
     aiutoInInvio = true;
     renderProssimaBattaglia();
     try {
       const j = await U.api("diretta/sostegno-classico", { id: U.id, k: p.k, fronte: p.chiave, turno, lato, monete });
       if (j?.ok) {
-        U.toast(j.stato === "rimborsato" ? L("Il sostegno è stato rimborsato.", "Support was refunded.")
-          : L("Sostegno confermato.", "Support confirmed."));
+        if (j.stato === "rimborsato") U.toast(L("Il sostegno è stato rimborsato.", "Support was refunded."));
         U.load();
       } else {
         U.toast(j?.codice === "scaduto" ? L("La battaglia è iniziata o il fronte è cambiato.", "The battle started or the front changed.")
@@ -1483,7 +1523,6 @@
   let puntaBtn, puntaPop, puntaPosta = null, mercatoInInvio = false;
   const mostraQuota = (v) => dec(Number(v).toFixed(2)) + "×";
   const percentualeLive = (v) => dec((v * 100).toFixed(1)) + "%";
-  const mmss = (s) => Math.floor(s / 60) + ":" + pad2(s % 60);
   function testoIncasso(p) {
     if (p.stato === "vinta") return L(`Puntata vinta · +${p.incasso} monete`, `Bet won · +${p.incasso} coins`);
     if (p.stato === "rimborsata") return L(`Puntata rimborsata · +${p.incasso} monete`, `Bet refunded · +${p.incasso} coins`);
