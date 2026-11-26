@@ -471,3 +471,5 @@ button > .ico, a > .ico, .metoast > .ico, .hint > .ico, b > .ico, span > .ico { 
 .sostieni-pop .pfig.d .pbonus { color: #f29a8c; }
 .sostieni-pop .pscegli b { font-size: 16px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .sostieni-pop .ptempo { white-space: nowrap; }
+/* i bottoni in basso a sinistra (sostegno e puntata) si nascondono con l attributo hidden: .punta-btn in tema.css ha display:flex che lo annullava */
+.punta-btn[hidden] { display: none; }
