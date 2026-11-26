@@ -75,13 +75,23 @@
     Autonoma: "Autonomous", Autonomo: "Autonomous", Centrale: "Central", Atlantica: "Atlantic", Pacifica: "Pacific", Baltica: "Baltic", Balcanica: "Balkan",
     Caucasica: "Caucasian", Scandinava: "Scandinavian", Slava: "Slavic", Latina: "Latin", Andina: "Andean", Sahariana: "Saharan", Equatoriale: "Equatorial",
   };
-  Object.assign(NOUN, { Corona: "Crown", Comando: "Command", Amministrazione: "Administration", Emirati: "Emirates" });
+  Object.assign(NOUN, {
+    Corona: "Crown", Comando: "Command", Amministrazione: "Administration", Emirati: "Emirates",
+    Signoria: "Signoria", Signorie: "Signorias", Teocrazia: "Theocracy", Consolato: "Consulate",
+    Patto: "Pact", Asse: "Axis", Comitato: "Committee", Protettorati: "Protectorates", Tecnocrazia: "Technocracy",
+    Compagnia: "Company", Compagnie: "Companies", Corporazione: "Corporation", "Stato-azienda": "Corporate State",
+    Democrazia: "Democracy", Assemblea: "Assembly", Rete: "Network", Consorzio: "Consortium", Regime: "Regime",
+  });
   Object.assign(ADJ, {
     Parlamentare: "Parliamentary", Istituzionale: "Institutional", Unitario: "Unitary", Sovrano: "Sovereign",
     Congiunto: "Joint", Confederato: "Confederate", Dinastica: "Dynastic", Repubblicana: "Republican",
     Federati: "Federated", Islamiche: "Islamic", Islamici: "Islamic", Mondiali: "World", Nazionali: "National",
     Unificato: "Unified", Intercontinentale: "Intercontinental", Territoriale: "Territorial", Costituente: "Constituent",
     Provvisoria: "Provisional", Liberi: "Free",
+    Patrizia: "Patrician", Feudale: "Feudal", Cristiana: "Christian", Tribale: "Tribal", Fascista: "Fascist",
+    Corporativo: "Corporatist", Fiduciaria: "Trust", Tecnocratica: "Technocratic", Tecnico: "Technical",
+    Algoritmico: "Algorithmic", Algoritmica: "Algorithmic", Automatica: "Automated", Sovrana: "Sovereign",
+    Digitale: "Digital", Rivoluzionario: "Revolutionary", Congiunta: "Joint",
   });
   const OFFICE = [
     ["Unione mondiale delle repubbliche islamiche", "World Union of Islamic Republics"],
@@ -91,6 +101,17 @@
     ["Unione degli emirati", "Union of Emirates"], ["Federazione di emirati", "Federation of Emirates"],
     ["Unione delle Corone", "Union of Crowns"], ["Repubblica dei lavoratori", "Workers' Republic"],
     ["Governo di salvezza nazionale", "National Salvation Government"], ["Governo di transizione", "Transitional Government"],
+    ["Serenissima Repubblica", "Most Serene Republic"], ["Duplice Monarchia", "Dual Monarchy"],
+    ["Impero dei popoli della Terra", "Empire of the Peoples of Earth"], ["Impero dei popoli", "Empire of the Peoples"],
+    ["Monarchia dei popoli", "Monarchy of the Peoples"], ["Stati della Chiesa Uniti", "United Papal States"],
+    ["Stato della Chiesa", "Papal State"], ["Santa Repubblica", "Holy Republic"],
+    ["Lega dei clan", "League of Clans"], ["Consiglio delle tribù", "Council of Tribes"],
+    ["Confederazione delle tribù", "Confederation of Tribes"], ["Confederazione dei popoli della Terra", "Confederation of the Peoples of Earth"],
+    ["Comitato di salute pubblica", "Committee of Public Safety"], ["Territorio sotto tutela", "Trust Territory"],
+    ["Consiglio degli esperti", "Council of Experts"], ["Governo delle IA", "AI Government"],
+    ["Governo planetario delle IA", "Planetary AI Government"], ["Rete di governo", "Governing Network"],
+    ["Repubblica in rete", "Networked Republic"], ["Assemblea digitale unita", "United Digital Assembly"],
+    ["Lega delle repubbliche", "League of Republics"],
   ];
   const DIR = { Orientale: "Eastern", Occidentale: "Western", Settentrionale: "Northern", Meridionale: "Southern" };
   const CONN = /^(di|del|dello|della|dei|degli|delle|dell'|d')$/;
@@ -187,9 +208,15 @@
   const P = (s) => { s = s.trim(); const p = parse(s); return p ? (p.the ? "the " : "") + p.en : s; };
 
   // ---------- vocabolario delle frasi ----------
-  const IDEO = { Liberali: "Liberals", Conservatori: "Conservatives", Socialdemocratici: "Social Democrats", Nazionalisti: "Nationalists", Comunisti: "Communists", Islamisti: "Islamists", Militari: "Military", Monarchici: "Monarchists" };
-  const IDEO1 = { liberale: "liberal", conservatore: "conservative", socialdemocratico: "social democratic", nazionalista: "nationalist", comunista: "communist", islamista: "Islamist", militare: "military", monarchico: "monarchist" };
-  const GOV = { "Repubblica democratica": "Democratic republic", "Repubblica federale": "Federal republic", "Monarchia costituzionale": "Constitutional monarchy", "Monarchia assoluta": "Absolute monarchy", "Repubblica islamica": "Islamic republic", "Emirato islamico": "Islamic emirate", "Partito unico comunista": "Communist one-party state", "Regime autoritario": "Authoritarian regime", "Giunta militare": "Military junta" };
+  const IDEO = { Liberali: "Liberals", Conservatori: "Conservatives", Socialdemocratici: "Social Democrats", Nazionalisti: "Nationalists", Comunisti: "Communists", Islamisti: "Islamists", Militari: "Military", Monarchici: "Monarchists", Tecnocrati: "Technocrats", Clericali: "Clericalists" };
+  const IDEO1 = { liberale: "liberal", conservatore: "conservative", socialdemocratico: "social democratic", nazionalista: "nationalist", comunista: "communist", islamista: "Islamist", militare: "military", monarchico: "monarchist", tecnocratico: "technocratic", clericale: "clerical" };
+  const GOV = {
+    "Repubblica democratica": "Democratic republic", "Repubblica federale": "Federal republic", "Monarchia costituzionale": "Constitutional monarchy", "Monarchia assoluta": "Absolute monarchy",
+    "Repubblica islamica": "Islamic republic", "Emirato islamico": "Islamic emirate", "Partito unico comunista": "Communist one-party state", "Regime autoritario": "Authoritarian regime", "Giunta militare": "Military junta",
+    "Repubblica oligarchica": "Oligarchic republic", "Monarchia feudale": "Feudal monarchy", "Impero multinazionale": "Multinational empire", "Teocrazia cristiana": "Christian theocracy", Califfato: "Caliphate",
+    "Confederazione tribale": "Tribal confederation", "Regime fascista": "Fascist regime", "Direttorio rivoluzionario": "Revolutionary directorate", Protettorato: "Protectorate", Tecnocrazia: "Technocracy",
+    "Governo delle IA": "AI government", Corporatocrazia: "Corporatocracy", "Democrazia diretta digitale": "Digital direct democracy", "Federazione mondiale": "World federation",
+  };
   const FORT = {
     "Età dell'oro": "Golden age", "Sostegno degli spettatori": "Viewers' support", "Rifornimenti lontani": "Distant supply lines", "Ciclone": "Cyclone", "Tsunami": "Tsunami", "Alluvione": "Flood", "Nuovo materiale": "New material", "Epidemia": "Epidemic", "Disordini fomentati": "Stirred unrest", "Boom economico": "Economic boom", "Riforma militare": "Military reform", "Scoperta del petrolio": "Oil discovered",
     "Mobilitazione generale": "General mobilisation", "Svolta tecnologica": "Technological breakthrough", "Aiuti internazionali": "International aid",
@@ -205,6 +232,22 @@
     "Sovraestensione e pieni poteri al governo": "Overextension and full powers to the government", "Il Partito Comunista prende tutto il potere": "The Communist Party seizes total power",
     "Il generale si proclama presidente": "The general proclaims himself president", "La giunta cede il potere, elezioni libere": "The junta hands over power: free elections",
     "Conquista troppo grande: i militari prendono il potere": "Overreach: the military seizes power", "Conquista troppo grande: il capo di governo si fa dittatore": "Overreach: the head of government becomes a dictator",
+    "Le grandi famiglie prendono il potere": "The leading families seize power", "Il voto ristretto ai notabili": "Voting restricted to the elite",
+    "Il regno si spezza tra i grandi feudatari": "The kingdom fragments among feudal lords", "I baroni impongono i loro poteri al sovrano": "The barons curb the sovereign's power",
+    "Il sovrano proclama l'impero dei popoli": "The sovereign proclaims an empire of the peoples", "Nasce un impero multinazionale": "A multinational empire is founded",
+    "Il clero prende il potere": "The clergy seizes power", "Proclamata la teocrazia": "Theocracy proclaimed",
+    "Proclamato il califfato": "Caliphate proclaimed", "Restaurato il califfato": "Caliphate restored",
+    "Lo stato crolla, governano i clan": "The state collapses and clans take power", "Il potere passa ai consigli tribali": "Tribal councils assume power",
+    "Marcia sulla capitale: i fascisti al potere": "March on the capital: fascists seize power", "Instaurato il regime fascista": "Fascist regime established",
+    "La rivoluzione affida il potere a un direttorio": "The revolution hands power to a directorate", "Insediato il comitato rivoluzionario": "Revolutionary committee installed",
+    "Il paese si arrende e accetta la tutela straniera": "The country surrenders and accepts foreign oversight", "Instaurato il protettorato": "Protectorate established",
+    "Il governo passa agli esperti": "Experts take charge of government", "Nasce la tecnocrazia": "A technocracy is founded",
+    "Il governo affida il potere alle IA": "The government cedes power to AI", "Le decisioni passano agli algoritmi": "Algorithms take over decision-making",
+    "Le grandi compagnie comprano lo Stato": "Major corporations buy out the state", "Il consiglio d'amministrazione prende il potere": "The board of directors seizes power",
+    "Referendum digitale: decide il popolo in rete": "Digital referendum: citizens decide online", "Nasce la democrazia diretta digitale": "Digital direct democracy is founded",
+    "Nasce la Federazione mondiale": "The World Federation is founded", "Il mondo si unisce in una federazione": "The world unites in a federation",
+    "Il protettore è caduto: il paese torna libero": "The protector falls and the country regains its independence",
+    "Il direttorio lascia il potere": "The directorate relinquishes power",
   };
   const WHY = {
     "Ostilità in corso": "Ongoing hostilities", "Riapertura del fronte": "Front reopened", "Nuova offensiva": "New offensive", "Recupero dei territori perduti": "Recovery of lost territories",

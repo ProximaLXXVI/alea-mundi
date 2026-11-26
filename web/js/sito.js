@@ -4,7 +4,6 @@
   "use strict";
   const NOME = "Alea Mundi"; // nome del gioco: un solo punto da cambiare (scelto da Andrea il 13/11/2026)
   const GD = window.GD, G = GD.game, M = GD.map, P = window.GD_PATCH, META = GD.META;
-  const LORE = window.GD_LORE || {};
   const $ = (s) => document.querySelector(s);
 
   // ---------- lingua: italiano o inglese (scelta salvata, altrimenti quella del browser) ----------
@@ -34,7 +33,12 @@
   const dec = (s) => (EN ? s : s.replace(".", ","));
   const fmtPop = (n) => (n >= 1e9 ? dec((n / 1e9).toFixed(2)) + L(" Mld", " bn") : n >= 1e6 ? Math.round(n / 1e6) + " M" : Math.round(n / 1e3) + " k");
   const pad2 = (n) => String(n).padStart(2, "0");
-  const govName = (o) => { if (G.isNs && G.isNs(o)) return L("Regime nazionalsocialista", "National Socialist regime"); const g = (LORE.GOVN && LORE.GOVN[G.gov(o)]) || ""; return EN ? EN.gov(g) : g; };
+  const govName = (o) => {
+    if (G.isNs && G.isNs(o)) return L("Regime nazionalsocialista", "National Socialist regime");
+    const g = G.govInfo(G.gov(o)).n || "";
+    return EN ? EN.gov(g) : g;
+  };
+  const sistemaGov = () => L("Sistema di governo", "Governing system");
   const terr = (n) => n + " " + (n === 1 ? L("territorio", "territory") : L("territori", "territories"));
   const MLD = L("mld", "bn");
 
@@ -146,7 +150,8 @@
     now.replaceChildren(); top.replaceChildren();
     for (const r of G.ranking("count").slice(0, 8)) {
       const l = lead[r.o], li = el("li"), box = el("div"), nm = el("div", "nm"), sub = el("div", "sub");
-      if (l) { nm.append(B(l.n), " · "); const c = el("span", l.c, carTxt(l.c, l.g)); sub.append(G.name(r.o) + " · " + L("dal ", "since ") + anno(l.since)); nm.append(c); if (l.plan) sub.append(" · ", el("span", "conq", L(`vuole dominare ${PIANO[l.plan.k][0]}`, `wants to dominate ${PIANO[l.plan.k][1]}`))); }
+      if (G.gov(r.o) === "Z") { nm.append(B(sistemaGov())); sub.append(G.name(r.o)); }
+      else if (l && l.gov !== "Z") { nm.append(B(l.n), " · "); const c = el("span", l.c, carTxt(l.c, l.g)); sub.append(G.name(r.o) + " · " + L("dal ", "since ") + anno(l.since)); nm.append(c); if (l.plan) sub.append(" · ", el("span", "conq", L(`vuole dominare ${PIANO[l.plan.k][0]}`, `wants to dominate ${PIANO[l.plan.k][1]}`))); }
       else { nm.append(B(G.name(r.o))); sub.append(L("leader non ancora noto", "leader not yet known")); }
       box.append(nm, sub); li.append(flagImg(r.o), box); now.append(li);
     }
@@ -280,6 +285,7 @@
   function leaderLine(o) {
     const l = G.leadInfo ? G.leadInfo(o) : null;
     if (!l) return "";
+    if (l.sistema) return sistemaGov();
     return `${l.n} · ${EN ? CAREN[l.car] || l.car : l.car}` + (l.plan ? " · " + L(`vuole dominare ${PIANO[l.plan][0]}`, `wants to dominate ${PIANO[l.plan][1]}`) : "");
   }
   let fightOther = {};
@@ -774,7 +780,7 @@
     const crolla = d.filter((x) => x[1] < 0 && x[2] >= 5).sort((x, y) => x[1] - y[1]).slice(0, 3);
     // i più pericolosi: impero di oggi (almeno 4 territori) pesato per carattere e piano di conquista
     const CW = { conq: 2, para: 1.4, opp: 1.1, prud: 0.6, paci: 0.3 }, cnt = counts(), LD = G.state.lead || {};
-    const lead = Object.keys(LD).filter((o) => (cnt[o] || 0) >= 4).map((o) => Object.assign({ o }, LD[o], { pl: LD[o].plan ? LD[o].plan.k : null }))
+    const lead = Object.keys(LD).filter((o) => (cnt[o] || 0) >= 4 && LD[o].gov !== "Z" && G.gov(o) !== "Z").map((o) => Object.assign({ o }, LD[o], { pl: LD[o].plan ? LD[o].plan.k : null }))
       .sort((x, y) => cnt[y.o] * (CW[y.c] || 1) * (y.pl ? 1.5 : 1) - cnt[x.o] * (CW[x.c] || 1) * (x.pl ? 1.5 : 1)).slice(0, 3);
     const ch = (G.state.chron || []).filter((c) => c.r > r0 && c.r <= r1);
     const n = (kk, re) => ch.filter((c) => c.k === kk && (!re || re.test(c.t))).length;
@@ -1908,7 +1914,9 @@
     }
     // leader
     const l = st.lead && st.lead[o];
-    if (l) {
+    if (G.gov(o) === "Z") {
+      kids.push(el("h4", null, L("Al governo", "In power")), el("p", null, sistemaGov()));
+    } else if (l && l.gov !== "Z") {
       kids.push(el("h4", null, L("Al governo", "In power")));
       const pp = el("p"); pp.append(B(l.n), ` · ${carTxt(l.c, l.g)} · ${L("dal", "since")} ${anno(l.since)}`);
       if (l.plan) pp.append(" · ", el("span", "war", L(`vuole dominare ${PIANO[l.plan.k][0]}`, `wants to dominate ${PIANO[l.plan.k][1]}`)));
@@ -2262,7 +2270,7 @@
       else if (tipo === "sabotaggio") out = ((st.eco && st.eco.r) || []).filter((t) => t.k !== "nero" && G.routeLive(t) && G.routeState(t) === "ok").sort((a, b) => b.v - a.v).map((t) => [String(t.id), `${G.routeName(t)} · ${t.v} ${MLD}`]);
       else if (tipo === "spedizione") out = Object.keys(st.owner).filter((id) => G.cercabili && G.cercabili(id).length).map((id) => [id, `${G.origName(id)} · ${G.cercabili(id).map((k) => (EN ? G.RISORSE[k].en : G.RISORSE[k].it)).join(", ")}`]).sort((a, b) => a[1].localeCompare(b[1], LOC));
       else if (tipo === "denuncia") out = ((st.eco && st.eco.r) || []).filter((t) => t.k === "nero" && G.routeLive(t)).map((t) => [String(t.id), `${G.routeName(t)} ${L("via", "via")} ${G.name(t.hn)}`]);
-      else if (tipo === "fuga") out = Object.keys(st.lead || {}).filter((o) => st.lead[o].c === "conq" && (cnt[o] || 0) >= 6).map((o) => [G.capital(o), `${G.name(o)} · ${st.lead[o].n}`]);
+      else if (tipo === "fuga") out = Object.keys(st.lead || {}).filter((o) => G.gov(o) !== "Z" && st.lead[o].c === "conq" && (cnt[o] || 0) >= 6).map((o) => [G.capital(o), `${G.name(o)} · ${st.lead[o].n}`]);
       else if (tipo === "aiuti") out = G.owners().filter((o) => (st.mods[o] || []).some((m) => m.m < 1 && !/spettatori|fomentati/i.test(m.label))).map((o) => [G.capital(o), `${G.name(o)} · ${(st.mods[o].find((m) => m.m < 1) || {}).label || ""}`]);
       else if (tipo === "incidente") { // modalità libera: coppie di imperi confinanti non in guerra (sul globo si tocca qualsiasi coppia)
         const visti = new Set();

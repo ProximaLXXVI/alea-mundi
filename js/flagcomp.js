@@ -52,8 +52,12 @@
     union: [8, 3, 4, 12, 2, 1, 8, 15, 21, 24, 18, 15, 21, 24], com: [11, 3, 4, 12, 11, 13, 20, 22, 14], isl: [6, 7, 11, 4, 17, 16, 20, 17, 19],
     mil: [10, 3, 11, 12, 13, 22, 23, 18], naz: [1, 10, 6, 5, 10, 9, 13, 23, 22, 16],
     mon: [1, 2, 5, 6, 1, 9, 16, 18, 23, 17, 14], rep: [2, 4, 5, 12, 7, 3, 9, 14, 16, 19, 20, 22, 18],
+    teo: [5, 5, 18], mod: [4, 7, 12, 14, 19, 20, 22],
   };
+  const TIPI_GOVERNO = { O: "rep", V: "mon", K: "mon", T: "teo", L: "isl", B: "rep", N: "naz",
+    Y: "mil", P: "rep", H: "mod", Z: "mod", S: "mod", W: "mod", U: "mod" };
   function typeOf(name, gov, ideo) {
+    if (Object.hasOwn(TIPI_GOVERNO, gov)) return TIPI_GOVERNO[gov];
     if (gov === "C") return "com";
     if (gov === "I" || gov === "E" || /^(Califfato|Emirato|Repubblica Islamica)/.test(name)) return "isl";
     if (gov === "G") return "mil";
@@ -67,7 +71,7 @@
     const m = [];
     for (const iso of info.members || []) if (!m.includes(iso) && flagSrcOf(iso)) m.push(iso);
     const t = typeOf(name, info.gov, info.ideo);
-    const pool = info.union && m.length > 1 ? POOLS.union : POOLS[t];
+    const pool = info.union && m.length > 1 && t !== "teo" && t !== "mod" ? POOLS.union : POOLS[t];
     let comp = pool[Math.floor(R() * pool.length)];
     if (comp === 8 && m.length < 2) comp = 1;
     const cols = [];
@@ -129,7 +133,6 @@
     };
     const chargeOf = (iso) => {
       if (EMB.own[iso]) return { own: EMB.own[iso] };
-      for (const k in SYM) if (SYM[k].includes(iso)) return { fig: k };
       // nessun simbolo noto: figura tipica della regione, sempre la stessa per lo stesso paese
       const md = iso && GD.META && GD.META[iso], sub = (md && md.sub) || "";
       const pool = /Northern Africa/.test(sub) ? ["hawk", "crescent", "eagle"] : /Africa/.test(sub) ? ["lion", "crane", "tree", "eagle", "hawk"]
@@ -138,7 +141,7 @@
         : /South America/.test(sub) ? ["eagle", "tree", "crane"] : /America|Caribbean/.test(sub) ? ["tree", "crane", "hawk", "eagle"]
         : /Australia|Melanesia|Micronesia|Polynesia/.test(sub) ? ["swan", "crane", "tree", "trident"] : null;
       if (pool && md) return { fig: pool[hash(iso) % pool.length] };
-      return { fig: rec.t === "mon" ? "crown" : rec.t === "isl" ? "crescent" : rec.t === "com" ? "cog" : "tower" };
+      return { fig: rec.t === "mon" ? "crown" : rec.t === "isl" ? "crescent" : rec.t === "teo" ? "cross" : rec.t === "com" ? "cog" : "tower" };
     };
     // disegna la figura di un paese dentro il riquadro (x, y, w, h); col = colore della figura ricolorata
     function charge(iso, x, y, w, h, col, opt = {}) {

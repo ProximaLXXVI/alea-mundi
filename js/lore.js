@@ -11,15 +11,20 @@
     isl: { n: "Islamisti", s: "islamista", a: "gli" },
     mil: { n: "Militari", s: "militare" },
     mon: { n: "Monarchici", s: "monarchico" },
+    tec: { n: "Tecnocrati", s: "tecnocratico" },
+    teo: { n: "Clericali", s: "clericale" },
   };
   for (const k in IDEO) IDEO[k].a = IDEO[k].a || "i";
   // forma di governo (codici di politica.js)
   const GOVN = {
     R: "Repubblica democratica", F: "Repubblica federale", M: "Monarchia costituzionale", A: "Monarchia assoluta",
     I: "Repubblica islamica", E: "Emirato islamico", C: "Partito unico comunista", D: "Regime autoritario", G: "Giunta militare",
+    O: "Repubblica oligarchica", V: "Monarchia feudale", K: "Impero multinazionale", T: "Teocrazia cristiana", L: "Califfato",
+    B: "Confederazione tribale", N: "Regime fascista", Y: "Direttorio rivoluzionario", P: "Protettorato", H: "Tecnocrazia",
+    Z: "Governo delle IA", S: "Corporatocrazia", W: "Democrazia diretta digitale", U: "Federazione mondiale",
   };
   // posizione politica (alleanze possibili tra governi vicini)
-  const POS = { com: 0, soc: 1, lib: 2, con: 3, mon: 3, naz: 4, mil: 4 };
+  const POS = { com: 0, soc: 1, lib: 2, tec: 2, con: 3, mon: 3, teo: 3, naz: 4, mil: 4 };
 
   // paesi a maggioranza musulmana (oltre alle aree araba, maghrebina, turca e iranica)
   const MUSLIM = new Set("PAK BGD AFG IDN MYS BRN MDV SOM SOL DJI SEN GMB MLI NER BFA GIN MRT TCD SDN COM KOS ALB BIH AZE ICH ETK KUR BAL CYN".split(" "));

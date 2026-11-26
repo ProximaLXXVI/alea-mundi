@@ -156,7 +156,7 @@
     const st = G.state, r = st.round;
     if (o == null || !G.ownedBy(o).length || Math.random() >= CRISI.REAZIONE) return null;
     const l = st.lead && st.lead[o], c = l ? l.c : "opp", n = G.name(o), N = (q) => G.name(q);
-    const capo = l ? `${l.n}, ${CARN[c] || "il leader"} ${G.pa ? G.pa("di", n) : "di " + n}` : `il governo ${G.pa ? G.pa("di", n) : "di " + n}`;
+    const capo = l && G.gov?.(o) !== "Z" ? `${l.n}, ${CARN[c] || "il leader"} ${G.pa ? G.pa("di", n) : "di " + n}` : `il governo ${G.pa ? G.pa("di", n) : "di " + n}`;
     const pre = `Reazione all'azione di ${chi}: `, ids = G.ownedBy(o);
     // Andrea 23/11: le reazioni spontanee rispettano i trattati e le crisi già aperte.
     const vic = vicini(G, o).filter((q) => !G.rel(o, q) && !crisiTra(G, o, q));
@@ -382,7 +382,7 @@
       } else if (iv.tipo === "fuga") {
         o = own[iv.a];
         const l = o != null && st.lead && st.lead[o];
-        if (l && l.c === "conq" && G.ownedBy(o).length >= 6 && G.forceCoalition) {
+        if (l && l.c === "conq" && G.gov?.(o) !== "Z" && G.ownedBy(o).length >= 6 && G.forceCoalition) {
           if (pieno(o)) aspetta = true;
           else {
             ev = { type: "viewer", o, ids: G.ownedBy(o), text: `${pre}fuga di notizie: svelati i piani di guerra di ${l.n} (${G.name(o)})` };
@@ -457,7 +457,7 @@
           else {
             const car = (q) => (st.lead && st.lead[q] ? st.lead[q].c : "opp"), gx = GUERRA[car(x)] || 0.5, gy = GUERRA[car(y)] || 0.5;
             const chi = gx >= gy ? x : y, altro = chi === x ? y : x, ids = [...G.ownedBy(x), ...G.ownedBy(y)];
-            const l = st.lead && st.lead[chi], capo = l ? `${l.n}, ${CARN[l.c] || "il leader"} ${G.pa ? G.pa("di", G.name(chi)) : "di " + G.name(chi)}` : `il governo ${G.pa ? G.pa("di", G.name(chi)) : "di " + G.name(chi)}`;
+            const l = G.gov?.(chi) === "Z" ? null : st.lead?.[chi], capo = l ? `${l.n}, ${CARN[l.c] || "il leader"} ${G.pa ? G.pa("di", G.name(chi)) : "di " + G.name(chi)}` : `il governo ${G.pa ? G.pa("di", G.name(chi)) : "di " + G.name(chi)}`;
             const cr = crisiTra(G, x, y);
             if (G.atWar(x, y)) ev = { type: "war", o, ids, text: `${pre}incidente di confine tra ${G.name(x)} e ${G.name(y)}: la guerra si inasprisce` };
             else if (cr || Math.random() < Math.max(gx, gy)) {
@@ -576,7 +576,7 @@
       const tiro = Math.random();
       let colpito = tiro < p;
       const car = (q) => (st.lead && st.lead[q] ? st.lead[q].c : "opp");
-      const capoDi = (q) => { const l = st.lead && st.lead[q]; return l ? `${l.n}, ${CARN[l.c] || "il leader"} ${G.pa ? G.pa("di", G.name(q)) : "di " + G.name(q)}` : `il governo ${G.pa ? G.pa("di", G.name(q)) : "di " + G.name(q)}`; };
+      const capoDi = (q) => { const l = G.gov?.(q) === "Z" ? null : st.lead?.[q]; return l ? `${l.n}, ${CARN[l.c] || "il leader"} ${G.pa ? G.pa("di", G.name(q)) : "di " + G.name(q)}` : `il governo ${G.pa ? G.pa("di", G.name(q)) : "di " + G.name(q)}`; };
       // chi lancia l'ha scelto lo spettatore (18/11): se non esiste più o è lo stesso impero del bersaglio, niente lancio (punti restituiti)
       const qs = x.da != null ? own[x.da] : undefined;
       // territorio da cui parte il lancio, per l'animazione sul sito (Andrea 22/11): quello scelto, altrimenti uno di chi lancia
@@ -584,7 +584,7 @@
       if (x.tipo === "attentato") {
         // il volo deve essere uno di quelli trapelati (stato.viaggi); il presidente è di chi viaggia, non di chi ospita
         const v = (st.viaggi || []).find((y) => String(y.a) === String(x.a) && String(y.da) === String(x.da));
-        if (!v || !G.ownedBy(v.o).length) { eventi.push({ type: "difesa", o, ids: [x.a], text: `Attentato annullato: il volo presidenziale verso ${dove} non c'era più` }); risolti.push({ n: x.n, tipo: x.tipo, esito: "fermo" }); continue; }
+        if (!v || !G.ownedBy(v.o).length || G.gov?.(v.o) === "Z") { eventi.push({ type: "difesa", o, ids: [x.a], text: `Attentato annullato: il volo presidenziale verso ${dove} non c'era più` }); risolti.push({ n: x.n, tipo: x.tipo, esito: "fermo" }); continue; }
         // La protezione si risolve prima dell'attentato. Se il volo è deviato, il bersaglio originario viene meno.
         if (v.dest) { risolti.push({ n: x.n, tipo: x.tipo, esito: "fermo" }); continue; }
         if (v.scorta) { p = att / (att + dif + v.scorta); colpito = tiro < p; }
@@ -669,7 +669,7 @@
   const VIAGGIO_P = 0.2;
   function pianificaViaggi(G, ora) {
     const st = G.state, own = st.owner, r = st.round, out = [];
-    st.viaggi = (st.viaggi || []).filter((v) => v.r >= r - 2);
+    st.viaggi = (st.viaggi || []).filter((v) => v.r >= r - 2 && G.gov?.(v.o) !== "Z");
     for (const v of st.viaggi) {
       if (!v.dest || v.r !== r - 1 || !G.ownedBy(v.o).length || own[v.dest] == null) continue;
       // La nuova tratta sostituisce la destinazione. Il rientro mostra il tragitto di ritorno.
@@ -677,7 +677,7 @@
       out.push({ r, o: v.o, da, a: v.dest, capo: v.capo, scopo: "deviazione", parte: ora.toISOString(), arriva: new Date(ora.getTime() + 7 * 60e3).toISOString() });
     }
     if (out.length || Math.random() >= VIAGGIO_P) return out;
-    const owners = (G.owners ? G.owners() : []).filter((o) => G.ownedBy(o).length && G.capital && G.capital(o) != null);
+    const owners = (G.owners ? G.owners() : []).filter((o) => G.gov?.(o) !== "Z" && G.ownedBy(o).length && G.capital && G.capital(o) != null);
     if (!owners.length) return out;
     let tot = 0; const pesi = owners.map((o) => (tot += Math.sqrt(G.ownedBy(o).length)));
     const x0 = Math.random() * tot, o = owners[pesi.findIndex((w) => w >= x0)];
