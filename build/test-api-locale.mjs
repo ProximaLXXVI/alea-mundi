@@ -374,6 +374,8 @@ const [soloStatus, solo] = await api("potenza/crea", { ...configura, posti: 2, s
 const [, solista] = await api("potenza/ordini", { id: C, codice: solo.codice, turno: 1, piano: vuoto });
 const [, ripresaSolo] = await api("potenza/" + solo.codice + "?id=" + C);
 ok(ripresaSolo.partita.pl[0].bandiera === bandieraRisiko, "la bandiera caricata rimane alla ripresa del Singleplayer");
+ok(ripresaSolo.mondo.ids.join() === tavola.ids.join() && !Object.hasOwn(aDopo, "mondo"),
+  "la mappa precedente viene restituita alla ripresa, senza inviarla a ogni turno");
 ok(soloStatus === 200 && solo.chiude === null && solo.partita.pl[1].bot && solista.turno === 2 &&
   ripresaSolo.turno === 2 && saldoStanze(C) === 100 + solista.ultimo.premio, "Singleplayer contro bot, turno immediato e ripresa con saldo condiviso");
 
