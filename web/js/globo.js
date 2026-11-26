@@ -36,7 +36,7 @@
   }
   let zoomT = 1;
   let rot = [-12, -28, 0], zoom = 1, R0 = 300, raf = 0, lastTouch = 0, anim = null, dragging = false;
-  let feats = null, emp = { key: "", list: [] }, stars = null, spot = null, spotTerritorio = null;
+  let feats = null, topoFeats = null, emp = { key: "", list: [] }, stars = null, spot = null, spotTerritorio = null;
   let onClick = null, onHover = null;
   const reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -261,11 +261,13 @@
     if (vivo) render();
   }, reduce ? 250 : 80);
 
-  // territori come geometrie (una volta sola), uniti per impero quando cambia la partita
+  // territori come geometrie, uniti per impero quando cambia la partita
   function geo() {
-    if (feats) return;
     const topo = window.GEO_DATA.topology;
+    if (topo === topoFeats) return;
+    topoFeats = topo;
     feats = {};
+    ordine = null;
     for (const f of topojson.feature(topo, topo.objects.countries).features) feats[f.id] = f;
   }
   const statoKey = () => { const st = G.state; return st.round + "|" + st.total + "|" + (st.fight || 0) + "|" + Object.keys(st.owner).length + "|" + Object.values(st.owner).join(","); };

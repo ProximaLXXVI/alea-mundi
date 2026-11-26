@@ -58,7 +58,7 @@ const chiusura = (room, ora) => room.secondi ? ora + room.secondi * 1000 : null;
 
 function profilo(body, mondo, xp = 0) {
   const nome = typeof body.nome === "string" ? body.nome.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 32) : "";
-  const casa = typeof body.casa === "string" && mondo.ids.includes(body.casa) ? body.casa : null;
+  const casa = [body.casa, body.casaPaese].find((id) => typeof id === "string" && mondo.ids.includes(id)) || null;
   // bandiere preimpostate: le prime 5 libere, più quelle sbloccate dal livello (livello 7: la sesta)
   const sbloccate = XP.LIV.stato(xp).bandiere;
   const preset = Number.isInteger(body.preset) && body.preset >= 0 && (body.preset < 5 || sbloccate.includes(body.preset)) ? body.preset : null;
@@ -125,6 +125,7 @@ async function vista(DB, room, id, da = 0) {
   const mio = partecipanti.find((m) => m.id === id);
   if (!mio) return null;
   const { punti } = await DB.prepare("SELECT punti FROM giocatori WHERE id = ?").bind(id).first();
+  const mondo = JSON.parse(room.mondo);
   const partita = room.partita ? JSON.parse(room.partita) : null;
   if (partita) {
     delete partita.seed;
@@ -135,6 +136,7 @@ async function vista(DB, room, id, da = 0) {
     ? { turno: da, eventi: JSON.parse(room.eventi), premio: JSON.parse(room.premi)[mio.posto] || 0 } : null;
   return { codice: room.codice, tipo: room.tipo, fase: room.fase, capo: room.capo === id, posto: mio.posto, posti: room.posti, tutte: !!room.tutte,
     turno: room.turno, chiude: room.chiude, ora: Date.now(), punti, partita, ultimo,
+    ...(partita && da === 0 && !mondo.mappa ? { mondo } : {}),
     membri: partecipanti.map(({ posto, nome }) => ({ posto, nome, pronto: corrente.some((x) => x.posto === posto) })) };
 }
 
