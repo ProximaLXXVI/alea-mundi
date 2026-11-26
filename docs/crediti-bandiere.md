@@ -34,3 +34,5 @@ Le fonti valgono per i singoli file elencati. Le bandiere di base dei fondatori 
 Per Gran Colombia la legge del 1821 descrive l’emblema con cornucopie, armi legate e nastro tricolore. La combinazione grafica della galleria è una ricostruzione di Alea Mundi. Per l’Unione Scandinava il cantone incorpora il segno documentato nel 1844 con un riquadro danese aggiunto per lo scenario di gioco.
 
 I distintivi indicati come Armoria in galleria usano la libreria [Armoria](https://github.com/Azgaar/Armoria) (MIT) già presente nel progetto.
+
+Dopo un aggiornamento degli SVG o delle bandiere originali in `build/out-flags`, rigenera `js/flagderivata-dati.js` con `node build/flagderivata-dati.js`. Il pacchetto è condiviso da app offline, sito e server. Puoi verificarlo con `node build/flagderivata-dati.js --check`.

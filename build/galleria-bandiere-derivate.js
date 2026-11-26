@@ -6,7 +6,7 @@ const vm = require("node:vm");
 const { caricaMotore } = require("../server/motore");
 const genera = require("../server/genera");
 const patch = require("../server/patch");
-const { createDeriver } = require("./deriva-bandiere");
+const { fromData } = require("../js/flagderivata");
 
 const [previous, output] = process.argv.slice(2);
 if (!previous || !output || path.resolve(previous) === path.resolve(output)) {
@@ -23,7 +23,7 @@ ctx.window = ctx;
 vm.createContext(ctx);
 for (const file of [
   "data.js", "politica.js", "flagcolors.js", "emblems.js", "armoria-charges.js",
-  "armoria.js", "armoria-bbox.js", "flagcomp.js",
+  "armoria.js", "armoria-bbox.js", "flagderivata-dati.js", "flagcomp.js",
 ]) {
   vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "js", file), "utf8"), ctx, { filename: file });
   if (file === "data.js") ctx.GD = { META: ctx.GEO_DATA.meta };
@@ -46,15 +46,7 @@ for (const file of fs.readdirSync(outFlags)) {
   }
 }
 
-const palette = (id) => (ctx.GD_FLAGCOLORS[id] || []).filter((entry) => entry[1] >= 6).map(([color]) => color);
-const fallbackArm = (id) => {
-  const [tint = "#252e4b", contrast = "#ede5cd"] = palette(id);
-  const charges = { SAH: "crescent", NZL: "mullet", ECU: "eagle", NOR: "lionRampant", AUT: "eagle", GRC: "cross" };
-  const charge = charges[id] || "tower";
-  const drawing = ctx.ARMORIA.draw("riserva", { shield: "heater", t1: tint, charges: [{ charge, t: contrast, p: "e", size: 1.15 }] }, 200, {});
-  return src(drawing);
-};
-const derive = createDeriver({ flag, palette, fallbackArm });
+const { derive } = fromData(ctx.GD_FLAGDERIVATA_DATI, ctx.GD_FLAGCOLORS, ctx.ARMORIA);
 
 const samples = [
   ["BOL", "M"], ["LTU", "C"], ["ESP PRT", "M", true], ["TUR", "L"],
@@ -87,7 +79,7 @@ function simulate() {
         if (!expected.has(nome)) continue;
         const info = structuredClone(game.compInfo(id));
         const current = game.flagSrc(id);
-        const old = game.composesFlag(id) ? ctx.GD.flagComp.render(ctx.GD.flagComp.recipe(nome, info)) :
+        const old = game.composesFlag(id) ? ctx.GD.flagComp.render(ctx.GD.flagComp.recipeV1(nome, info)) :
           (/^flags\//.test(current) ? ctx.FLAG_DATA[path.parse(current).name] : current);
         found.set(nome, { nome, info, round, old: old || flag(info.members[0]) });
       }

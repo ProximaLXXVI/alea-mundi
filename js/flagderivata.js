@@ -1,6 +1,5 @@
-// Prototipo per la galleria. Il motore non carica questo modulo.
-const fs = require("node:fs");
-const path = require("node:path");
+// Stesse regole per app offline, sito, episodi e galleria.
+(function (root) {
 
 const W = 900, H = 600;
 const GOLD = "#c09647", CREAM = "#f5efdb", BLUE = "#142c55", GREEN = "#0b5738";
@@ -27,12 +26,12 @@ const history = [
   [/./, ["ETH"], ["T"], "ETH-impero", "Bandiera imperiale etiope con il Leone di Giuda e il vessillo crociato, usata come precedente"],
 ];
 
-const uri = (s) => "data:image/svg+xml;base64," + Buffer.from(s).toString("base64");
+const uri = (s) => "data:image/svg+xml;utf8," + encodeURIComponent(s);
 const image = (src, x, y, w, h, fit = "xMidYMid meet") =>
   `<image href="${src}" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="${fit}"/>`;
 const rect = (x, y, w, h, fill) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}"/>`;
 const circle = (x, y, r, fill) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}"/>`;
-const svg = (body) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">${body}</svg>`;
+const svg = (body, w = W, h = H) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${w}" height="${h}">${body}</svg>`;
 
 function star(x, y, r) {
   const points = Array.from({ length: 10 }, (_, i) => {
@@ -50,27 +49,23 @@ function reserveCrown(x, y, w) {
   </g>`;
 }
 
-function createDeriver({ flag, palette, fallbackArm }) {
-  const cache = new Map();
-  function asset(category, id) {
-    const key = `${category}/${id}`;
-    if (!cache.has(key)) {
-      const file = path.join(__dirname, key + ".svg");
-      cache.set(key, fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null);
-    }
-    return cache.get(key);
-  }
-  return ({ nome, info }) => {
+function createDeriver({ asset, flag, palette, fallbackArm }) {
+  return ({ nome, info }, options = {}) => {
     const [founder, partner] = info.members;
     if (!founder) throw new Error(`Manca il fondatore di ${nome}`);
     const used = new Set();
     const sources = [];
+    const compact = options.width > 0 && options.height > 0
+      && options.width <= 48 && options.height <= 32;
     const use = (category, id) => {
       const drawing = asset(category, id);
       if (drawing) used.add(`${category}/${id}`);
       return drawing;
     };
-    const wrap = (body, note) => ({ uri: uri(svg(body)), note, assets: [...used], sources });
+    const wrap = (body, note) => ({
+      uri: uri(compact ? svg(body, options.width, options.height) : svg(body)),
+      note, assets: [...used], sources,
+    });
     const match = history.find(([name, founders, gov]) => name.test(nome) && founders.includes(founder) && gov.includes(info.gov));
     if (match) {
       const bitmap = use("flags-storiche", match[3]);
@@ -96,7 +91,9 @@ function createDeriver({ flag, palette, fallbackArm }) {
       return fallbackArm(id);
     };
     const arms = (id, x, y, h) => image(arm(id), x - h * 0.62, y - h / 2, h * 1.24, h);
-    const badge = (id, x, y, h) => circle(x, y, h * 0.60, CREAM) + circle(x, y, h * 0.56, "#fff8e7") + arms(id, x, y, h);
+    const badge = (id, x, y, h) => circle(x, y, h * 0.60, CREAM)
+      + (compact ? "" : circle(x, y, h * 0.56, "#fff8e7"))
+      + arms(id, x, y, compact ? h * 1.11 : h);
     const family = govFamily[info.gov] || "repubblica";
     const isUnion = !!partner && (info.union || info.origin === "dual" || family === "federazione");
 
@@ -176,4 +173,33 @@ function createDeriver({ flag, palette, fallbackArm }) {
   };
 }
 
-module.exports = { createDeriver };
+function fromData(data, colors, armoria) {
+  const known = (id) => Object.hasOwn(data.bandiere, id);
+  const flag = (id, mode) => {
+    const source = data.originali[data.bandiere[id]];
+    if (mode === "svg") return source.startsWith("data:") ? "" : source;
+    return source.startsWith("data:") ? source : uri(source);
+  };
+  const palette = (id) => (colors[id] || []).filter((entry) => entry[1] >= 6).map(([color]) => color);
+  const fallbackArm = (id) => {
+    const [tint = "#252e4b", contrast = "#ede5cd"] = palette(id);
+    const charges = { NZL: "mullet", NOR: "lionRampant", AUT: "eagle", GRC: "cross" };
+    const charge = charges[id] || "tower";
+    if (!armoria) return uri(svg(""));
+    return uri(armoria.draw("riserva", {
+      shield: "heater", t1: tint, charges: [{ charge, t: contrast, p: "e", size: 1.15 }],
+    }, 200, {}));
+  };
+  return {
+    known,
+    derive: createDeriver({
+      flag, palette, fallbackArm,
+      asset: (category, id) => data.fonti[`${category}/${id}`],
+    }),
+  };
+}
+
+const api = { fromData };
+if (typeof module !== "undefined" && module.exports) module.exports = api;
+else root.GD_FLAGDERIVATA = api;
+})(typeof window === "undefined" ? globalThis : window);
