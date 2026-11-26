@@ -1850,7 +1850,7 @@
   }
 
   // ---------- scheda dell'impero (clic su un territorio) ----------
-  let schedaO = null;
+  let schedaO = null, schedaTab = "pan", schedaTabO = null;
   function closeScheda() {
     if (schedaO == null && $("#scheda").classList.contains("hidden")) return;
     schedaO = null; $("#scheda").classList.add("hidden"); M.setSpot && M.setSpot(null);
@@ -1872,11 +1872,55 @@
     // numeri
     const num = el("div", "scnum");
     const cell = (v, k) => { const d = el("div"); d.append(B(v), el("span", null, k)); return d; };
-    const p = st.pol && st.pol[o];
-    // scheda più asciutta (Andrea 17/11: "troppe informazioni"): tre numeri in vista, il resto in sezioni da aprire
+    // scheda più asciutta (Andrea 17/11: "troppe informazioni"): tre numeri in vista, il resto nei tab
     num.append(cell(String(t.count), L("territori", "territories")), cell(fmtPop(t.pop), L("abitanti", "people")), cell("×" + fmtN(G.multiplier(o)), L("forza", "strength")));
-    void p;
-    kids.push(num);
+    // Andrea 26/11: scheda a tab (Panoramica · Risorse · Diplomazia · Storia), Azioni come bottone fisso in fondo
+    const tPan = [], tRis = [], tDip = [], tSto = [];
+    const titolo = (s, n) => { const d = el("div", "sctit"); d.append(el("span", null, s)); if (n != null) d.append(el("span", "n", String(n))); return d; };
+    // ---------- Panoramica ----------
+    const ids = G.ownedBy(o).slice().sort((a, b) => ((META[b] && META[b].pop) || 0) - ((META[a] && META[a].pop) || 0));
+    const selezionato = id && st.owner[id] === o ? id : null;
+    if (selezionato) {
+      const riga = el("p", "sc-territorio");
+      riga.append(L("Selezionato: ", "Selected: "), el("b", null, nomeT(selezionato)));
+      tPan.push(riga);
+    }
+    const l = st.lead && st.lead[o];
+    if (l) {
+      const pp = el("p", "scgov"); pp.append(el("span", "lab", L("Al governo", "In power")), B(l.n), ` · ${carTxt(l.c, l.g)} · ${L("dal", "since")} ${anno(l.since)}`);
+      if (l.plan) pp.append(" · ", el("span", "war", L(`vuole dominare ${PIANO[l.plan.k][0]}`, `wants to dominate ${PIANO[l.plan.k][1]}`)));
+      tPan.push(pp);
+    }
+    const inquadra = (t) => {
+      const sc = $("#scheda"), ph = window.innerWidth <= 760;
+      const spazio = ph ? { top: 120, bottom: sc.offsetHeight + 10, maxZoom: 14 }
+        : { top: 90, bottom: 90, left: sc.offsetLeft + sc.offsetWidth + 10, maxZoom: 14 };
+      M.setSpot?.(o, t);
+      M.focus(t ? [t] : G.ownedBy(o), REDUCE ? 1 : 700, { ...spazio, mantieniZoom: !!t, dominio: !t && ids.length > 1 });
+    };
+    // territori raggruppati per continente, i gruppi più grandi prima
+    const CONT = { Europe: ["Europa", "Europe"], Asia: ["Asia", "Asia"], Africa: ["Africa", "Africa"], "North America": ["Nord America", "North America"], "South America": ["Sud America", "South America"], Oceania: ["Oceania", "Oceania"] };
+    const perCont = new Map();
+    for (const tt of ids) { const c = CONT[META[tt] && META[tt].cont] ? META[tt].cont : "Oceania"; if (!perCont.has(c)) perCont.set(c, []); perCont.get(c).push(tt); }
+    const terrBox = el("div", "sc-terrbox");
+    for (const [c, arr] of [...perCont].sort((a, b) => b[1].length - a[1].length)) {
+      const lista = el("div", "sc-territori");
+      for (const tt of arr) {
+        const b = el("button", tt === selezionato ? "sel" : null, nomeT(tt)); b.type = "button";
+        if (tt === selezionato) b.setAttribute("aria-current", "true");
+        b.onclick = () => inquadra(tt);
+        lista.append(b);
+      }
+      terrBox.append(perCont.size > 1 ? titolo(L(CONT[c][0], CONT[c][1]), arr.length) : titolo(L("Territori", "Territories"), arr.length), lista);
+    }
+    tPan.push(terrBox);
+    // veduta della capitale oggi (web/js/capitali.js): cambia con anno, regime, tecnologie, guerre
+    const cf = window.GD_CAPITALI && window.GD_CAPITALI.foto(o, { id });
+    if (cf) {
+      const fig = el("figure", "capfig");
+      fig.append(cf.cv, el("figcaption", null, `${cf.nome} · ${meseMondo ? meseMondo() || anno(st.round) : anno(st.round)}`));
+      tPan.push(fig);
+    }
     const faith = {
       islam: [L("Islam come riferimento costituzionale", "Islam as a constitutional reference"),
         L("La costituzione della potenza riconosce l’Islam come riferimento istituzionale.", "The state's constitution recognizes Islam as an institutional reference.")],
@@ -1889,58 +1933,23 @@
       secular: [L("Istituzioni laiche", "Secular institutions"),
         L("Le istituzioni politiche della potenza sono separate dalle confessioni religiose.", "The state's political institutions are separate from religious denominations.")],
     }[G.religion(o)];
-    if (faith) kids.push(sezione(L("Stato e religione", "State and religion") + " · " + faith[0], el("p", "muted", faith[1])));
-    // veduta della capitale oggi (web/js/capitali.js): cambia con anno, regime, tecnologie, guerre
-    const cf = window.GD_CAPITALI && window.GD_CAPITALI.foto(o, { id });
-    if (cf) {
-      const fig = el("figure", "capfig");
-      fig.append(cf.cv, el("figcaption", null, `${cf.nome} · ${meseMondo ? meseMondo() || anno(st.round) : anno(st.round)}`));
-      kids.push(fig);
-    }
-    // territorio cliccato
-    if (id && st.owner[id] === o && false) {
-      kids.push(el("h4", null, L("Territorio", "Territory")));
-      const since = st.since && st.since[id];
-      const cap = G.capital(o);
-      kids.push(el("p", null, `${G.origName(id)} · ${fmtPop((META[id] && META[id].pop) || 0)}` + (id === cap ? L(" · capitale", " · capital") : "") + (since != null && id !== G.founder(o) ? L(` · nell'impero dal ${anno(since)}`, ` · in the empire since ${anno(since)}`) : "")));
-      if (sedeTrasferita(o)) kids.push(el("p", "muted", L(`Sede del governo trasferita: ${G.origName(st.seat[o])} · capitale occupata: ${G.origName(st.exile[o])}`, `Seat of government relocated: ${G.origName(st.seat[o])} · occupied capital: ${G.origName(st.exile[o])}`)));
-      else kids.push(el("p", "muted", L(`Capitale: ${G.origName(cap)}`, `Capital: ${G.origName(cap)}`)));
-    }
-    // leader
-    const l = st.lead && st.lead[o];
-    if (l) {
-      kids.push(el("h4", null, L("Al governo", "In power")));
-      const pp = el("p"); pp.append(B(l.n), ` · ${carTxt(l.c, l.g)} · ${L("dal", "since")} ${anno(l.since)}`);
-      if (l.plan) pp.append(" · ", el("span", "war", L(`vuole dominare ${PIANO[l.plan.k][0]}`, `wants to dominate ${PIANO[l.plan.k][1]}`)));
-      kids.push(pp);
-    }
-    // risorse strategiche (js/risorse.js, Andrea 23/11): cosa ha, cosa gli manca, quanto vale in forza
+    if (faith) tPan.push(sezione(L("Stato e religione", "State and religion") + " · " + faith[0], el("p", "muted", faith[1])));
+    // ---------- Risorse: bonus in alto, una scheda per risorsa (posseduta, importata, mancante) ----------
     if (G.risImpero && G.RISORSE) {
-      const ha = G.risImpero(o), nomeR = (k) => (EN ? G.RISORSE[k].en : G.RISORSE[k].it);
-      const manca = Object.keys(G.RISORSE).filter((k) => !ha.has(k) && !(G.risImport && G.risImport(o).has(k)));
-      const pr = el("p", "risch");
-      for (const k of ha) { const sp = el("span", "risp"); sp.style.setProperty("--c", G.RISORSE[k].col); sp.append(el("i"), nomeR(k)); pr.append(sp); }
-      const imp = G.risImport ? [...G.risImport(o)].filter((k) => !ha.has(k)) : [];
-      for (const k of imp) { const sp = el("span", "risp imp"); sp.style.setProperty("--c", G.RISORSE[k].col); sp.append(el("i"), nomeR(k) + L(" (importato)", " (imported)")); pr.append(sp); }
-      if (!ha.size && !imp.length) pr.append(el("span", "muted", L("Nessuna risorsa strategica", "No strategic resources")));
-      kids.push(el("h4", null, L(`Risorse · forza +${Math.round((G.risMod(o) - 1) * 100)}%`, `Resources · strength +${Math.round((G.risMod(o) - 1) * 100)}%`)), pr);
-      if (manca.length) kids.push(el("p", "muted", L(`Gli mancano: ${manca.map(nomeR).join(", ")}${manca.includes("uranio") ? " (senza uranio niente nucleare, salvo alleati)" : ""}`, `Lacks: ${manca.map(nomeR).join(", ")}${manca.includes("uranio") ? " (no uranium, no nukes unless an ally has it)" : ""}`)));
+      const ha = G.risImpero(o), im = G.risImport ? G.risImport(o) : new Set(), nomeR = (k) => (EN ? G.RISORSE[k].en : G.RISORSE[k].it);
+      const bon = el("div", "risbon");
+      bon.append(el("span", null, L("Bonus forza dalle risorse", "Strength bonus from resources")), el("b", null, `+${Math.round((G.risMod(o) - 1) * 100)}%`));
+      const grid = el("div", "risgrid");
+      const chiavi = Object.keys(G.RISORSE), stato = (k) => (ha.has(k) ? 0 : im.has(k) ? 1 : 2);
+      for (const k of chiavi.slice().sort((a, b) => stato(a) - stato(b))) {
+        const s = stato(k), tl = el("div", "ristile " + ["si", "imp", "no"][s]);
+        tl.style.setProperty("--c", G.RISORSE[k].col);
+        tl.append(el("i"), el("span", "rn", nomeR(k)), el("span", "rs", [L("posseduta", "owned"), L("importata", "imported"), L("manca", "missing")][s]));
+        grid.append(tl);
+      }
+      tRis.push(bon, grid);
+      if (!ha.has("uranio") && !im.has("uranio")) tRis.push(el("p", "muted", L("Senza uranio niente nucleare, salvo alleati.", "No uranium, no nukes unless an ally has it.")));
     }
-    // diplomazia
-    const rels = (tt) => (G.relsOf ? G.relsOf(o, tt) : []).filter((x) => G.ownedBy(x).length).map((x) => G.name(x));
-    const dip = el("ul");
-    const corta = (a) => (a.length > 3 ? a.slice(0, 3).join(", ") + L(` e altri ${a.length - 3}`, ` and ${a.length - 3} more`) : lst(a));
-    const riga = (cls, lab, a) => { if (!a.length) return; const li = el("li"); li.append(el("span", cls, lab + ": "), corta(a)); dip.append(li); };
-    riga("war", L("In guerra con", "At war with"), rels("war"));
-    riga("ally", L("Alleati", "Allies"), rels("ally"));
-    riga("peace", L("Pace con", "At peace with"), rels("peace"));
-    riga("peace", L("Armistizio con", "Truce with"), rels("truce"));
-    if (st.coal) {
-      if (st.coal[o]) riga("war", L("Coalizione contro di lui", "Coalition against it"), st.coal[o].m.filter((x) => G.ownedBy(x).length).map((x) => G.name(x)));
-      for (const X in st.coal) if (st.coal[X].m.includes(o) && G.ownedBy(X).length) riga("ally", L("Nella coalizione contro", "In the coalition against"), [G.name(X)]);
-    }
-    if (G.rivalsOf) riga("war", L("Rivali storici", "Historic rivals"), G.rivalsOf(o).filter((x) => G.ownedBy(x).length).map((x) => G.name(x)));
-    kids.push(el("h4", null, L("Diplomazia", "Diplomacy")), dip.children.length ? dip : el("p", "muted", L("Nessun trattato e nessuna guerra.", "No treaties and no wars.")));
     // tratte
     const own = st.owner, rr = ((st.eco && st.eco.r) || []).filter((x) => own[x.a] === o || own[x.b] === o || (x.k === "nero" && own[x.h] === o)).sort((a, b) => b.v - a.v);
     if (rr.length) {
@@ -1957,7 +1966,7 @@
         li.title = `${KIND[x.k]} · ${s0}`;
         ul.append(li);
       }
-      kids.push(sezione(L(`Tratte commerciali (${rr.length})`, `Trade routes (${rr.length})`), ul));
+      tRis.push(sezione(L(`Tratte commerciali (${rr.length})`, `Trade routes (${rr.length})`), ul));
     }
     // tecnologie (web/js/tecnologie.js): scoperte in chiaro, la prossima in grigio
     if (window.GD_TECH) {
@@ -1971,56 +1980,86 @@
         sez.push(el("p", "muted", L(`Forza +${fx}% · ricerca ${rt >= 1.5 ? "veloce: ha minerali critici" : rt >= 1.2 ? "buona: importa minerali critici" : "lenta: niente minerali critici"}${G.tecHa(o, "satelliti") ? " · difesa antimissile dai satelliti" : ""}`,
           `Strength +${fx}% · research ${rt >= 1.5 ? "fast: has critical minerals" : rt >= 1.2 ? "good: imports critical minerals" : "slow: no critical minerals"}${G.tecHa(o, "satelliti") ? " · satellite missile defence" : ""}`)));
       }
-      const box = el("div"); box.append(...sez); kids.push(sezione(L(`Tecnologie (${fatte.length}/${tl.length})`, `Technologies (${fatte.length}/${tl.length})`), box));
+      const tb = el("div"); tb.append(...sez); tRis.push(sezione(L(`Tecnologie (${fatte.length}/${tl.length})`, `Technologies (${fatte.length}/${tl.length})`), tb));
     }
-    // storia
-    const ch = (st.chron || []).filter((c) => c.o === o).slice(-6).reverse();
-    if (ch.length) { const ul = el("ul"); for (const c of ch) ul.append(el("li", null, `${anno(c.r)} · ${T(c.t)}`)); kids.push(sezione(L("La sua storia", "Its history"), ul)); }
-    // territori
-    const ids = G.ownedBy(o).slice().sort((a, b) => ((META[b] && META[b].pop) || 0) - ((META[a] && META[a].pop) || 0));
-    const selezionato = id && st.owner[id] === o ? id : null;
-    const inquadra = (t) => {
-      const sc = $("#scheda"), ph = window.innerWidth <= 760;
-      const spazio = ph ? { top: 120, bottom: sc.offsetHeight + 10, maxZoom: 14 }
-        : { top: 90, bottom: 90, left: sc.offsetLeft + sc.offsetWidth + 10, maxZoom: 14 };
-      M.setSpot?.(o, t);
-      M.focus(t ? [t] : G.ownedBy(o), REDUCE ? 1 : 700, { ...spazio, mantieniZoom: !!t, dominio: !t && ids.length > 1 });
-    };
-    const listaTerritori = el("div", "sc-territori");
-    for (const t of ids) {
-      const b = el("button", null, nomeT(t)); b.type = "button";
-      b.onclick = () => inquadra(t);
-      listaTerritori.append(b);
+    // ---------- Diplomazia: un gruppo per rapporto, tutti i paesi con bandiera (tocca per aprirne la scheda) ----------
+    const vivi = (a) => a.filter((x) => x !== o && G.ownedBy(x).length);
+    const rels = (tt) => vivi(G.relsOf ? G.relsOf(o, tt) : []);
+    const gruppi = [
+      ["war", L("In guerra", "At war"), rels("war")],
+      ["ally", L("Alleati", "Allies"), rels("ally")],
+      ["peace", L("In pace", "At peace"), rels("peace")],
+      ["truce", L("Armistizio", "Truce"), rels("truce")],
+    ];
+    if (st.coal) {
+      if (st.coal[o]) gruppi.push(["war", L("Coalizione contro di lui", "Coalition against it"), vivi(st.coal[o].m)]);
+      gruppi.push(["ally", L("Nella coalizione contro", "In the coalition against"), vivi(Object.keys(st.coal).filter((X) => st.coal[X].m.includes(o)))]);
     }
-    kids.push(sezione(L(`Territori (${ids.length})`, `Territories (${ids.length})`), listaTerritori));
-    if (selezionato) {
-      const riga = el("div", "sc-territorio");
-      riga.append(el("span", null, L(`Territorio selezionato · ${nomeT(selezionato)}`, `Selected territory · ${nomeT(selezionato)}`)));
-      if (ids.length > 1) {
-        const mostra = el("button", null, L("Mostra tutti i territori", "Show all territories"));
-        mostra.type = "button";
-        mostra.onclick = () => inquadra(null);
-        riga.append(mostra);
+    if (G.rivalsOf) gruppi.push(["rival", L("Rivali storici", "Historic rivals"), vivi(G.rivalsOf(o))]);
+    for (const [cls, lab, arr] of gruppi) {
+      if (!arr.length) continue;
+      const tt = el("div", "sctit dip " + cls); tt.append(el("i"), el("span", null, lab), el("span", "n", String(arr.length)));
+      const ul = el("div", "dplist");
+      for (const x of arr.sort((a, b) => G.ownedBy(b).length - G.ownedBy(a).length)) {
+        const b = el("button", "dprow"); b.type = "button";
+        b.append(flagImg(x, "dpfl"), el("span", "dpnm", G.name(x)), el("span", "dpn", String(G.ownedBy(x).length)));
+        b.title = L("Apri la scheda", "Open profile");
+        b.onclick = () => openScheda(x);
+        ul.append(b);
       }
-      kids.splice(2, 0, riga);
+      tDip.push(tt, ul);
     }
-    const pannello = el("div", "sc-panoramica");
-    pannello.append(...kids.slice(1));
-    if (window.AM_AZIONI?.nellaScheda && !libera && ultimo?.live && !ultimo.stagioneFinita) {
-      const azioni = el("div", "sc-azioni");
-      azioni.hidden = true;
-      const pan = el("button", null, L("Panoramica", "Overview")), ag = el("button", null, L("Azioni", "Actions"));
-      pan.type = ag.type = "button";
-      const attiva = (azione) => {
-        pannello.hidden = azione; azioni.hidden = !azione;
-        pan.setAttribute("aria-pressed", String(!azione)); ag.setAttribute("aria-pressed", String(azione));
-        if (azione) window.AM_AZIONI.nellaScheda(o, id, azioni);
-      };
-      const barra = el("div", "sc-tab"); barra.append(pan, ag);
-      pan.onclick = () => attiva(false); ag.onclick = () => attiva(true);
-      attiva(false);
-      box.replaceChildren(h, barra, pannello, azioni);
-    } else box.replaceChildren(h, pannello);
+    if (!tDip.length) tDip.push(el("p", "muted", L("Nessun trattato e nessuna guerra.", "No treaties and no wars.")));
+    // ---------- Storia: territori nel tempo (state.hist) e ultimi eventi ----------
+    const hist = (st.hist || []).filter(([, s]) => s[o]);
+    if (hist.length >= 2) {
+      const W = 300, H = 90, pd = 6, vs = hist.map(([, s]) => s[o]), vmax = Math.max(...vs), vmin = Math.min(...vs);
+      const X = (i) => pd + (i / (hist.length - 1)) * (W - 2 * pd), Y = (v) => pd + (1 - (v - vmin) / Math.max(1, vmax - vmin)) * (H - 2 * pd);
+      const svg = sv("svg", { viewBox: `0 0 ${W} ${H}`, class: "scspark", role: "img", "aria-label": L(`Territori nel tempo: da ${vs[0]} a ${vs[vs.length - 1]}, massimo ${vmax}`, `Territories over time: from ${vs[0]} to ${vs[vs.length - 1]}, peak ${vmax}`) });
+      const pts = vs.map((v, i) => X(i).toFixed(1) + "," + Y(v).toFixed(1));
+      svg.append(sv("path", { d: `M${X(0)},${H}L` + pts.join("L") + `L${X(vs.length - 1)},${H}Z`, class: "area" }));
+      svg.append(sv("path", { d: "M" + pts.join("L"), class: "line" }));
+      svg.append(sv("circle", { cx: X(vs.length - 1), cy: Y(vs[vs.length - 1]), r: 4, class: "dot" }));
+      const card = el("div", "scstoria");
+      const leg = el("div", "scleg");
+      leg.append(el("span", null, `R${hist[0][0]} · ${vs[0]}`), el("span", null, L(`massimo ${vmax}`, `peak ${vmax}`)), el("span", null, `R${hist[hist.length - 1][0]} · ${vs[vs.length - 1]}`));
+      card.append(titolo(L("Territori nel tempo", "Territories over time")), svg, leg);
+      tSto.push(card);
+    }
+    const ch = (st.chron || []).filter((c) => c.o === o).slice(-12).reverse();
+    if (ch.length) {
+      const ul = el("ul", "sceventi");
+      for (const c of ch) { const li = el("li"); li.append(el("span", "d", anno(c.r)), el("span", null, T(c.t))); ul.append(li); }
+      tSto.push(titolo(L("Ultimi eventi", "Latest events")), ul);
+    }
+    if (!tSto.length) tSto.push(el("p", "muted", L("La sua storia si scrive round dopo round.", "Its history is written round by round.")));
+    // ---------- tab ----------
+    const TABS = [["pan", L("Panoramica", "Overview"), tPan], ["ris", L("Risorse", "Resources"), tRis], ["dip", L("Diplomazia", "Diplomacy"), tDip], ["sto", L("Storia", "History"), tSto]];
+    if (schedaTabO !== o) { schedaTab = "pan"; schedaTabO = o; }
+    const barra = el("div", "sc-tab"); barra.setAttribute("role", "tablist");
+    const pannelli = {}, bottoni = {};
+    for (const [k, lab, cont] of TABS) {
+      const p = el("div", "sc-pane"); p.setAttribute("role", "tabpanel"); p.append(...cont); pannelli[k] = p;
+      const b = el("button", null, lab); b.type = "button"; b.setAttribute("role", "tab"); bottoni[k] = b;
+      b.onclick = () => attiva(k);
+      barra.append(b);
+    }
+    const conAzioni = window.AM_AZIONI?.nellaScheda && !libera && ultimo?.live && !ultimo.stagioneFinita;
+    const azioni = el("div", "sc-azioni"), fondo = el("div", "sc-fondo"), azBtn = el("button", "sc-azbtn", L("Azioni", "Actions"));
+    azBtn.type = "button"; fondo.append(azBtn);
+    function attiva(k) {
+      if (k === "az" && !conAzioni) k = "pan";
+      schedaTab = k;
+      for (const [kk] of TABS) { pannelli[kk].hidden = kk !== k; bottoni[kk].setAttribute("aria-selected", String(kk === k)); }
+      azioni.hidden = k !== "az";
+      azBtn.textContent = k === "az" ? L("Torna alla scheda", "Back to profile") : L("Azioni", "Actions");
+      azBtn.classList.toggle("back", k === "az");
+      if (k === "az") window.AM_AZIONI.nellaScheda(o, id, azioni);
+      $("#scheda").scrollTop = 0;
+    }
+    azBtn.onclick = () => attiva(schedaTab === "az" ? "pan" : "az");
+    box.replaceChildren(h, num, barra, ...TABS.map(([k]) => pannelli[k]), ...(conAzioni ? [azioni, fondo] : []));
+    attiva(schedaTab);
     $("#scheda").classList.remove("hidden");
     $("#scheda").scrollTop = 0;
     const singolo = ids.length === 1 ? selezionato : null;
