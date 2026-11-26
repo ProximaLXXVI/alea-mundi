@@ -665,24 +665,39 @@
     const d = schedaVolo = el("dialog");
     d.id = "schedaVolo"; d.setAttribute("aria-labelledby", "titoloVolo");
     d.addEventListener("close", () => { d.remove(); if (schedaVolo === d) schedaVolo = null; }, { once: true });
+    // Andrea 26/11: scheda più ordinata. Chi vola (bandiera, presidente, scopo), la rotta disegnata con la barra di
+    // avanzamento, e le azioni come schede con costo ed effetto; l'attentato a parte, in rosso.
     const testata = el("header"), titolo = el("h2", null, L("Volo presidenziale", "Presidential flight"));
     titolo.id = "titoloVolo";
     const chiudi = tastoVolo("×", () => d.close()); chiudi.setAttribute("aria-label", L("Chiudi", "Close"));
     testata.append(titolo, chiudi);
-    const rotta = el("p", "rotta", `${nomeT(v.da)} → ${nomeT(v.a)}`);
     const scopi = { alleato: L("Vertice con un alleato", "Summit with an ally"), fronte: L("Visita al fronte", "Front visit"), deviazione: L("Tratta deviata", "Diverted route") };
-    const info = el("p", "info", `${v.capo || nomeO(v.o)} · ${scopi[v.scopo] || L("Visita ufficiale", "Official visit")}`);
+    const chi = el("div", "vchi"), band = el("img", "vflag"); band.alt = ""; const src = G.flagSrc ? G.flagSrc(v.o) : null; if (src) band.src = src;
+    const chiTxt = el("div"); chiTxt.append(el("div", "vcapo", v.capo || nomeO(v.o)), el("div", "vpaese", `${nomeO(v.o)} · ${scopi[v.scopo] || L("Visita ufficiale", "Official visit")}`));
+    chi.append(band, chiTxt);
+    const rotta = el("div", "vrotta"), linea = el("div", "vlinea"), avanz = el("i"), aereo = el("span", "vaereo");
+    aereo.append(ICO("rotta")); linea.append(avanz, aereo);
+    rotta.append(el("span", "vda", nomeT(v.da)), linea, el("span", "va", nomeT(v.a)));
+    const info = el("span", "vinfo");
     const cd = el("p", "tempo"), corpo = el("div", "corpo"), msgVolo = el("p", "messaggio");
     msgVolo.setAttribute("role", "status");
     const fineVolo = Date.parse(v.arriva), idVolo = window.GD_INTERVENTI.idVolo(v);
     const agibile = () => Date.now() < Math.min(fineVolo, Date.parse(prossimo) || Infinity) && v.scopo !== "deviazione" && viaggi.some((x) => window.GD_INTERVENTI.idVolo(x) === idVolo);
     d.aggiornaTempo = () => {
-      const partenza = Date.now() < Date.parse(v.parte);
+      const partenza = Date.now() < Date.parse(v.parte), t0 = Date.parse(v.parte), t1 = Date.parse(v.arriva);
+      const frac = Math.max(0, Math.min(1, (Date.now() - t0) / Math.max(1, t1 - t0)));
+      avanz.style.width = (frac * 100).toFixed(1) + "%"; aereo.style.left = (frac * 100).toFixed(1) + "%";
       cd.textContent = agibile() ? (partenza ? L("Al decollo", "To take-off") : L("All’atterraggio", "To landing")) + " · " + conta(partenza ? v.parte : v.arriva)
         : Date.now() < fineVolo && v.scopo === "deviazione" ? L("All’atterraggio", "To landing") + " · " + conta(v.arriva) : L("Interventi chiusi", "Interventions closed");
       for (const b of corpo.querySelectorAll("[data-azione-volo]")) if (!agibile()) b.disabled = true;
     };
-    const segui = tastoVolo(L("Segui sul globo", "Follow on the globe"), () => { window.GD_GLOBO?.seguiVolo(v); d.close(); });
+    const segui = tastoVolo(L("Segui sul globo", "Follow on the globe"), () => { window.GD_GLOBO?.seguiVolo(v); d.close(); }, "vsegui");
+    const scheda = (cls, icona, nome, costo, descr, azione) => {
+      const b = tastoVolo("", azione, "vazione " + cls), ic = el("span", "vic"); ic.append(ICO(icona));
+      const t = el("span", "vt"); t.append(el("b", null, nome), el("small", null, descr));
+      b.append(ic, t, el("span", "vcosto", L(`${costo} punti`, `${costo} pts`)));
+      return b;
+    };
     const influenza = (el) => { el.dataset.azioneVolo = "1"; return el; };
     const presenti = () => (window.AM_UTENTE?.io?.interventi || []).some((x) => x.volo === idVolo);
     const messaggi = {
@@ -696,17 +711,17 @@
       if (v.scopo === "deviazione") return;
       const { deviazione, protezione } = window.GD_INTERVENTI.TIPI;
       if (Array.isArray(v.alternative) && !presenti()) {
-        const d1 = influenza(tastoVolo(L(`Devia (${deviazione.costo})`, `Divert (${deviazione.costo})`), () => gioca("deviazione"), "att"));
-        const d2 = influenza(tastoVolo(L(`Proteggi (${protezione.costo})`, `Protect (${protezione.costo})`), () => gioca("protezione"), "dif"));
-        corpo.append(d1, d2);
+        const d2 = influenza(scheda("dif", "scudo", L("Proteggi", "Protect"), protezione.costo, L("Rinforza la scorta: deviazioni e attentati riescono meno.", "Reinforce the escort: diversions and attacks succeed less."), () => gioca("protezione")));
+        const d1 = influenza(scheda("att", "freccia", L("Devia", "Divert"), deviazione.costo, L("Prova a dirottare l'aereo su un'altra meta. Tre mosse ai dadi.", "Try to divert the plane to another destination. Three dice moves."), () => gioca("deviazione")));
+        corpo.append(d2, d1);
       } else if (presenti()) msgVolo.textContent = L(`Intervento in coda. Esito ${prossimoAggiornamento()}.`, `Intervention queued. Outcome ${prossimoAggiornamento()}.`);
       const attivo = (dati?.volo || []).some((x) => x.tipo === "attentato" && x.a === v.a && x.da === v.da);
       if (!attivo) {
         const costo = window.GD_INTERVENTI.ATTACCHI.attentato.costo;
-        const a = influenza(tastoVolo(L(`Attentato (${costo})`, `Assassination (${costo})`), async () => {
+        const a = influenza(scheda("letale", "bomba", L("Attentato", "Assassination"), costo, L("Se riesce il presidente muore: nuovo regime e forza −25%. La scorta può sventarlo.", "If it succeeds the president dies: new regime and −25% strength. The escort may stop it."), async () => {
           const U = window.AM_UTENTE;
           if (!U.pronto()) { d.close(); U.richiedi(() => apriVolo(v)); return; }
-          if (a.dataset.conferma !== "1") { a.dataset.conferma = "1"; a.textContent = L(`Conferma (${costo} punti)`, `Confirm (${costo} points)`); return; }
+          if (a.dataset.conferma !== "1") { a.dataset.conferma = "1"; a.querySelector(".vt b").textContent = L("Tocca di nuovo per confermare", "Tap again to confirm"); a.classList.add("conferma"); return; }
           a.disabled = true;
           const res = await api("attacco", { id: myId, tipo: "attentato", a: v.a, da: v.da });
           if (res?.ok) {
@@ -717,7 +732,8 @@
             a.disabled = !agibile();
           }
         }));
-        corpo.append(a);
+        const sep = el("div", "vsep", L("Azione ostile", "Hostile action"));
+        corpo.append(sep, a);
       }
       d.aggiornaTempo();
     }
@@ -769,7 +785,9 @@
       aggiornaMosse();
       (scelta || scelte.querySelector("button"))?.focus();
     }
-    d.append(testata, rotta, info, cd, corpo, msgVolo);
+    const viaggio = el("div", "vviaggio"); viaggio.append(rotta, cd);
+    void info;
+    d.append(testata, chi, viaggio, corpo, msgVolo);
     document.body.append(d); mostraAzioni(); d.showModal();
     window.GD_MILITARI?.seleziona(v);
     return true;
