@@ -66,7 +66,7 @@
     return "rep";
   }
   // info = { members: [iso…] (fondatore per primo), gov, ideo, union }
-  function recipe(name, info) {
+  function recipeV1(name, info) {
     const R = rng(hash(name));
     const m = [];
     for (const iso of info.members || []) if (!m.includes(iso) && flagSrcOf(iso)) m.push(iso);
@@ -81,7 +81,28 @@
   }
 
   // ---------- disegno ----------
-  function render(rec) {
+  let derived;
+  function derivation() {
+    if (!derived && window.GD_FLAGDERIVATA && window.GD_FLAGDERIVATA_DATI) {
+      derived = window.GD_FLAGDERIVATA.fromData(window.GD_FLAGDERIVATA_DATI, window.GD_FLAGCOLORS || {}, window.ARMORIA);
+    }
+    return derived;
+  }
+  function recipe(name, info) {
+    const deriver = derivation();
+    const members = info.members?.slice(0, 4);
+    if (!members?.length || !deriver || !members.every(deriver.known)) return recipeV1(name, info);
+    return { v: 3, nome: String(name || ""), info: {
+      members, gov: info.gov, union: !!info.union, origin: info.origin,
+    } };
+  }
+
+  function render(rec, options) {
+    if (rec.v === 3) {
+      const deriver = derivation();
+      if (deriver && rec.info.members.every(deriver.known)) return deriver.derive(rec, options).uri;
+      return render(recipeV1(rec.nome, rec.info));
+    }
     const R = rng(rec.r || 1);
     let uid = 0;
     const id = (p) => `${p}${++uid}`;
@@ -568,5 +589,5 @@
     return "data:image/svg+xml;utf8," + encodeURIComponent(svg);
   }
 
-  GD.flagComp = { recipe, render, typeOf };
+  GD.flagComp = { recipe, recipeV1, render, typeOf, version: "derivate-1" };
 })();

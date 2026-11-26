@@ -1,0 +1,158 @@
+{
+  "flags-storiche/BOL-civile": {
+    "label": "Flag of Bolivia",
+    "url": "https://commons.wikimedia.org/wiki/File:Flag_of_Bolivia.svg",
+    "license": "Pubblico dominio",
+    "changes": "Ottimizzato con SVGO"
+  },
+  "flags-storiche/BRA-impero": {
+    "label": "Flag of Brazil (1853-1889)",
+    "url": "https://commons.wikimedia.org/wiki/File:Flag_of_Brazil_(1853-1889).svg",
+    "license": "Pubblico dominio",
+    "changes": "Ottimizzato con SVGO"
+  },
+  "flags-storiche/COL-gran-1821": {
+    "label": "Legge del 1821",
+    "url": "https://www.columbia.edu/cu/lweb/digital/collections/cul/texts/ldpd_10276827_002/ldpd_10276827_002.pdf",
+    "license": "Pubblico dominio",
+    "changes": "Disegno originale da fonte legislativa, rilasciato in pubblico dominio"
+  },
+  "flags-storiche/ECU-stato": {
+    "label": "Flag of Ecuador",
+    "url": "https://commons.wikimedia.org/wiki/File:Flag_of_Ecuador.svg",
+    "license": "Pubblico dominio",
+    "changes": "Ottimizzato con SVGO"
+  },
+  "flags-storiche/ESP-civile": {
+    "label": "Flag of Spain (civil)",
+    "url": "https://commons.wikimedia.org/wiki/File:Flag_of_Spain_(civil).svg",
+    "license": "Pubblico dominio",
+    "changes": "Ottimizzato con SVGO"
+  },
+  "flags-storiche/ESP-stato": {
+    "label": "Flag of Spain",
+    "url": "https://commons.wikimedia.org/wiki/File:Flag_of_Spain.svg",
+    "license": "Pubblico dominio",
+    "changes": "Ottimizzato con SVGO"
+  },
+  "flags-storiche/ETH-impero": {
+    "label": "Flag of Ethiopia (1897–1974)",
+    "url": "https://commons.wikimedia.org/wiki/File:Flag_of_Ethiopia_(1897%E2%80%931974).svg",
+    "license": "Pubblico dominio",
+    "changes": "Ottimizzato con SVGO"
+  },
+  "flags-storiche/LTU-rss": {
+    "label": "Flag of the Lithuanian Soviet Socialist Republic (1953–1988)",
+    "url": "https://commons.wikimedia.org/wiki/File:Flag_of_the_Lithuanian_Soviet_Socialist_Republic_(1953%E2%80%931988).svg",
+    "license": "Pubblico dominio",
+    "changes": "Ottimizzato con SVGO"
+  },
+  "flags-storiche/NOR-segno": {
+    "label": "Norge-Sverige-Sildesalaten",
+    "url": "https://commons.wikimedia.org/wiki/File:Norge-Sverige-Sildesalaten.svg",
+    "license": "Pubblico dominio",
+    "changes": "Ottimizzato con SVGO"
+  },
+  "flags-storiche/NOR-unione": {
+    "label": "Norge-Unionsflagg-1844",
+    "url": "https://commons.wikimedia.org/wiki/File:Norge-Unionsflagg-1844.svg",
+    "license": "Pubblico dominio",
+    "changes": "Ottimizzato con SVGO"
+  },
+  "flags-storiche/SRB-civile": {
+    "label": "Civil flag of Serbia",
+    "url": "https://commons.wikimedia.org/wiki/File:Civil_flag_of_Serbia.svg",
+    "license": "Pubblico dominio",
+    "changes": "Ottimizzato con SVGO"
+  },
+  "flags-storiche/SRB-stato": {
+    "label": "Flag of Serbia",
+    "url": "https://commons.wikimedia.org/wiki/File:Flag_of_Serbia.svg",
+    "license": "Pubblico dominio",
+    "changes": "Ottimizzato con SVGO"
+  },
+  "flags-storiche/TUR-bandiera": {
+    "label": "Flag of Turkey",
+    "url": "https://commons.wikimedia.org/wiki/File:Flag_of_Turkey.svg",
+    "license": "Pubblico dominio",
+    "changes": "Ottimizzato con SVGO"
+  },
+  "flags-storiche/YUG-regno": {
+    "label": "Flag of Yugoslavia (1918–1941)",
+    "url": "https://commons.wikimedia.org/wiki/File:Flag_of_Yugoslavia_(1918%E2%80%931941).svg",
+    "license": "Pubblico dominio",
+    "changes": "Ottimizzato con SVGO"
+  },
+  "stemmi/AUS": {
+    "label": "Coat of arms of the Commonwealth of Australia",
+    "url": "https://commons.wikimedia.org/wiki/File:Coat_of_arms_of_the_Commonwealth_of_Australia.svg",
+    "license": "Pubblico dominio",
+    "changes": "Ottimizzato con SVGO"
+  },
+  "stemmi/BOL": {
+    "label": "Coat of arms of Bolivia (1825)",
+    "url": "https://commons.wikimedia.org/wiki/File:Coat_of_arms_of_Bolivia_(1825).svg",
+    "license": "Pubblico dominio",
+    "changes": "Ottimizzato con SVGO"
+  },
+  "stemmi/DZA": {
+    "label": "Emblem of Algeria",
+    "url": "https://commons.wikimedia.org/wiki/File:Emblem_of_Algeria.svg",
+    "license": "Pubblico dominio",
+    "changes": "Ottimizzato con SVGO"
+  },
+  "stemmi/ECU": {
+    "label": "Flag of Ecuador",
+    "url": "https://commons.wikimedia.org/wiki/File:Flag_of_Ecuador.svg",
+    "license": "Pubblico dominio",
+    "changes": "Stemma isolato dal vessillo di Stato e ottimizzato con SVGO"
+  },
+  "stemmi/ESP": {
+    "label": "Flag of Spain",
+    "url": "https://commons.wikimedia.org/wiki/File:Flag_of_Spain.svg",
+    "license": "Pubblico dominio",
+    "changes": "Stemma isolato dal vessillo di Stato e ottimizzato con SVGO"
+  },
+  "stemmi/ITA": {
+    "label": "Emblem of Italy",
+    "url": "https://commons.wikimedia.org/wiki/File:Emblem_of_Italy.svg",
+    "license": "Pubblico dominio",
+    "changes": "Ottimizzato con SVGO"
+  },
+  "stemmi/JAM-badge": {
+    "label": "Badge of Jamaica (1875-1906)",
+    "url": "https://commons.wikimedia.org/wiki/File:Badge_of_Jamaica_(1875-1906).svg",
+    "license": "Pubblico dominio",
+    "changes": "Ottimizzato con SVGO"
+  },
+  "stemmi/JPN": {
+    "label": "Imperial Seal of Japan",
+    "url": "https://commons.wikimedia.org/wiki/File:Imperial_Seal_of_Japan.svg",
+    "license": "Pubblico dominio",
+    "changes": "Ottimizzato con SVGO"
+  },
+  "stemmi/PRT": {
+    "label": "Coat of arms of Portugal",
+    "url": "https://commons.wikimedia.org/wiki/File:Coat_of_arms_of_Portugal.svg",
+    "license": "Pubblico dominio",
+    "changes": "Ottimizzato con SVGO"
+  },
+  "stemmi/RUS": {
+    "label": "Coat of Arms of the Russian Federation",
+    "url": "https://commons.wikimedia.org/wiki/File:Coat_of_Arms_of_the_Russian_Federation.svg",
+    "license": "Pubblico dominio",
+    "changes": "Ottimizzato con SVGO"
+  },
+  "stemmi/SAH": {
+    "label": "Coat of arms of the Sahrawi Arab Democratic Republic",
+    "url": "https://commons.wikimedia.org/wiki/File:Coat_of_arms_of_the_Sahrawi_Arab_Democratic_Republic.svg",
+    "license": "Pubblico dominio",
+    "changes": "Ottimizzato con SVGO"
+  },
+  "stemmi/SRB": {
+    "label": "Flag of Serbia",
+    "url": "https://commons.wikimedia.org/wiki/File:Flag_of_Serbia.svg",
+    "license": "Pubblico dominio",
+    "changes": "Stemma isolato dal vessillo di Stato e ottimizzato con SVGO"
+  }
+}

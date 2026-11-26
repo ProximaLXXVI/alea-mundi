@@ -102,19 +102,22 @@
     if (!info.members.length) return null;
     const name = nameIt(id), k = G.compKey(name, info);
     if (BAND[k]) return BAND[k];
+    const prior = BAND[G.compKey(name, info, 3)];
+    if (prior) return prior;
+    if (hasLegacyBand) {
+      const earliest = BAND[G.compKey(name, G.legacyCompInfo(id), true)];
+      if (earliest) return earliest;
+    }
     if (GD.flagComp.render) {
       if (!(k in compCache)) { try { compCache[k] = GD.flagComp.render(GD.flagComp.recipe(name, info)); } catch (e) { compCache[k] = null; } }
       if (compCache[k]) return compCache[k];
     }
-    const prior = BAND[G.compKey(name, info, 3)];
-    if (prior) return prior;
-    if (!hasLegacyBand) return null;
-    return BAND[G.compKey(name, G.legacyCompInfo(id), true)] || null;
+    return null;
   };
   // generatore delle bandiere composte (stessi file dell'app): script uno dopo l'altro, una volta sola
   let genP = null;
   function loadGeneratore() {
-    if (!genP) genP = ["emblems.js", "armoria-charges.js", "armoria.js", "armoria-bbox.js", "flagcomp.js"].reduce((pr, f) => pr.then(() => new Promise((res) => {
+    if (!genP) genP = ["emblems.js", "armoria-charges.js", "armoria.js", "armoria-bbox.js", "flagderivata-dati.js", "flagderivata.js", "flagcomp.js"].reduce((pr, f) => pr.then(() => new Promise((res) => {
       const s = document.createElement("script"); s.src = "js/" + f; s.async = false; s.onload = res; s.onerror = res; document.head.append(s);
     })), Promise.resolve()).then(() => { if (M.refresh) M.refresh(); });
     return genP;

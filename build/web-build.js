@@ -57,7 +57,7 @@ fs.writeFileSync(path.join(DIST, "js", "potenza-mappa.js"), "window.GD_POT_MAPPA
 for (const f of ["data.js", "flagcolors.js", "flaggen.js", "names.js", "storici.js", "politica.js", "lore.js", "game.js", "centri.js", "porti.js", "mare.js", "mare-rotta.js", "economia.js", "risorse.js", "tecnica.js", "eventi.js", "potenze.js"]) cp("js/" + f, "js/" + f);
 cp("server/patch.js", "js/patch.js");
 // generatore delle bandiere composte come nell'app (scaricato dal sito dopo l'avvio, ~1,5 MB compresso)
-for (const f of ["emblems.js", "armoria-charges.js", "armoria.js", "armoria-bbox.js", "flagcomp.js"]) cp("js/" + f, "js/" + f);
+for (const f of ["emblems.js", "armoria-charges.js", "armoria.js", "armoria-bbox.js", "flagderivata-dati.js", "flagderivata.js", "flagcomp.js"]) cp("js/" + f, "js/" + f);
 cp("server/genera.js", "js/genera.js");
 cp("server/interventi.js", "js/interventi.js"); // interventi degli spettatori (stesso codice del server) // stessi round del server, per la modalità libera
 cp("vendor/d3.min.js", "js/vendor/d3.min.js");
