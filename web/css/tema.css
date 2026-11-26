@@ -1059,3 +1059,21 @@ body:has(.punta-pop:not(.hidden)) > .metoast { top: auto; bottom: 24px; z-index:
 #schedaVolo .vazione.letale .vcosto { color: #f29a8c; background: rgba(232, 96, 76, 0.15); }
 #schedaVolo .vazione.letale.conferma { background: rgba(232, 96, 76, 0.22); }
 #schedaVolo .vsep { margin: 6px 0 0; font: 600 10px/1 var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+
+/* ---------- menu in tre parti (Andrea 26/11): Modalità · Classifiche e statistiche · Altro ---------- */
+.msez { padding: 16px 20px 8px; font: 600 11px/1 var(--mono); letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted); }
+.modi { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 0 16px; }
+.modo { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 92px; padding: 12px 8px; border: 1px solid var(--line); border-radius: 16px; background: rgba(255, 255, 255, 0.04); color: var(--text); text-decoration: none; text-align: center; font: 600 13px/1.2 var(--sans); }
+.modo .ico { width: 26px; height: 26px; color: var(--brass); }
+a.modo:hover, a.modo:focus-visible { border-color: rgba(240, 181, 74, 0.6); outline: none; }
+.modo.on { border-color: var(--brass); background: rgba(240, 181, 74, 0.1); }
+.modo.on b { font-size: 14px; }
+.modo.on small { font: 500 11px var(--sans); color: var(--brass); }
+.mstat { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 12px 16px 0; }
+.mtile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 20px 12px 16px; border: 1px solid var(--line); border-radius: 18px; color: var(--text); text-align: center; cursor: pointer;
+  font: 600 14px/1.1 var(--sans); text-transform: uppercase; letter-spacing: 0.1em; background: linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.02)); }
+#side .mtile .ico { width: 30px; height: 30px; margin: 0; stroke-width: 1.6; color: var(--brass); }
+.mtile:hover, .mtile:focus-visible { border-color: rgba(240, 181, 74, 0.6); outline: none; }
+.menux .lang { order: 99; }
+.side.inpane .modi, .side.inpane .msez, .side.inpane .mstat { display: none; }
+.tabs .tab.spt { grid-column: 1 / -1; flex-direction: row; padding: 16px 12px; }

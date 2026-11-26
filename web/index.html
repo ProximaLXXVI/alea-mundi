@@ -37,6 +37,14 @@
     <span class="sidetit" id="sideTit">Menu</span>
     <button type="button" class="sideb" id="sideX" aria-label="Chiudi il menu">×</button>
   </div>
+  <!-- Andrea 26/11: menu in tre parti. Modalità in cima (le altre due ben visibili), poi classifiche e statistiche, poi il resto -->
+  <div class="msez" id="mSezModi">Modalità</div>
+  <div class="modi" id="mModi">
+    <span class="modo on" aria-current="page" data-ico="globo"><b id="mLiveN">Live</b><small id="mLiveS">stai guardando</small></span>
+    <a href="potenza.html?gioco=solo" id="mFree" class="modo" data-ico="dado">Risiko Singleplayer</a>
+    <a href="potenza.html?gioco=multi" id="mPot" class="modo" data-ico="spade">Risiko Multiplayer</a>
+  </div>
+  <div class="msez" id="mSezClass">Classifiche e statistiche</div>
   <div class="tabs" role="tablist" aria-orientation="vertical">
     <button type="button" role="tab" class="tab" data-pane="board" id="tabBoard" data-ico="colonne" aria-controls="board" aria-selected="false">Imperi</button>
     <button type="button" role="tab" class="tab" hidden data-pane="feedBox" id="tabFeed" data-ico="elenco" aria-controls="feedBox" aria-selected="false">Registro</button>
@@ -45,12 +53,10 @@
     <button type="button" role="tab" class="tab" data-pane="lead" id="tabLead" data-ico="corona" aria-controls="lead" aria-selected="false">Leader</button>
     <button type="button" role="tab" class="tab spt" data-pane="spect" id="tabSpect" data-ico="coppa" aria-controls="spect" aria-selected="false">Spettatori</button>
   </div>
+  <div class="mstat" id="mStat"></div>
+  <div class="msez" id="mSezAltro">Altro</div>
   <div class="menux" id="menuX">
-    <!-- altri modi di giocare, fuori dal mondo live (analisi 23/11): una voce sola che si apre -->
-    <details class="altri" id="mAltri"><summary id="mAltriS">Altri giochi</summary>
-      <a href="potenza.html?gioco=solo" id="mFree" data-ico="dado">Risiko Singleplayer</a>
-      <a href="potenza.html?gioco=multi" id="mPot" data-ico="spade">Risiko Multiplayer</a>
-    </details>
+    <span id="mAltriS" hidden></span>
     <button type="button" class="lang" id="bLang" aria-label="Switch to English">EN</button>
   </div>
   <div class="panes">

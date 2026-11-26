@@ -877,7 +877,9 @@
   // dal menu: il bollettino del giorno e l'albo d'oro
   {
     const menu = $("#menuX");
-    const voce = (ico, it, en, fn) => { const b = el("button", null, L(it, en)); b.type = "button"; b.prepend(ICO(ico)); b.onclick = () => { const x = $("#bMenu"); if (x && x.getAttribute("aria-expanded") === "true") x.click(); setTimeout(fn, 250); }; menu.append(b); };
+    // Andrea 26/11: bollettino e albo stanno tra le classifiche (riquadri come Imperi, Leader…), non in fondo al menu
+    const stat = $("#mStat") || menu;
+    const voce = (ico, it, en, fn) => { const b = el("button", stat === menu ? null : "mtile", L(it, en)); b.type = "button"; b.prepend(ICO(ico)); b.onclick = () => { const x = $("#bMenu"); if (x && x.getAttribute("aria-expanded") === "true") x.click(); setTimeout(fn, 250); }; stat.append(b); };
     if (menu) {
       voce("giornale", "Bollettino del giorno", "Daily bulletin", async () => { const bo = bollettinoGiorno(); if (!bo) return toastMio(L("Il primo bollettino arriva dopo il primo giorno della stagione.", "The first bulletin comes after the first day of the season.")); boOcc = true; await showBollettino(bo); boOcc = false; });
       voce("coppa", "Albo d'oro", "Hall of fame", async () => { const a = await leggiAlbo(); if (!a.length) return toastMio(L("Nessuna stagione ancora finita: il primo nome dell'albo è ancora da scrivere.", "No season has ended yet: the first name is still to be written.")); boOcc = true; await showFinale(a[a.length - 1]); boOcc = false; });
@@ -2785,7 +2787,7 @@
     set("#sumK", "END OF EPISODE"); set("#sumH", "How the world has changed");
     const h3 = document.querySelectorAll("#summary h3"); if (h3[0]) h3[0].textContent = "Most territories"; if (h3[1]) h3[1].textContent = "Key moments";
     set("#bExplore", "Explore the map"); set("#tabSpect", "Viewers"); set("#spH", "Viewers"); set("#pronH", "Your prediction"); set("#pronQ", "Who will gain the most territory before the next world update?"); set("#bShare", "Share"); set("#mioK", "YOUR COUNTRY"); set("#mioH", "Follow a country"); set("#mioOk", "Follow this country"); set("#mioNo", "Close");
-    const ms = $("#mioSel"); if (ms) ms.setAttribute("aria-label", "Country to follow"); set("#bReplay", "Replay"); set("#bFree", "Singleplayer"); set("#bPot", "Multiplayer"); set("#mFree", "Singleplayer"); set("#mPot", "Multiplayer"); set("#bLive", "Back to the live show");
+    const ms = $("#mioSel"); if (ms) ms.setAttribute("aria-label", "Country to follow"); set("#bReplay", "Replay"); set("#mSezModi", "Game modes"); set("#mLiveS", "watching"); set("#mSezClass", "Rankings and stats"); set("#mSezAltro", "More"); set("#bFree", "Singleplayer"); set("#bPot", "Multiplayer"); set("#mFree", "Singleplayer"); set("#mPot", "Multiplayer"); set("#bLive", "Back to the live show");
     set("#freeK", "FREE PLAY"); set("#freeH", "Play yourself: go as far as you like");
     set("#freeP", "You roll the dice: one round at a time, played right here on your device. The official game does not change.");
     attr("#bMode", "aria-label", "Step by step or automatic");
