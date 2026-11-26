@@ -39,17 +39,27 @@
   let bandiera = PRESET[0].s, presetSel = 0, caricamentoBandiera = 0;
 
   // ---------- mondo: territori, confini, aree ----------
-  let mondo = null;
-  function preparaMondo() {
+  const mappa = window.GD_POT_MAPPA;
+  const topoPaesi = window.GEO_DATA.topology;
+  const topoRegioni = { ...topoPaesi, objects: { countries: { type: "GeometryCollection", geometries: mappa.geometrie } } };
+  let mondo = null, statoBase;
+  function preparaMondo(prossimo = mappa.mondo) {
+    if (!statoBase) inizializzaMappa();
+    const compatta = prossimo === mappa.mondo;
+    G.state = structuredClone(statoBase);
+    G.state.owner = Object.fromEntries(prossimo.ids.map((id) => [id, id]));
+    G.adj = prossimo.adj;
+    window.GEO_DATA.topology = compatta ? topoRegioni : topoPaesi;
+    if (mondo && (mondo === mappa.mondo) !== compatta) M.build(G.settings.projection);
+    mondo = prossimo;
+  }
+  function inizializzaMappa() {
     G.newGame("classica");
-    G.buildAdj();
-    const ids = Object.keys(G.state.owner), adj = {}, meta = {}, terra = {};
-    for (const id of ids) {
-      adj[id] = [...(G.adj[id] || [])].filter((x) => G.state.owner[x] != null);
-      meta[id] = { pop: META[id].pop, sub: META[id].sub || META[id].cont };
-      terra[id] = adj[id].filter((x) => (META[id].land || []).includes(x)); // il resto è via mare (Blocco navale)
+    statoBase = G.state;
+    for (const id of mappa.mondo.ids) {
+      META[id] = { ...mappa.mondo.meta[id], land: mappa.mondo.terra[id] };
+      window.GD_CENTRI[id] = window.GD_CENTRI[mappa.centri[id]];
     }
-    mondo = { ids, adj, meta, terra };
   }
 
   // ---------- partita ----------
@@ -76,7 +86,6 @@
       G.state.nations[oid(p.i)] = { n: p.nome, flag: p.bandiera, home: p.casa };
     });
     sync(s.own, s.tr);
-    G.buildAdj();
     M.rebuild();
     preload().then(() => M.rebuild());
     $("#setup").classList.add("hidden"); $("#fine").classList.add("hidden");
@@ -448,6 +457,19 @@
     disegna(neutrali, false);
     X.lineWidth = 2 / k; X.lineJoin = "round";
     territori.forEach((ids, o) => { X.strokeStyle = COL[o]; disegna(ids, true); });
+    if (sel && !anim && mondo === mappa.mondo) {
+      const a = punto(sel);
+      X.strokeStyle = "rgba(225, 235, 250, 0.65)";
+      X.lineWidth = 1.5 / k;
+      X.setLineDash([4 / k, 5 / k]);
+      for (const vicino of mondo.adj[sel]) {
+        if (!POT.viaMare(mondo, sel, vicino)) continue;
+        const b = punto(vicino);
+        if (!a || !b) continue;
+        X.beginPath(); X.moveTo(a[0], a[1]); X.lineTo(b[0], b[1]); X.stroke();
+      }
+      X.setLineDash([]);
+    }
     // frecce degli ordini (miei in pianificazione, quello in corso durante l'animazione)
     const ord = anim ? frecce : piano ? piano.ordini.map((o) => ({ ...o, p: ME })) : [];
     for (const o of ord) {
@@ -557,7 +579,7 @@
       return;
     }
     if (nuova) {
-      preparaMondo();
+      preparaMondo(dati.mondo);
       caricaPartita(dati.partita);
       return;
     }
@@ -615,8 +637,9 @@
     if (!ok && !s.fine) $("#bPronto").disabled = false;
   }
   function impostazioniOnline() {
+    const casa = $("#fCasa").value || null;
     return { nome: $("#fNome").value.trim().slice(0, 32) || L("Impero di Atlantide", "Empire of Atlantis"),
-      casa: $("#fCasa").value || null, preset: presetSel, bandiera: presetSel < 0 ? bandiera : null };
+      casa, casaPaese: mappa.centri[casa] || null, preset: presetSel, bandiera: presetSel < 0 ? bandiera : null };
   }
   function lasciaSala() {
     clearInterval(timer);
@@ -660,7 +683,7 @@
     const sc = $("#fCasa");
     if (!sc.options.length) {
       sc.append(new Option(L("A caso", "Random"), ""));
-      Object.keys(META).filter((id) => !META[id].cat && META[id].pop > 1e6).sort((a, b) => NT(a).localeCompare(NT(b), EN ? "en" : "it")).forEach((id) => sc.append(new Option(NT(id), id)));
+      [...mappa.mondo.ids].sort((a, b) => NT(a).localeCompare(NT(b), EN ? "en" : "it")).forEach((id) => sc.append(new Option(NT(id), id)));
     }
   }
   // Il file resta un'immagine anche nel caso di SVG e viene ricodificato prima dell'invio.

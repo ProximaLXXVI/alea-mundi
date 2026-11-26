@@ -9,7 +9,7 @@ const PORT = process.argv[2] || 8378, W = +(process.argv[3] || 1600), H = +(proc
   await p.goto(`http://localhost:${PORT}/potenza.html`, { waitUntil: "load" }); await wait(1500);
   await p.screenshot({ path: path.join(__dirname, "shots", `pot-setup-${W}.png`) });
   await p.type("#fNome", "Repubblica di Prova");
-  await p.select("#fCasa", "ITA"); await p.select("#fTempo", "0");
+  await p.select("#fCasa", "AM19"); await p.select("#fTempo", "0");
   await p.click("#bInizia"); await wait(2500);
   // un po' di piano a mano: seleziona l'Italia, rinforzi, attacco verso un vicino
   await p.evaluate(() => { const ev = new KeyboardEvent("keydown", { key: "Escape" }); document.dispatchEvent(ev); });
