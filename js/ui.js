@@ -885,13 +885,13 @@
   function polHTML(o) {
     const L = window.GD_LORE, E = G.ev();
     if (!L || !E.on || (!E.politics && !E.diplomacy)) return "";
-    const st = G.state, gv = G.gov(o), p = G.pol(o), ide = G.ideo(o), dem = "RFM".includes(gv);
+    const st = G.state, gv = G.gov(o), p = G.pol(o), ide = G.ideo(o), dem = G.isDemGov(gv);
     let h = "";
     if (E.politics) {
       const sc = p.stab >= 60 ? "var(--win)" : p.stab >= 35 ? "var(--gold2)" : "#e58b8b";
       h += `<h3>Politica</h3><div class="stats">
-        <div class="stat"><div class="k">Governo</div><div class="v" style="font-size:14px">${esc(L.GOVN[gv] || gv)}</div></div>
-        <div class="stat"><div class="k">Al potere</div><div class="v" style="font-size:14px">${esc(L.IDEO[ide].n)}<small style="display:block;color:var(--muted);font-size:11px">dal round ${p.since}</small></div></div>
+        <div class="stat"><div class="k">Governo</div><div class="v" style="font-size:14px">${esc(G.govInfo(gv).n || L.GOVN[gv] || gv)}</div></div>
+        <div class="stat"><div class="k">Al potere</div><div class="v" style="font-size:14px">${esc(gv === "Z" ? "Sistema di governo" : L.IDEO[ide].n)}<small style="display:block;color:var(--muted);font-size:11px">dal round ${p.since}</small></div></div>
         <div class="stat"><div class="k">Elezioni</div><div class="v" style="font-size:14px">${dem && p.next ? "round " + p.next : "nessuna"}</div></div>
         <div class="stat"><div class="k">Stabilità</div><div class="v" style="font-size:14px;color:${sc}">${Math.round(p.stab)}%</div></div></div>`;
     }
@@ -1019,7 +1019,7 @@
       const t = G.totals(o);
       const L = window.GD_LORE, E = G.ev();
       let pl = "";
-      if (L && E.on && E.politics) pl += `${esc(L.GOVN[G.gov(o)] || "")} · ${esc(L.IDEO[G.ideo(o)].n)}`;
+      if (L && E.on && E.politics) pl += `${esc(G.govInfo(G.gov(o)).n || "")} · ${esc(L.IDEO[G.ideo(o)].n)}`;
       if (L && E.on && E.diplomacy && G.state.dip) {
         const al = G.allies(o), wr = G.wars(o);
         if (al.length) pl += `<br><span style="color:#7fc8ff">Alleati: ${esc(al.map((x) => G.name(x)).join(", "))}</span>`;

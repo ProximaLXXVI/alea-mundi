@@ -39,6 +39,7 @@
     "Polynesia": 1, "Northern Africa": 0.8, "Central Asia": 0.8, "Micronesia": 0.8, "Melanesia": 0.6, "Southern Asia": 0.4,
     "Western Africa": 0.3, "Eastern Africa": 0.3, "Middle Africa": 0.3 };
   const mass = (id) => (META[id].pop || 0) * (ECO[META[id].sub] || 1);
+  const PESO_COMMERCIO = { O: 1.2, S: 1.45, H: 1.2, B: 0.65, P: 0.75 };
   const ECOLAB = new Set(["Blocco navale", "Dirottamento", "Sabotaggio", "Embargo"]);
   const pick = (list, w) => {
     let tot = 0; const ws = list.map((x) => { const v = Math.max(0, w(x)); tot += v; return v; });
@@ -258,13 +259,11 @@
     //   alleati ×4 · pace firmata ×1,5 (×2,5 nei 6 round dopo la firma: si riaprono i commerci) · armistizio ×0,3 · guerra 0
     //   governi affini ×1,4, ostili ×0,45 · governo instabile (stabilità < 30) ×0,6
     relF(a, b, nuova) {
-      const st = this.state, r = st.dip ? this.rel(a, b) : null, L = window.GD_LORE;
+      const st = this.state, r = st.dip ? this.rel(a, b) : null, P = window.GD_POLITICA;
       let f = 1;
       if (r) f *= r.t === "ally" ? 4 : r.t === "peace" ? (st.round - (r.since || 0) <= this.ts(15) ? 2.5 : 1.5) : r.t === "truce" ? 0.3 : r.t === "war" ? 0 : 1;
-      if (L && st.pol) {
-        f *= this.compat(this.ideo(a), this.ideo(b)) ? 1.4 : nuova ? 0.08 : 0.45;
-        if (Math.min(this.pol(a).stab, this.pol(b).stab) < 30) f *= 0.6;
-      }
+      if (P) f *= P.affine(this.gov(a), this.gov(b)) ? 1.4 : nuova ? 0.08 : 0.45;
+      if (window.GD_LORE && st.pol && Math.min(this.pol(a).stab, this.pol(b).stab) < 30) f *= 0.6;
       return f;
     },
     // interdipendenza: chi commercia molto con un vicino lo attacca meno volentieri (fattore per la scelta del bersaglio)
@@ -287,10 +286,12 @@
       const ok = (a, b, kk) => own[a] !== own[b] && pairOk(a, b) && !busy(a) && !busy(b) && !dup(a, b, kk) && !(st.dip && this.atWar(own[a], own[b])) && CEN[a] && CEN[b];
       const pop = (id) => META[id].pop || 0;
       const rf = {}, RF = (a, b) => { const x = own[a], y = own[b], key = x < y ? x + "|" + y : y + "|" + x; return rf[key] != null ? rf[key] : (rf[key] = this.relF(x, y, true)); };
+      const masse = {};
+      const massa = (id) => (masse[id] ??= mass(id) * (PESO_COMMERCIO[this.gov(own[id])] || 1));
       // modello gravitazionale: peso economico dei due capi, relazioni tra i governi, distanza (più lontano, meno scambi)
       // e un premio per i paesi dello stesso continente
       const near = (a, b) => (META[a].cont === META[b].cont ? 1.4 : 1);
-      const W = (kind) => ([a, b]) => Math.sqrt(mass(a) * mass(b)) * RF(a, b) * near(a, b) / (kind === "terra" ? 1 : 1 + (kind === "aria" ? kmAir(a, b) : km(a, b)) / 2500);
+      const W = (kind) => ([a, b]) => Math.sqrt(massa(a) * massa(b)) * RF(a, b) * near(a, b) / (kind === "terra" ? 1 : 1 + (kind === "aria" ? kmAir(a, b) : km(a, b)) / 2500);
       const k = kind || pick(["mare", "terra", "aria"], (x) => ({ mare: 0.45, terra: 0.35, aria: 0.2 }[x]));
       let pair = null;
       if (k === "terra") {
@@ -315,7 +316,7 @@
       const [a, b] = pair;
       const rr = st.dip ? this.rel(own[a], own[b]) : null;
       // valore in miliardi l'anno: cresce meno che in proporzione con l'economia dei due capi (tetto 120)
-      const v = Math.max(2, Math.min(120, Math.round(4 * Math.pow(Math.sqrt(mass(a) * mass(b)) / 1e6, 0.55) * FATT[k] * (rr && rr.t === "ally" ? 1.3 : 1))));
+      const v = Math.max(2, Math.min(120, Math.round(4 * Math.pow(Math.sqrt(massa(a) * massa(b)) / 1e6, 0.55) * FATT[k] * (rr && rr.t === "ally" ? 1.3 : 1))));
       const t = { id: e.seq++, k, a, b, v, r: st.round, oa: own[a], ob: own[b] };
       // scalo di ogni capo: porto o aeroporto meno usato dalle tratte già aperte (così si vedono più porti e aeroporti)
       const libero = (id, n, key) => { if (n < 2) return undefined; const c = new Array(n).fill(0); for (const u of e.r) if (u.k === k) { if (u.a === id && u[key + "a"] != null) c[u[key + "a"]]++; if (u.b === id && u[key + "b"] != null) c[u[key + "b"]]++; } const m = Math.min(...c), ok = c.map((x, i) => (x === m ? i : -1)).filter((i) => i >= 0); return ok[rnd(ok.length)]; };
@@ -419,7 +420,8 @@
         return;
       }
       // 2. si schiera: alleanza con la parte di governo compatibile, se non ha già troppi alleati
-      const lato = [A, B].filter((x) => !this.rel(T, x) && this.allies(T).length < 3 && this.allies(x).length < 3 && (!window.GD_LORE || this.compat(this.ideo(T), this.ideo(x))));
+      const P = window.GD_POLITICA;
+      const lato = [A, B].filter((x) => !this.rel(T, x) && this.allies(T).length < 3 && this.allies(x).length < 3 && (!P || P.affine(this.gov(T), this.gov(x))));
       if (lato.length && Math.random() < 0.5) {
         const x = lato.sort((p, q) => agg[q].pop - agg[p].pop)[0], y = x === A ? B : A;
         this.setRel(T, x, { t: "ally", until: r + this.ts(20 + rnd(20)) });
@@ -652,7 +654,7 @@
       });
       // 1b. relazioni che si guastano: una guerra che dura più di 4 round chiude la tratta per sempre;
       //     governi diventati ostili (non alleati) interrompono gli scambi (6% a round)
-      const nero = this.settings.blackMarket, chiuse = [];
+      const nero = this.settings.blackMarket, chiuse = [], P = window.GD_POLITICA;
       if (st.dip) e.r = e.r.filter((t) => {
         if (t.k === "nero") return true;
         const oa = own[t.a], ob = own[t.b], rl = this.rel(oa, ob);
@@ -661,7 +663,7 @@
           chiuse.push([oa, ob, t.v]);
           return false;
         }
-        if (window.GD_LORE && st.pol && !(rl && rl.t === "ally") && !this.compat(this.ideo(oa), this.ideo(ob)) && Math.random() < 0.06) {
+        if (P && !(rl && rl.t === "ally") && !P.affine(this.gov(oa), this.gov(ob)) && Math.random() < 0.06) {
           push(t, "tradeclose", any([`Rottura diplomatica: ${N(oa)} e ${N(ob)} chiudono la tratta ${this.routeName(t)}`, `Regimi ostili: soppressa la tratta ${this.routeName(t)}`]), oa, true);
           return false;
         }

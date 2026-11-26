@@ -1,7 +1,43 @@
 // Alea Mundi — governi, aree culturali e unioni storiche reali (nomi e bandiere realistici degli imperi)
 // Governi: R repubblica democratica · F repubblica federale · M monarchia costituzionale · A monarchia assoluta
 //          I repubblica islamica · E emirato islamico · C partito unico comunista · D regime autoritario · G giunta militare
+// Nuovi (26/11/2026): O repubblica oligarchica · V monarchia feudale · K impero multinazionale · T teocrazia cristiana
+//          L califfato · B confederazione tribale · N regime fascista · Y direttorio rivoluzionario · P protettorato
+//          H tecnocrazia · Z governo delle IA · S corporatocrazia · W democrazia diretta digitale · U federazione mondiale
 (function () {
+  // Scheda di ogni governo. dem: 1 democratico, 0.5 in parte (elezioni ristrette), 0 no.
+  // fam: famiglia per affinità e alleanze (dem, mon, isl, com, aut, teo, fut, tri, pro). ideo: ideologia fissata dal regime (null = la decidono le elezioni).
+  // stab: correzione della stabilità di fondo. noCoup: niente colpi di stato. temp: forma transitoria (dopo un po' cambia da sola).
+  const GOVS = {
+    R: { n: "Repubblica democratica", dem: 1, fam: "dem", ideo: null, stab: 0 },
+    F: { n: "Repubblica federale", dem: 1, fam: "dem", ideo: null, stab: 0 },
+    M: { n: "Monarchia costituzionale", dem: 1, fam: "mon", ideo: null, stab: 2 },
+    A: { n: "Monarchia assoluta", dem: 0, fam: "mon", ideo: "mon", stab: 0 },
+    I: { n: "Repubblica islamica", dem: 0, fam: "isl", ideo: "isl", stab: 0 },
+    E: { n: "Emirato islamico", dem: 0, fam: "isl", ideo: "isl", stab: 0 },
+    C: { n: "Partito unico comunista", dem: 0, fam: "com", ideo: "com", stab: 0 },
+    D: { n: "Regime autoritario", dem: 0, fam: "aut", ideo: null, stab: 0 },
+    G: { n: "Giunta militare", dem: 0, fam: "aut", ideo: "mil", stab: -4 },
+    O: { n: "Repubblica oligarchica", dem: 0.5, fam: "dem", ideo: "con", stab: 0 },
+    V: { n: "Monarchia feudale", dem: 0, fam: "mon", ideo: "mon", stab: -10 },
+    K: { n: "Impero multinazionale", dem: 0, fam: "mon", ideo: "mon", stab: -4 },
+    T: { n: "Teocrazia cristiana", dem: 0, fam: "teo", ideo: "teo", stab: 8 },
+    L: { n: "Califfato", dem: 0, fam: "isl", ideo: "isl", stab: 0 },
+    B: { n: "Confederazione tribale", dem: 0, fam: "tri", ideo: null, stab: -12 },
+    N: { n: "Regime fascista", dem: 0, fam: "aut", ideo: "naz", stab: 0 },
+    Y: { n: "Direttorio rivoluzionario", dem: 0, fam: "aut", ideo: null, stab: -10, temp: 1 },
+    P: { n: "Protettorato", dem: 0, fam: "pro", ideo: null, stab: 0 },
+    H: { n: "Tecnocrazia", dem: 0.5, fam: "dem", ideo: "tec", stab: 8 },
+    Z: { n: "Governo delle IA", dem: 0, fam: "fut", ideo: "tec", stab: 12, noCoup: 1 },
+    S: { n: "Corporatocrazia", dem: 0, fam: "fut", ideo: "lib", stab: 0 },
+    W: { n: "Democrazia diretta digitale", dem: 1, fam: "dem", ideo: null, stab: 0 },
+    U: { n: "Federazione mondiale", dem: 1, fam: "dem", ideo: null, stab: 8 },
+  };
+  // famiglie che vanno d'accordo (oltre alla stessa famiglia)
+  const FRIENDS = { dem: ["mon", "fut"], mon: ["dem", "teo"], fut: ["dem"], teo: ["mon"], aut: [], com: [], isl: [], tri: [], pro: [] };
+  const govInfo = (g) => GOVS[g] || GOVS.R;
+  const isDem = (g) => govInfo(g).dem >= 0.5; // per elezioni e logiche "democratiche" basta un voto ristretto
+  const affine = (a, b) => { const x = govInfo(a).fam, y = govInfo(b).fam; return x === y || (FRIENDS[x] || []).includes(y); };
   const g = (s) => { const o = {}; for (const part of s.trim().split(/\s+/)) { const [k, ids] = part.split(":"); for (const id of ids.split(",")) o[id] = k; } return o; };
 
   const GOV = g(`
@@ -127,6 +163,20 @@
     C: ["Repubblica popolare", "Repubblica socialista", "Unione delle repubbliche socialiste", "Repubblica dei lavoratori"],
     I: ["Repubblica islamica", "Repubblica islamica federale"],
     E: ["Emirato islamico", "Emirato"],
+    O: ["Serenissima Repubblica", "Repubblica patrizia", "Signoria"],
+    V: ["Regno feudale", "Granducato", "Principato"],
+    K: ["Impero", "Impero dei popoli", "Duplice Monarchia"],
+    T: ["Stato della Chiesa", "Teocrazia", "Santa Repubblica"],
+    L: ["Califfato", "Califfato islamico"],
+    B: ["Confederazione tribale", "Lega dei clan", "Consiglio delle tribù"],
+    N: ["Stato fascista", "Stato corporativo", "Regime nazionale"],
+    Y: ["Direttorio", "Comitato di salute pubblica", "Consolato"],
+    P: ["Protettorato", "Territorio sotto tutela", "Amministrazione fiduciaria"],
+    H: ["Tecnocrazia", "Repubblica tecnocratica", "Consiglio degli esperti"],
+    Z: ["Stato algoritmico", "Governo delle IA", "Amministrazione automatica"],
+    S: ["Compagnia", "Corporazione sovrana", "Stato-azienda"],
+    W: ["Democrazia digitale", "Repubblica in rete", "Assemblea digitale"],
+    U: ["Federazione mondiale"],
   };
   const PACTS = {
     M: ["Regno Unito", "Unione delle Corone", "Regno federale"],
@@ -138,6 +188,20 @@
     C: ["Unione delle repubbliche socialiste", "Federazione popolare", "Repubblica socialista federale"],
     I: ["Unione islamica", "Federazione di repubbliche islamiche", "Repubblica islamica federale"],
     E: ["Federazione di emirati", "Unione degli emirati", "Emirati Uniti"],
+    O: ["Lega delle repubbliche", "Signorie Unite"],
+    V: ["Regni Uniti", "Corona feudale"],
+    K: ["Impero Unito", "Monarchia dei popoli"],
+    T: ["Lega cristiana", "Stati della Chiesa Uniti"],
+    L: ["Califfato Unito", "Califfato"],
+    B: ["Confederazione delle tribù", "Lega dei clan"],
+    N: ["Asse", "Patto nazionale"],
+    Y: ["Direttorio Unito", "Comitato rivoluzionario congiunto"],
+    P: ["Protettorati Uniti", "Amministrazione congiunta"],
+    H: ["Unione tecnocratica", "Consiglio tecnico congiunto"],
+    Z: ["Rete di governo", "Unione algoritmica"],
+    S: ["Consorzio", "Compagnie Unite"],
+    W: ["Rete democratica", "Assemblea digitale unita"],
+    U: ["Federazione mondiale"],
   };
   const BREAKAWAY = {
     R: ["Repubblica libera", "Consiglio costituente", "Repubblica provvisoria", "Governo di transizione"],
@@ -154,6 +218,10 @@
     C: ["Repubblica socialista mondiale", "Unione mondiale delle repubbliche popolari"],
     I: ["Unione mondiale delle repubbliche islamiche", "Repubblica islamica intercontinentale"],
     E: ["Unione degli emirati della Terra", "Emirato intercontinentale"],
+    O: ["Signoria della Terra"], V: ["Regno feudale della Terra"], K: ["Impero dei popoli della Terra"], T: ["Teocrazia universale"],
+    L: ["Califfato universale"], B: ["Confederazione dei popoli della Terra"], N: ["Stato universale"], Y: ["Direttorio mondiale"],
+    P: ["Amministrazione mondiale"], H: ["Tecnocrazia mondiale"], Z: ["Governo planetario delle IA"], S: ["Compagnia della Terra"],
+    W: ["Assemblea digitale della Terra"], U: ["Federazione mondiale"],
   };
   const AREAS = [
     { label: "del Corno d'Africa", ids: "ETH ERI DJI SOM SOL", min: 3 },
@@ -234,5 +302,5 @@
     return { area, culture, continent, terrain: primary, climate, shore };
   }
 
-  window.GD_POLITICA = { GOV, CULT, UNIONS, BLOCS, SUB, CONT, AREAS, title, flagProfile };
+  window.GD_POLITICA = { GOV, GOVS, FRIENDS, govInfo, isDem, affine, CULT, UNIONS, BLOCS, SUB, CONT, AREAS, title, flagProfile };
 })();

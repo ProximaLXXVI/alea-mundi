@@ -235,7 +235,7 @@
     religion(id) {
       const n = this.nation(id) || {}, gov = this.gov(id);
       if (gov === "I" || gov === "E") return "islam";
-      if ("RFM".includes(gov) && (n.fed || n.kind === "merge" || n.gov === "F")) return "plural";
+      if (this.isDemGov(gov) && (n.fed || n.kind === "merge" || n.gov === "F")) return "plural";
       if (gov === "C" && n.gov === "C") return "secular";
       if (gov === "M" && !n.gov && !n.fed && n.kind !== "merge") {
         // Grundloven §4 e Costituzione del Bhutan art. 3, finché resta l'ordinamento fondatore.
@@ -610,7 +610,7 @@
           st.unrest[win] = st.round + this.ts(12);
           const winName = this.name(win);
           let txt = any([`Territori occupati in rivolta contro ${this.sog(winName)}`, `Occupazione insostenibile: insurrezioni contro ${this.sog(winName)}`, `Disordini nei territori annessi ${this.prep("da", winName)}`]);
-          if ((E.coup || E.politics) && window.GD_POLITICA && !"GDCIE".includes(this.gov(win)) && Math.random() < 0.4) {
+          if ((E.coup || E.politics) && window.GD_POLITICA && !"GDCIEZNYL".includes(this.gov(win)) && Math.random() < 0.4) {
             const r0 = this.regimeChange(win, Math.random() < 0.55 ? "G" : "D", Math.random() < 0.5 ? "Sovraestensione e golpe militare" : "Sovraestensione e pieni poteri al governo");
             if (r0) txt = r0.text;
           }
@@ -808,9 +808,11 @@
     drive(o, n) {
       const L = window.GD_LORE;
       if (!L) return 1;
-      const i = this.ideo(o), gv = this.gov(o), p = this.pol(o), dem = "RFM".includes(gv);
-      const A = { naz: 3, mil: 2.6, com: 2.2, isl: 2.2, mon: 1.5, con: 1.1, soc: 0.7, lib: 0.6 }[i] || 1;
+      const i = this.ideo(o), gv = this.gov(o), p = this.pol(o), dem = this.isDemGov(gv);
+      const A = { naz: 3, mil: 2.6, com: 2.2, isl: 2.2, mon: 1.5, teo: 1.2, con: 1.1, soc: 0.7, tec: 0.7, lib: 0.6 }[i] || 1;
       let w = A * Math.pow(n, 0.25) * (1 + 0.8 * Math.min(this.wars(o).length, 3));
+      // carattere della forma di governo: fascisti e imperi aggressivi, IA e federazione mondiale prudenti, il protettorato non attacca da solo
+      w *= { N: 1.5, K: 1.3, L: 1.3, B: 0.8, S: 0.9, H: 0.7, Z: 0.6, W: 0.7, U: 0.3, P: 0.02 }[gv] || 1;
       if (this.state.unrest && this.state.unrest[o] >= this.state.round) w *= 0.4;
       if (dem && p.stab < 35) w *= 0.7;
       if (!dem && p.stab < 35) w *= 1.4;
@@ -826,7 +828,7 @@
       const L = window.GD_LORE, N = this.name(q);
       if (!L) return "";
       const any = (l) => l[rnd(l.length)];
-      const io0 = this.ideo(o), iq = this.ideo(q), demO = "RFM".includes(this.gov(o)), demQ = "RFM".includes(this.gov(q));
+      const io0 = this.ideo(o), iq = this.ideo(q), demO = this.isDemGov(this.gov(o)), demQ = this.isDemGov(this.gov(q));
       const X = (i) => L.IDEO[i] || { n: i, s: i, a: "i" }, p = this.pol(o);
       const cb = this.ecoCasus && this.ecoCasus(o, q); // rappresaglia per dirottamenti, blocchi, embarghi
       if (cb) return cb;
@@ -860,7 +862,7 @@
     prey(o, d, popO, popD) {
       const L = window.GD_LORE;
       if (!L) return 1;
-      const io0 = this.ideo(o), id0 = this.ideo(d), demO = "RFM".includes(this.gov(o)), demD = "RFM".includes(this.gov(d));
+      const io0 = this.ideo(o), id0 = this.ideo(d), demO = this.isDemGov(this.gov(o)), demD = this.isDemGov(this.gov(d));
       let w = 1;
       if (demO && demD) w *= 0.15; // le democrazie non si fanno quasi mai la guerra
       else if (demO && !demD) w *= 1.6; // ma combattono le dittature
@@ -868,12 +870,23 @@
       else if (!demO) w *= 1.4; // regimi contro chi la pensa diversamente
       if (io0 === "com" && ["mon", "con", "naz"].includes(id0)) w *= 1.3;
       if (io0 === "naz" && ["com", "lib", "soc"].includes(id0)) w *= 1.3;
+      const P = window.GD_POLITICA, gO = this.gov(o), gD = this.gov(d);
+      if (P && P.affine && !(demO && demD) && P.affine(gO, gD)) w *= 0.6; // governi della stessa famiglia: più spesso amici
+      const nd = this.nation(d), no = this.nation(o);
+      if ((gD === "P" && nd && nd.prot === o) || (gO === "P" && no && no.prot === d)) w *= 0.05; // protettore e protetto non si combattono
       const r = Math.max(1, popO) / Math.max(1, popD); // le prede deboli attirano (meno per le democrazie)
       w *= Math.max(0.35, Math.min(2.5, Math.pow(r, demO ? 0.15 : 0.35)));
       return w;
     },
     founder(o) { if (META[o]) return o; const n = this.nation(o); return (n && n.home) || this.home(o); },
     gov(o) { const n = this.nation(o); if (n && n.gov) return n.gov; const P = window.GD_POLITICA; return (P && P.GOV[this.founder(o)]) || "R"; },
+    // governo con elezioni (anche ristrette): scheda in js/politica.js (GOVS)
+    isDemGov(g) { const P = window.GD_POLITICA; return P && P.isDem ? P.isDem(g) : "RFM".includes(g); },
+    govInfo(g) { const P = window.GD_POLITICA; return (P && P.govInfo) ? P.govInfo(g) : { dem: "RFM".includes(g) ? 1 : 0, ideo: null, stab: 0 }; },
+    // paese di cultura cristiana (per la teocrazia): non musulmano e fuori dalle aree asiatiche non cristiane
+    christian(o) { const P = window.GD_POLITICA, c = P && P.CULT[this.founder(o)]; return !this.muslim(o) && !!c && !["sin", "mon", "jp", "sea", "sa", "isr"].includes(c); },
+    // paese ricco: molto commercio se l'economia è accesa, altrimenti grande popolazione
+    rich(o) { return this.tradeOf && this.ecoOn && this.ecoOn() ? this.tradeOf(o) >= 25 : this.totals(o).pop >= 60e6; },
     // nome e bandiera "di base" (senza titoli): il paese reale, o la nazione nata da un evento
     baseOf(o) {
       const n = this.nation(o);
@@ -1018,15 +1031,26 @@
       if (!P) return null;
       const st = this.state, key = this.founder(o), cur = this.gov(o);
       if (this.nsEnd) this.nsEnd(o); // cade un regime nazionalsocialista: torna il nome di prima (js/potenze.js)
-      const mus = this.muslim(o);
+      const mus = this.muslim(o), chr = this.christian(o), rich = this.rich(o), cnt = this.totals(o).count;
+      // transizioni: da quale governo si passa a quale (pesi). Le forme nuove nascono solo dove sono plausibili.
       const T = {
-        R: { G: 55, D: 25, C: 10, I: mus ? 10 : 0 }, F: { G: 50, D: 30, C: 10, I: mus ? 10 : 0 }, M: { R: 40, G: 30, D: 15, I: mus ? 15 : 0 }, A: { R: 35, G: 30, D: 15, I: mus ? 20 : 0 },
-        D: { G: 40, R: 35, C: 10, I: mus ? 15 : 0 }, G: { R: 45, D: 35, G: 20 }, C: { R: 50, D: 40, G: 10 }, I: { R: 35, G: 30, D: 35 }, E: { R: 30, G: 35, D: 35 },
+        R: { G: 55, D: 25, C: 10, I: mus ? 10 : 0, N: 6, O: rich ? 5 : 0, H: rich ? 5 : 0, T: chr ? 3 : 0, Y: 3 },
+        F: { G: 50, D: 30, C: 10, I: mus ? 10 : 0, N: 6, O: rich ? 5 : 0, H: rich ? 5 : 0, B: 2 },
+        M: { R: 40, G: 30, D: 15, I: mus ? 15 : 0, T: chr ? 4 : 0, K: cnt >= 12 ? 10 : 0 },
+        A: { R: 35, G: 30, D: 15, I: mus ? 20 : 0, V: cnt >= 4 ? 15 : 0, K: cnt >= 12 ? 10 : 0, L: mus ? 5 : 0 },
+        D: { G: 40, R: 35, C: 10, I: mus ? 15 : 0, N: 15, Y: 5, H: rich ? 5 : 0, B: 3 },
+        G: { R: 45, D: 35, G: 20, Y: 10, B: 4 },
+        C: { R: 50, D: 40, G: 10, Y: 10, H: rich ? 5 : 0 },
+        I: { R: 35, G: 30, D: 35, L: 10 }, E: { R: 30, G: 35, D: 35, L: 15 },
+        O: { R: 40, D: 30, G: 20, S: rich ? 10 : 0 }, V: { A: 40, R: 20, B: 20, D: 20 }, K: { A: 30, R: 30, V: 25, D: 15 },
+        T: { R: 40, D: 30, G: 30 }, L: { I: 40, E: 30, G: 30 }, B: { D: 40, G: 30, R: 30 }, N: { R: 50, G: 30, D: 20 },
+        Y: { R: 50, D: 30, C: 20 }, P: { R: 60, D: 40 }, H: { R: 40, Z: 20, S: 20, W: 20 }, Z: { H: 50, R: 50 },
+        S: { R: 40, H: 30, D: 30 }, W: { R: 60, H: 20, D: 20 }, U: { F: 70, R: 30 },
       }[cur] || { G: 60, D: 40 };
       const opts = Object.entries(T).filter(([, w]) => w > 0);
       let x = Math.random() * opts.reduce((s, [, w]) => s + w, 0), ng = opts[0][0];
       for (const [k, w] of opts) { x -= w; if (x <= 0) { ng = k; break; } }
-      if (forced) ng = forced;
+      if (typeof forced === "string") ng = forced; // "true" (golpe degli spettatori) = governo scelto dalla tabella
       if (ng === "I" && key === "AFG") ng = "E";
       const old = this.name(o);
       const X = this.origName(key);
@@ -1042,16 +1066,25 @@
       delete st.nations[o].rule; delete st.nations[o].flagMembers; st.nations[o].tier = 0;
       if (LR) {
         const p = this.pol(o);
-        p.ideo = { C: "com", I: "isl", E: "isl", G: "mil", A: "mon", D: p.ideo === "con" ? "con" : "naz", M: "con" }[ng] || pickObj({ lib: 40, soc: 35, con: 25 });
-        p.since = st.round; p.stab = 45 + rnd(15); p.won = p.lost = 0;
-        p.next = "RFM".includes(ng) ? st.round + this.ts(4 + rnd(8)) : 0;
+        p.ideo = this.govInfo(ng).ideo || { D: p.ideo === "con" ? "con" : "naz", M: "con" }[ng] || pickObj({ lib: 40, soc: 35, con: 25 });
+        p.since = st.round; p.stab = 45 + rnd(15) + (this.govInfo(ng).stab || 0); p.won = p.lost = 0;
+        if (ng === "P") { const pr = this.wars(o).sort((a, b) => this.totals(b).pop - this.totals(a).pop)[0]; if (pr) st.nations[o].prot = pr; }
+        else delete st.nations[o].prot;
+        p.next = this.isDemGov(ng) ? st.round + this.ts(4 + rnd(8)) : 0;
       }
       this.updateTitle(o, true);
       const now = this.name(o);
       // nome nuovo deciso qui (non da updateTitle): in cronaca anche se il colpo di stato è "minore" (record() toglie il doppione)
       if (now !== old && !(st.chron || []).some((c) => c.k === "nome" && c.o === o && c.n === now && c.r === st.round)) this.chron(o, `${old} diventa ${now}`, "nome", null, now);
       if (what0) return { gov: ng, text: now !== old ? `${what0} ${this.prep("in", old)}: nasce ${now}` : `${what0} ${this.prep("in", old)}` };
-      const what = { G: any(["Colpo di stato militare", "Golpe militare", "Pronunciamento militare"]), D: any(["Svolta autoritaria", "Pieni poteri al capo del governo", "Sospesa la costituzione"]), C: any(["Rivoluzione comunista", "Presa del potere comunista"]), R: cur === "M" || cur === "A" ? any(["Cade la monarchia", "Abdicazione del sovrano"]) : any(["Rivoluzione democratica", "Transizione democratica"]), I: any(["Rivoluzione islamica", "Presa del potere islamista"]), E: any(["Rivoluzione islamica", "Presa del potere islamista"]) }[ng];
+      const what = { G: any(["Colpo di stato militare", "Golpe militare", "Pronunciamento militare"]), D: any(["Svolta autoritaria", "Pieni poteri al capo del governo", "Sospesa la costituzione"]), C: any(["Rivoluzione comunista", "Presa del potere comunista"]), R: cur === "M" || cur === "A" ? any(["Cade la monarchia", "Abdicazione del sovrano"]) : any(["Rivoluzione democratica", "Transizione democratica"]), I: any(["Rivoluzione islamica", "Presa del potere islamista"]), E: any(["Rivoluzione islamica", "Presa del potere islamista"]),
+        O: any(["Le grandi famiglie prendono il potere", "Il voto ristretto ai notabili"]), V: any(["Il regno si spezza tra i grandi feudatari", "I baroni impongono i loro poteri al sovrano"]),
+        K: any(["Il sovrano proclama l'impero dei popoli", "Nasce un impero multinazionale"]), T: any(["Il clero prende il potere", "Proclamata la teocrazia"]),
+        L: any(["Proclamato il califfato", "Restaurato il califfato"]), B: any(["Lo stato crolla, governano i clan", "Il potere passa ai consigli tribali"]),
+        N: any(["Marcia sulla capitale: i fascisti al potere", "Instaurato il regime fascista"]), Y: any(["La rivoluzione affida il potere a un direttorio", "Insediato il comitato rivoluzionario"]),
+        P: any(["Il paese si arrende e accetta la tutela straniera", "Instaurato il protettorato"]), H: any(["Il governo passa agli esperti", "Nasce la tecnocrazia"]),
+        Z: any(["Il governo affida il potere alle IA", "Le decisioni passano agli algoritmi"]), S: any(["Le grandi compagnie comprano lo Stato", "Il consiglio d'amministrazione prende il potere"]),
+        W: any(["Referendum digitale: decide il popolo in rete", "Nasce la democrazia diretta digitale"]), U: any(["Nasce la Federazione mondiale", "Il mondo si unisce in una federazione"]) }[ng] || "Cambio di regime";
       return { gov: ng, text: now !== old ? `${what} ${this.prep("in", old)}: nasce ${now}` : `${what} ${this.prep("in", old)}` };
     },
     // durate della lore (in round): più corte quando chi vince prende tutto l impero (partite di ~90 round)
@@ -1115,15 +1148,15 @@
       st.pol = st.pol || {};
       let p = st.pol[o];
       if (!p) {
-        const gv = this.gov(o), r = st.round, dem = "RFM".includes(gv);
-        const ideo = { C: "com", I: "isl", E: "isl", G: "mil", A: "mon", D: "naz" }[gv] || pickObj({ lib: 30, con: 30, soc: 28, naz: 12 });
-        p = st.pol[o] = { ideo, since: r, next: dem ? r + this.ts(3 + rnd(24)) : 0, stab: dem ? 62 + rnd(12) : 50 + rnd(15), won: 0, lost: 0 };
+        const gv = this.gov(o), r = st.round, dem = this.isDemGov(gv);
+        const ideo = this.govInfo(gv).ideo || { D: "naz" }[gv] || pickObj({ lib: 30, con: 30, soc: 28, naz: 12 });
+        p = st.pol[o] = { ideo, since: r, next: dem ? r + this.ts(3 + rnd(24)) : 0, stab: (dem ? 62 + rnd(12) : 50 + rnd(15)) + (this.govInfo(gv).stab || 0), won: 0, lost: 0 };
       }
       return p;
     },
     // ideologia di chi governa (per le forme non democratiche è fissata dal regime)
     ideo(o) {
-      const gv = this.gov(o), fx = { C: "com", I: "isl", E: "isl", G: "mil", A: "mon" }[gv];
+      const gv = this.gov(o), fx = !this.isDemGov(gv) && this.govInfo(gv).ideo; // nei regimi l'ideologia la fissa il governo
       if (fx) return fx;
       const p = this.pol(o);
       return gv === "D" && !["naz", "con", "mil", "mon"].includes(p.ideo) ? "naz" : p.ideo;
@@ -1155,10 +1188,10 @@
       for (const o of Object.keys(st.pol)) if (!agg[o]) delete st.pol[o];
       let changes = 0;
       for (const o of Object.keys(agg)) {
-        const p = this.pol(o), gv = this.gov(o), dem = "RFM".includes(gv), n = agg[o].length;
+        const p = this.pol(o), gv = this.gov(o), dem = this.isDemGov(gv), n = agg[o].length;
         const wars = this.wars(o).length, bad = this.activeMods(o).some((x) => x.m < 1);
         // stabilità: imperi grandi, guerre e sventure la fanno scendere
-        let target = (dem ? 66 : 58) - Math.min(14, 2 * Math.sqrt(n - 1)) - 4 * Math.min(wars, 3) - (bad ? 12 : 0);
+        let target = (dem ? 66 : 58) + (this.govInfo(gv).stab || 0) - Math.min(14, 2 * Math.sqrt(n - 1)) - 4 * Math.min(wars, 3) - (bad ? 12 : 0);
         if (this.storia()) target += 2 * Math.min(p.won, 4) - 5 * Math.min(p.lost, 6) - (this.activeMods(o).some((x) => x.m > 1) ? -6 : 0); // vittorie e benessere tengono su il governo, le sconfitte lo affondano
         if (this.storia()) {
           p.won *= 0.9; p.lost *= 0.9; // conta la guerra recente, non quella di 50 round fa
@@ -1168,10 +1201,25 @@
         p.stab = Math.max(0, Math.min(100, p.stab + (target - p.stab) * 0.06 + (Math.random() - 0.5) * 4));
         if (used.has(o) || changes >= 4) continue;
         let e = null;
+        // forme nuove che nascono da situazioni precise (prima delle regole generali)
+        const own = Object.keys(st.owner || {}), mine = own.filter((id) => st.owner[id] === o).length;
+        const big = wars ? this.wars(o).map((q) => this.totals(q).pop).sort((a, b) => b - a)[0] || 0 : 0;
+        if (dem && gv !== "U" && own.length && mine >= own.length / 2 && Math.random() < 0.2) e = this.regimeEvent(o, "U", null);
+        else if (E.coup && gv !== "P" && n <= 2 && wars && big >= 5 * this.totals(o).pop && p.stab < 30 + T && p.lost >= 2 && Math.random() < 0.04 * f) e = this.regimeEvent(o, "P", null);
+        else if (gv === "P" && (!this.nation(o) || !this.nation(o).prot || !this.ownedBy(this.nation(o).prot).length) && Math.random() < 0.3) e = this.regimeEvent(o, "R", "Il protettore è caduto: il paese torna libero");
+        else if (gv === "Y" && r - p.since >= this.ts(8) && Math.random() < 0.15) e = this.regimeEvent(o, null, "Il direttorio lascia il potere");
+        else if (E.coup && (gv === "A" || gv === "M") && n >= 12 && Math.random() < 0.01 * f) e = this.regimeEvent(o, "K", null);
+        else if (E.coup && (gv === "I" || gv === "E") && n >= 4 && Math.random() < 0.01 * f) e = this.regimeEvent(o, "L", null);
+        else if (E.coup && gv === "H" && r - p.since >= this.ts(20) && p.stab >= 60 && Math.random() < 0.006 * f) e = this.regimeEvent(o, "Z", null);
+        if (e) { e.o = o; e.ids = agg[o]; used.add(o); ev.push(e); changes++; continue; }
+        if (this.govInfo(gv).noCoup && !dem) continue; // le IA non subiscono colpi di stato
         if (dem) {
           if (p.next && r >= p.next) { const x = this.election(o); if (x.changed) e = { type: "election", text: x.text, minor: !x.big || !this.isSig(o) }; }
           else if (p.stab < 25 + T && r - (p.lastE || 0) >= this.ts(10) && Math.random() < 0.08 * f) { const nm = this.name(o), x = this.election(o, true); e = { type: "govcrisis", text: x.changed ? x.text : `Elezioni anticipate ${this.prep("in", nm)}: confermati ${L.IDEO[x.ideo].a} ${L.IDEO[x.ideo].n}` }; }
-          else if (E.coup && p.ideo === "naz" && r - p.since >= this.ts(8) && Math.random() < 0.012 * f * (p.stab < 40 + T ? 3 : 1) * (wars ? 1.5 : 1)) e = this.regimeEvent(o, "D", "Svolta autoritaria: i Nazionalisti sospendono le elezioni");
+          else if (E.coup && p.ideo === "naz" && r - p.since >= this.ts(8) && Math.random() < 0.012 * f * (p.stab < 40 + T ? 3 : 1) * (wars ? 1.5 : 1)) e = Math.random() < 0.4 ? this.regimeEvent(o, "N", null) : this.regimeEvent(o, "D", "Svolta autoritaria: i Nazionalisti sospendono le elezioni");
+          else if (E.coup && this.rich(o) && p.stab < 35 + T && r - p.since >= this.ts(10) && Math.random() < 0.01 * f) e = this.regimeEvent(o, any(["H", "O", "S"]), null);
+          else if (E.coup && gv !== "W" && this.rich(o) && p.stab >= 65 && r - p.since >= this.ts(20) && Math.random() < 0.003 * f) e = this.regimeEvent(o, "W", null);
+          else if (E.coup && this.christian(o) && p.ideo === "con" && p.stab < 40 + T && Math.random() < 0.004 * f) e = this.regimeEvent(o, "T", null);
           else if (E.coup && p.ideo === "com" && r - p.since >= this.ts(6) && Math.random() < 0.015 * f) e = this.regimeEvent(o, "C", "Il Partito Comunista prende tutto il potere");
           else if (E.coup && p.ideo === "isl" && r - p.since >= this.ts(6) && Math.random() < 0.015 * f) e = this.regimeEvent(o, this.founder(o) === "AFG" ? "E" : "I", "Rivoluzione islamica");
           else if (E.coup && p.stab < 15 + T && r - p.since >= this.ts(15) && Math.random() < 0.03 * f) e = this.regimeEvent(o, "G", "Colpo di stato militare");
@@ -1424,12 +1472,12 @@
         n = P.title(gv, "breakaway", this.identityPlace(big), big + "|" + ri);
         flag = null;
       }
-      else { const g0 = P && P.GOV[big]; gv = g0 && "RFM".includes(g0) ? g0 : "R"; }
+      else { const g0 = P && P.GOV[big]; gv = g0 && this.isDemGov(g0) ? g0 : "R"; }
       n = this.uniqueTitle(n, big, new Set(this.owners().map((o) => this.name(o))), kind + "|" + ri, gv);
       const nid = this.newNation(kind, n, flag, big);
       st.nations[nid].gov = gv;
       st.pol = st.pol || {};
-      st.pol[nid] = { ideo: ri, since: r, next: "RFM".includes(gv) ? r + this.ts(6 + rnd(10)) : 0, stab: 50, won: 0, lost: 0 };
+      st.pol[nid] = { ideo: ri, since: r, next: this.isDemGov(gv) ? r + this.ts(6 + rnd(10)) : 0, stab: 50, won: 0, lost: 0 };
       return nid;
     },
     civilWar(o, agg) {
