@@ -1220,7 +1220,7 @@
     const puntata = r.ultimaPuntata;
     if (puntata && puntata.mercato !== LP.ultimaPuntataVista && r.ora - puntata.at < 1800000) {
       LP.ultimaPuntataVista = puntata.mercato;
-      U?.toast(testoIncasso(puntata));
+      if (!puntaPop || puntaPop.classList.contains("hidden")) U?.toast(testoIncasso(puntata)); // a pop-up aperto c'è la scheda dell'esito
       U?.load();
     }
     const rimborsi = (r.mieiAiuti || []).filter((x) => x.stato === "rimborsato" && r.ora - x.k * r.slot < 180000 &&
@@ -1308,6 +1308,7 @@
       const chi = cap(s.sfondamento.contro ? nD : nA), terra = nomeT(s.sfondamento.t);
       return [L(`${chi} conquista ${terra}`, `${chi} captures ${terra}`), s.sfondamento.contro ? L("Vittoria del difensore", "Defender wins") : L("Vittoria dell’attaccante", "Attacker wins")];
     }
+    if (x.sorpresa) return [L(`Colpo di fortuna: ${cap(x.vince === "a" ? nA : nD)} resiste`, `Stroke of luck: ${cap(x.vince === "a" ? nA : nD)} holds`), L("Il più debole vince, il confine regge", "The underdog wins, the border holds")];
     if (x.vince === "d") return [L(`${cap(nD)} respinge l'attacco`, `${cap(nD)} repels the attack`), L("Il confine regge", "The border holds")];
     if (x.vince === "a") return [L(`Vittoria ${G.pa("di", nA)}`, `${cap(nA)} wins`), L("Il confine regge", "The border holds")];
     return [L("Parità", "Draw"), L("Nessuno avanza", "No one advances")];
@@ -1474,103 +1475,174 @@
     }
   }
 
-  let pannelloMercato, mercatoInInvio = false;
+  // Andrea 26/11: la puntata è un bottone in basso a sinistra (dall'altra parte di Agisci) che apre un pop-up da
+  // "copertina": le due bandiere una contro l'altra, probabilità, importo (tasti rapidi o a mano fino al massimo),
+  // un bottone per lato con la quota, la conferma dentro il pop-up e l'esito dello scontro precedente in una scheda.
+  let puntaBtn, puntaPop, puntaPosta = null, mercatoInInvio = false;
   const mostraQuota = (v) => dec(Number(v).toFixed(2)) + "×";
   const percentualeLive = (v) => dec((v * 100).toFixed(1)) + "%";
+  const mmss = (s) => Math.floor(s / 60) + ":" + pad2(s % 60);
   function testoIncasso(p) {
     if (p.stato === "vinta") return L(`Puntata vinta · +${p.incasso} monete`, `Bet won · +${p.incasso} coins`);
     if (p.stato === "rimborsata") return L(`Puntata rimborsata · +${p.incasso} monete`, `Bet refunded · +${p.incasso} coins`);
-    return L("Puntata persa", "Bet lost");
+    return L(`Puntata persa · −${p.posta} monete`, `Bet lost · −${p.posta} coins`);
+  }
+  // scheda dell'esito precedente: chi ha battuto chi, su chi avevi puntato, quanto hai vinto o perso
+  function schedaEsito(p) {
+    const f = p.fronte || {}, mio = cap((p.lato === "a" ? f.na : f.nd) || ""), altro = cap((p.lato === "a" ? f.nd : f.na) || "");
+    const cls = p.stato === "vinta" ? "vinta" : p.stato === "rimborsata" ? "pari" : "persa";
+    const box = el("div", "pesito " + cls), ic = el("span", "pic", p.stato === "vinta" ? "✓" : p.stato === "rimborsata" ? "=" : "✕");
+    ic.setAttribute("aria-hidden", "true");
+    const txt = el("div", "ptxt"), riga = el("div", "pr");
+    txt.append(el("div", "pk", L("Scontro precedente", "Previous battle")));
+    if (p.stato === "vinta") riga.append(B(mio), L(" vince", " wins"));
+    else if (p.stato === "rimborsata") riga.append(L("Pareggio: posta restituita", "Draw: stake returned"));
+    else { if (p.quota <= 1.5) riga.append(L("Sorpresa: ", "Upset: ")); riga.append(B(altro), L(" batte ", " beats "), B(mio)); }
+    txt.append(riga, el("div", "ps", L(`Avevi puntato ${p.posta} su ${mio} a ${mostraQuota(p.quota)}`, `You bet ${p.posta} on ${mio} at ${mostraQuota(p.quota)}`)));
+    const v = el("b", "pv", p.stato === "vinta" ? `+${p.incasso - p.posta}` : p.stato === "rimborsata" ? "±0" : `−${p.posta}`);
+    box.append(ic, txt, v);
+    return box;
+  }
+  function chiudiPunta() { if (puntaPop) puntaPop.classList.add("hidden"); puntaBtn?.setAttribute("aria-expanded", "false"); }
+  function apriPunta() {
+    if (!puntaPop) return;
+    puntaPop.classList.remove("hidden"); puntaBtn?.setAttribute("aria-expanded", "true");
+    if (puntaPop.querySelector(".pbox")) puntaPop.querySelector(".pbox").dataset.firma = "";
+    renderMercatoLive();
+    puntaPop.querySelector(".pchiudi")?.focus();
   }
   function renderMercatoLive() {
     const r = LP.dati, m = r?.mercato;
     const visibile = !!(r?.quindici && r.turno === ep?.id && m && !libera && !assenza && !document.hidden && guardando());
-    if (!pannelloMercato && !visibile) return;
-    if (!pannelloMercato) {
-      pannelloMercato = el("details", "prossima-battaglia mercato-live");
-      pannelloMercato.append(el("summary"), el("div", "prossima-scelte"));
-      document.body.append(pannelloMercato);
+    if (!puntaBtn && !visibile) return;
+    if (!puntaBtn) {
+      puntaBtn = el("button", "punta-btn"); puntaBtn.type = "button"; puntaBtn.setAttribute("aria-haspopup", "dialog"); puntaBtn.setAttribute("aria-expanded", "false");
+      puntaBtn.onclick = () => (puntaPop.classList.contains("hidden") ? apriPunta() : chiudiPunta());
+      puntaPop = el("div", "punta-pop hidden"); puntaPop.setAttribute("role", "dialog"); puntaPop.setAttribute("aria-modal", "true");
+      puntaPop.setAttribute("aria-label", L("Punta sul prossimo scontro", "Bet on the next battle"));
+      const pbox = el("div", "pbox");
+      puntaPop.append(pbox);
+      puntaPop.addEventListener("click", (e) => { if (e.target === puntaPop) chiudiPunta(); });
+      puntaPop.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); chiudiPunta(); puntaBtn.focus(); } });
+      document.body.append(puntaBtn, puntaPop);
     }
-    pannelloMercato.hidden = !visibile;
-    if (!visibile) return;
+    puntaBtn.hidden = !visibile;
+    if (!visibile) { chiudiPunta(); return; }
     const resta = Math.max(0, Math.ceil((m.quadro.at - oraS()) / 1000)), aperto = m.aperto && resta > 0;
-    const [summary, contenuto] = pannelloMercato.children;
-    const titolo = aperto ? L("Punta sul prossimo scontro", "Bet on the next battle")
-      : L("Puntate chiuse", "Bets closed");
-    if (summary.textContent !== titolo) summary.textContent = titolo;
-    const firma = JSON.stringify([m.id, aperto, m.mia?.stato, r.ultimaPuntata?.mercato, mercatoInInvio]);
-    if (contenuto.dataset.firma === firma) return;
-    contenuto.dataset.firma = firma;
-    const f = m.quadro.fronte, monete = el("input");
-    monete.type = "number"; monete.min = m.min; monete.max = m.max; monete.step = 1; monete.value = m.mia?.posta || m.min;
-    monete.inputMode = "numeric"; monete.disabled = !aperto || !!m.mia || mercatoInInvio;
-    const scelta = el("div", "lampo-azioni");
-    for (const [lato, nome] of [["a", f.na], ["d", f.nd]]) {
-      const quota = m.stime.quote[lato];
-      const b = el("button", null, `${cap(nome)} · ${percentualeLive(m.stime.prob[lato])}${quota ? " · " + mostraQuota(quota) : ""}`);
-      b.type = "button";
-      b.disabled = monete.disabled || quota == null;
-      b.onclick = () => { if (monete.reportValidity()) inviaPuntata(m, lato, Number(monete.value)); };
-      scelta.append(b);
+    // bottone: tempo che resta, oppure la puntata fatta
+    const etichetta = m.mia ? L(`Puntata · ${m.mia.posta}`, `Bet · ${m.mia.posta}`) : aperto ? L(`Punta · ${mmss(resta)}`, `Bet · ${mmss(resta)}`) : L("Puntate chiuse", "Bets closed");
+    if (puntaBtn.dataset.t !== etichetta) {
+      puntaBtn.dataset.t = etichetta;
+      puntaBtn.replaceChildren(ICO("dado"), el("span", null, etichetta));
+      puntaBtn.classList.toggle("fatta", !!m.mia);
     }
-    const importo = el("label", "live-importo", L("Monete da puntare", "Coins to bet"));
-    importo.append(monete);
-    const calcolo = el("details", "live-calcolo");
-    calcolo.append(el("summary", null, L("Come si calcolano le quote", "How odds are calculated")),
-      el("p", null, L("Ciascun lato somma tre dadi e moltiplica il totale per la sua forza effettiva. Le percentuali contano tutte le combinazioni.",
-        "Each side adds three dice and multiplies the sum by its effective strength. The percentages count every dice combination.")));
-    for (const [lato, nome] of [["a", f.na], ["d", f.nd]]) {
-      const fattori = m.quadro.fattori?.[lato];
-      if (!fattori) continue;
-      const formula = [fmtN(fattori.base), ...(fattori.coalizione ? [fmtN(1.08)] : []),
-        ...(fattori.colpi ? [fmtN(fattori.colpi)] : [])].join(" × ");
-      const effettiva = fmtN(lato === "a" ? m.quadro.ma : m.quadro.md);
-      const cause = [fattori.coalizione && L("coalizione", "coalition"), fattori.colpi && L("danni subiti", "damage taken")].filter(Boolean);
-      calcolo.append(el("p", null, `${cap(nome)} · ${formula} = ${effettiva}${cause.length ? " (" + cause.join(", ") + ")" : ""}`));
-    }
-    calcolo.append(el("p", null, L("La quota lorda divide la probabilità di un esito decisivo per la probabilità di vittoria del lato scelto.",
-      "Gross odds divide the probability of a decisive result by the selected side’s probability of winning.")));
-    contenuto.replaceChildren(
-      el("p", null, L(`${cap(f.na)} contro ${cap(f.nd)}`, `${cap(f.na)} versus ${cap(f.nd)}`)),
-      el("small", null, L(`Forza effettiva ×${fmtN(m.quadro.ma)} contro ×${fmtN(m.quadro.md)}`, `Effective strength ×${fmtN(m.quadro.ma)} versus ×${fmtN(m.quadro.md)}`)),
-      el("p", null, L(`Pareggio ${percentualeLive(m.stime.prob.pari)} · restituisce la posta`, `Draw ${percentualeLive(m.stime.prob.pari)} · stake returned`)),
-      importo, scelta, calcolo);
-    if (f.pattoRotto) contenuto.append(el("p", "lampo-inciso", L("Il patto tra le due potenze è stato rotto.", "The pact between these powers has been broken.")));
+    if (puntaPop.classList.contains("hidden")) return;
+    const pbox = puntaPop.firstChild, tempo = pbox.querySelector(".ptempo");
+    if (tempo) tempo.textContent = aperto ? L(`chiude tra ${mmss(resta)}`, `closes in ${mmss(resta)}`) : L("chiuse", "closed");
+    const firma = JSON.stringify([m.id, aperto, m.mia?.stato, m.mia?.posta, r.ultimaPuntata?.mercato, mercatoInInvio, puntaPosta, m.stime.quote]);
+    if (pbox.dataset.firma === firma) return;
+    pbox.dataset.firma = firma;
+    const f = m.quadro.fronte, pa = m.stime.prob.a, pd = m.stime.prob.d;
+    if (puntaPosta == null || puntaPosta < m.min || puntaPosta > m.max) puntaPosta = Math.min(m.max, Math.max(m.min, 50));
+    // testa
+    const testa = el("div", "phead");
+    const x = el("button", "pchiudi", "×"); x.type = "button"; x.setAttribute("aria-label", L("Chiudi", "Close")); x.onclick = () => { chiudiPunta(); puntaBtn.focus(); };
+    testa.append(el("span", "pk", L("Prossimo scontro", "Next battle")), el("span", "ptempo", aperto ? L(`chiude tra ${mmss(resta)}`, `closes in ${mmss(resta)}`) : L("chiuse", "closed")), x);
+    // i due sfidanti
+    const lato = (k) => {
+      const d = el("div", "pfig " + k), fl = flagImg(k === "a" ? f.a : f.d, "pflag");
+      d.append(fl, el("div", "pnm", cap(k === "a" ? f.na : f.nd)), el("div", "pfz", L(`Forza ×${fmtN(k === "a" ? m.quadro.ma : m.quadro.md)}`, `Strength ×${fmtN(k === "a" ? m.quadro.ma : m.quadro.md)}`)));
+      return d;
+    };
+    const vs = el("div", "pvs"); vs.append(lato("a"), el("div", "pvsx", "VS"), lato("d"));
+    // barra delle probabilità
+    const barra = el("div", "pbar"), ba = el("i", "a"), bd = el("i", "d");
+    ba.style.width = (pa * 100).toFixed(1) + "%"; bd.style.width = (pd * 100).toFixed(1) + "%";
+    barra.append(ba, bd);
+    const leg = el("div", "pleg");
+    leg.append(el("span", "a", percentualeLive(pa)), el("span", null, L(`pareggio ${percentualeLive(m.stime.prob.pari)} · posta resa`, `draw ${percentualeLive(m.stime.prob.pari)} · stake back`)), el("span", "d", percentualeLive(pd)));
+    const kids = [testa, vs, barra, leg];
+    if (m.stime.sorpresa) kids.push(el("p", "pnota", L(`Il più debole vince sempre almeno il 12% delle volte: colpo di fortuna, poi resiste.`, `The underdog always wins at least 12% of the time: a stroke of luck, then it holds.`)));
+    if (f.pattoRotto) kids.push(el("p", "pnota", L("Il patto tra le due potenze è stato rotto.", "The pact between these powers has been broken.")));
     if (m.mia) {
-      const nome = m.mia.lato === "a" ? f.na : f.nd;
-      contenuto.append(el("p", "lampo-inciso", L(`Hai puntato ${m.mia.posta} su ${cap(nome)} a ${mostraQuota(m.mia.quota)}`,
-        `You bet ${m.mia.posta} on ${cap(nome)} at ${mostraQuota(m.mia.quota)}`)));
-    } else if (!aperto && resta > 0) {
-      contenuto.append(el("p", "lampo-inciso", L("Il fronte è cambiato. Le puntate vengono rimborsate.", "The front changed. Bets will be refunded.")));
+      // conferma dentro il pop-up (niente avviso che copre il titolo)
+      const nome = cap(m.mia.lato === "a" ? f.na : f.nd), ok = el("div", "pfatta");
+      ok.append(el("span", "pic", "✓"), el("div", null, L(`Hai puntato ${m.mia.posta} su ${nome} a ${mostraQuota(m.mia.quota)}`, `You bet ${m.mia.posta} on ${nome} at ${mostraQuota(m.mia.quota)}`)),
+        el("small", null, L(`Se vince ricevi ${Math.floor(m.mia.posta * m.mia.quota)} monete`, `If it wins you get ${Math.floor(m.mia.posta * m.mia.quota)} coins`)));
+      kids.push(ok);
+    } else if (aperto) {
+      // importo: tasti rapidi o a mano, da m.min a m.max
+      const imp = el("div", "pimp");
+      imp.append(el("div", "pk", L("Quanto punti", "Stake")));
+      const rapidi = el("div", "prapidi");
+      for (const v of [10, 50, 100, 250].filter((v) => v >= m.min && v <= m.max)) {
+        const b = el("button", v === puntaPosta ? "on" : null, String(v)); b.type = "button"; b.setAttribute("aria-pressed", String(v === puntaPosta));
+        b.onclick = () => { puntaPosta = v; renderMercatoLive(); };
+        rapidi.append(b);
+      }
+      const riga = el("label", "pmano"), inp = el("input");
+      inp.type = "number"; inp.min = m.min; inp.max = m.max; inp.step = 1; inp.inputMode = "numeric"; inp.value = puntaPosta;
+      inp.onchange = () => { const v = Math.round(Number(inp.value)); puntaPosta = Math.min(m.max, Math.max(m.min, Number.isFinite(v) ? v : m.min)); renderMercatoLive(); };
+      riga.append(el("span", null, L("Altro importo", "Other amount")), inp, el("small", null, L(`max ${m.max}`, `max ${m.max}`)));
+      imp.append(rapidi, riga);
+      const saldo = window.AM_UTENTE?.io?.punti;
+      if (saldo != null) imp.append(el("small", "psaldo", L(`Saldo: ${saldo} monete`, `Balance: ${saldo} coins`)));
+      kids.push(imp);
+      const scelte = el("div", "pscelte");
+      for (const k of ["a", "d"]) {
+        const q = m.stime.quote[k], b = el("button", "pscegli " + k); b.type = "button";
+        b.append(el("span", null, L(`Punta su ${cap(k === "a" ? f.na : f.nd)}`, `Bet on ${cap(k === "a" ? f.na : f.nd)}`)), el("b", null, q ? mostraQuota(q) : "—"));
+        b.disabled = q == null || mercatoInInvio;
+        b.onclick = () => inviaPuntata(m, k, puntaPosta);
+        scelte.append(b);
+      }
+      kids.push(scelte);
+      const qa = m.stime.quote.a, qd = m.stime.quote.d;
+      kids.push(el("p", "pvinci", L(`Con ${puntaPosta}: ${cap(f.na)} paga ${qa ? Math.floor(puntaPosta * qa) : "—"}, ${cap(f.nd)} paga ${qd ? Math.floor(puntaPosta * qd) : "—"}`,
+        `With ${puntaPosta}: ${cap(f.na)} pays ${qa ? Math.floor(puntaPosta * qa) : "—"}, ${cap(f.nd)} pays ${qd ? Math.floor(puntaPosta * qd) : "—"}`)));
+    } else {
+      kids.push(el("p", "pnota", resta > 0 ? L("Il fronte è cambiato. Le puntate vengono rimborsate.", "The front changed. Bets will be refunded.") : L("Puntate chiuse: lo scontro sta per iniziare.", "Bets closed: the battle is about to start.")));
     }
     if (m.quadro.sa || m.quadro.sd) {
       // sa/sd = monete di sostegno raccolte; bonus con la formula del server (20 × m / (m + 60))
       const pc = (x) => dec(String(x > 0 ? +(20 * x / (x + 60)).toFixed(1) : 0));
-      const a = pc(m.quadro.sa || 0), d = pc(m.quadro.sd || 0);
-      contenuto.append(el("p", "lampo-inciso", L(`Sostegni confermati · ${cap(f.na)} +${a}% · ${cap(f.nd)} +${d}%`,
-        `Confirmed support · ${cap(f.na)} +${a}% · ${cap(f.nd)} +${d}%`)));
+      kids.push(el("p", "pnota", L(`Sostegni confermati · ${cap(f.na)} +${pc(m.quadro.sa || 0)}% · ${cap(f.nd)} +${pc(m.quadro.sd || 0)}%`,
+        `Confirmed support · ${cap(f.na)} +${pc(m.quadro.sa || 0)}% · ${cap(f.nd)} +${pc(m.quadro.sd || 0)}%`)));
     }
-    if (r.ultimaPuntata) contenuto.append(el("p", "lampo-inciso", testoIncasso(r.ultimaPuntata)));
+    const piede = el("div", "ppiede");
+    if (r.ultimaPuntata) piede.append(schedaEsito(r.ultimaPuntata));
+    if (r.ultimaPuntata?.stato === "persa" && aperto && !m.mia) {
+      const qmax = Math.max(m.stime.quote.a || 0, m.stime.quote.d || 0);
+      if (qmax) piede.append(el("p", "privinci", L(`Rifatti subito: il prossimo scontro paga fino a ${mostraQuota(qmax)}`, `Win it back: the next battle pays up to ${mostraQuota(qmax)}`)));
+    }
+    const calcolo = el("details", "live-calcolo");
+    calcolo.append(el("summary", null, L("Come si calcolano le quote", "How odds are calculated")),
+      el("p", null, L("Ciascun lato somma tre dadi e moltiplica il totale per la sua forza effettiva. Le percentuali contano tutte le combinazioni. Il più debole ha sempre almeno il 12%: se vince per sorpresa resiste, senza conquistare.",
+        "Each side adds three dice and multiplies the sum by its effective strength. The percentages count every dice combination. The underdog always has at least 12%: if it wins by surprise it holds, without conquering.")));
+    for (const [k, nome] of [["a", f.na], ["d", f.nd]]) {
+      const fattori = m.quadro.fattori?.[k];
+      if (!fattori) continue;
+      const formula = [fmtN(fattori.base), ...(fattori.coalizione ? [fmtN(1.08)] : []), ...(fattori.colpi ? [fmtN(fattori.colpi)] : [])].join(" × ");
+      const cause = [fattori.coalizione && L("coalizione", "coalition"), fattori.colpi && L("danni subiti", "damage taken")].filter(Boolean);
+      calcolo.append(el("p", null, `${cap(nome)} · ${formula} = ${fmtN(k === "a" ? m.quadro.ma : m.quadro.md)}${cause.length ? " (" + cause.join(", ") + ")" : ""}`));
+    }
+    calcolo.append(el("p", null, L("La quota lorda divide la probabilità di un esito decisivo per la probabilità di vittoria del lato scelto.",
+      "Gross odds divide the probability of a decisive result by the selected side’s probability of winning.")));
+    piede.append(calcolo);
+    kids.push(piede);
+    pbox.replaceChildren(...kids);
   }
   async function inviaPuntata(m, lato, posta) {
-    const U = window.AM_UTENTE, f = m.quadro.fronte, quota = m.stime.quote[lato];
+    const U = window.AM_UTENTE;
     if (!U || mercatoInInvio || oraS() >= m.quadro.at || !Number.isInteger(posta) || posta < m.min || posta > m.max) return;
     if (!U.pronto()) { U.richiedi(() => inviaPuntata(m, lato, posta)); return; }
-    const nome = cap(lato === "a" ? f.na : f.nd), incasso = Math.floor(posta * Math.round(quota * 100) / 100);
-    const ok = await U.conferma(L(`Punta su ${nome}`, `Bet on ${nome}`),
-      L(`${posta} monete a quota ${mostraQuota(quota)}. Se vinci, ricevi ${incasso} monete inclusa la posta.`,
-        `${posta} coins at ${mostraQuota(quota)}. If you win, you receive ${incasso} coins including your stake.`),
-      L(`Punta ${posta} monete`, `Bet ${posta} coins`));
-    if (!ok || mercatoInInvio) return;
+    // niente seconda finestra di conferma: il bottone dice già lato e quota, la frase sotto quanto paga
     mercatoInInvio = true;
     renderMercatoLive();
     try {
       const j = await U.api("diretta/punta", { id: U.id, mercato: m.id, lato, posta });
-      if (j?.ok) {
-        m.mia = j;
-        U.toast(L("Puntata confermata.", "Bet confirmed."));
-        U.load();
-      } else U.toast(j?.errore === "chiuso" ? L("Puntate chiuse o fronte cambiato.", "Bets closed or the front changed.")
+      if (j?.ok) { m.mia = j; U.load(); }
+      else U.toast(j?.errore === "chiuso" ? L("Puntate chiuse o fronte cambiato.", "Bets closed or the front changed.")
         : L("Puntata non accettata. Controlla saldo e importo.", "Bet declined. Check your balance and stake."));
       await lampoCarica();
     } finally {
@@ -1856,7 +1928,7 @@
   }
 
   // ---------- scheda dell'impero (clic su un territorio) ----------
-  let schedaO = null;
+  let schedaO = null, schedaTab = "pan", schedaTabO = null;
   function closeScheda() {
     if (schedaO == null && $("#scheda").classList.contains("hidden")) return;
     schedaO = null; $("#scheda").classList.add("hidden"); M.setSpot && M.setSpot(null);
@@ -1878,11 +1950,58 @@
     // numeri
     const num = el("div", "scnum");
     const cell = (v, k) => { const d = el("div"); d.append(B(v), el("span", null, k)); return d; };
-    const p = st.pol && st.pol[o];
-    // scheda più asciutta (Andrea 17/11: "troppe informazioni"): tre numeri in vista, il resto in sezioni da aprire
+    // scheda più asciutta (Andrea 17/11: "troppe informazioni"): tre numeri in vista, il resto nei tab
     num.append(cell(String(t.count), L("territori", "territories")), cell(fmtPop(t.pop), L("abitanti", "people")), cell("×" + fmtN(G.multiplier(o)), L("forza", "strength")));
-    void p;
-    kids.push(num);
+    // Andrea 26/11: scheda a tab (Panoramica · Risorse · Diplomazia · Storia), Azioni come bottone fisso in fondo
+    const tPan = [], tRis = [], tDip = [], tSto = [];
+    const titolo = (s, n) => { const d = el("div", "sctit"); d.append(el("span", null, s)); if (n != null) d.append(el("span", "n", String(n))); return d; };
+    // ---------- Panoramica ----------
+    const ids = G.ownedBy(o).slice().sort((a, b) => ((META[b] && META[b].pop) || 0) - ((META[a] && META[a].pop) || 0));
+    const selezionato = id && st.owner[id] === o ? id : null;
+    if (selezionato) {
+      const riga = el("p", "sc-territorio");
+      riga.append(L("Selezionato: ", "Selected: "), el("b", null, nomeT(selezionato)));
+      tPan.push(riga);
+    }
+    const l = st.lead && st.lead[o];
+    if (G.gov(o) === "Z") {
+      const pp = el("p", "scgov"); pp.append(el("span", "lab", L("Al governo", "In power")), sistemaGov());
+      tPan.push(pp);
+    } else if (l && l.gov !== "Z") {
+      const pp = el("p", "scgov"); pp.append(el("span", "lab", L("Al governo", "In power")), B(l.n), ` · ${carTxt(l.c, l.g)} · ${L("dal", "since")} ${anno(l.since)}`);
+      if (l.plan) pp.append(" · ", el("span", "war", L(`vuole dominare ${PIANO[l.plan.k][0]}`, `wants to dominate ${PIANO[l.plan.k][1]}`)));
+      tPan.push(pp);
+    }
+    const inquadra = (t) => {
+      const sc = $("#scheda"), ph = window.innerWidth <= 760;
+      const spazio = ph ? { top: 120, bottom: sc.offsetHeight + 10, maxZoom: 14 }
+        : { top: 90, bottom: 90, left: sc.offsetLeft + sc.offsetWidth + 10, maxZoom: 14 };
+      M.setSpot?.(o, t);
+      M.focus(t ? [t] : G.ownedBy(o), REDUCE ? 1 : 700, { ...spazio, mantieniZoom: !!t, dominio: !t && ids.length > 1 });
+    };
+    // territori raggruppati per continente, i gruppi più grandi prima
+    const CONT = { Europe: ["Europa", "Europe"], Asia: ["Asia", "Asia"], Africa: ["Africa", "Africa"], "North America": ["Nord America", "North America"], "South America": ["Sud America", "South America"], Oceania: ["Oceania", "Oceania"] };
+    const perCont = new Map();
+    for (const tt of ids) { const c = CONT[META[tt] && META[tt].cont] ? META[tt].cont : "Oceania"; if (!perCont.has(c)) perCont.set(c, []); perCont.get(c).push(tt); }
+    const terrBox = el("div", "sc-terrbox");
+    for (const [c, arr] of [...perCont].sort((a, b) => b[1].length - a[1].length)) {
+      const lista = el("div", "sc-territori");
+      for (const tt of arr) {
+        const b = el("button", tt === selezionato ? "sel" : null, nomeT(tt)); b.type = "button";
+        if (tt === selezionato) b.setAttribute("aria-current", "true");
+        b.onclick = () => inquadra(tt);
+        lista.append(b);
+      }
+      terrBox.append(perCont.size > 1 ? titolo(L(CONT[c][0], CONT[c][1]), arr.length) : titolo(L("Territori", "Territories"), arr.length), lista);
+    }
+    tPan.push(terrBox);
+    // veduta della capitale oggi (web/js/capitali.js): cambia con anno, regime, tecnologie, guerre
+    const cf = window.GD_CAPITALI && window.GD_CAPITALI.foto(o, { id });
+    if (cf) {
+      const fig = el("figure", "capfig");
+      fig.append(cf.cv, el("figcaption", null, `${cf.nome} · ${meseMondo ? meseMondo() || anno(st.round) : anno(st.round)}`));
+      tPan.push(fig);
+    }
     const faith = {
       islam: [L("Islam come riferimento costituzionale", "Islam as a constitutional reference"),
         L("La costituzione della potenza riconosce l’Islam come riferimento istituzionale.", "The state's constitution recognizes Islam as an institutional reference.")],
@@ -1895,60 +2014,23 @@
       secular: [L("Istituzioni laiche", "Secular institutions"),
         L("Le istituzioni politiche della potenza sono separate dalle confessioni religiose.", "The state's political institutions are separate from religious denominations.")],
     }[G.religion(o)];
-    if (faith) kids.push(sezione(L("Stato e religione", "State and religion") + " · " + faith[0], el("p", "muted", faith[1])));
-    // veduta della capitale oggi (web/js/capitali.js): cambia con anno, regime, tecnologie, guerre
-    const cf = window.GD_CAPITALI && window.GD_CAPITALI.foto(o, { id });
-    if (cf) {
-      const fig = el("figure", "capfig");
-      fig.append(cf.cv, el("figcaption", null, `${cf.nome} · ${meseMondo ? meseMondo() || anno(st.round) : anno(st.round)}`));
-      kids.push(fig);
-    }
-    // territorio cliccato
-    if (id && st.owner[id] === o && false) {
-      kids.push(el("h4", null, L("Territorio", "Territory")));
-      const since = st.since && st.since[id];
-      const cap = G.capital(o);
-      kids.push(el("p", null, `${G.origName(id)} · ${fmtPop((META[id] && META[id].pop) || 0)}` + (id === cap ? L(" · capitale", " · capital") : "") + (since != null && id !== G.founder(o) ? L(` · nell'impero dal ${anno(since)}`, ` · in the empire since ${anno(since)}`) : "")));
-      if (sedeTrasferita(o)) kids.push(el("p", "muted", L(`Sede del governo trasferita: ${G.origName(st.seat[o])} · capitale occupata: ${G.origName(st.exile[o])}`, `Seat of government relocated: ${G.origName(st.seat[o])} · occupied capital: ${G.origName(st.exile[o])}`)));
-      else kids.push(el("p", "muted", L(`Capitale: ${G.origName(cap)}`, `Capital: ${G.origName(cap)}`)));
-    }
-    // leader
-    const l = st.lead && st.lead[o];
-    if (G.gov(o) === "Z") {
-      kids.push(el("h4", null, L("Al governo", "In power")), el("p", null, sistemaGov()));
-    } else if (l && l.gov !== "Z") {
-      kids.push(el("h4", null, L("Al governo", "In power")));
-      const pp = el("p"); pp.append(B(l.n), ` · ${carTxt(l.c, l.g)} · ${L("dal", "since")} ${anno(l.since)}`);
-      if (l.plan) pp.append(" · ", el("span", "war", L(`vuole dominare ${PIANO[l.plan.k][0]}`, `wants to dominate ${PIANO[l.plan.k][1]}`)));
-      kids.push(pp);
-    }
-    // risorse strategiche (js/risorse.js, Andrea 23/11): cosa ha, cosa gli manca, quanto vale in forza
+    if (faith) tPan.push(sezione(L("Stato e religione", "State and religion") + " · " + faith[0], el("p", "muted", faith[1])));
+    // ---------- Risorse: bonus in alto, una scheda per risorsa (posseduta, importata, mancante) ----------
     if (G.risImpero && G.RISORSE) {
-      const ha = G.risImpero(o), nomeR = (k) => (EN ? G.RISORSE[k].en : G.RISORSE[k].it);
-      const manca = Object.keys(G.RISORSE).filter((k) => !ha.has(k) && !(G.risImport && G.risImport(o).has(k)));
-      const pr = el("p", "risch");
-      for (const k of ha) { const sp = el("span", "risp"); sp.style.setProperty("--c", G.RISORSE[k].col); sp.append(el("i"), nomeR(k)); pr.append(sp); }
-      const imp = G.risImport ? [...G.risImport(o)].filter((k) => !ha.has(k)) : [];
-      for (const k of imp) { const sp = el("span", "risp imp"); sp.style.setProperty("--c", G.RISORSE[k].col); sp.append(el("i"), nomeR(k) + L(" (importato)", " (imported)")); pr.append(sp); }
-      if (!ha.size && !imp.length) pr.append(el("span", "muted", L("Nessuna risorsa strategica", "No strategic resources")));
-      kids.push(el("h4", null, L(`Risorse · forza +${Math.round((G.risMod(o) - 1) * 100)}%`, `Resources · strength +${Math.round((G.risMod(o) - 1) * 100)}%`)), pr);
-      if (manca.length) kids.push(el("p", "muted", L(`Gli mancano: ${manca.map(nomeR).join(", ")}${manca.includes("uranio") ? " (senza uranio niente nucleare, salvo alleati)" : ""}`, `Lacks: ${manca.map(nomeR).join(", ")}${manca.includes("uranio") ? " (no uranium, no nukes unless an ally has it)" : ""}`)));
+      const ha = G.risImpero(o), im = G.risImport ? G.risImport(o) : new Set(), nomeR = (k) => (EN ? G.RISORSE[k].en : G.RISORSE[k].it);
+      const bon = el("div", "risbon");
+      bon.append(el("span", null, L("Bonus forza dalle risorse", "Strength bonus from resources")), el("b", null, `+${Math.round((G.risMod(o) - 1) * 100)}%`));
+      const grid = el("div", "risgrid");
+      const chiavi = Object.keys(G.RISORSE), stato = (k) => (ha.has(k) ? 0 : im.has(k) ? 1 : 2);
+      for (const k of chiavi.slice().sort((a, b) => stato(a) - stato(b))) {
+        const s = stato(k), tl = el("div", "ristile " + ["si", "imp", "no"][s]);
+        tl.style.setProperty("--c", G.RISORSE[k].col);
+        tl.append(el("i"), el("span", "rn", nomeR(k)), el("span", "rs", [L("posseduta", "owned"), L("importata", "imported"), L("manca", "missing")][s]));
+        grid.append(tl);
+      }
+      tRis.push(bon, grid);
+      if (!ha.has("uranio") && !im.has("uranio")) tRis.push(el("p", "muted", L("Senza uranio niente nucleare, salvo alleati.", "No uranium, no nukes unless an ally has it.")));
     }
-    // diplomazia
-    const rels = (tt) => (G.relsOf ? G.relsOf(o, tt) : []).filter((x) => G.ownedBy(x).length).map((x) => G.name(x));
-    const dip = el("ul");
-    const corta = (a) => (a.length > 3 ? a.slice(0, 3).join(", ") + L(` e altri ${a.length - 3}`, ` and ${a.length - 3} more`) : lst(a));
-    const riga = (cls, lab, a) => { if (!a.length) return; const li = el("li"); li.append(el("span", cls, lab + ": "), corta(a)); dip.append(li); };
-    riga("war", L("In guerra con", "At war with"), rels("war"));
-    riga("ally", L("Alleati", "Allies"), rels("ally"));
-    riga("peace", L("Pace con", "At peace with"), rels("peace"));
-    riga("peace", L("Armistizio con", "Truce with"), rels("truce"));
-    if (st.coal) {
-      if (st.coal[o]) riga("war", L("Coalizione contro di lui", "Coalition against it"), st.coal[o].m.filter((x) => G.ownedBy(x).length).map((x) => G.name(x)));
-      for (const X in st.coal) if (st.coal[X].m.includes(o) && G.ownedBy(X).length) riga("ally", L("Nella coalizione contro", "In the coalition against"), [G.name(X)]);
-    }
-    if (G.rivalsOf) riga("war", L("Rivali storici", "Historic rivals"), G.rivalsOf(o).filter((x) => G.ownedBy(x).length).map((x) => G.name(x)));
-    kids.push(el("h4", null, L("Diplomazia", "Diplomacy")), dip.children.length ? dip : el("p", "muted", L("Nessun trattato e nessuna guerra.", "No treaties and no wars.")));
     // tratte
     const own = st.owner, rr = ((st.eco && st.eco.r) || []).filter((x) => own[x.a] === o || own[x.b] === o || (x.k === "nero" && own[x.h] === o)).sort((a, b) => b.v - a.v);
     if (rr.length) {
@@ -1965,7 +2047,7 @@
         li.title = `${KIND[x.k]} · ${s0}`;
         ul.append(li);
       }
-      kids.push(sezione(L(`Tratte commerciali (${rr.length})`, `Trade routes (${rr.length})`), ul));
+      tRis.push(sezione(L(`Tratte commerciali (${rr.length})`, `Trade routes (${rr.length})`), ul));
     }
     // tecnologie (web/js/tecnologie.js): scoperte in chiaro, la prossima in grigio
     if (window.GD_TECH) {
@@ -1979,56 +2061,86 @@
         sez.push(el("p", "muted", L(`Forza +${fx}% · ricerca ${rt >= 1.5 ? "veloce: ha minerali critici" : rt >= 1.2 ? "buona: importa minerali critici" : "lenta: niente minerali critici"}${G.tecHa(o, "satelliti") ? " · difesa antimissile dai satelliti" : ""}`,
           `Strength +${fx}% · research ${rt >= 1.5 ? "fast: has critical minerals" : rt >= 1.2 ? "good: imports critical minerals" : "slow: no critical minerals"}${G.tecHa(o, "satelliti") ? " · satellite missile defence" : ""}`)));
       }
-      const box = el("div"); box.append(...sez); kids.push(sezione(L(`Tecnologie (${fatte.length}/${tl.length})`, `Technologies (${fatte.length}/${tl.length})`), box));
+      const tb = el("div"); tb.append(...sez); tRis.push(sezione(L(`Tecnologie (${fatte.length}/${tl.length})`, `Technologies (${fatte.length}/${tl.length})`), tb));
     }
-    // storia
-    const ch = (st.chron || []).filter((c) => c.o === o).slice(-6).reverse();
-    if (ch.length) { const ul = el("ul"); for (const c of ch) ul.append(el("li", null, `${anno(c.r)} · ${T(c.t)}`)); kids.push(sezione(L("La sua storia", "Its history"), ul)); }
-    // territori
-    const ids = G.ownedBy(o).slice().sort((a, b) => ((META[b] && META[b].pop) || 0) - ((META[a] && META[a].pop) || 0));
-    const selezionato = id && st.owner[id] === o ? id : null;
-    const inquadra = (t) => {
-      const sc = $("#scheda"), ph = window.innerWidth <= 760;
-      const spazio = ph ? { top: 120, bottom: sc.offsetHeight + 10, maxZoom: 14 }
-        : { top: 90, bottom: 90, left: sc.offsetLeft + sc.offsetWidth + 10, maxZoom: 14 };
-      M.setSpot?.(o, t);
-      M.focus(t ? [t] : G.ownedBy(o), REDUCE ? 1 : 700, { ...spazio, mantieniZoom: !!t, dominio: !t && ids.length > 1 });
-    };
-    const listaTerritori = el("div", "sc-territori");
-    for (const t of ids) {
-      const b = el("button", null, nomeT(t)); b.type = "button";
-      b.onclick = () => inquadra(t);
-      listaTerritori.append(b);
+    // ---------- Diplomazia: un gruppo per rapporto, tutti i paesi con bandiera (tocca per aprirne la scheda) ----------
+    const vivi = (a) => a.filter((x) => x !== o && G.ownedBy(x).length);
+    const rels = (tt) => vivi(G.relsOf ? G.relsOf(o, tt) : []);
+    const gruppi = [
+      ["war", L("In guerra", "At war"), rels("war")],
+      ["ally", L("Alleati", "Allies"), rels("ally")],
+      ["peace", L("In pace", "At peace"), rels("peace")],
+      ["truce", L("Armistizio", "Truce"), rels("truce")],
+    ];
+    if (st.coal) {
+      if (st.coal[o]) gruppi.push(["war", L("Coalizione contro di lui", "Coalition against it"), vivi(st.coal[o].m)]);
+      gruppi.push(["ally", L("Nella coalizione contro", "In the coalition against"), vivi(Object.keys(st.coal).filter((X) => st.coal[X].m.includes(o)))]);
     }
-    kids.push(sezione(L(`Territori (${ids.length})`, `Territories (${ids.length})`), listaTerritori));
-    if (selezionato) {
-      const riga = el("div", "sc-territorio");
-      riga.append(el("span", null, L(`Territorio selezionato · ${nomeT(selezionato)}`, `Selected territory · ${nomeT(selezionato)}`)));
-      if (ids.length > 1) {
-        const mostra = el("button", null, L("Mostra tutti i territori", "Show all territories"));
-        mostra.type = "button";
-        mostra.onclick = () => inquadra(null);
-        riga.append(mostra);
+    if (G.rivalsOf) gruppi.push(["rival", L("Rivali storici", "Historic rivals"), vivi(G.rivalsOf(o))]);
+    for (const [cls, lab, arr] of gruppi) {
+      if (!arr.length) continue;
+      const tt = el("div", "sctit dip " + cls); tt.append(el("i"), el("span", null, lab), el("span", "n", String(arr.length)));
+      const ul = el("div", "dplist");
+      for (const x of arr.sort((a, b) => G.ownedBy(b).length - G.ownedBy(a).length)) {
+        const b = el("button", "dprow"); b.type = "button";
+        b.append(flagImg(x, "dpfl"), el("span", "dpnm", G.name(x)), el("span", "dpn", String(G.ownedBy(x).length)));
+        b.title = L("Apri la scheda", "Open profile");
+        b.onclick = () => openScheda(x);
+        ul.append(b);
       }
-      kids.splice(2, 0, riga);
+      tDip.push(tt, ul);
     }
-    const pannello = el("div", "sc-panoramica");
-    pannello.append(...kids.slice(1));
-    if (window.AM_AZIONI?.nellaScheda && !libera && ultimo?.live && !ultimo.stagioneFinita) {
-      const azioni = el("div", "sc-azioni");
-      azioni.hidden = true;
-      const pan = el("button", null, L("Panoramica", "Overview")), ag = el("button", null, L("Azioni", "Actions"));
-      pan.type = ag.type = "button";
-      const attiva = (azione) => {
-        pannello.hidden = azione; azioni.hidden = !azione;
-        pan.setAttribute("aria-pressed", String(!azione)); ag.setAttribute("aria-pressed", String(azione));
-        if (azione) window.AM_AZIONI.nellaScheda(o, id, azioni);
-      };
-      const barra = el("div", "sc-tab"); barra.append(pan, ag);
-      pan.onclick = () => attiva(false); ag.onclick = () => attiva(true);
-      attiva(false);
-      box.replaceChildren(h, barra, pannello, azioni);
-    } else box.replaceChildren(h, pannello);
+    if (!tDip.length) tDip.push(el("p", "muted", L("Nessun trattato e nessuna guerra.", "No treaties and no wars.")));
+    // ---------- Storia: territori nel tempo (state.hist) e ultimi eventi ----------
+    const hist = (st.hist || []).filter(([, s]) => s[o]);
+    if (hist.length >= 2) {
+      const W = 300, H = 90, pd = 6, vs = hist.map(([, s]) => s[o]), vmax = Math.max(...vs), vmin = Math.min(...vs);
+      const X = (i) => pd + (i / (hist.length - 1)) * (W - 2 * pd), Y = (v) => pd + (1 - (v - vmin) / Math.max(1, vmax - vmin)) * (H - 2 * pd);
+      const svg = sv("svg", { viewBox: `0 0 ${W} ${H}`, class: "scspark", role: "img", "aria-label": L(`Territori nel tempo: da ${vs[0]} a ${vs[vs.length - 1]}, massimo ${vmax}`, `Territories over time: from ${vs[0]} to ${vs[vs.length - 1]}, peak ${vmax}`) });
+      const pts = vs.map((v, i) => X(i).toFixed(1) + "," + Y(v).toFixed(1));
+      svg.append(sv("path", { d: `M${X(0)},${H}L` + pts.join("L") + `L${X(vs.length - 1)},${H}Z`, class: "area" }));
+      svg.append(sv("path", { d: "M" + pts.join("L"), class: "line" }));
+      svg.append(sv("circle", { cx: X(vs.length - 1), cy: Y(vs[vs.length - 1]), r: 4, class: "dot" }));
+      const card = el("div", "scstoria");
+      const leg = el("div", "scleg");
+      leg.append(el("span", null, `R${hist[0][0]} · ${vs[0]}`), el("span", null, L(`massimo ${vmax}`, `peak ${vmax}`)), el("span", null, `R${hist[hist.length - 1][0]} · ${vs[vs.length - 1]}`));
+      card.append(titolo(L("Territori nel tempo", "Territories over time")), svg, leg);
+      tSto.push(card);
+    }
+    const ch = (st.chron || []).filter((c) => c.o === o).slice(-12).reverse();
+    if (ch.length) {
+      const ul = el("ul", "sceventi");
+      for (const c of ch) { const li = el("li"); li.append(el("span", "d", anno(c.r)), el("span", null, T(c.t))); ul.append(li); }
+      tSto.push(titolo(L("Ultimi eventi", "Latest events")), ul);
+    }
+    if (!tSto.length) tSto.push(el("p", "muted", L("La sua storia si scrive round dopo round.", "Its history is written round by round.")));
+    // ---------- tab ----------
+    const TABS = [["pan", L("Panoramica", "Overview"), tPan], ["ris", L("Risorse", "Resources"), tRis], ["dip", L("Diplomazia", "Diplomacy"), tDip], ["sto", L("Storia", "History"), tSto]];
+    if (schedaTabO !== o) { schedaTab = "pan"; schedaTabO = o; }
+    const barra = el("div", "sc-tab"); barra.setAttribute("role", "tablist");
+    const pannelli = {}, bottoni = {};
+    for (const [k, lab, cont] of TABS) {
+      const p = el("div", "sc-pane"); p.setAttribute("role", "tabpanel"); p.append(...cont); pannelli[k] = p;
+      const b = el("button", null, lab); b.type = "button"; b.setAttribute("role", "tab"); bottoni[k] = b;
+      b.onclick = () => attiva(k);
+      barra.append(b);
+    }
+    const conAzioni = window.AM_AZIONI?.nellaScheda && !libera && ultimo?.live && !ultimo.stagioneFinita;
+    const azioni = el("div", "sc-azioni"), fondo = el("div", "sc-fondo"), azBtn = el("button", "sc-azbtn", L("Azioni", "Actions"));
+    azBtn.type = "button"; fondo.append(azBtn);
+    function attiva(k) {
+      if (k === "az" && !conAzioni) k = "pan";
+      schedaTab = k;
+      for (const [kk] of TABS) { pannelli[kk].hidden = kk !== k; bottoni[kk].setAttribute("aria-selected", String(kk === k)); }
+      azioni.hidden = k !== "az";
+      azBtn.textContent = k === "az" ? L("Torna alla scheda", "Back to profile") : L("Azioni", "Actions");
+      azBtn.classList.toggle("back", k === "az");
+      if (k === "az") window.AM_AZIONI.nellaScheda(o, id, azioni);
+      $("#scheda").scrollTop = 0;
+    }
+    azBtn.onclick = () => attiva(schedaTab === "az" ? "pan" : "az");
+    box.replaceChildren(h, num, barra, ...TABS.map(([k]) => pannelli[k]), ...(conAzioni ? [azioni, fondo] : []));
+    attiva(schedaTab);
     $("#scheda").classList.remove("hidden");
     $("#scheda").scrollTop = 0;
     const singolo = ids.length === 1 ? selezionato : null;

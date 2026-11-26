@@ -157,8 +157,9 @@ function motore(mappa) {
   assert(Math.abs(pari.prob.pari - pp) < 1e-4);
   assert.equal(pari.quote.a, 2); assert.equal(pari.quote.d, 2); // equo con il rimborso del pareggio
   const forte = Q.quote({ ma: 3, md: 0.5 });
-  assert(forte.prob.a > 0.999 && forte.quote.a === 1.01);
-  assert.equal(Q.quote({ ma: 10, md: 0.5 }).quote.d, null, "lato che non può vincere: non puntabile");
+  // Andrea 26/11: sorpresa, il più debole vince sempre il 12% (quota ~8,3×)
+  assert(Math.abs(forte.prob.d - Q.SORPRESA) < 1e-9 && forte.quote.d >= 8 && forte.quote.a >= 1.01 && forte.sorpresa?.lato === "d");
+  assert.equal(Q.quote({ ma: 10, md: 0.5 }).quote.d, 8.33, "con la sorpresa anche il lato senza speranze ai dadi è puntabile");
   // arrotondamento al centesimo per difetto: il ritorno atteso non supera mai la posta
   for (const [ma, md] of [[1.2, 0.9], [1.07, 1.13], [0.83, 1.41], [1.5, 1], [2.04, 1.02]]) {
     const q = Q.quote({ ma, md }), p = Q.probabilita({ ma, md });
