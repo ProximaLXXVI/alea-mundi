@@ -464,3 +464,10 @@ button > .ico, a > .ico, .metoast > .ico, .hint > .ico, b > .ico, span > .ico { 
 .clv { display: inline-grid; place-items: center; min-width: 16px; height: 16px; margin-right: 4px; border-radius: 8px; font-size: 10px; font-weight: 700; color: #071018; background: var(--muted); vertical-align: 1px; }
 .clv.cornice { background: var(--brass); box-shadow: 0 0 0 1.5px #071018, 0 0 0 3px var(--brass); }
 .melivelli li span { text-align: left; }
+
+/* Pop-up del sostegno (Andrea 26/11): stessa grafica della puntata (classi .punta-* in tema.css), qui solo le differenze */
+.sostieni-pop .pbonus { font: 800 22px/1 var(--sans); font-variant-numeric: tabular-nums; }
+.sostieni-pop .pfig.a .pbonus { color: #8fb0f5; }
+.sostieni-pop .pfig.d .pbonus { color: #f29a8c; }
+.sostieni-pop .pscegli b { font-size: 16px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sostieni-pop .ptempo { white-space: nowrap; }
