@@ -1302,6 +1302,7 @@
       const chi = cap(s.sfondamento.contro ? nD : nA), terra = nomeT(s.sfondamento.t);
       return [L(`${chi} conquista ${terra}`, `${chi} captures ${terra}`), s.sfondamento.contro ? L("Vittoria del difensore", "Defender wins") : L("Vittoria dell’attaccante", "Attacker wins")];
     }
+    if (x.sorpresa) return [L(`Colpo di fortuna: ${cap(x.vince === "a" ? nA : nD)} resiste`, `Stroke of luck: ${cap(x.vince === "a" ? nA : nD)} holds`), L("Il più debole vince, il confine regge", "The underdog wins, the border holds")];
     if (x.vince === "d") return [L(`${cap(nD)} respinge l'attacco`, `${cap(nD)} repels the attack`), L("Il confine regge", "The border holds")];
     if (x.vince === "a") return [L(`Vittoria ${G.pa("di", nA)}`, `${cap(nA)} wins`), L("Il confine regge", "The border holds")];
     return [L("Parità", "Draw"), L("Nessuno avanza", "No one advances")];

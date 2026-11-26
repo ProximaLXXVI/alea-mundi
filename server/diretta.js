@@ -33,6 +33,18 @@
   };
   // percentuale aggiunta al punteggio di un lato dalle monete di sostegno raccolte (stessa formula in server/quote-live.js)
   const bonusSostegno = (m) => (m > 0 ? +(P.SOSTEGNO_TETTO * m / (m + P.SOSTEGNO_MEZZO)).toFixed(1) : 0);
+  // Andrea 26/11: sorpresa. Il più debole vince sempre almeno il 12% delle volte; chi vince per sorpresa resiste e non
+  // conquista (la stagione non rallenta). Stessi conti di server/quote-live.js (probabilita): tre dadi a testa, punti
+  // arrotondati a due decimali → q = probabilità del colpo di fortuna, tirato dopo i dadi dello scontro.
+  const SORPRESA = 0.12;
+  const SOMME3 = (() => { const c = {}; for (let a = 1; a <= 6; a++) for (let b = 1; b <= 6; b++) for (let d = 1; d <= 6; d++) c[a + b + d] = (c[a + b + d] || 0) + 1; return Object.entries(c).map(([s, n]) => [+s, n]); })();
+  function sorpresaDi(ma, md, ba, bd) {
+    const pt = (n, m, b) => +(n * m * (1 + b / 100)).toFixed(2);
+    let a = 0, d = 0;
+    for (const [s1, n1] of SOMME3) { const ta = pt(s1, ma, ba); for (const [s2, n2] of SOMME3) { const td = pt(s2, md, bd); if (ta > td) a += n1 * n2; else if (td > ta) d += n1 * n2; } }
+    const pa = a / 46656, pd = d / 46656, lato = pa < pd ? "a" : pd < pa ? "d" : null, pw = lato === "a" ? pa : pd;
+    return lato && pw < SORPRESA ? { lato, q: (SORPRESA - pw) / (1 - pw) } : null;
+  }
   const slotDi = (ms) => Math.floor(ms / SLOT);
   const inizio = (k) => k * SLOT;
 
@@ -284,10 +296,16 @@
     const punti = (n, m, bonus = 0) => +(n * m * (1 + bonus / 100)).toFixed(2);
     const taP = punti(pa, ma, bonusSostegno(mA)), tdP = punti(pd, md, bonusSostegno(mD));
     const vincitore = (a, d) => a > d ? "a" : d > a ? "d" : null;
-    const vince = vincitore(taP, tdP);
+    const naturale = vincitore(taP, tdP);
+    // Live: colpo di fortuna del più debole (regola della sorpresa, sopra); le vecchie regole restano identiche
+    const sp = live ? sorpresaDi(ma, md, bonusSostegno(mA), bonusSostegno(mD)) : null;
+    const colpo = !!(sp && R() < sp.q);
+    const fortuna = colpo && naturale !== sp.lato;
+    const vince = colpo ? sp.lato : naturale;
     riga.scontro = { ...fronte, ma, md };
     if (live) { riga.id = idScontro(mondo, turno, k); riga.firma = firma({ a, d, ta, td, ma, md }); }
     riga.tiro = { A, D, pa, pd, ta: taP, td: tdP, vince, extra: { A: [], D: [] }, somma: true };
+    if (fortuna) riga.tiro.sorpresa = true;
     if (sa.length || sd.length) {
       const baseA = punti(pa, ma), baseD = punti(pd, md);
       const delta = (x, y) => +(x - y).toFixed(2);
@@ -298,7 +316,7 @@
         inciso: vincitore(baseA, baseD) !== vince,
       };
     }
-    if (!vince) return riga;
+    if (!vince || fortuna) return riga; // chi vince per sorpresa resiste: nessun territorio cambia
     const contro = vince === "d", da = contro ? a : d, o = contro ? d : a, t = contro ? ta : td;
     const terre = Object.keys(own).filter((id) => own[id] === da);
     const resa = terre.length > 1 && potenze[da].stab <= 35 && Math.abs(pa - pd) >= 10 && R() < 0.02;
@@ -447,7 +465,7 @@
   }
   // primo scontro dopo lo slot kOra con la cadenza del mondo pubblicato (lo usa l'API per anteprima e puntate)
   const prossimoK = (kOra, mondo) => { const p = passoDi(mondo); return kOra + p - (((kOra % p) + p) % p); };
-  const api = { bonusSostegno, mondoClassico, PASSO_CLASSICO, PASSO_LIVE, CADENZA_LIVE, passoDi, prossimoK, forze, firma, idScontro, SLOT, P, slotDi, inizio, fronti, risolvi, anteprimaClassica, probabilitaFronti, applicaSfondamenti, mondoDiretta, pubblica, rng, km };
+  const api = { SORPRESA, sorpresaDi, bonusSostegno, mondoClassico, PASSO_CLASSICO, PASSO_LIVE, CADENZA_LIVE, passoDi, prossimoK, forze, firma, idScontro, SLOT, P, slotDi, inizio, fronti, risolvi, anteprimaClassica, probabilitaFronti, applicaSfondamenti, mondoDiretta, pubblica, rng, km };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.GD_DIRETTA = api;
 })(typeof window !== "undefined" ? window : this);

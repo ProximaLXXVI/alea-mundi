@@ -13,6 +13,10 @@
 //   - un lato che non può vincere (probabilità 0) non è puntabile: quota null.
 (function (root) {
   "use strict";
+  // Andrea 26/11: sorpresa. Il più debole vince sempre almeno il 12% delle volte (colpo di fortuna, poi resiste senza
+  // conquistare). Stessa regola in server/diretta.js (risolviClassica): prima del confronto dei dadi, con probabilità q
+  // vince il più debole; q = (SORPRESA − p) / (1 − p), così la sua probabilità totale è esattamente SORPRESA.
+  const SORPRESA = 0.12;
   const SOSTEGNO = 5; // percentuale di un sostegno da 20 monete, come P.SOSTEGNO_CLASSICO in server/diretta.js
   // sostegno cumulativo (Andrea 25/11): sa/sd sono le monete raccolte da ciascun lato; stessa formula di DIR.bonusSostegno
   const TETTO = 20, MEZZO = 60;
@@ -38,8 +42,14 @@
         if (ta > td) a += n; else if (td > ta) d += n; else x += n;
       }
     }
-    const tot = 216 * 216;
-    return { a: a / tot, d: d / tot, pari: x / tot, casi: { a, d, pari: x, tot } };
+    const tot = 216 * 216, pa = a / tot, pd = d / tot, px = x / tot;
+    const debole = pa < pd ? "a" : pd < pa ? "d" : null, pw = debole === "a" ? pa : pd;
+    if (debole && pw < SORPRESA) {
+      const q = (SORPRESA - pw) / (1 - pw), k = 1 - q;
+      return { a: debole === "a" ? SORPRESA : pa * k, d: debole === "d" ? SORPRESA : pd * k, pari: px * k,
+        sorpresa: { lato: debole, q }, naturali: { a: pa, d: pd, pari: px }, casi: { a, d, pari: x, tot } };
+    }
+    return { a: pa, d: pd, pari: px, casi: { a, d, pari: x, tot } };
   }
 
   const quota = (pVince, pPari) => (pVince > 0 ? Math.max(1.01, Math.floor(((1 - pPari) / pVince) * 100 + 1e-9) / 100) : null);
@@ -61,6 +71,7 @@
       prob: { a: tondo(p.a), d: tondo(p.d), pari: tondo(p.pari) },
       quote: { a: quota(p.a, p.pari), d: quota(p.d, p.pari) },
       pariRimborsa: true,
+      sorpresa: p.sorpresa || null,
       fattori,
       casi: p.casi,
     };
@@ -101,7 +112,7 @@
     };
   }
 
-  const api = { probabilita, quote, quota, paga, confronta, bonus, SOMME, SOSTEGNO };
+  const api = { probabilita, quote, quota, paga, confronta, bonus, SOMME, SOSTEGNO, SORPRESA };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.GD_QUOTE = api;
 })(typeof window !== "undefined" ? window : this);
