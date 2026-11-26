@@ -49,12 +49,14 @@
     com: { conq: 10, para: 40, opp: 20, prud: 25, paci: 5 }, isl: { conq: 12, para: 35, opp: 23, prud: 25, paci: 5 },
     mon: { conq: 6, para: 20, opp: 34, prud: 30, paci: 10 }, con: { conq: 2, para: 15, opp: 33, prud: 35, paci: 15 },
     lib: { conq: 0.5, para: 6, opp: 23, prud: 35, paci: 35.5 }, soc: { conq: 0.5, para: 6, opp: 18, prud: 35, paci: 40.5 },
+    tec: { conq: 1, para: 8, opp: 19, prud: 52, paci: 20 }, teo: { conq: 5, para: 22, opp: 18, prud: 37, paci: 18 },
   };
   // regimi nazionalsocialisti (Andrea 14/11, "mondi paralleli, sperando che non succeda mai"): leader quasi sempre aggressivi
   CARP.ns = { conq: 45, para: 40, opp: 15, prud: 0, paci: 0 };
   // bandiera inventata con l'estetica dei regimi totalitari, senza riprodurre simboli reali vietati
   const NSFLAG = "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 600"><rect width="900" height="600" fill="#a8172a"/><rect y="58" width="900" height="24" fill="#141414"/><rect y="518" width="900" height="24" fill="#141414"/><circle cx="450" cy="300" r="170" fill="#f2efe8" stroke="#141414" stroke-width="12"/><g fill="#141414"><polygon points="436,180 468,180 476,204 455,218 440,204"/><polygon points="414,194 436,186 436,200"/><polygon points="440,218 470,218 480,330 455,382 430,330"/><polygon points="440,234 326,206 342,236 314,248 336,272 312,290 338,308 432,300"/><polygon points="470,234 584,206 568,236 596,248 574,272 598,290 572,308 478,300"/><polygon points="440,372 470,372 492,424 455,408 418,424"/></g></svg>');
   const CARN = { conq: ["conquistatore", "conquistatrice"], para: ["paranoico", "paranoica"], opp: ["opportunista", "opportunista"], prud: ["prudente", "prudente"], paci: ["pacifista", "pacifista"] };
+  const SISTEMA = "Sistema di governo";
   const DRIVE = { conq: 1.6, para: 1.2, opp: 1.1, prud: 0.8, paci: 0.45 }; // voglia di guerra
   const BREACH = { conq: 0.5, para: 0.25, opp: 0.15, prud: 0.04, paci: 0.01 }; // voglia di rompere un trattato quando tutti i confini sono in pace
 
@@ -298,12 +300,16 @@
     lead(o) {
       const st = this.state;
       st.lead = st.lead || {};
-      return st.lead[o] || (st.lead[o] = this.newLeader(o));
+      const l = st.lead[o];
+      if (l && l.gov !== "Z" && this.gov(o) === "Z") return this.newLeader(o);
+      return l || (st.lead[o] = this.newLeader(o));
     },
     newLeader(o) {
-      const st = this.state, P = window.GD_POLITICA, K = this.founder(o), gv = this.gov(o), i = this.ideo(o);
+      const st = this.state, gv = this.gov(o), i = this.ideo(o);
+      if (gv === "Z") return { n: SISTEMA, g: 0, c: "prud", i, gov: gv, since: st.round, end: null };
+      const P = window.GD_POLITICA, K = this.founder(o);
       const pk = (P && CPOOL[P.CULT[K]]) || CONTP[META[K] && META[K].cont] || "lat", pool = POOL[pk];
-      const dem = "RFM".includes(gv);
+      const dem = this.isDemGov(gv);
       const g = Math.random() < (dem ? 0.35 : 0.08) ? 1 : 0;
       const first = any(g ? pool.f : pool.m), last = any(pool.c);
       const ns = st.nations && st.nations[o] && st.nations[o].ns;
@@ -311,7 +317,7 @@
     },
     // albo dei leader della stagione: chi ha guidato un impero di almeno 6 territori, quando lascia il potere
     leadRecord(l, o, x) {
-      if (!l || (l.peak || 0) < 6) return;
+      if (!l || l.gov === "Z" || (l.peak || 0) < 6) return;
       const st = this.state;
       st.leadAlbo = st.leadAlbo || [];
       st.leadAlbo.push({ n: l.n, g: l.g, c: l.c, e: this.name(o), da: l.since, a: st.round, pk: l.peak, pl: l.plan ? l.plan.k : undefined, x });
@@ -320,7 +326,7 @@
     // i leader più temuti: in carica e passati, per grandezza dell'impero guidato (i conquistatori pesano di più)
     leadTop(n) {
       const st = this.state, out = [];
-      for (const o in st.lead || {}) { const l = st.lead[o]; if ((l.peak || 0) >= 6) out.push({ n: l.n, g: l.g, c: l.c, e: this.name(o), da: l.since, pk: l.peak, pl: l.plan ? l.plan.k : undefined, o }); }
+      for (const o in st.lead || {}) { const l = st.lead[o]; if (this.gov(o) !== "Z" && l.gov !== "Z" && (l.peak || 0) >= 6) out.push({ n: l.n, g: l.g, c: l.c, e: this.name(o), da: l.since, pk: l.peak, pl: l.plan ? l.plan.k : undefined, o }); }
       for (const x of st.leadAlbo || []) out.push(x);
       const sc = (x) => x.pk * (x.c === "conq" ? 1.6 : x.c === "para" ? 1.2 : 1) * (x.pl ? 1.3 : 1);
       return out.sort((a, b) => sc(b) - sc(a)).slice(0, n);
@@ -329,8 +335,9 @@
     leadCar(o) { const l = this.lead(o); return CARN[l.c][l.g]; },
     // per il sito: nome, carattere e piano del leader
     leadInfo(o) {
+      if (this.gov(o) === "Z") return { n: SISTEMA, sistema: true };
       const l = this.settings.endings && this.state.lead && this.state.lead[o]; // solo se c'è già (episodi vecchi: niente)
-      if (!l) return null;
+      if (!l || l.gov === "Z") return null;
       return { n: l.n, car: CARN[l.c][l.g], c: l.c, plan: l.plan ? l.plan.k : null };
     },
     planOwned(o, k) {
@@ -348,7 +355,7 @@
       // in Ultim'ora solo i leader delle 5 potenze più grandi (gli altri nel registro)
       const top5 = new Set(Object.keys(agg).sort((a, b) => agg[b].length - agg[a].length).slice(0, 5));
       for (const o of Object.keys(agg)) {
-        const l = this.lead(o), gv = this.gov(o), i = this.ideo(o), dem = "RFM".includes(gv), p = this.pol(o);
+        const l = st.lead[o] || this.lead(o), gv = this.gov(o), i = this.ideo(o), dem = this.isDemGov(gv), p = this.pol(o);
         l.peak = Math.max(l.peak || 0, agg[o].length);
         const sig = agg[o].length >= 4 || this.isSig(o);
         let why = null;
@@ -403,12 +410,12 @@
         const p = this.pol(o), crisi = p.stab < 30 || p.lost >= 2 || this.activeMods(o).some((x) => x.m < 1);
         if (!crisi || Math.random() > K.NS_P) continue;
         const before = N(o);
-        if ("RFM".includes(this.gov(o))) this.regimeChange(o, "D", null);
+        if (this.isDemGov(this.gov(o))) this.regimeChange(o, "N", null);
         const nat = (st.nations[o] = st.nations[o] || { home: this.home(o), born: r });
         nat.nsPrev = { n0: nat.n0, f0: nat.f0, n: nat.n, flag: nat.flag };
         const X = this.origName(this.founder(o));
-        nat.ns = 1; nat.gov = "D"; nat.n0 = nat.n = "Stato Nazionalsocialista " + this.di(X); nat.f0 = nat.flag = NSFLAG; nat.tier = 0; delete nat.rule;
-        p.ideo = "naz"; p.since = r;
+        nat.ns = 1; nat.gov = "N"; nat.n0 = nat.n = "Stato Nazionalsocialista " + this.di(X); nat.f0 = nat.flag = NSFLAG; nat.tier = 0; delete nat.rule;
+        p.ideo = "naz"; p.since = r; p.next = 0;
         st.lead = st.lead || {};
         if (st.lead[o]) this.leadRecord(st.lead[o], o, "deposto");
         st.lead[o] = this.newLeader(o);
@@ -449,7 +456,7 @@
     // ---------- pesi nella scelta degli scontri (modalità Storia) ----------
     leadDrive(o) {
       if (!this.settings.endings) return 1;
-      const l = this.lead(o), p = this.pol(o), dem = "RFM".includes(this.gov(o));
+      const l = this.lead(o), p = this.pol(o), dem = this.isDemGov(this.gov(o));
       let w = DRIVE[l.c] || 1;
       if (l.plan) w *= 1.3;
       if (this.state.nations && this.state.nations[o] && this.state.nations[o].ns) w *= 1.3;
@@ -651,7 +658,7 @@
       for (const b of blocked) (by[b[0]] = by[b[0]] || []).push(b);
       const w = {};
       for (const o in by) {
-        const l = this.lead(o), dem = "RFM".includes(this.gov(o));
+        const l = this.lead(o), dem = this.isDemGov(this.gov(o));
         const p = Math.min(0.9, (BREACH[l.c] || 0.1) * (dem ? 0.5 : 1) * (l.plan ? 1.6 : 1));
         if (Math.random() < p) w[o] = p;
       }

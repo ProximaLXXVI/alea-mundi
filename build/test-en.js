@@ -2,13 +2,43 @@
 // casus belli e cronaca, e segnala i testi non riconosciuti o con parole italiane rimaste.
 // Uso: node build/test-en.js [stagioni=3] [--mostra 30]
 const fs = require("fs"), path = require("path"), vm = require("vm");
+const assert = require("node:assert/strict");
 const { caricaMotore } = require("../server/motore");
 const N = +(process.argv[2] || 3);
 const SHOW = process.argv.includes("--mostra") ? +process.argv[process.argv.indexOf("--mostra") + 1] : 25;
 const ctx = { window: {} }; vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "js", "data.js"), "utf8"), ctx);
 vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "web", "js", "en.js"), "utf8"), ctx);
+vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "js", "politica.js"), "utf8"), ctx);
+vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "js", "lore.js"), "utf8"), ctx);
 const EN = ctx.window.GD_EN;
+
+const POL = ctx.window.GD_POLITICA, LORE = ctx.window.GD_LORE;
+const governi = "OVKTLBNYPHZSWU";
+const prova = caricaMotore();
+const casuale = Math.random;
+try {
+  for (const scelta of [0.05, 0.95]) {
+    Math.random = () => scelta;
+    prova.newGame("storia");
+    for (const gov of governi) {
+      const etichetta = LORE.GOVN[gov];
+      assert.notEqual(EN.gov(etichetta), etichetta);
+      for (const forma of ["state", "pact", "world"]) {
+        for (let i = 0; i < 24; i++) {
+          const nome = POL.title(gov, forma, "d'Italia", `traduzione-${i}`);
+          assert.ok(EN.known(nome), `Titolo ${gov}/${forma}: ${nome}`);
+        }
+      }
+      const { text } = prova.regimeChange("ITA", gov);
+      assert.ok(EN.frase(text), `Cambio di regime ${gov}: ${text}`);
+    }
+  }
+} finally { Math.random = casuale; }
+assert.equal(EN.frase("Scontro ideologico: Tecnocrati contro Clericali"), "Ideological clash: Technocrats versus Clericalists");
+assert.equal(EN.frase("Intervento contro il regime tecnocratico: Italia"), "Intervention against the technocratic regime: Italy");
+assert.equal(EN.frase("Intervento contro il regime clericale: Italia"), "Intervention against the clerical regime: Italy");
+console.log("Traduzioni verificate per i 14 nuovi governi.");
 
 const names = new Set(), texts = new Set();
 for (let s = 0; s < N; s++) {
