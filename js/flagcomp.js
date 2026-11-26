@@ -81,7 +81,152 @@
   }
 
   // ---------- disegno ----------
-  function render(rec) {
+  // Le ricette v2 sono autosufficienti. La tavola 3:2 conserva le proporzioni
+  // quando l'app mostra la stessa bandiera in contesti di dimensioni diverse.
+  function renderV2(rec, options = {}) {
+    const w = 360, h = 240;
+    const width = Number.isFinite(options.width) && options.width > 0 ? options.width : w;
+    const height = Number.isFinite(options.height) && options.height > 0 ? options.height : h;
+    const compact = Math.min(width / w, height / h) <= 0.135;
+    const validColor = (value) => typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value);
+    const [a = "#173654", b = "#f3eee2", c = a, d = b] = (rec.cols || []).map(
+      (color) => validColor(color) ? color : undefined);
+    const rect = (x, y, width, height, fill) =>
+      `<rect x="${x}" y="${y}" width="${width}" height="${height}" fill="${fill}"/>`;
+    const path = (d, fill) => `<path d="${d}" fill="${fill}"/>`;
+    const circle = (x, y, radius, fill) => `<circle cx="${x}" cy="${y}" r="${radius}" fill="${fill}"/>`;
+    const cross = (x, y, reachX, reachY) =>
+      `M${x - reachX} ${y}h${reachX * 2}M${x} ${y - reachY}v${reachY * 2}`;
+    const strokes = (d, color, width) =>
+      `<path d="${d}" fill="none" stroke="${color}" stroke-width="${width}"/>`;
+    const hems = (colors, vertical) => colors.map((color, i) => vertical
+      ? rect(i * w / colors.length, 0, w / colors.length, h, color)
+      : rect(0, i * h / colors.length, w, h / colors.length, color)).join("");
+    const starRing = () => Array.from({ length: 10 }, (_, i) => {
+      const angle = i * Math.PI / 5 - Math.PI / 2;
+      const x = 180 + 76 * Math.cos(angle), y = 120 + 76 * Math.sin(angle);
+      return symbol("stella", x, y, 21, b, a, true);
+    }).join("");
+    const rays = () => Array.from({ length: 8 }, (_, i) => {
+      const step = Math.PI / 4;
+      const at = (t) => `${180 + 250 * Math.cos(t)} ${120 + 250 * Math.sin(t)}`;
+      return path(`M180 120L${at(i * step - 0.15)}L${at(i * step + 0.15)}Z`, b);
+    }).join("");
+
+    const layouts = {
+      campo: () => "",
+      "bicolore-h": () => hems([a, b], false),
+      "bicolore-v": () => hems([a, b], true),
+      "tricolore-h": () => hems([a, b, c], false),
+      "tricolore-v": () => hems([a, b, c], true),
+      fascia: () => rect(0, 78, w, 84, b),
+      palo: () => rect(126, 0, 108, h, b),
+      "croce-nordica": () => strokes(cross(118, 120, 360, 240), b, 42) +
+        (c === a ? "" : strokes(cross(118, 120, 360, 240), c, 23)),
+      "croce-greca": () => strokes(cross(180, 120, 73, 73), b, 46),
+      decussata: () => strokes("M0 0L360 240M0 240L360 0", b, 46) +
+        (c === a ? "" : strokes("M0 0L360 240M0 240L360 0", c, 23)),
+      diagonale: () => path("M0 240L360 0V240Z", b) + (c === a ? "" : strokes("M0 240L360 0", c, 20)),
+      "triangolo-asta": () => rect(0, 120, w, 120, c) + path("M0 0L168 120L0 240Z", b),
+      sole: () => rays() + circle(180, 120, 45, c === a ? b : c),
+      cantone: () => rect(0, 0, 150, 106, b),
+      bordura: () => rect(0, 0, w, h, b) + rect(19, 19, 322, 202, a),
+      scaglione: () => path("M0 155L180 65L360 155V211L180 121L0 211Z", b),
+      "stelle-cerchio": starRing,
+      quartato: () => rect(180, 0, 180, 120, b) + rect(0, 120, 180, 120, c === a ? b : c) + rect(180, 120, 180, 120, d === b ? a : d),
+      disco: () => circle(180, 120, 65, b),
+    };
+
+    const positions = {
+      centro: [180, 120], cantone: [75, 53], asta: [60, 120], alto: [180, 49],
+    };
+    const layoutPositions = {
+      "croce-nordica": { centro: [232, 120] },
+      "triangolo-asta": { centro: [239, 120], cantone: [53, 53], asta: [54, 120] },
+      scaglione: { centro: [180, 135] },
+    };
+    const contrast = (color) => lum(color) < 0.51 ? "#ffffff" : "#151923";
+    const fieldAt = (layout, x, y) => {
+      switch (layout) {
+        case "bicolore-h": return y < 120 ? a : b;
+        case "bicolore-v": return x < 180 ? a : b;
+        case "tricolore-h": return y < 80 ? a : y < 160 ? b : c;
+        case "tricolore-v": return x < 120 ? a : x < 240 ? b : c;
+        case "fascia": return y >= 78 && y <= 162 ? b : a;
+        case "palo": return x >= 126 && x <= 234 ? b : a;
+        case "croce-nordica": return Math.abs(y - 120) < 12 || Math.abs(x - 118) < 12 ? (c === a ? b : c) : a;
+        case "croce-greca": return (Math.abs(x - 180) < 23 && Math.abs(y - 120) < 73)
+          || (Math.abs(y - 120) < 23 && Math.abs(x - 180) < 73) ? b : a;
+        case "decussata": return Math.min(Math.abs(y - 2 * x / 3), Math.abs(y - (240 - 2 * x / 3))) < 14 ? (c === a ? b : c) : a;
+        case "diagonale": return y > h - 2 * x / 3 ? b : a;
+        case "triangolo-asta": return x < 168 * (1 - Math.abs(y - 120) / 120) ? b : y < 120 ? a : c;
+        case "sole": return Math.hypot(x - 180, y - 120) < 45 ? (c === a ? b : c) : a;
+        case "cantone": return x < 150 && y < 106 ? b : a;
+        case "scaglione": {
+          const top = 65 + Math.abs(x - 180) / 2;
+          return y >= top && y <= top + 56 ? b : a;
+        }
+        case "quartato": return x < 180 ? (y < 120 ? a : c === a ? b : c) : y < 120 ? b : d === b ? a : d;
+        case "disco": return Math.hypot(x - 180, y - 120) < 65 ? b : a;
+        default: return a;
+      }
+    };
+    function symbol(id, x, y, size, color, field, simple = compact) {
+      const drawing = GD.flagSymbols?.draw(id, simple || size < 48);
+      if (!drawing) return "";
+      const s = size / 24;
+      const outline = Math.abs(lum(color) - lum(field)) < 0.32 ? contrast(color) : "none";
+      return `<g transform="translate(${x - size / 2} ${y - size / 2}) scale(${s})" color="${color}" fill="${color}" stroke="${outline}" stroke-width="1.1" stroke-linejoin="round" paint-order="stroke fill" style="--dettaglio:${contrast(color)}">${drawing}</g>`;
+    }
+
+    const layout = Object.hasOwn(layouts, rec.imp) ? rec.imp : "campo";
+    let body = rect(0, 0, w, h, a) + layouts[layout]();
+    const symbols = new Map();
+    for (const item of (Array.isArray(rec.sim) ? rec.sim.slice(0, 3) : [])) {
+      if (!item || !GD.flagSymbols?.has(item.id)) continue;
+      const pos = Object.hasOwn(positions, item.pos) ? item.pos : "centro";
+      if (!symbols.has(pos)) symbols.set(pos, []);
+      symbols.get(pos).push(item);
+    }
+    const ornaments = new Set(["corona", "alloro", "ingranaggio", "mezzaluna", "stella"]);
+    const ornament = ornaments.has(rec.orn) ? rec.orn : null;
+    const primary = symbols.has("centro") ? "centro" : symbols.keys().next().value || "centro";
+    if (!symbols.has(primary) && (ornament || rec.stemma === 1)) symbols.set(primary, []);
+
+    for (const [pos, items] of symbols) {
+      const [x, y] = layoutPositions[layout]?.[pos] || positions[pos];
+      const shield = rec.stemma === 1 && pos === primary;
+      const decor = pos === primary && !items.some((item) => item.id === ornament) ? ornament : null;
+      const field = fieldAt(layout, x, y);
+      const emblemField = contrast(field);
+      const emblemSize = pos === "centro" && layout !== "scaglione" ? 88 : 63;
+      if (shield) {
+        const half = emblemSize * 0.48, top = y - emblemSize * 0.53;
+        body += path(`M${x - half} ${top}H${x + half}V${y + 7}Q${x + half} ${y + half} ${x} ${y + half + 7}Q${x - half} ${y + half} ${x - half} ${y + 7}Z`, emblemField);
+      }
+      let size = shield ? emblemSize * 0.61 : emblemSize;
+      if (items.length > 1) size *= items.length === 2 ? 0.59 : 0.46;
+      if (decor && !shield) size *= 0.85;
+      items.forEach((item, i) => {
+        const dx = (i - (items.length - 1) / 2) * size * 0.94;
+        const dy = decor && !shield ? 8 : shield ? -5 : 0;
+        const background = shield ? emblemField : fieldAt(layout, x + dx, y + dy);
+        const color = validColor(item.col) ? item.col : contrast(background);
+        body += symbol(item.id, x + dx, y + dy, size, color, background);
+      });
+      if (decor) {
+        const ox = x, oy = items.length ? Math.max(15, y - emblemSize * 0.49) : y;
+        const background = items.length || !shield ? fieldAt(layout, ox, oy) : emblemField;
+        body += symbol(decor, ox, oy, items.length ? 30 : 57, contrast(background), background, true);
+      }
+    }
+    const style = "<style>@media (max-width:48px),(max-height:32px){.dettaglio{display:none}}</style>";
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${width}" height="${height}">${compact ? "" : style}${body}</svg>`;
+    return "data:image/svg+xml;utf8," + encodeURIComponent(svg);
+  }
+
+  function render(rec, options) {
+    if (rec.v === 2) return renderV2(rec, options);
     const R = rng(rec.r || 1);
     let uid = 0;
     const id = (p) => `${p}${++uid}`;

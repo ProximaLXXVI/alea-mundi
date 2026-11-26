@@ -9,7 +9,7 @@ const crypto = require("crypto");
 
 const JS = path.join(__dirname, "..", "js");
 const OUTF = path.join(__dirname, "..", "build", "out-flags");
-const FILES = ["data.js", "politica.js", "flagcolors.js", "emblems.js", "armoria-charges.js", "armoria.js", "armoria-bbox.js", "flagcomp.js"];
+const FILES = ["data.js", "politica.js", "flagcolors.js", "emblems.js", "armoria-charges.js", "armoria.js", "armoria-bbox.js", "flagsimboli.js", "flagcomp.js"];
 
 // stessa normalizzazione dei nomi di js/flaglib.js
 const key = (n) => String(n || "").normalize("NFC").replace(/[’‘`´]/g, "'").replace(/\s+/g, " ").trim().toLowerCase();

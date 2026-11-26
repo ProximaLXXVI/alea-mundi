@@ -114,7 +114,7 @@
   // generatore delle bandiere composte (stessi file dell'app): script uno dopo l'altro, una volta sola
   let genP = null;
   function loadGeneratore() {
-    if (!genP) genP = ["emblems.js", "armoria-charges.js", "armoria.js", "armoria-bbox.js", "flagcomp.js"].reduce((pr, f) => pr.then(() => new Promise((res) => {
+    if (!genP) genP = ["emblems.js", "armoria-charges.js", "armoria.js", "armoria-bbox.js", "flagsimboli.js", "flagcomp.js"].reduce((pr, f) => pr.then(() => new Promise((res) => {
       const s = document.createElement("script"); s.src = "js/" + f; s.async = false; s.onload = res; s.onerror = res; document.head.append(s);
     })), Promise.resolve()).then(() => { if (M.refresh) M.refresh(); });
     return genP;
