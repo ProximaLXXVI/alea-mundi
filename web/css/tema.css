@@ -1030,3 +1030,32 @@ body:has(.fight:not(.hidden)) .punta-btn, body:has(.stepbar:not(.hidden)) .punta
 /* gli avvisi non coprono la notizia in alto ("Mentre eri via" compreso): con la notizia aperta scendono in basso */
 body:has(#news:not(.hidden)) > .metoast { top: auto; bottom: 96px; }
 body:has(.punta-pop:not(.hidden)) > .metoast { top: auto; bottom: 24px; z-index: 100; }
+
+/* ---------- volo presidenziale (Andrea 26/11): chi vola, rotta con avanzamento, azioni come schede ---------- */
+#schedaVolo header h2 { font: 700 11px/1 var(--mono); letter-spacing: 0.16em; text-transform: uppercase; color: var(--brass); }
+#schedaVolo .vchi { display: flex; align-items: center; gap: 12px; margin: 14px 0 12px; }
+#schedaVolo .vflag { width: 60px; height: 40px; flex-shrink: 0; object-fit: fill; border-radius: 5px; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.15); }
+#schedaVolo .vcapo { font: 700 19px/1.2 var(--sans); }
+#schedaVolo .vpaese { font-size: 13px; color: var(--muted); margin-top: 2px; }
+#schedaVolo .vviaggio { padding: 12px 14px; border-radius: 14px; background: rgba(255, 255, 255, 0.04); margin-bottom: 12px; }
+#schedaVolo .vrotta { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; font: 650 14px/1.2 var(--sans); }
+#schedaVolo .vrotta .va { color: var(--brass); text-align: right; }
+#schedaVolo .vlinea { position: relative; height: 4px; border-radius: 4px; background: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.25) 0 6px, transparent 6px 11px); }
+#schedaVolo .vlinea > i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: var(--brass); }
+#schedaVolo .vaereo { position: absolute; top: 50%; transform: translate(-50%, -50%); width: 26px; height: 26px; border-radius: 50%; background: #111925; border: 1px solid var(--brass); color: var(--brass); display: flex; align-items: center; justify-content: center; }
+#schedaVolo .vaereo svg { width: 14px; height: 14px; }
+#schedaVolo .tempo { margin: 10px 0 0; text-align: center; font-variant-numeric: tabular-nums; }
+#schedaVolo .corpo { flex-direction: column; flex-wrap: nowrap; }
+#schedaVolo .vsegui { width: 100%; background: transparent; }
+#schedaVolo .vazione { display: grid; grid-template-columns: 34px 1fr auto; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; text-align: left; border-radius: 12px; }
+#schedaVolo .vazione .vic { width: 34px; height: 34px; border-radius: 10px; display: flex; align-items: center; justify-content: center; background: rgba(255, 255, 255, 0.06); }
+#schedaVolo .vazione .vic svg { width: 18px; height: 18px; }
+#schedaVolo .vazione .vt b { display: block; font-size: 15px; }
+#schedaVolo .vazione .vt small { margin-top: 2px; font-size: 12px; line-height: 1.35; }
+#schedaVolo .vazione .vcosto { padding: 4px 9px; border-radius: 999px; background: rgba(255, 255, 255, 0.07); font: 700 12px var(--sans); white-space: nowrap; }
+#schedaVolo .vazione.dif { border-color: rgba(111, 213, 138, 0.45); } #schedaVolo .vazione.dif .vic { color: #9be3ad; background: rgba(111, 213, 138, 0.12); }
+#schedaVolo .vazione.att { border-color: rgba(91, 141, 239, 0.45); } #schedaVolo .vazione.att .vic { color: #8fb0f5; background: rgba(91, 141, 239, 0.12); }
+#schedaVolo .vazione.letale { border-color: rgba(232, 96, 76, 0.55); background: rgba(232, 96, 76, 0.08); } #schedaVolo .vazione.letale .vic { color: #f29a8c; background: rgba(232, 96, 76, 0.15); }
+#schedaVolo .vazione.letale .vcosto { color: #f29a8c; background: rgba(232, 96, 76, 0.15); }
+#schedaVolo .vazione.letale.conferma { background: rgba(232, 96, 76, 0.22); }
+#schedaVolo .vsep { margin: 6px 0 0; font: 600 10px/1 var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
