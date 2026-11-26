@@ -1214,7 +1214,7 @@
     const puntata = r.ultimaPuntata;
     if (puntata && puntata.mercato !== LP.ultimaPuntataVista && r.ora - puntata.at < 1800000) {
       LP.ultimaPuntataVista = puntata.mercato;
-      U?.toast(testoIncasso(puntata));
+      if (!puntaPop || puntaPop.classList.contains("hidden")) U?.toast(testoIncasso(puntata)); // a pop-up aperto c'è la scheda dell'esito
       U?.load();
     }
     const rimborsi = (r.mieiAiuti || []).filter((x) => x.stato === "rimborsato" && r.ora - x.k * r.slot < 180000 &&
@@ -1469,103 +1469,174 @@
     }
   }
 
-  let pannelloMercato, mercatoInInvio = false;
+  // Andrea 26/11: la puntata è un bottone in basso a sinistra (dall'altra parte di Agisci) che apre un pop-up da
+  // "copertina": le due bandiere una contro l'altra, probabilità, importo (tasti rapidi o a mano fino al massimo),
+  // un bottone per lato con la quota, la conferma dentro il pop-up e l'esito dello scontro precedente in una scheda.
+  let puntaBtn, puntaPop, puntaPosta = null, mercatoInInvio = false;
   const mostraQuota = (v) => dec(Number(v).toFixed(2)) + "×";
   const percentualeLive = (v) => dec((v * 100).toFixed(1)) + "%";
+  const mmss = (s) => Math.floor(s / 60) + ":" + pad2(s % 60);
   function testoIncasso(p) {
     if (p.stato === "vinta") return L(`Puntata vinta · +${p.incasso} monete`, `Bet won · +${p.incasso} coins`);
     if (p.stato === "rimborsata") return L(`Puntata rimborsata · +${p.incasso} monete`, `Bet refunded · +${p.incasso} coins`);
-    return L("Puntata persa", "Bet lost");
+    return L(`Puntata persa · −${p.posta} monete`, `Bet lost · −${p.posta} coins`);
+  }
+  // scheda dell'esito precedente: chi ha battuto chi, su chi avevi puntato, quanto hai vinto o perso
+  function schedaEsito(p) {
+    const f = p.fronte || {}, mio = cap((p.lato === "a" ? f.na : f.nd) || ""), altro = cap((p.lato === "a" ? f.nd : f.na) || "");
+    const cls = p.stato === "vinta" ? "vinta" : p.stato === "rimborsata" ? "pari" : "persa";
+    const box = el("div", "pesito " + cls), ic = el("span", "pic", p.stato === "vinta" ? "✓" : p.stato === "rimborsata" ? "=" : "✕");
+    ic.setAttribute("aria-hidden", "true");
+    const txt = el("div", "ptxt"), riga = el("div", "pr");
+    txt.append(el("div", "pk", L("Scontro precedente", "Previous battle")));
+    if (p.stato === "vinta") riga.append(B(mio), L(" vince", " wins"));
+    else if (p.stato === "rimborsata") riga.append(L("Pareggio: posta restituita", "Draw: stake returned"));
+    else { if (p.quota <= 1.5) riga.append(L("Sorpresa: ", "Upset: ")); riga.append(B(altro), L(" batte ", " beats "), B(mio)); }
+    txt.append(riga, el("div", "ps", L(`Avevi puntato ${p.posta} su ${mio} a ${mostraQuota(p.quota)}`, `You bet ${p.posta} on ${mio} at ${mostraQuota(p.quota)}`)));
+    const v = el("b", "pv", p.stato === "vinta" ? `+${p.incasso - p.posta}` : p.stato === "rimborsata" ? "±0" : `−${p.posta}`);
+    box.append(ic, txt, v);
+    return box;
+  }
+  function chiudiPunta() { if (puntaPop) puntaPop.classList.add("hidden"); puntaBtn?.setAttribute("aria-expanded", "false"); }
+  function apriPunta() {
+    if (!puntaPop) return;
+    puntaPop.classList.remove("hidden"); puntaBtn?.setAttribute("aria-expanded", "true");
+    if (puntaPop.querySelector(".pbox")) puntaPop.querySelector(".pbox").dataset.firma = "";
+    renderMercatoLive();
+    puntaPop.querySelector(".pchiudi")?.focus();
   }
   function renderMercatoLive() {
     const r = LP.dati, m = r?.mercato;
     const visibile = !!(r?.quindici && r.turno === ep?.id && m && !libera && !assenza && !document.hidden && guardando());
-    if (!pannelloMercato && !visibile) return;
-    if (!pannelloMercato) {
-      pannelloMercato = el("details", "prossima-battaglia mercato-live");
-      pannelloMercato.append(el("summary"), el("div", "prossima-scelte"));
-      document.body.append(pannelloMercato);
+    if (!puntaBtn && !visibile) return;
+    if (!puntaBtn) {
+      puntaBtn = el("button", "punta-btn"); puntaBtn.type = "button"; puntaBtn.setAttribute("aria-haspopup", "dialog"); puntaBtn.setAttribute("aria-expanded", "false");
+      puntaBtn.onclick = () => (puntaPop.classList.contains("hidden") ? apriPunta() : chiudiPunta());
+      puntaPop = el("div", "punta-pop hidden"); puntaPop.setAttribute("role", "dialog"); puntaPop.setAttribute("aria-modal", "true");
+      puntaPop.setAttribute("aria-label", L("Punta sul prossimo scontro", "Bet on the next battle"));
+      const pbox = el("div", "pbox");
+      puntaPop.append(pbox);
+      puntaPop.addEventListener("click", (e) => { if (e.target === puntaPop) chiudiPunta(); });
+      puntaPop.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); chiudiPunta(); puntaBtn.focus(); } });
+      document.body.append(puntaBtn, puntaPop);
     }
-    pannelloMercato.hidden = !visibile;
-    if (!visibile) return;
+    puntaBtn.hidden = !visibile;
+    if (!visibile) { chiudiPunta(); return; }
     const resta = Math.max(0, Math.ceil((m.quadro.at - oraS()) / 1000)), aperto = m.aperto && resta > 0;
-    const [summary, contenuto] = pannelloMercato.children;
-    const titolo = aperto ? L("Punta sul prossimo scontro", "Bet on the next battle")
-      : L("Puntate chiuse", "Bets closed");
-    if (summary.textContent !== titolo) summary.textContent = titolo;
-    const firma = JSON.stringify([m.id, aperto, m.mia?.stato, r.ultimaPuntata?.mercato, mercatoInInvio]);
-    if (contenuto.dataset.firma === firma) return;
-    contenuto.dataset.firma = firma;
-    const f = m.quadro.fronte, monete = el("input");
-    monete.type = "number"; monete.min = m.min; monete.max = m.max; monete.step = 1; monete.value = m.mia?.posta || m.min;
-    monete.inputMode = "numeric"; monete.disabled = !aperto || !!m.mia || mercatoInInvio;
-    const scelta = el("div", "lampo-azioni");
-    for (const [lato, nome] of [["a", f.na], ["d", f.nd]]) {
-      const quota = m.stime.quote[lato];
-      const b = el("button", null, `${cap(nome)} · ${percentualeLive(m.stime.prob[lato])}${quota ? " · " + mostraQuota(quota) : ""}`);
-      b.type = "button";
-      b.disabled = monete.disabled || quota == null;
-      b.onclick = () => { if (monete.reportValidity()) inviaPuntata(m, lato, Number(monete.value)); };
-      scelta.append(b);
+    // bottone: tempo che resta, oppure la puntata fatta
+    const etichetta = m.mia ? L(`Puntata · ${m.mia.posta}`, `Bet · ${m.mia.posta}`) : aperto ? L(`Punta · ${mmss(resta)}`, `Bet · ${mmss(resta)}`) : L("Puntate chiuse", "Bets closed");
+    if (puntaBtn.dataset.t !== etichetta) {
+      puntaBtn.dataset.t = etichetta;
+      puntaBtn.replaceChildren(ICO("dado"), el("span", null, etichetta));
+      puntaBtn.classList.toggle("fatta", !!m.mia);
     }
-    const importo = el("label", "live-importo", L("Monete da puntare", "Coins to bet"));
-    importo.append(monete);
-    const calcolo = el("details", "live-calcolo");
-    calcolo.append(el("summary", null, L("Come si calcolano le quote", "How odds are calculated")),
-      el("p", null, L("Ciascun lato somma tre dadi e moltiplica il totale per la sua forza effettiva. Le percentuali contano tutte le combinazioni.",
-        "Each side adds three dice and multiplies the sum by its effective strength. The percentages count every dice combination.")));
-    for (const [lato, nome] of [["a", f.na], ["d", f.nd]]) {
-      const fattori = m.quadro.fattori?.[lato];
-      if (!fattori) continue;
-      const formula = [fmtN(fattori.base), ...(fattori.coalizione ? [fmtN(1.08)] : []),
-        ...(fattori.colpi ? [fmtN(fattori.colpi)] : [])].join(" × ");
-      const effettiva = fmtN(lato === "a" ? m.quadro.ma : m.quadro.md);
-      const cause = [fattori.coalizione && L("coalizione", "coalition"), fattori.colpi && L("danni subiti", "damage taken")].filter(Boolean);
-      calcolo.append(el("p", null, `${cap(nome)} · ${formula} = ${effettiva}${cause.length ? " (" + cause.join(", ") + ")" : ""}`));
-    }
-    calcolo.append(el("p", null, L("La quota lorda divide la probabilità di un esito decisivo per la probabilità di vittoria del lato scelto.",
-      "Gross odds divide the probability of a decisive result by the selected side’s probability of winning.")));
-    contenuto.replaceChildren(
-      el("p", null, L(`${cap(f.na)} contro ${cap(f.nd)}`, `${cap(f.na)} versus ${cap(f.nd)}`)),
-      el("small", null, L(`Forza effettiva ×${fmtN(m.quadro.ma)} contro ×${fmtN(m.quadro.md)}`, `Effective strength ×${fmtN(m.quadro.ma)} versus ×${fmtN(m.quadro.md)}`)),
-      el("p", null, L(`Pareggio ${percentualeLive(m.stime.prob.pari)} · restituisce la posta`, `Draw ${percentualeLive(m.stime.prob.pari)} · stake returned`)),
-      importo, scelta, calcolo);
-    if (f.pattoRotto) contenuto.append(el("p", "lampo-inciso", L("Il patto tra le due potenze è stato rotto.", "The pact between these powers has been broken.")));
+    if (puntaPop.classList.contains("hidden")) return;
+    const pbox = puntaPop.firstChild, tempo = pbox.querySelector(".ptempo");
+    if (tempo) tempo.textContent = aperto ? L(`chiude tra ${mmss(resta)}`, `closes in ${mmss(resta)}`) : L("chiuse", "closed");
+    const firma = JSON.stringify([m.id, aperto, m.mia?.stato, m.mia?.posta, r.ultimaPuntata?.mercato, mercatoInInvio, puntaPosta, m.stime.quote]);
+    if (pbox.dataset.firma === firma) return;
+    pbox.dataset.firma = firma;
+    const f = m.quadro.fronte, pa = m.stime.prob.a, pd = m.stime.prob.d;
+    if (puntaPosta == null || puntaPosta < m.min || puntaPosta > m.max) puntaPosta = Math.min(m.max, Math.max(m.min, 50));
+    // testa
+    const testa = el("div", "phead");
+    const x = el("button", "pchiudi", "×"); x.type = "button"; x.setAttribute("aria-label", L("Chiudi", "Close")); x.onclick = () => { chiudiPunta(); puntaBtn.focus(); };
+    testa.append(el("span", "pk", L("Prossimo scontro", "Next battle")), el("span", "ptempo", aperto ? L(`chiude tra ${mmss(resta)}`, `closes in ${mmss(resta)}`) : L("chiuse", "closed")), x);
+    // i due sfidanti
+    const lato = (k) => {
+      const d = el("div", "pfig " + k), fl = flagImg(k === "a" ? f.a : f.d, "pflag");
+      d.append(fl, el("div", "pnm", cap(k === "a" ? f.na : f.nd)), el("div", "pfz", L(`Forza ×${fmtN(k === "a" ? m.quadro.ma : m.quadro.md)}`, `Strength ×${fmtN(k === "a" ? m.quadro.ma : m.quadro.md)}`)));
+      return d;
+    };
+    const vs = el("div", "pvs"); vs.append(lato("a"), el("div", "pvsx", "VS"), lato("d"));
+    // barra delle probabilità
+    const barra = el("div", "pbar"), ba = el("i", "a"), bd = el("i", "d");
+    ba.style.width = (pa * 100).toFixed(1) + "%"; bd.style.width = (pd * 100).toFixed(1) + "%";
+    barra.append(ba, bd);
+    const leg = el("div", "pleg");
+    leg.append(el("span", "a", percentualeLive(pa)), el("span", null, L(`pareggio ${percentualeLive(m.stime.prob.pari)} · posta resa`, `draw ${percentualeLive(m.stime.prob.pari)} · stake back`)), el("span", "d", percentualeLive(pd)));
+    const kids = [testa, vs, barra, leg];
+    if (m.stime.sorpresa) kids.push(el("p", "pnota", L(`Il più debole vince sempre almeno il 12% delle volte: colpo di fortuna, poi resiste.`, `The underdog always wins at least 12% of the time: a stroke of luck, then it holds.`)));
+    if (f.pattoRotto) kids.push(el("p", "pnota", L("Il patto tra le due potenze è stato rotto.", "The pact between these powers has been broken.")));
     if (m.mia) {
-      const nome = m.mia.lato === "a" ? f.na : f.nd;
-      contenuto.append(el("p", "lampo-inciso", L(`Hai puntato ${m.mia.posta} su ${cap(nome)} a ${mostraQuota(m.mia.quota)}`,
-        `You bet ${m.mia.posta} on ${cap(nome)} at ${mostraQuota(m.mia.quota)}`)));
-    } else if (!aperto && resta > 0) {
-      contenuto.append(el("p", "lampo-inciso", L("Il fronte è cambiato. Le puntate vengono rimborsate.", "The front changed. Bets will be refunded.")));
+      // conferma dentro il pop-up (niente avviso che copre il titolo)
+      const nome = cap(m.mia.lato === "a" ? f.na : f.nd), ok = el("div", "pfatta");
+      ok.append(el("span", "pic", "✓"), el("div", null, L(`Hai puntato ${m.mia.posta} su ${nome} a ${mostraQuota(m.mia.quota)}`, `You bet ${m.mia.posta} on ${nome} at ${mostraQuota(m.mia.quota)}`)),
+        el("small", null, L(`Se vince ricevi ${Math.floor(m.mia.posta * m.mia.quota)} monete`, `If it wins you get ${Math.floor(m.mia.posta * m.mia.quota)} coins`)));
+      kids.push(ok);
+    } else if (aperto) {
+      // importo: tasti rapidi o a mano, da m.min a m.max
+      const imp = el("div", "pimp");
+      imp.append(el("div", "pk", L("Quanto punti", "Stake")));
+      const rapidi = el("div", "prapidi");
+      for (const v of [10, 50, 100, 250].filter((v) => v >= m.min && v <= m.max)) {
+        const b = el("button", v === puntaPosta ? "on" : null, String(v)); b.type = "button"; b.setAttribute("aria-pressed", String(v === puntaPosta));
+        b.onclick = () => { puntaPosta = v; renderMercatoLive(); };
+        rapidi.append(b);
+      }
+      const riga = el("label", "pmano"), inp = el("input");
+      inp.type = "number"; inp.min = m.min; inp.max = m.max; inp.step = 1; inp.inputMode = "numeric"; inp.value = puntaPosta;
+      inp.onchange = () => { const v = Math.round(Number(inp.value)); puntaPosta = Math.min(m.max, Math.max(m.min, Number.isFinite(v) ? v : m.min)); renderMercatoLive(); };
+      riga.append(el("span", null, L("Altro importo", "Other amount")), inp, el("small", null, L(`max ${m.max}`, `max ${m.max}`)));
+      imp.append(rapidi, riga);
+      const saldo = window.AM_UTENTE?.io?.punti;
+      if (saldo != null) imp.append(el("small", "psaldo", L(`Saldo: ${saldo} monete`, `Balance: ${saldo} coins`)));
+      kids.push(imp);
+      const scelte = el("div", "pscelte");
+      for (const k of ["a", "d"]) {
+        const q = m.stime.quote[k], b = el("button", "pscegli " + k); b.type = "button";
+        b.append(el("span", null, L(`Punta su ${cap(k === "a" ? f.na : f.nd)}`, `Bet on ${cap(k === "a" ? f.na : f.nd)}`)), el("b", null, q ? mostraQuota(q) : "—"));
+        b.disabled = q == null || mercatoInInvio;
+        b.onclick = () => inviaPuntata(m, k, puntaPosta);
+        scelte.append(b);
+      }
+      kids.push(scelte);
+      const qa = m.stime.quote.a, qd = m.stime.quote.d;
+      kids.push(el("p", "pvinci", L(`Con ${puntaPosta}: ${cap(f.na)} paga ${qa ? Math.floor(puntaPosta * qa) : "—"}, ${cap(f.nd)} paga ${qd ? Math.floor(puntaPosta * qd) : "—"}`,
+        `With ${puntaPosta}: ${cap(f.na)} pays ${qa ? Math.floor(puntaPosta * qa) : "—"}, ${cap(f.nd)} pays ${qd ? Math.floor(puntaPosta * qd) : "—"}`)));
+    } else {
+      kids.push(el("p", "pnota", resta > 0 ? L("Il fronte è cambiato. Le puntate vengono rimborsate.", "The front changed. Bets will be refunded.") : L("Puntate chiuse: lo scontro sta per iniziare.", "Bets closed: the battle is about to start.")));
     }
     if (m.quadro.sa || m.quadro.sd) {
       // sa/sd = monete di sostegno raccolte; bonus con la formula del server (20 × m / (m + 60))
       const pc = (x) => dec(String(x > 0 ? +(20 * x / (x + 60)).toFixed(1) : 0));
-      const a = pc(m.quadro.sa || 0), d = pc(m.quadro.sd || 0);
-      contenuto.append(el("p", "lampo-inciso", L(`Sostegni confermati · ${cap(f.na)} +${a}% · ${cap(f.nd)} +${d}%`,
-        `Confirmed support · ${cap(f.na)} +${a}% · ${cap(f.nd)} +${d}%`)));
+      kids.push(el("p", "pnota", L(`Sostegni confermati · ${cap(f.na)} +${pc(m.quadro.sa || 0)}% · ${cap(f.nd)} +${pc(m.quadro.sd || 0)}%`,
+        `Confirmed support · ${cap(f.na)} +${pc(m.quadro.sa || 0)}% · ${cap(f.nd)} +${pc(m.quadro.sd || 0)}%`)));
     }
-    if (r.ultimaPuntata) contenuto.append(el("p", "lampo-inciso", testoIncasso(r.ultimaPuntata)));
+    const piede = el("div", "ppiede");
+    if (r.ultimaPuntata) piede.append(schedaEsito(r.ultimaPuntata));
+    if (r.ultimaPuntata?.stato === "persa" && aperto && !m.mia) {
+      const qmax = Math.max(m.stime.quote.a || 0, m.stime.quote.d || 0);
+      if (qmax) piede.append(el("p", "privinci", L(`Rifatti subito: il prossimo scontro paga fino a ${mostraQuota(qmax)}`, `Win it back: the next battle pays up to ${mostraQuota(qmax)}`)));
+    }
+    const calcolo = el("details", "live-calcolo");
+    calcolo.append(el("summary", null, L("Come si calcolano le quote", "How odds are calculated")),
+      el("p", null, L("Ciascun lato somma tre dadi e moltiplica il totale per la sua forza effettiva. Le percentuali contano tutte le combinazioni. Il più debole ha sempre almeno il 12%: se vince per sorpresa resiste, senza conquistare.",
+        "Each side adds three dice and multiplies the sum by its effective strength. The percentages count every dice combination. The underdog always has at least 12%: if it wins by surprise it holds, without conquering.")));
+    for (const [k, nome] of [["a", f.na], ["d", f.nd]]) {
+      const fattori = m.quadro.fattori?.[k];
+      if (!fattori) continue;
+      const formula = [fmtN(fattori.base), ...(fattori.coalizione ? [fmtN(1.08)] : []), ...(fattori.colpi ? [fmtN(fattori.colpi)] : [])].join(" × ");
+      const cause = [fattori.coalizione && L("coalizione", "coalition"), fattori.colpi && L("danni subiti", "damage taken")].filter(Boolean);
+      calcolo.append(el("p", null, `${cap(nome)} · ${formula} = ${fmtN(k === "a" ? m.quadro.ma : m.quadro.md)}${cause.length ? " (" + cause.join(", ") + ")" : ""}`));
+    }
+    calcolo.append(el("p", null, L("La quota lorda divide la probabilità di un esito decisivo per la probabilità di vittoria del lato scelto.",
+      "Gross odds divide the probability of a decisive result by the selected side’s probability of winning.")));
+    piede.append(calcolo);
+    kids.push(piede);
+    pbox.replaceChildren(...kids);
   }
   async function inviaPuntata(m, lato, posta) {
-    const U = window.AM_UTENTE, f = m.quadro.fronte, quota = m.stime.quote[lato];
+    const U = window.AM_UTENTE;
     if (!U || mercatoInInvio || oraS() >= m.quadro.at || !Number.isInteger(posta) || posta < m.min || posta > m.max) return;
     if (!U.pronto()) { U.richiedi(() => inviaPuntata(m, lato, posta)); return; }
-    const nome = cap(lato === "a" ? f.na : f.nd), incasso = Math.floor(posta * Math.round(quota * 100) / 100);
-    const ok = await U.conferma(L(`Punta su ${nome}`, `Bet on ${nome}`),
-      L(`${posta} monete a quota ${mostraQuota(quota)}. Se vinci, ricevi ${incasso} monete inclusa la posta.`,
-        `${posta} coins at ${mostraQuota(quota)}. If you win, you receive ${incasso} coins including your stake.`),
-      L(`Punta ${posta} monete`, `Bet ${posta} coins`));
-    if (!ok || mercatoInInvio) return;
+    // niente seconda finestra di conferma: il bottone dice già lato e quota, la frase sotto quanto paga
     mercatoInInvio = true;
     renderMercatoLive();
     try {
       const j = await U.api("diretta/punta", { id: U.id, mercato: m.id, lato, posta });
-      if (j?.ok) {
-        m.mia = j;
-        U.toast(L("Puntata confermata.", "Bet confirmed."));
-        U.load();
-      } else U.toast(j?.errore === "chiuso" ? L("Puntate chiuse o fronte cambiato.", "Bets closed or the front changed.")
+      if (j?.ok) { m.mia = j; U.load(); }
+      else U.toast(j?.errore === "chiuso" ? L("Puntate chiuse o fronte cambiato.", "Bets closed or the front changed.")
         : L("Puntata non accettata. Controlla saldo e importo.", "Bet declined. Check your balance and stake."));
       await lampoCarica();
     } finally {
