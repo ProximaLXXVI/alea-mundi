@@ -155,13 +155,23 @@
 
   function pulsantiLive(ctx, destinazione) {
     const griglia = el("div", "aggrid");
-    for (const [tipo, nome, descrizione] of azioniLive) {
+    const disordini = ctx?.o == null ? null : azioniMappa.get("crisi");
+    const azioni = azioniLive.slice();
+    if (disordini?.quando(ctx)) {
+      const effetto = INTV.TIPI.crisi;
+      const calo = Math.round((1 - effetto.m) * 100);
+      azioni.push(["crisi", disordini.titolo(ctx),
+        L(`Forza −${calo}% per ${effetto.round} round · ${effetto.costo} monete`,
+          `Strength −${calo}% for ${effetto.round} rounds · ${effetto.costo} coins`)]);
+    }
+    for (const [tipo, nome, descrizione] of azioni) {
       const b = el("button", "agcard");
       b.type = "button"; b.dataset.azione = tipo;
       b.append(el("b", null, nome), el("small", null, descrizione));
       b.onclick = () => {
         if (destinazione) window.GD_SITO?.closeScheda?.();
-        apriAzioneLive(tipo, nome, ctx);
+        if (tipo === "crisi") confermaContesto(ctx, disordini, []);
+        else apriAzioneLive(tipo, nome, ctx);
       };
       griglia.append(b);
     }
@@ -1002,7 +1012,7 @@
       async conferma(ctx, scelti) {
         const v = dettagliMappa.get(ctx), u = U();
         const a = capOf(ctx.o), secondo = scelti[0] ?? ctx.d, b = secondo == null ? null : capOf(secondo);
-        const payload = { id: u.id, tipo: k, a: v?.id || a };
+        const payload = { id: u.id, tipo: k, a: k === "crisi" ? a : v?.id || a };
         if (ATT(k)) { payload.da = v?.id || a; payload.a = b; }
         else if (ROTTA(k)) payload.a = String(v.rotta.id);
         else if (T.due) payload.b = b;
@@ -1031,6 +1041,7 @@
   registraTipo("mediazione", "crisi", (c) => !c.fronte && !!dettagliMappa.get(c)?.crisi);
   registraTipo("incidente", "crisi", (c) => !c.fronte && !!dettagliMappa.get(c)?.crisi, () => L("Spingi verso la guerra", "Push towards war"));
   registraTipo("alleanza", "diplomazia", sulPaese);
+  registraTipo("crisi", "paese", sulPaese);
   registraTipo("opposizione", "paese", sulPaese);
   registraTipo("ricostruzione", "paese", sulPaese);
   registraTipo("sabotaggio", "rotta", (c) => sullaRotta(c) && G.routeLive(dettagliMappa.get(c).rotta));
