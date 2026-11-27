@@ -10,8 +10,8 @@ const meta = vm.runInNewContext(
   fs.readFileSync(path.join(root, "js", "data.js"), "utf8") + "\nwindow.GEO_DATA.meta",
   { window: {} },
 );
-const files = require("./flags-storiche/fonti.json");
-const used = Object.keys(files).filter((key) => !key.endsWith("-stato")).sort();
+const files = { ...require("./flags-storiche/fonti.json"), ...require("./flags-navali/fonti.json") };
+const used = [...Object.keys(files).filter((key) => !key.endsWith("-stato")), "out-flags/h-AUT", "out-flags/h-RUS"].sort();
 const fonti = Object.fromEntries(used.map((key) => [
   key, readSvg(path.join(__dirname, key + ".svg")),
 ]));

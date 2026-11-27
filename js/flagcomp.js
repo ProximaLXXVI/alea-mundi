@@ -81,7 +81,7 @@
   }
 
   // ---------- disegno ----------
-  let derived;
+  let derived, revised;
   function derivation() {
     if (!derived && window.GD_FLAGDERIVATA && window.GD_FLAGDERIVATA_DATI) {
       derived = window.GD_FLAGDERIVATA.fromData(window.GD_FLAGDERIVATA_DATI, window.GD_FLAGCOLORS || {}, window.ARMORIA);
@@ -89,17 +89,25 @@
     return derived;
   }
   function recipe(name, info) {
-    const deriver = derivation();
+    const updated = revision();
+    const deriver = updated || derivation();
     const members = info.members?.slice(0, 4);
     if (!members?.length || !deriver || !members.every(deriver.known)) return recipeV1(name, info);
-    return { v: 3, nome: String(name || ""), info: {
+    return { v: updated ? 4 : 3, nome: String(name || ""), info: {
       members, gov: info.gov, union: !!info.union, origin: info.origin,
+      ...(updated && updated.known(info.protector) ? { protector: info.protector } : {}),
     } };
   }
 
+  function revision() {
+    if (!revised && window.GD_FLAGDERIVATA_V4 && window.GD_FLAGDERIVATA_DATI) {
+      revised = window.GD_FLAGDERIVATA_V4.fromData(window.GD_FLAGDERIVATA_DATI, window.GD_FLAGCOLORS || {});
+    }
+    return revised;
+  }
   function render(rec, options) {
-    if (rec.v === 3) {
-      const deriver = derivation();
+    if (rec.v === 3 || rec.v === 4) {
+      const deriver = rec.v === 4 ? revision() : derivation();
       if (deriver && rec.info.members.every(deriver.known)) return deriver.derive(rec, options).uri;
       return render(recipeV1(rec.nome, rec.info));
     }
@@ -589,5 +597,5 @@
     return "data:image/svg+xml;utf8," + encodeURIComponent(svg);
   }
 
-  GD.flagComp = { recipe, recipeV1, render, typeOf, version: "derivate-1" };
+  GD.flagComp = { recipe, recipeV1, render, typeOf, version: "derivate-2" };
 })();

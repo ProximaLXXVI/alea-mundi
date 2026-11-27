@@ -277,7 +277,7 @@
     let f = null; try { f = window.GD_CAPITALI.foto(v.o, v.id ? { id: v.id } : undefined); } catch (e) { /* niente */ }
     if (f && f.cv) { const copia = () => { try { X.drawImage(f.cv, 0, 0, 640, 360); } catch (e) { /* niente */ } }; copia(); setTimeout(copia, 700); setTimeout(copia, 1800); }
     const src = G.flagSrc ? G.flagSrc(v.o) : null;
-    if (src) { const im = el("img"); im.src = src; im.alt = ""; Q.dove.append(im); }
+    if (src) Q.dove.append(GD.flagView(src, "tgflag"));
     Q.dove.append(el("span", null, f && f.nome ? f.nome : nomeO(v.o)));
   }
   function vai(n) {

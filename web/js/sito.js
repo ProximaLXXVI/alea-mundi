@@ -29,7 +29,17 @@
 
   // ---------- utilità ----------
   function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
-  function flagImg(o, cls) { const i = el("img", cls || "flag"); i.alt = ""; i.decoding = "async"; i.loading = "lazy"; const s = G.flagSrc(o); if (s) i.src = s; return i; }
+  GD.flagView = function (src, cls = "flag", alt = "") {
+    const slot = el("span", cls + " flag-slot");
+    const image = el("img");
+    image.alt = alt;
+    image.decoding = "async";
+    image.loading = "lazy";
+    if (src) image.src = src;
+    slot.append(image);
+    return slot;
+  };
+  function flagImg(o, cls) { return GD.flagView(G.flagSrc(o), cls); }
   const dec = (s) => (EN ? s : s.replace(".", ","));
   const fmtPop = (n) => (n >= 1e9 ? dec((n / 1e9).toFixed(2)) + L(" Mld", " bn") : n >= 1e6 ? Math.round(n / 1e6) + " M" : Math.round(n / 1e3) + " k");
   const pad2 = (n) => String(n).padStart(2, "0");
@@ -102,7 +112,7 @@
     if (!info.members.length) return null;
     const name = nameIt(id), k = G.compKey(name, info);
     if (BAND[k]) return BAND[k];
-    const prior = BAND[G.compKey(name, info, 3)];
+    const prior = BAND[G.compKey(name, info, 4)] || BAND[G.compKey(name, info, 3)];
     if (prior) return prior;
     if (hasLegacyBand) {
       const earliest = BAND[G.compKey(name, G.legacyCompInfo(id), true)];
@@ -117,7 +127,7 @@
   // generatore delle bandiere composte (stessi file dell'app): script uno dopo l'altro, una volta sola
   let genP = null;
   function loadGeneratore() {
-    if (!genP) genP = ["emblems.js", "armoria-charges.js", "armoria.js", "armoria-bbox.js", "flagderivata-dati.js", "flagderivata.js", "flagcomp.js"].reduce((pr, f) => pr.then(() => new Promise((res) => {
+    if (!genP) genP = ["emblems.js", "armoria-charges.js", "armoria.js", "armoria-bbox.js", "flagderivata-dati.js", "flagderivata.js", "flagderivata-v4.js", "flagcomp.js"].reduce((pr, f) => pr.then(() => new Promise((res) => {
       const s = document.createElement("script"); s.src = "js/" + f; s.async = false; s.onload = res; s.onerror = res; document.head.append(s);
     })), Promise.resolve()).then(() => { if (M.refresh) M.refresh(); });
     return genP;
@@ -2281,7 +2291,7 @@
     const flags = await Promise.all(rows.map((r) => loadI(G.flagSrc(r.o))));
     rows.forEach((r, i) => {
       y += 34;
-      if (flags[i]) x.drawImage(flags[i], X0, y - 20, 36, 24);
+      if (flags[i]) x.drawImage(flags[i], ...M.fitFlag(flags[i], X0, y - 20, 36, 24));
       x.fillStyle = "#f4f7f9"; x.font = F(600, 17);
       let nm = G.name(r.o); while (x.measureText(nm).width > PW - 175 && nm.length > 4) nm = nm.slice(0, -2);
       x.fillText(nm === G.name(r.o) ? nm : nm + "…", X0 + 48, y - 2);

@@ -251,7 +251,7 @@ body:has(#bAdesso:not([hidden])) #bCu { display: none; }
 .tip .st { font: 400 12px var(--sans); }
 .scheda { top: 92px; background: var(--glass); border: 1px solid var(--line); border-top: 1px solid var(--line); border-radius: 20px; box-shadow: var(--glass-shadow); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); text-align: center; padding: 18px 18px 18px; }
 .scheda .sch { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 0 22px; }
-.scheda .sch img { width: 84px; height: 56px; }
+.scheda .sch .flag-slot { width: 84px; height: 56px; }
 .scheda .scnm { font: 700 21px/1.15 var(--sans); }
 .scheda .scsub { font: 500 13px/1.4 var(--sans); }
 .scheda .scnum div { background: rgba(255, 255, 255, 0.04); border: 1px solid var(--line); border-radius: 12px; text-align: center; }
@@ -464,7 +464,7 @@ body:has(.fight:not(.hidden)) .ctrl, body:has(.stepbar:not(.hidden)) .ctrl { bot
 .dplist { display: flex; flex-direction: column; gap: 4px; }
 .dprow { display: flex; align-items: center; gap: 9px; width: 100%; padding: 7px 9px; border: 0; border-radius: 9px; background: rgba(255, 255, 255, 0.04); color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
 .dprow:hover { background: rgba(255, 255, 255, 0.08); }
-.dprow .dpfl { width: 27px; height: 18px; flex-shrink: 0; border-radius: 2px; object-fit: fill; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12); }
+.dprow .dpfl { width: 27px; height: 18px; border-radius: 2px; --flag-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12); }
 .dprow .dpnm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dprow .dpn { font: 11px var(--mono); color: var(--muted); }
 .scstoria { padding: 10px 12px 8px; border-radius: 11px; background: rgba(255, 255, 255, 0.04); }
@@ -578,7 +578,7 @@ body:has(.fight:not(.hidden)) .cub { display: none; }
 .scheda .tric { grid-row: 1 / 3; display: grid; place-items: center; color: var(--muted); }
 .scheda .tric svg { width: 18px; height: 18px; }
 .scheda .trnm { display: flex; align-items: center; gap: 6px; font-size: 13px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.scheda .trfl { width: 20px; height: 13px; object-fit: fill; border-radius: 2px; flex: none; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.15); }
+.scheda .trfl { width: 20px; height: 13px; border-radius: 2px; --flag-shadow: 0 0 0 1px rgba(255, 255, 255, 0.15); }
 .scheda .trv { font-size: 11px; color: var(--muted); }
 .scheda .trdot { width: 8px; height: 8px; border-radius: 50%; background: #4cd07d; box-shadow: 0 0 6px rgba(76, 208, 125, 0.7); }
 .scheda .tr.ko .trdot { background: #ff5a4f; box-shadow: 0 0 6px rgba(255, 90, 79, 0.7); }
@@ -636,7 +636,7 @@ body:has(.scheda:not(.hidden)) .tgb, body:has(.fight:not(.hidden)) .tgb { displa
 .tgwin.vuota { opacity: 0; transform: scale(0.96); }
 .tgwin canvas { display: block; width: 100%; height: 100%; }
 .tgdove { position: absolute; left: 0; bottom: 0; display: flex; align-items: center; gap: 0.8cqi; padding: 0.6cqi 1.2cqi; background: rgba(5, 10, 18, 0.78); color: #fff; font: 600 1.5cqi/1.2 var(--sans); border-top-right-radius: 0.8cqi; }
-.tgdove img { width: 2.6cqi; height: 1.75cqi; object-fit: cover; border-radius: 0.2cqi; }
+.tgdove .tgflag { width: 2.6cqi; height: 1.75cqi; border-radius: 0.2cqi; }
 .tglogo { position: absolute; left: 2.2%; top: 3%; display: grid; grid-template-columns: auto auto; align-items: center; column-gap: 0.8cqi; color: #fff; }
 .tglogo b { grid-row: 1 / 3; background: #d81f2a; color: #fff; font: 900 3.2cqi/1 var(--sans); padding: 0.6cqi 1cqi; border-radius: 0.5cqi; letter-spacing: 0.05em; }
 .tglogo span { font: 800 1.9cqi/1 var(--sans); letter-spacing: 0.2em; }
@@ -694,9 +694,9 @@ body:has(.scheda:not(.hidden)) .tgb, body:has(.fight:not(.hidden)) .tgb { displa
 #adesso .bar { height: 3px; }
 #adesso .bt button { min-height: 40px; padding: 5px 6px; font-size: 12px; border-radius: 8px; }
 
-#adesso .pscelta span { max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
+#adesso .pscelta span:not(.flag-slot) { max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 760px) {
-  #adesso .pscelta span { max-width: 90px; }
+  #adesso .pscelta span:not(.flag-slot) { max-width: 90px; }
 }
 /* Agisci in 4 gruppi (23/11): sottotitolo del gruppo e azioni forti con il bordo d'oro */
 .aggr small { text-transform: none; letter-spacing: 0; font-weight: 400; opacity: 0.75; font-size: 11px; }
@@ -975,14 +975,14 @@ body:has(.fight:not(.hidden)) .punta-btn, body:has(.stepbar:not(.hidden)) .punta
 .punta-pop .ptempo { margin-left: auto; padding: 5px 10px; border-radius: 999px; background: #1a2440; color: var(--text); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .punta-pop .pchiudi { width: 36px; height: 36px; border: 0; border-radius: 10px; background: #1a2440; color: var(--muted); font-size: 20px; line-height: 1; cursor: pointer; }
 .punta-pop .pchiudi:hover { color: var(--text); }
-.pvs { display: grid; grid-template-columns: minmax(0, 1fr) 44px minmax(0, 1fr); align-items: center; padding: 18px 0 10px; }
+.pvs { display: grid; grid-template-columns: minmax(0, 1fr) 44px minmax(0, 1fr); align-items: start; padding: 18px 0 10px; }
 .pfig { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; min-width: 0; }
-.pfig .pflag { width: 104px; height: 70px; object-fit: fill; border-radius: 8px; }
-.pfig.a .pflag { box-shadow: 0 0 0 2px #5b8def, 0 8px 24px rgba(91, 141, 239, 0.35); }
-.pfig.d .pflag { box-shadow: 0 0 0 2px #e8604c, 0 8px 24px rgba(232, 96, 76, 0.35); }
+.pfig .pflag { width: 104px; height: 70px; border-radius: 8px; }
+.pfig.a .pflag { --flag-shadow: 0 0 0 2px #5b8def, 0 8px 24px rgba(91, 141, 239, 0.35); }
+.pfig.d .pflag { --flag-shadow: 0 0 0 2px #e8604c, 0 8px 24px rgba(232, 96, 76, 0.35); }
 .pfig .pnm { font-size: 15px; font-weight: 700; line-height: 1.15; overflow-wrap: anywhere; }
 .pfig .pfz { font-size: 12px; color: var(--muted); }
-.pvsx { text-align: center; font: italic 800 26px/1 var(--sans); color: var(--brass); }
+.pvsx { align-self: center; text-align: center; font: italic 800 26px/1 var(--sans); color: var(--brass); }
 .pbar { display: flex; height: 10px; border-radius: 999px; overflow: hidden; background: #0b1222; }
 .pbar i.a { background: #5b8def; } .pbar i.d { background: #e8604c; }
 .pleg { display: flex; justify-content: space-between; gap: 8px; margin-top: 6px; font-size: 12px; color: var(--muted); }
@@ -1034,7 +1034,7 @@ body:has(.punta-pop:not(.hidden)) > .metoast { top: auto; bottom: 24px; z-index:
 /* ---------- volo presidenziale (Andrea 26/11): chi vola, rotta con avanzamento, azioni come schede ---------- */
 #schedaVolo header h2 { font: 700 11px/1 var(--mono); letter-spacing: 0.16em; text-transform: uppercase; color: var(--brass); }
 #schedaVolo .vchi { display: flex; align-items: center; gap: 12px; margin: 14px 0 12px; }
-#schedaVolo .vflag { width: 60px; height: 40px; flex-shrink: 0; object-fit: fill; border-radius: 5px; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.15); }
+#schedaVolo .vflag { width: 60px; height: 40px; border-radius: 5px; --flag-shadow: 0 0 0 1px rgba(255, 255, 255, 0.15); }
 #schedaVolo .vcapo { font: 700 19px/1.2 var(--sans); }
 #schedaVolo .vpaese { font-size: 13px; color: var(--muted); margin-top: 2px; }
 #schedaVolo .vviaggio { padding: 12px 14px; border-radius: 14px; background: rgba(255, 255, 255, 0.04); margin-bottom: 12px; }

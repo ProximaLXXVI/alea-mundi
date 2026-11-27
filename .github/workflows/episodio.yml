@@ -44,7 +44,7 @@ jobs:
           rc=$?
           set -e
           if [ $rc -eq 0 ]; then
-            git fetch --depth=1 origin dati
+            git fetch --depth=1 origin '+refs/heads/dati:refs/remotes/origin/dati'
             git --work-tree=dati checkout origin/dati -- .
           elif [ $rc -ne 2 ]; then
             echo "impossibile leggere il ramo dati (codice $rc): mi fermo per non cancellare la partita"; exit 1
@@ -71,6 +71,14 @@ jobs:
           elif [ "${{ github.event_name }}" = "schedule" ] || [ "${{ inputs.forza }}" != "true" ]; then ARGS="$ARGS --solo-se-orario"; fi
           node server/episodio.js $ARGS
 
+      - name: Aggiorna le bandiere dell'ultimo episodio
+        id: bandiere
+        if: steps.ep.outputs.pubblica == '1'
+        run: |
+          if [ -f dati/ultimo.json ] && [ -f dati/stato.json ]; then
+            node server/bandiere.js dati
+          fi
+
       - name: Prepara il sito
         if: steps.ep.outputs.fatto == '1' || steps.ep.outputs.pubblica == '1'
         run: node build/web-build.js --dati dati
@@ -90,15 +98,16 @@ jobs:
           fi
 
       - name: Salva lo stato (ramo dati)
-        if: steps.ep.outputs.fatto == '1'
+        if: steps.ep.outputs.fatto == '1' || steps.bandiere.outputs.rigenerate == '1'
         run: |
+          DATI_BASE=$(git rev-parse --verify refs/remotes/origin/dati 2>/dev/null || true)
           cd dati
           git init -q -b dati
           git config user.name "alea-mundi-bot"
           git config user.email "alea-mundi-bot@users.noreply.github.com"
           git add -A
           git commit -q -m "stato dopo $(cat ultimo.json | node -e 'process.stdin.on("data",d=>console.log(JSON.parse(d).id))')"
-          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" dati:dati
+          git push -q --force-with-lease="refs/heads/dati:$DATI_BASE" "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" dati:dati
 
       - name: Pubblica su Cloudflare Pages
         if: steps.ep.outputs.fatto == '1' || steps.ep.outputs.pubblica == '1'
