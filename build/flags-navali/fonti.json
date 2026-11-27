@@ -1,0 +1,22 @@
+{
+  "flags-navali/AUT-navale": {
+    "label": "Insegna navale asburgica, 1786–1915",
+    "url": "https://commons.wikimedia.org/wiki/File:Austria-Hungary-flag-1869-1914-naval-1786-1869-merchant.svg",
+    "licenza": "Pubblico dominio, rilascio di PavelD e PD-AustrianGov"
+  },
+  "flags-navali/DEU-navale": {
+    "label": "Insegna navale del Kaiserreich, 1903–1919",
+    "url": "https://commons.wikimedia.org/wiki/File:War_Ensign_of_Germany_(1903%E2%80%931919).svg",
+    "licenza": "Pubblico dominio, opera ufficiale tedesca"
+  },
+  "flags-navali/DNK-navale": {
+    "label": "Insegna navale danese",
+    "url": "https://commons.wikimedia.org/wiki/File:Naval_Ensign_of_Denmark.svg",
+    "licenza": "Pubblico dominio, geometria semplice"
+  },
+  "flags-navali/FIN-navale": {
+    "label": "Insegna navale finlandese",
+    "url": "https://commons.wikimedia.org/wiki/File:Military_flag_of_Finland.svg",
+    "licenza": "Pubblico dominio, opera ufficiale finlandese"
+  }
+}

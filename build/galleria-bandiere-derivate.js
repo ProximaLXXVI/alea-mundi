@@ -49,7 +49,11 @@ for (const file of fs.readdirSync(outFlags)) {
 }
 
 const { derive: production } = fromProduction(ctx.GD_FLAGDERIVATA_DATI, ctx.GD_FLAGCOLORS, ctx.ARMORIA);
-const { derive } = fromPreview(ctx.GD_FLAGDERIVATA_DATI, ctx.GD_FLAGCOLORS, id => ctx.FLAG_DATA[id]);
+const navalReferences = require("./flags-navali/fonti.json");
+const naval = Object.fromEntries(Object.keys(navalReferences).map(id =>
+  [id, fs.readFileSync(path.join(__dirname, id + ".svg"), "utf8")]));
+const previewData = { ...ctx.GD_FLAGDERIVATA_DATI, fonti: { ...ctx.GD_FLAGDERIVATA_DATI.fonti, ...naval } };
+const { derive } = fromPreview(previewData, ctx.GD_FLAGCOLORS, id => ctx.FLAG_DATA[id]);
 
 const reported = [
   { nome: "Repubblica di Norvegia", info: { members: ["NOR"], gov: "R" } },
@@ -139,7 +143,7 @@ const dataUrl = (value) => {
   assert.match(value, /^data:image\/(?:svg\+xml|png)(?:;base64|;utf8)?,/, "La galleria deve funzionare offline");
   return escape(value);
 };
-const references = JSON.parse(fs.readFileSync(path.join(__dirname, "flags-storiche", "fonti.json"), "utf8"));
+const references = { ...require("./flags-storiche/fonti.json"), ...navalReferences };
 const used = new Set();
 function card(entry) {
   const next = entry.keep ? {
@@ -158,7 +162,7 @@ function card(entry) {
   return `<article class="case" data-derived="${!entry.original}"><header><h3>${escape(entry.nome)}</h3>${entry.round ? `<span>Turno ${entry.round}</span>` : ""}</header>
   <div class="bases">${founders}</div><div class="comparison">
   <figure><img class="flag" src="${dataUrl(old)}" alt="Versione attuale"><figcaption>Attuale <img class="mini" src="${dataUrl(old)}" alt="Attuale a 36 × 24"></figcaption></figure>
-  <figure><img class="flag next" src="${dataUrl(next.uri)}" alt="Nuova proposta"><figcaption>Proposta <img class="mini" src="${dataUrl(next.uri)}" alt="Proposta a 36 × 24"></figcaption></figure>
+  <figure><img class="flag next"${next.split ? " data-split" : ""} src="${dataUrl(next.uri)}" alt="Nuova proposta"><figcaption>Proposta <img class="mini" src="${dataUrl(next.uri)}" alt="Proposta a 36 × 24"></figcaption></figure>
   </div><p>${escape(next.note)}</p>${sources ? `<p class="sources">${sources}</p>` : ""}</article>`;
 }
 const group = (list) => list.map(card).join("\n");
@@ -178,6 +182,7 @@ header{display:flex;justify-content:space-between;gap:8px;align-items:start}head
 .bases{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.bases img{width:44px;height:30px;object-fit:contain}
 .comparison{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}figure{margin:0}
 .flag{width:100%;aspect-ratio:3 / 2;object-fit:contain;background:#121822;border:1px solid var(--line);display:block}
+.flag[data-split]{background:repeating-conic-gradient(#788493 0 25%,#657180 0 50%) 0 0 / 12px 12px}
 figcaption{display:flex;justify-content:space-between;align-items:center;gap:3px;font-size:13px;margin-top:7px;min-height:25px}
 .mini{width:36px;height:24px;object-fit:contain;outline:1px solid var(--line)}.next{border-color:#88704d}
 p{margin:10px 0 0;font-size:14px}.sources{font-size:12px;line-height:1.5}a{color:var(--gold);text-underline-offset:2px}

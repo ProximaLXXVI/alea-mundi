@@ -10,13 +10,22 @@ const rect = (x, y, width, height, fill) =>
 const sources = {
   NOR: ["Ministero degli Esteri norvegese", "https://www.regjeringen.no/no/dep/ud/dep/diplomatiske-forbindelser-og-protokoll/norges-flagg-forskrift/id449230/"],
   GBR: ["Royal Navy, White Ensign", "https://sccd.royalnavy.mod.uk/-/media/rnweb/footer-pages-documents-and-images/brd_2.pdf?rev=1f2dfa8809ba4362862a899f163cf9ed"],
+  RUS: ["Decreto russo n. 428/2021, insegna navale", "https://www.garant.ru/products/ipo/prime/doc/401427994/"],
+  ECU: ["Ministero della Difesa ecuadoriano, bandiera del marzo 1845", "https://defensa.gob.ec/wp-content/uploads/downloads/2013/09/DIA-BANDERA-JM.pdf"],
+  SRB: ["Governo serbo, tricolore e aquila bicipite", "https://www.srbija.gov.rs/tekst/en/130128/national-symbols"],
+  NZL: ["Nuova Zelanda, disegno della Croce del Sud", "https://www.legislation.govt.nz/act/public/1981/47/en/latest/"],
+  ITA: ["Quirinale, la Stella d’Italia", "https://www.quirinale.it/it/pagine/emblem"],
+  FRA: ["Élysée, insegna diplomatica storica della Repubblica", "https://www.elysee.fr/la-presidence/le-faisceau-de-licteur"],
+  SWE: ["Riksdag, proporzioni ufficiali della bandiera a tre punte", "https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/lag-1982269-om-sveriges-flagga_sfs-1982-269/"],
+  navalJapan: ["Ministero della Difesa giapponese, insegne navali", "https://www.mod.go.jp/en/publ/answers/flag/"],
   CUB: ["Gazzetta ufficiale di Cuba, legge 128/2019", "https://www.gacetaoficial.gob.cu/sites/default/files/goc-2019-o71_0.pdf"],
   ESP: ["Armada Española, decreto del 1785", "https://armada.defensa.gob.es/archivo/mardigitalrevistas/bip/2002/200202.pdf"],
   JAM: ["Governo australiano, Blue Ensign coloniale", "https://www.pmc.gov.au/resources/australian-symbols-booklet/state-and-territory-symbols/symbols-victoria"],
   stars: ["Governo australiano, stelle della federazione", "https://www.pmc.gov.au/sites/default/files/resource/download/australian-flags-booklet-2024-11-18.pdf"],
   LTU: ["Guida storica §3.4, vessilli delle RSS"],
   socialist: ["Guida storica §3.4, stella della Jugoslavia"],
-  union: ["Guida storica §3.10, fusione dei colori come in Tanzania e nell’Unione Araba"],
+  cantone: ["Guida storica §3.10, segno d’unione di Svezia–Norvegia del 1844"],
+  partner: ["Guida storica §3.10, l’elemento slovacco aggiunto alla bandiera cecoslovacca"],
   iberian: ["Guida storica §3.10, insegna civile austro-ungarica del 1869"],
   crown: ["Guida storica §3.3, insegne monarchiche d’Italia e Spagna"],
   civil: ["Guida storica §3.1 e §3.9, variazioni di campo e fascia"],
@@ -26,6 +35,7 @@ const sources = {
   TUR: ["Guida storica §3.6, modello pakistano"],
   JPN: ["Ufficio brevetti giapponese, crisantemo imperiale", "https://www.jpo.go.jp/e/system/laws/rule/guideline/trademark/kijun/document/index/0302.pdf"],
   cong: ["Guida storica §3.5, variante di Stato con le stelle del Congo del 1960"],
+  state: ["Guida storica §3.5 e §4, insegna di Stato con stemma nazionale"],
 };
 const historical = [
   [/^impero del brasile$/i, ["BRA"], "MAK", "BRA-impero", "Bandiera storica dell’Impero del Brasile."],
@@ -53,8 +63,8 @@ function star(x, y, radius, color, border) {
 const bands = (colors, vertical = false) => colors.map((color, i) => vertical
   ? rect(i * 900 / colors.length, 0, 900 / colors.length, 600, color)
   : rect(0, i * 600 / colors.length, 900, 600 / colors.length, color)).join("");
-const ensign = (canton, color = "#ce1126", field = "#fff") => svg(rect(0, 0, 1200, 600, field) +
-  `<path d="M600 0v600M0 300h1200" stroke="${color}" stroke-width="75"/>` +
+const whiteEnsign = (canton) => svg(rect(0, 0, 1200, 600, "#fff") +
+  '<path d="M600 0v600M0 300h1200" stroke="#ce1126" stroke-width="75"/>' +
   image(canton, 0, 0, 562.5, 262.5, "none"), 1200);
 const royalCrown = `<path d="M-80 0Q-95-68-44-55Q-24-54 0-34Q24-54 44-55Q95-68 80 0L61 31H-61Z"
  fill="#ad1b2e" stroke="#e4ac33" stroke-width="12"/><path d="M0-65v-34m-17 12h34M0-65v64M-64-49l27 54m101-54L37 5M-71 14H71"
@@ -65,6 +75,40 @@ function replaceColors(drawing, replacements) {
     const next = replacements[color.toLowerCase()];
     return next ? `${attribute}="${next}"` : original;
   });
+}
+
+function nordicEnsign([field, edging, cross], canton = "") {
+  const outline = "M0 0H27L16 7H27V9H16L27 16H0Z";
+  return svg(`<defs><clipPath id="coda"><path d="${outline}"/></clipPath></defs>
+    <g clip-path="url(#coda)">${rect(0, 0, 27, 16, field)}
+    <path d="M8 0v16M0 8h27" stroke="${edging}" stroke-width="4"/>
+    <path d="M8 0v16M0 8h27" stroke="${cross}" stroke-width="2"/>${canton}</g>`, 27, 16);
+}
+
+function japaneseEnsign() {
+  const ray = (angle) => [300 + 1400 * Math.cos(angle), 300 + 1400 * Math.sin(angle)].join(" ");
+  const rays = Array.from({ length: 16 }, (_, i) => {
+    const center = i * Math.PI / 8;
+    return `M300 300L${ray(center - Math.PI / 32)}L${ray(center + Math.PI / 32)}Z`;
+  }).join("");
+  return svg(rect(0, 0, 900, 600, "#fff") +
+    `<path d="${rays}" fill="#bc002d"/><circle cx="300" cy="300" r="145" fill="#bc002d"/>`);
+}
+
+function swedishEnsign() {
+  return svg('<defs><clipPath id="coda"><path d="M0 0H20L12 4H20V6H12L20 10H0Z"/></clipPath></defs>' +
+    '<g clip-path="url(#coda)"><path d="M0 0H20V10H0Z" fill="#006aa7"/>' +
+    '<path d="M6 0v10M0 5h20" stroke="#fecc00" stroke-width="2"/></g>', 20, 10);
+}
+
+function frenchEmblem() {
+  // Il fascio, la scure e i rami riprendono il blasone diplomatico del 1953.
+  return `<g fill="none" stroke="#ab711d" stroke-width="11" stroke-linecap="round">
+    <path d="M450 188v230M428 214v149m44-149v149M418 240h64m-64 94h64"/>
+    <path d="M382 297q23 78 129 96m12-96q-23 78-129 96"/>
+    <path d="M399 334l-25-10m39 30-32 2m52 15-25 14m94-51 25-10m-39 30 32 2m-52 15 25 14"/>
+    <path d="M452 195l48-20v65l-48-22z" fill="#ab711d"/>
+  </g>`;
 }
 
 function fromData(data, colors = {}, gameFlag = () => null) {
@@ -99,31 +143,68 @@ function fromData(data, colors = {}, gameFlag = () => null) {
     const military = ["D", "G", "N", "Y"].includes(gov);
     const joined = members.length > 1 && (union || origin === "dual" || gov === "F" || gov === "U");
     if (founder === "NOR" && (monarchy || military)) {
-      const outline = "M0 0H27L16 7H27V9H16L27 16H0Z";
-      const stateFlag = `<defs><clipPath id="coda"><path d="${outline}"/></clipPath></defs>
-        <g clip-path="url(#coda)">${rect(0, 0, 27, 16, "#ba0c2f")}
-        <path d="M8 0v16M0 8h27" stroke="#fff" stroke-width="4"/>
-        <path d="M8 0v16M0 8h27" stroke="#00205b" stroke-width="2"/></g>`;
-      return result(svg(stateFlag, 27, 16),
-        "Croce norvegese e battente a coda di rondine, sul modello della bandiera di Stato.", "NOR");
+      const norway = ["#ba0c2f", "#fff", "#00205b"];
+      if (joined && members.includes("RUS")) {
+        const union = '<defs><clipPath id="unione"><path d="M0 0H6V6Z"/></clipPath></defs>' +
+          `<g clip-path="url(#unione)">${image(flag("RUS"), 0, 0, 6, 6, "none")}</g>` +
+          '<path d="M0 0L6 6" stroke="#fff" stroke-width=".18"/>';
+        return { ...result(nordicEnsign(norway, union),
+          "Coda di rondine norvegese con il segno d’unione russo-norvegese nel cantone, sul modello del 1844.", "cantone"), split: true };
+      }
+      return { ...result(nordicEnsign(norway), "Croce norvegese con la coda di rondine della bandiera di Stato.", "NOR"), split: true };
     }
     if (military) {
+      const navalFlag = asset("flags-navali", `${founder}-navale`);
+      if (navalFlag) {
+        return { ...result(encodeSvg(navalFlag), "Insegna navale documentata del paese fondatore.", null,
+          [`flags-navali/${founder}-navale`]), split: ["DNK", "FIN"].includes(founder) };
+      }
+      if (founder === "SWE") {
+        return { ...result(swedishEnsign(), "Croce svedese con il battente a tre punte.", "SWE"), split: true };
+      }
       if (founder === "GBR") {
-        return result(ensign(original), "White Ensign della Royal Navy, con croce rossa e Union Jack nel cantone.", "GBR");
+        return result(whiteEnsign(original), "White Ensign della Royal Navy, con croce rossa e Union Jack nel cantone.", "GBR");
+      }
+      if (founder === "RUS") {
+        return result(svg(rect(0, 0, 900, 600, "#fff") +
+          '<path d="M0 0L900 600M900 0L0 600" stroke="#0055a4" stroke-width="60"/>'),
+        "Insegna navale russa di Sant’Andrea, con croce diagonale blu su campo bianco.", "RUS");
+      }
+      if (founder === "ECU") {
+        const stars = [179, 300, 421].map(y => star(450, y, 47, "#fff")).join("");
+        return result(svg(bands(["#fff", "#55a5dd", "#fff"], true) + stars),
+          "Vessillo della Rivoluzione marcista ecuadoriana del 1845, con tre stelle nella fascia azzurra.", "ECU");
+      }
+      if (founder === "JPN") {
+        return result(japaneseEnsign(), "Insegna navale giapponese con il sole nascente a sedici raggi.", "navalJapan");
+      }
+      if (founder === "FRA") {
+        return result(svg(image(original, 0, 0, 900, 600, "none") + frenchEmblem()),
+          "Tricolore con il fascio repubblicano e i rami di quercia e olivo dell’emblema diplomatico.", "FRA");
+      }
+      if (founder === "CYP" && members.includes("LBN")) {
+        return result(svg(rect(0, 0, 900, 600, "#fff") + image(original, 115, 62, 670, 476) +
+          rect(0, 0, 900, 120, "#ce1126") + rect(0, 480, 900, 120, "#ce1126")),
+        "Insegna di Stato dell’unione con l’isola e i rami di Cipro tra le fasce rosse libanesi.", "partner");
       }
       if (founder === "COD") {
         const provinces = Array.from({ length: 6 }, (_, i) => star(100, 54 + 98 * i, 38, "#f7d618")).join("");
         return result(svg(rect(0, 0, 900, 600, "#007fff") + provinces + star(498, 306, 138, "#f7d618")),
           "Vessillo di Stato del Congo all’indipendenza. L’azzurro porta la stella centrale e le sei stelle provinciali.", "cong");
       }
-      if (founder === "SRB" && gameFlag("h-SRB")) {
-        return result(gameFlag("h-SRB"), "Stendardo storico serbo, con l’aquila bicipite su campo oro.", "crown");
+      if (founder === "SRB" && asset("stemmi", "SRB")) {
+        const tricolor = bands(["#c6363c", "#0c4076", "#fff"]);
+        return result(svg(tricolor + crest("SRB", 310, 130, 280, 340)),
+          "Tricolore serbo con l’aquila bicipite bianca autentica, centrata come insegna di Stato dell’Alea Mundi.", "SRB", ["stemmi/SRB"]);
       }
-      const canton = joined ? flag(members[1]) : original;
-      const cross = founder === "CYP" ? "#c87926" : "#b01d35";
-      return result(ensign(canton, cross),
-        joined ? "Insegna di servizio a croce sul modello navale, con la bandiera del partner nel cantone." :
-          "Insegna di servizio a croce sul modello navale, con il vessillo nazionale nel cantone.", "GBR");
+      if (asset("stemmi", founder)) {
+        const civil = asset("flags-storiche", `${founder}-civile`);
+        const field = civil ? encodeSvg(civil) : original;
+        return result(svg(image(field, 0, 0, 900, 600, "none") + crest(founder, 307, 157, 286, 286)),
+          "Vessillo nazionale con le armi autentiche al centro, come insegna di Stato.", "state",
+          [`stemmi/${founder}`, ...(civil ? [`flags-storiche/${founder}-civile`] : [])]);
+      }
+      throw new Error(`${nome}: manca una fonte per l’insegna militare o lo stemma di ${founder}`);
     }
     if (gov === "C" && union && members.length > 1 && founder === "LTU") {
       const rss = historicalFlag("LTU-rss", "Vessillo della RSS lituana per uno stato membro di un’unione socialista.", "LTU");
@@ -189,7 +270,8 @@ function fromData(data, colors = {}, gameFlag = () => null) {
     if (gov === "P") {
       return protector ? result(svg(image(original, 0, 0, 900, 600, "none") +
         image(flag(protector), 0, 0, 380, 235, "none")), "Vessillo locale con l’insegna del protettore nel cantone.", "domain") :
-        result(ensign(original, "#18528b"), "Insegna con il vessillo locale nel cantone, sul modello dei domini storici.", "domain");
+        result(svg(image(original, 0, 0, 900, 600, "none") + rect(0, 515, 900, 85, "#fff")),
+          "Variante del vessillo locale con fascia di distinzione.", "civil");
     }
     if (joined && starZones[founder]) {
       const [width, x, y, span, radius] = starZones[founder];
@@ -199,27 +281,33 @@ function fromData(data, colors = {}, gameFlag = () => null) {
         "Una stella per membro nel campo libero del vessillo del fondatore.", "stars");
     }
     if (joined) {
-      const unionColors = {
-        AUT: ["#c8102e", "#fff", "#008751"],
-        GRC: ["#0d5eaf", "#fff", "#009246"],
-        ITA: ["#009246", "#fff", "#0d5eaf"],
-        DZA: ["#006233", "#fff", "#c1272d"],
-        MAR: ["#c1272d", "#fff", "#006233"],
-        AUS: ["#122953", "#fff", "#22613a"],
-      };
-      const chosen = unionColors[founder] || [palette(founder)[0] || "#1464a0", "#fff",
-        palette(members[1]).find(c => !/^#(?:fff(?:fff)?|000(?:000)?)$/i.test(c)) || "#b51b30"];
-      const vertical = founder === "AUS";
-      const stars = members.map((_, i) => {
-        const offset = (i - (members.length - 1) / 2) * 111;
-        return star(450 + (vertical ? 0 : offset), 300 + (vertical ? offset : 0), 42, "#182a48");
-      });
-      const geometry = bands(chosen, vertical) + stars.join("");
-      return result(svg(geometry), "Colori dei membri riuniti in tre fasce, con una stella per membro nella fascia chiara.", "union");
+      if (founder === "AUS" && members.includes("NZL")) {
+        const sky = [[674, 139, 60], [560, 282, 56], [795, 237, 48], [674, 450, 64]];
+        const southernCross = sky.map(([x, y, radius]) => star(x, y, radius, "#d32032", "#fff")).join("");
+        return result(svg(image(original, 0, 0, 900, 600, "none") + rect(450, 0, 450, 600, "#00008b") + southernCross),
+          "Blue Ensign australiana con la Stella del Commonwealth e la Croce del Sud rossa della Nuova Zelanda.", "NZL");
+      }
+      if (founder === "GRC" && members.includes("ITA")) {
+        return result(svg(rect(0, 0, 900, 600, "#0d5eaf") +
+          '<path d="M450 0v600M0 300h900" stroke="#fff" stroke-width="120"/>' +
+          star(675, 128, 85, "#fff", "#ce2b37")),
+        "Croce bianca della storica bandiera terrestre greca con la Stella d’Italia al battente.", "ITA");
+      }
+      if (founder === "SAH" && members.some(id => ["DZA", "LBY", "MAR", "TUN"].includes(id))) {
+        const stars = members.map((_, i) => star(695 + (i - (members.length - 1) / 2) * 104, 500, 54, "#fff")).join("");
+        return result(svg(image(original, 0, 0, 900, 600, "none") + stars),
+          "Vessillo sahrawi con mezzaluna e stella. Le stelle sul verde rappresentano i membri dell’unione.", "stars");
+      }
+      if (founder === "AUT" && members.includes("HUN") && gameFlag("h-AUT")) {
+        return result(gameFlag("h-AUT"), "Insegna austro-ungarica del 1869, con fasce e armi distinte dei due stati.", "iberian");
+      }
+      return result(svg(image(original, 0, 0, 900, 600, "none") +
+        image(flag(members[1]), 0, 0, 340, 226, "none")),
+      "Il vessillo del fondatore porta nel cantone il segno del partner.", "cantone");
     }
     if (founder === "NOR") {
-      return repaint({ "#ed2939": "#002664", "#002664": "#ed2939" },
-        "La croce nordica conserva il filetto bianco. Il rosso della croce e il blu del campo scambiano posto.", "civil");
+      return result(svg(image(original, 0, 0, 900, 600, "none") + star(705, 118, 111, "#fff")),
+        "Una stella bianca nel campo rosso superiore al battente. La croce norvegese conserva colori e proporzioni.", "civil");
     }
     if (founder === "CUB") {
       const flag = raw(founder).replace(/fill="#002a8f"/i, 'fill="#fff"')
@@ -231,7 +319,7 @@ function fromData(data, colors = {}, gameFlag = () => null) {
         "Le fasce rossa e nera scambiano posto. L’emblema d’oro dell’Angola resta al centro.", "civil");
     }
     if (founder === "FRA") {
-      const mark = star(450, 300, 88, "#000091");
+      const mark = star(450, 300, 117, "#000091");
       return result(svg(image(original, 0, 0, 900, 600, "none") + mark),
         "Una stella blu nella fascia bianca del tricolore.", "civil");
     }
