@@ -59,7 +59,12 @@
         const c2 = document.createElement("canvas"); c2.width = 48; c2.height = 32;
         const x2 = c2.getContext("2d"); x2.drawImage(e.lods[256], 0, 0, 48, 32);
         const px = x2.getImageData(0, 0, 48, 32).data, hist = new Map();
+        // bandiere sagomate (Nepal, code di rondine): pixel trasparenti → niente cornice o fondo rettangolare
+        let vuoti = 0;
+        for (let i = 3; i < px.length; i += 4) if (px[i] < 128) vuoti++;
+        e.sagoma = vuoti > 15;
         for (let i = 0; i < px.length; i += 4) {
+          if (px[i + 3] < 128) continue;
           const r = px[i] >> 4, g = px[i + 1] >> 4, b = px[i + 2] >> 4;
           const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
           const w = mx - mn > 3 || mx < 6 ? 1 : 0.35; // il bianco pesa meno

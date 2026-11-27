@@ -257,7 +257,7 @@
     if (verticale) {
       // stendardo appeso: bandiera ruotata, con ombra e asta orizzontale in alto
       const w = h * 0.42;
-      X.save(); X.translate(x, y); X.fillStyle = "rgba(0,0,0,0.35)"; X.fillRect(3, 3, w, h);
+      X.save(); X.translate(x, y); if (!fe.sagoma) { X.fillStyle = "rgba(0,0,0,0.35)"; X.fillRect(3, 3, w, h); }
       X.translate(w, 0); X.rotate(Math.PI / 2); X.drawImage(fe.lods[256] || fe.img, 0, 0, h, w); X.restore();
       X.fillStyle = "#c9a040"; X.fillRect(x - 3, y - 2, w + 6, 3);
       return true;
