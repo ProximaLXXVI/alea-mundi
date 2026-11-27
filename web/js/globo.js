@@ -1191,6 +1191,7 @@ void main(){
     if (!fe.ready) return null;
     c = document.createElement("canvas"); c.height = 48; c.width = Math.max(24, Math.round(48 * fe.ar));
     const x = c.getContext("2d"); x.imageSmoothingQuality = "high"; x.drawImage(fe.lods[256] || fe.img, 0, 0, c.width, c.height);
+    c.sagoma = !!fe.sagoma;
     mini.set(src, c);
     return c;
   }
@@ -1258,11 +1259,12 @@ void main(){
           const k = i / (n - 1), dy = Math.sin(fase - i * 0.9) * fh * 0.09 * k;
           X.drawImage(img, i * sw, 0, sw + 0.5, img.height, x0 + i * w, y0 + dy, w + 0.6, fh);
           const lum = Math.cos(fase - i * 0.9) * 0.16 * k;
+          if (img.sagoma) continue; // le pieghe chiare/scure colorerebbero anche il vuoto della sagoma
           X.fillStyle = lum > 0 ? `rgba(255,255,255,${lum.toFixed(3)})` : `rgba(0,0,0,${(-lum).toFixed(3)})`;
           X.fillRect(x0 + i * w, y0 + dy, w + 0.6, fh);
         }
       } else X.drawImage(img, x0, y0, fw, fh);
-      X.strokeStyle = d.su ? "rgba(255,211,107,0.95)" : "rgba(0,0,0,0.35)"; X.lineWidth = d.su ? 1.2 : 0.5; X.strokeRect(x0, y0, fw, fh);
+      if (!img.sagoma) { X.strokeStyle = d.su ? "rgba(255,211,107,0.95)" : "rgba(0,0,0,0.35)"; X.lineWidth = d.su ? 1.2 : 0.5; X.strokeRect(x0, y0, fw, fh); }
       if (alpha >= 0.22) colpi.push([...d.box, d.id]);
     }
     X.restore();

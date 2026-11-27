@@ -37,6 +37,12 @@
     image.loading = "lazy";
     if (src) image.src = src;
     slot.append(image);
+    // bandiere sagomate: la cornice segue il disegno, non il rettangolo
+    const fe = src && GD.map && GD.map.flagEntry ? GD.map.flagEntry(src) : null;
+    if (fe) {
+      const segna = () => { if (fe.sagoma) slot.classList.add("sagoma"); };
+      if (fe.ready) segna(); else fe.img.addEventListener("load", segna, { once: true });
+    }
     return slot;
   };
   function flagImg(o, cls) { return GD.flagView(G.flagSrc(o), cls); }
