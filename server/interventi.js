@@ -724,7 +724,8 @@
     const pieno = tipi.reduce((a, t) => a + TIPI[t].costo, 0);
     return { pieno, costo: Math.round(pieno * (1 - PIANO.SCONTO[tipi.length])), sconto: PIANO.SCONTO[tipi.length], favore: PIANO.FAVORE.includes(tipi[0]) };
   }
-  const api = { MOSSE_VOLO, mosseVolo, idVolo, opzioniEscalation, candidatiPronostico, confiniDifesa, valutaDifese, PREMIO_CONFINE, PIANO, costoPiano, pianificaViaggi, TIPI, MAX_EPISODIO, MAX_GIOCATORE, MAX_BERSAGLIO, REAZIONE, probReazione, applica, ATTACCHI, MAX_ATTACCHI, MAX_SU_BERSAGLIO, RINFORZO, risolviAttacchi, reazioneNucleare };
+  const COSTO_FRONTE_LIVE = 20;
+  const api = { MOSSE_VOLO, mosseVolo, idVolo, opzioniEscalation, candidatiPronostico, confiniDifesa, valutaDifese, PREMIO_CONFINE, PIANO, costoPiano, pianificaViaggi, TIPI, MAX_EPISODIO, MAX_GIOCATORE, MAX_BERSAGLIO, REAZIONE, probReazione, applica, ATTACCHI, MAX_ATTACCHI, MAX_SU_BERSAGLIO, RINFORZO, risolviAttacchi, reazioneNucleare, COSTO_FRONTE_LIVE };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.GD_INTERVENTI = api;
 })(typeof window !== "undefined" ? window : this);

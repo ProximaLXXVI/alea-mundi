@@ -151,6 +151,7 @@ button { font-family: var(--sans); }
 .agcard .agic { font-size: 30px; line-height: 1; }
 .agcard b { font: 700 15px/1.15 var(--sans); text-transform: none; overflow-wrap: normal; }
 .agcard small { font-size: 12px; line-height: 1.35; color: var(--muted); }
+.agcard small.agcosto { display: block; margin-top: auto; color: var(--brass); font-weight: 700; }
 .agcard .coin { margin-top: auto; padding-top: 4px; font-size: 15px; }
 .agcard:hover:not(:disabled), .agcard:focus-visible { border-color: rgba(240, 181, 74, 0.6); outline: none; }
 .agcard:active:not(:disabled) { transform: translateY(1px); }
