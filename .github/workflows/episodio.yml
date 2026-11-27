@@ -44,7 +44,7 @@ jobs:
           rc=$?
           set -e
           if [ $rc -eq 0 ]; then
-            git fetch --depth=1 origin dati
+            git fetch --depth=1 origin '+refs/heads/dati:refs/remotes/origin/dati'
             git --work-tree=dati checkout origin/dati -- .
           elif [ $rc -ne 2 ]; then
             echo "impossibile leggere il ramo dati (codice $rc): mi fermo per non cancellare la partita"; exit 1
