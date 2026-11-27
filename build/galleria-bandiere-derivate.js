@@ -1,5 +1,6 @@
-// Uso: node build/galleria-bandiere-derivate.js <galleria precedente.html> <uscita.html>
+// Uso: node build/galleria-bandiere-derivate.js <galleria precedente.html> <uscita.html> [ref dati]
 const assert = require("node:assert/strict");
+const { execFileSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
@@ -9,7 +10,7 @@ const patch = require("../server/patch");
 const { fromData: fromProduction } = require("../js/flagderivata");
 const { fromData: fromPreview } = require("./flagderivata-v3-prototipo");
 
-const [previous, output] = process.argv.slice(2);
+const [previous, output, dataRef = "origin/dati"] = process.argv.slice(2);
 if (!previous || !output || path.resolve(previous) === path.resolve(output)) {
   throw new Error("Indicare il file della galleria precedente e un distinto percorso di uscita");
 }
@@ -48,7 +49,7 @@ for (const file of fs.readdirSync(outFlags)) {
 }
 
 const { derive: production } = fromProduction(ctx.GD_FLAGDERIVATA_DATI, ctx.GD_FLAGCOLORS, ctx.ARMORIA);
-const { derive } = fromPreview(ctx.GD_FLAGDERIVATA_DATI);
+const { derive } = fromPreview(ctx.GD_FLAGDERIVATA_DATI, ctx.GD_FLAGCOLORS, id => ctx.FLAG_DATA[id]);
 
 const reported = [
   { nome: "Repubblica di Norvegia", info: { members: ["NOR"], gov: "R" } },
@@ -99,6 +100,39 @@ function simulate() {
   return chosen.map(([, name]) => found.get(name));
 }
 
+function live() {
+  const git = (...args) => execFileSync("git", args, {
+    cwd: path.join(__dirname, ".."), encoding: "utf8", maxBuffer: 50 * 1024 * 1024,
+  });
+  const ref = git("rev-parse", "--verify", `${dataRef}^{commit}`).trim();
+  const read = (file) => git("show", `${ref}:${file}`);
+  const latest = JSON.parse(read("ultimo.json"));
+  const episode = JSON.parse(read(latest.file));
+  assert.equal(episode.id, latest.id);
+  const game = caricaMotore();
+  game.state = JSON.parse(read("stato.json")).state;
+  game.buildAdj();
+  const owners = game.owners().sort((a, b) => (latest.quote[b]?.t ?? 0) - (latest.quote[a]?.t ?? 0));
+  const rows = owners.map(id => {
+    const nome = game.name(id);
+    const info = structuredClone(game.compInfo(id));
+    info.protector = game.nation(id)?.prot && game.founder(game.nation(id).prot);
+    if (game.composesFlag(id)) {
+      const key = game.compKey(nome, info);
+      const stored = episode.bandiere?.[key];
+      assert.match(stored || "", /^bandiere\/[\da-f]+\.svg$/, `${nome}: manca il file usato dall’ultimo episodio`);
+      return { nome, info, old: src(read(stored)), round: game.state.round };
+    }
+    const current = game.flagSrc(id);
+    const old = /^flags\//.test(current) ? ctx.FLAG_DATA[path.parse(current).name] : current;
+    assert.ok(old, `${nome}: bandiera corrente mancante`);
+    return {
+      nome, info, old, round: game.state.round, keep: true, original: game.isOrigName(nome),
+    };
+  });
+  return { latest, ref, rows };
+}
+
 const escape = (value) => String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
   .replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 const dataUrl = (value) => {
@@ -108,7 +142,10 @@ const dataUrl = (value) => {
 const references = JSON.parse(fs.readFileSync(path.join(__dirname, "flags-storiche", "fonti.json"), "utf8"));
 const used = new Set();
 function card(entry) {
-  const next = derive(entry);
+  const next = entry.keep ? {
+    uri: entry.old, assets: [], sources: [],
+    note: entry.original ? "Vessillo nazionale in uso." : "Vessillo storico già in uso.",
+  } : derive(entry);
   const old = entry.old || production(entry).uri;
   for (const id of next.assets) used.add(id);
   const founders = entry.info.members.map((id) =>
@@ -118,7 +155,7 @@ function card(entry) {
     assert.ok(source, `Fonte non registrata: ${id}`);
     return `<a href="${escape(source.url)}">${escape(source.label)}</a>`;
   }).concat(next.sources.map(([label, url]) => url ? `<a href="${escape(url)}">${escape(label)}</a>` : escape(label))).join(" · ");
-  return `<article class="case"><header><h3>${escape(entry.nome)}</h3>${entry.round ? `<span>Turno ${entry.round}</span>` : ""}</header>
+  return `<article class="case" data-derived="${!entry.original}"><header><h3>${escape(entry.nome)}</h3>${entry.round ? `<span>Turno ${entry.round}</span>` : ""}</header>
   <div class="bases">${founders}</div><div class="comparison">
   <figure><img class="flag" src="${dataUrl(old)}" alt="Versione attuale"><figcaption>Attuale <img class="mini" src="${dataUrl(old)}" alt="Attuale a 36 × 24"></figcaption></figure>
   <figure><img class="flag next" src="${dataUrl(next.uri)}" alt="Nuova proposta"><figcaption>Proposta <img class="mini" src="${dataUrl(next.uri)}" alt="Proposta a 36 × 24"></figcaption></figure>
@@ -126,6 +163,7 @@ function card(entry) {
 }
 const group = (list) => list.map(card).join("\n");
 const first = group(samples), extra = group(simulate());
+const active = live();
 fs.writeFileSync(output, `<!doctype html>
 <html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Alea Mundi · Bandiere derivate dalle vere</title>
@@ -147,8 +185,9 @@ p{margin:10px 0 0;font-size:14px}.sources{font-size:12px;line-height:1.5}a{color
 </style></head><body><main>
 <h1>Bandiere derivate · v3</h1>
 <p class="intro">Per ogni stato, i vessilli dei fondatori e il confronto con il gioco attuale, anche a 36 × 24.</p>
+<h2>Partita in corso · ${escape(active.latest.id)}</h2><div class="grid">${group(active.rows)}</div>
 <h2>I casi segnalati</h2><div class="grid">${group(reported)}</div>
 <h2>I dieci esempi già visti</h2><div class="grid">${first}</div>
 <h2>Dieci stati nati in una simulazione</h2><div class="grid">${extra}</div>
 </main></body></html>`, "utf8");
-console.log(`${reported.length + samples.length + chosen.length} confronti, ${used.size} fonti SVG impiegate · ${output}`);
+console.log(`${reported.length + samples.length + chosen.length + active.rows.length} confronti, ${used.size} fonti SVG impiegate, partita ${active.latest.id} da ${active.ref.slice(0, 7)} · ${output}`);

@@ -78,3 +78,66 @@ try {
   fs.rmSync(tmp, { recursive: true, force: true });
 }
 console.log(`${names.length} casi, ricette v1 rilette, SVG storico e parità app-server verificati.`);
+
+// Uso con Chrome e puppeteer-core: node build/test-bandiere-derivate.js <galleria.html> <chrome>
+async function verifyGallery(gallery, chrome) {
+  const puppeteer = require("puppeteer-core");
+  const { pathToFileURL } = require("node:url");
+  const browser = await puppeteer.launch({
+    executablePath: chrome, headless: true, args: ["--disable-background-networking"],
+  });
+  try {
+    const page = await browser.newPage();
+    await page.setOfflineMode(true);
+    await page.goto(pathToFileURL(path.resolve(gallery)).href);
+    const report = await page.evaluate(async () => {
+      const images = [...document.images];
+      await Promise.all(images.map(image => image.decode()));
+      const mini = [...document.querySelectorAll(".mini")];
+      const canvas = document.createElement("canvas");
+      canvas.width = 36;
+      canvas.height = 24;
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      function raster(image) {
+        const scale = Math.min(36 / image.naturalWidth, 24 / image.naturalHeight);
+        const w = image.naturalWidth * scale, h = image.naturalHeight * scale;
+        // Stesso sfondo sotto le bandiere non rettangolari.
+        ctx.fillStyle = "#121822";
+        ctx.fillRect(0, 0, 36, 24);
+        ctx.drawImage(image, (36 - w) / 2, (24 - h) / 2, w, h);
+        return ctx.getImageData(0, 0, 36, 24).data;
+      }
+      const cases = [...document.querySelectorAll(".case[data-derived=true]")].map(card => {
+        const base = raster(card.querySelector(".bases img"));
+        const proposal = raster(card.querySelector(".mini[alt^=Proposta]"));
+        let changed = 0;
+        for (let i = 0; i < base.length; i += 4) {
+          const delta = Math.max(Math.abs(base[i] - proposal[i]), Math.abs(base[i + 1] - proposal[i + 1]),
+            Math.abs(base[i + 2] - proposal[i + 2]));
+          if (delta >= 48) changed += 1;
+        }
+        return { name: card.querySelector("h3").textContent, changed };
+      });
+      return {
+        cases,
+        images: images.length,
+        mini: mini.length,
+        dimensions: mini.every(image => image.clientWidth === 36 && image.clientHeight === 24),
+      };
+    });
+    assert(report.cases.length > 0, "La galleria non contiene bandiere derivate");
+    assert(report.dimensions, "Miniature diverse da 36 × 24");
+    for (const { name, changed } of report.cases) {
+      assert(changed >= 25, `${name}: solo ${changed} pixel distinguibili a 36 × 24`);
+    }
+    console.log(`${report.images} immagini offline, ${report.mini} miniature, ${report.cases.length} derivate distinguibili a 36 × 24.`);
+  } finally {
+    await browser.close();
+  }
+}
+if (require.main === module && process.argv[2]) {
+  verifyGallery(...process.argv.slice(2)).catch(error => {
+    console.error(error);
+    process.exitCode = 1;
+  });
+}
