@@ -6,7 +6,8 @@ const vm = require("node:vm");
 const { caricaMotore } = require("../server/motore");
 const genera = require("../server/genera");
 const patch = require("../server/patch");
-const { fromData } = require("../js/flagderivata");
+const { fromData: fromProduction } = require("../js/flagderivata");
+const { fromData: fromPreview } = require("./flagderivata-v3-prototipo");
 
 const [previous, output] = process.argv.slice(2);
 if (!previous || !output || path.resolve(previous) === path.resolve(output)) {
@@ -46,14 +47,21 @@ for (const file of fs.readdirSync(outFlags)) {
   }
 }
 
-const { derive } = fromData(ctx.GD_FLAGDERIVATA_DATI, ctx.GD_FLAGCOLORS, ctx.ARMORIA);
+const { derive: production } = fromProduction(ctx.GD_FLAGDERIVATA_DATI, ctx.GD_FLAGCOLORS, ctx.ARMORIA);
+const { derive } = fromPreview(ctx.GD_FLAGDERIVATA_DATI);
+
+const reported = [
+  { nome: "Repubblica di Norvegia", info: { members: ["NOR"], gov: "R" } },
+  { nome: "Repubblica di Cuba", info: { members: ["CUB"], gov: "R" } },
+  { nome: "Giunta militare del Regno Unito", info: { members: ["GBR"], gov: "D" } },
+];
 
 const samples = [
   ["BOL", "M"], ["LTU", "C"], ["ESP PRT", "M", true], ["TUR", "L"],
   ["NOR SWE DNK", "F", true], ["JAM", "P"], ["COL VEN ECU", "F", true],
   ["SRB", "N"], ["UKR BLR", "R", true], ["ETH", "T"],
 ].map(([members, gov, union], i) => ({
-  nome: oldCards[i][2], info: { members: members.split(" "), gov, union }, old: oldCards[i][1],
+  nome: oldCards[i][2], info: { members: members.split(" "), gov, union, ...(gov === "P" ? { protector: "GBR" } : {}) },
 }));
 
 const chosen = [
@@ -79,9 +87,9 @@ function simulate() {
         if (!expected.has(nome)) continue;
         const info = structuredClone(game.compInfo(id));
         const current = game.flagSrc(id);
-        const old = game.composesFlag(id) ? ctx.GD.flagComp.render(ctx.GD.flagComp.recipeV1(nome, info)) :
+        const old = game.composesFlag(id) ? null :
           (/^flags\//.test(current) ? ctx.FLAG_DATA[path.parse(current).name] : current);
-        found.set(nome, { nome, info, round, old: old || flag(info.members[0]) });
+        found.set(nome, { nome, info, round, old });
       }
     } });
   } finally {
@@ -99,8 +107,9 @@ const dataUrl = (value) => {
 };
 const references = JSON.parse(fs.readFileSync(path.join(__dirname, "flags-storiche", "fonti.json"), "utf8"));
 const used = new Set();
-function card(entry, i) {
+function card(entry) {
   const next = derive(entry);
+  const old = entry.old || production(entry).uri;
   for (const id of next.assets) used.add(id);
   const founders = entry.info.members.map((id) =>
     `<img src="${dataUrl(flag(id))}" alt="${escape(meta[id].n)}" title="${escape(meta[id].n)}">`).join("");
@@ -108,15 +117,15 @@ function card(entry, i) {
     const source = references[id];
     assert.ok(source, `Fonte non registrata: ${id}`);
     return `<a href="${escape(source.url)}">${escape(source.label)}</a>`;
-  }).concat(next.sources.map(escape)).join(" · ");
+  }).concat(next.sources.map(([label, url]) => url ? `<a href="${escape(url)}">${escape(label)}</a>` : escape(label))).join(" · ");
   return `<article class="case"><header><h3>${escape(entry.nome)}</h3>${entry.round ? `<span>Turno ${entry.round}</span>` : ""}</header>
   <div class="bases">${founders}</div><div class="comparison">
-  <figure><img class="flag" src="${dataUrl(entry.old)}" alt="Versione precedente"><figcaption>${entry.round ? "Nel gioco" : "Prima prova"}</figcaption></figure>
-  <figure><img class="flag next" id="flag-${i}" src="${dataUrl(next.uri)}" alt="Nuova proposta"><figcaption>Nuova proposta <img class="mini" data-copy="flag-${i}" alt="Anteprima a 36 × 24"></figcaption></figure>
+  <figure><img class="flag" src="${dataUrl(old)}" alt="Versione attuale"><figcaption>Attuale <img class="mini" src="${dataUrl(old)}" alt="Attuale a 36 × 24"></figcaption></figure>
+  <figure><img class="flag next" src="${dataUrl(next.uri)}" alt="Nuova proposta"><figcaption>Proposta <img class="mini" src="${dataUrl(next.uri)}" alt="Proposta a 36 × 24"></figcaption></figure>
   </div><p>${escape(next.note)}</p>${sources ? `<p class="sources">${sources}</p>` : ""}</article>`;
 }
-const group = (list, start) => list.map((entry, i) => card(entry, start + i)).join("\n");
-const first = group(samples, 0), extra = group(simulate(), 10);
+const group = (list) => list.map(card).join("\n");
+const first = group(samples), extra = group(simulate());
 fs.writeFileSync(output, `<!doctype html>
 <html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Alea Mundi · Bandiere derivate dalle vere</title>
@@ -136,13 +145,10 @@ figcaption{display:flex;justify-content:space-between;align-items:center;gap:3px
 p{margin:10px 0 0;font-size:14px}.sources{font-size:12px;line-height:1.5}a{color:var(--gold);text-underline-offset:2px}
 @media(max-width:810px){.grid{grid-template-columns:1fr}}
 </style></head><body><main>
-<h1>Bandiere derivate dalle vere</h1>
-<p class="intro">Per ogni stato, i vessilli dei fondatori, il confronto affiancato e la nuova bandiera a 36 × 24.</p>
+<h1>Bandiere derivate · v3</h1>
+<p class="intro">Per ogni stato, i vessilli dei fondatori e il confronto con il gioco attuale, anche a 36 × 24.</p>
+<h2>I casi segnalati</h2><div class="grid">${group(reported)}</div>
 <h2>I dieci esempi già visti</h2><div class="grid">${first}</div>
 <h2>Dieci stati nati in una simulazione</h2><div class="grid">${extra}</div>
-</main><script>
-for (const preview of document.querySelectorAll("[data-copy]")) {
-  preview.src = document.getElementById(preview.dataset.copy).src;
-}
-</script></body></html>`, "utf8");
-console.log(`20 confronti, ${used.size} fonti SVG impiegate · ${output}`);
+</main></body></html>`, "utf8");
+console.log(`${reported.length + samples.length + chosen.length} confronti, ${used.size} fonti SVG impiegate · ${output}`);
