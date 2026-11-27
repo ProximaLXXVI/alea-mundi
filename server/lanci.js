@@ -221,6 +221,7 @@
       const a = st.owner[x.a], da = st.owner[x.da], T = INT.ATTACCHI[x.tipo];
       if (a == null || da == null || a === da) continue;
       if (!G.atWar(da, a)) G.setRel(da, a, { t: "war", n: 0, s: {} });
+      G.cambiaOstilita(da, a, T.ostilita[x.esito]);
       const colpito = x.esito === "colpito", nuke = x.tipo === "nucleare";
       const text = colpito ? `${nuke ? "Testata" : "Missile"} di ${G.name(da)} su ${G.name(a)}: impatto` :
         `Lancio di ${G.name(da)} verso ${G.name(a)} intercettato`;
@@ -231,9 +232,7 @@
       if (G.pol) { const p = G.pol(a); p.stab = Math.max(0, p.stab - T.stab); }
       if (nuke) {
         G.chron?.(da, text, "nucleare");
-        const extra = [];
-        if (G.ownedBy(da).length >= 2 && G.forceCoalition?.(da, extra)) eventi.push(...extra);
-        else (mods[da] ||= []).push({ m: 0.8, until: st.round + 9, label: "Isolamento internazionale" });
+        INT.reazioneNucleare(G, da, a, eventi);
       } else ((st.press ||= {})[a] ||= []).push({ r: st.round, s: -1 });
     }
     return eventi;

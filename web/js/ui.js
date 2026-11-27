@@ -155,13 +155,27 @@
 
   function pulsantiLive(ctx, destinazione) {
     const griglia = el("div", "aggrid");
-    for (const [tipo, nome, descrizione] of azioniLive) {
+    const disordini = ctx?.o == null ? null : azioniMappa.get("crisi");
+    const azioni = azioniLive.slice();
+    if (disordini?.quando(ctx)) {
+      const effetto = INTV.TIPI.crisi;
+      const calo = Math.round((1 - effetto.m) * 100);
+      azioni.push(["crisi", disordini.titolo(ctx),
+        L(`Forza −${calo}% per ${effetto.round} round · ${effetto.costo} monete`,
+          `Strength −${calo}% for ${effetto.round} rounds · ${effetto.costo} coins`)]);
+    }
+    if (ctx?.o != null && azioniMappa.get("missile")?.quando(ctx)) {
+      azioni.push(["attacca", L("Attacca un altro paese", "Attack another country"),
+        L("Scegli il tipo di attacco e il bersaglio.", "Choose the attack type and its target.")]);
+    }
+    for (const [tipo, nome, descrizione] of azioni) {
       const b = el("button", "agcard");
       b.type = "button"; b.dataset.azione = tipo;
       b.append(el("b", null, nome), el("small", null, descrizione));
       b.onclick = () => {
         if (destinazione) window.GD_SITO?.closeScheda?.();
-        apriAzioneLive(tipo, nome, ctx);
+        if (tipo === "crisi") confermaContesto(ctx, disordini, []);
+        else apriAzioneLive(tipo, nome, ctx);
       };
       griglia.append(b);
     }
@@ -190,6 +204,22 @@
     const visibile = () => contenuto.isConnected && !box.classList.contains("hidden");
     const sito = window.GD_SITO, u = U();
     const info = (testo) => el("p", "agsub", testo);
+    if (tipo === "attacca") {
+      contenuto.removeAttribute("aria-busy");
+      const griglia = el("div", "aggrid");
+      for (const k of ["missile", "nucleare"]) {
+        const azione = azioniMappa.get(k);
+        if (!azione?.quando(ctx)) continue;
+        const costoAzione = azione.costo(ctx);
+        const b = el("button", "agcard");
+        b.type = "button"; b.dataset.azione = k;
+        b.append(el("b", null, azione.titolo(ctx)), el("small", null, L(`${costoAzione} monete`, `${costoAzione} coins`)));
+        b.onclick = () => selezionaContesto(ctx, azione);
+        griglia.append(b);
+      }
+      contenuto.append(info(L(`Attacca da ${G.name(ctx.o)}`, `Launch from ${G.name(ctx.o)}`)), griglia);
+      return;
+    }
     if (tipo === "sostegno") {
       const prima = sito.azioniLive?.();
       const r = await prima?.aggiorna() || prima?.r;
@@ -271,10 +301,13 @@
     for (const f of [...v.fronti].sort((a, b) => b.attuale - a.attuale)) {
       const nomi = `${f.na} · ${f.nd}`;
       const odds = `${percentoFronte(f.attuale)} → ${percentoFronte(f[tipo])}`;
+      const tensione = !Number.isFinite(f.ostilita) ? "" : L("Ostilità", "Hostility") + ` ${f.ostilita}%` +
+        (tipo === "negoziati" ? ` → ${f.ostilitaDopoNegoziati}%` : "");
       const b = el("button", "agrow agfronte");
       b.type = "button"; b.dataset.nomi = nomi.toLocaleLowerCase(); b.disabled = f.n >= v.max;
-      b.append(el("b", null, nomi), el("small", null, b.disabled ? L("Limite raggiunto", "Limit reached") : odds));
-      b.onclick = () => conferma(f, `${nomi} · ${odds}`);
+      const dettagli = [odds, tensione].filter(Boolean).join(" · ");
+      b.append(el("b", null, nomi), el("small", null, b.disabled ? L("Limite raggiunto", "Limit reached") : dettagli));
+      b.onclick = () => conferma(f, `${nomi} · ${dettagli}`);
       lista.append(b);
     }
     cerca.oninput = () => {
@@ -994,19 +1027,28 @@
       titolo: titolo || (() => NOME[k] || k),
       costo: () => T.costo,
       anteprima: (ctx) => {
-        const r = dettagliMappa.get(ctx)?.rotta;
+        const dettagli = dettagliMappa.get(ctx), r = dettagli?.rotta;
         const q = r && ROTTA(k) ? [ctx.stato.owner[r.a], ctx.stato.owner[r.b]] : [ctx.o, T.due && k !== "alleanza" ? ctx.d : null].filter((o) => o != null);
-        return { coinvolti: q, effetto: desc(k) };
+        const bersaglio = dettagli?.scelti?.[0];
+        let effetto = desc(k);
+        if (T.ostilita && bersaglio != null) {
+          const prima = G.ostilitaTra(ctx.o, bersaglio);
+          const colpito = Math.min(100, prima + T.ostilita.colpito), intercettato = Math.min(100, prima + T.ostilita.intercettato);
+          effetto += L(` Ostilità registrata ${prima}% → ${colpito}% all’impatto o ${intercettato}% dopo l’intercetto.`,
+            ` Recorded hostility ${prima}% → ${colpito}% on impact or ${intercettato}% if intercepted.`);
+        }
+        return { coinvolti: q, effetto };
       },
       bersagli: DA(k) || (T.due && k === "alleanza") ? { multipli: false, max: 1 } : undefined,
       async conferma(ctx, scelti) {
         const v = dettagliMappa.get(ctx), u = U();
         const a = capOf(ctx.o), secondo = scelti[0] ?? ctx.d, b = secondo == null ? null : capOf(secondo);
-        const payload = { id: u.id, tipo: k, a: v?.id || a };
-        if (ATT(k)) { payload.da = v?.id || a; payload.a = b; }
+        const payload = { id: u.id, tipo: k, a: k === "crisi" ? a : v?.id || a };
+        if (ATT(k)) { payload.da = T.ostilita ? a : v?.id || a; payload.a = b; }
         else if (ROTTA(k)) payload.a = String(v.rotta.id);
         else if (T.due) payload.b = b;
-        if (!payload.a || (T.due && !payload.b)) throw new Error(L("Bersaglio non più disponibile", "Target unavailable"));
+        if (!payload.a || (ATT(k) && !payload.da) || (T.due && !payload.b))
+          throw new Error(L("Bersaglio non più disponibile", "Target unavailable"));
         if (azioneRapida(k)) {
           const r = await u.api(k === "scudo" ? "lanci/scudo" : "lanci", k === "scudo" ? { id: u.id, o: ctx.o } : payload);
           if (!r?.ok || r.stato === "rifiutato") {
@@ -1031,6 +1073,7 @@
   registraTipo("mediazione", "crisi", (c) => !c.fronte && !!dettagliMappa.get(c)?.crisi);
   registraTipo("incidente", "crisi", (c) => !c.fronte && !!dettagliMappa.get(c)?.crisi, () => L("Spingi verso la guerra", "Push towards war"));
   registraTipo("alleanza", "diplomazia", sulPaese);
+  registraTipo("crisi", "paese", sulPaese);
   registraTipo("opposizione", "paese", sulPaese);
   registraTipo("ricostruzione", "paese", sulPaese);
   registraTipo("sabotaggio", "rotta", (c) => sullaRotta(c) && G.routeLive(dettagliMappa.get(c).rotta));

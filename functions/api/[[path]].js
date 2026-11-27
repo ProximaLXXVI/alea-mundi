@@ -523,18 +523,49 @@ const mondoDiretta = (u) => u.diretta.adj
   ? { mappa: u.mappa, adj: u.diretta.adj, cap: u.diretta.cap, classica: u.diretta.classica } : null;
 const liveQuindici = (u) => u?.diretta?.classica?.passo === DIR.PASSO_LIVE || u?.diretta?.cadenza === DIR.CADENZA_LIVE;
 
+async function negoziatiConclusi(DB, u, fino) {
+  if (!liveQuindici(u) || !Number.isInteger(fino)) return [];
+  const da = u.diretta?.fino ?? DIR.slotDi(Date.parse(u.at));
+  const { results } = await DB.prepare(`SELECT n, k, fronte FROM diretta_fronti_live
+    WHERE stagione = ? AND stato = 'applicato' AND passo = -1 AND k > ? AND k <= ? ORDER BY k, n`)
+    .bind(stagioneLive(u), da, fino).all();
+  return results || [];
+}
+
 async function effettiDiretta(DB, u, conDanni = true) {
   const da0 = Date.parse(u.at) || 0, mult = { missile: 0.8, nucleare: 0.5 };
+  const applicati = new Set(u.diretta?.classica?.lanciApplicati || []);
+  const dal = u.diretta?.classica?.lanciApplicati ? da0 - 3600e3 : da0;
   let colpi = [], nuovi = [];
+  const negoziati = await negoziatiConclusi(DB, u, DIR.slotDi(Date.now()));
   if (conDanni) {
-    try { colpi = (await DB.prepare("SELECT tipo, a, arriva FROM lanci_live WHERE stato = 'colpito' AND arriva >= ?").bind(da0).all()).results || []; } catch (e) { colpi = []; }
+    try {
+      await LANCI.avanza(DB, Date.now());
+      colpi = (await DB.prepare(`SELECT n, tipo, da, a, arriva, stato FROM lanci_live
+        WHERE stagione = ? AND stato IN ('colpito', 'intercettato') AND arriva >= ? ORDER BY arriva, n`)
+        .bind(u.stagione, dal).all()).results || [];
+    } catch (e) { colpi = []; }
   }
   try { nuovi = (await DB.prepare("SELECT tipo, da, invitati, creato FROM proposte WHERE stato = 'partita' AND tipo IN ('coalizione', 'patto') AND creato >= ?").bind(new Date(da0 - 30 * 60e3).toISOString()).all()).results || []; } catch (e) { nuovi = []; }
   return (t0, prev) => {
-    const m = {}, alleati = [];
-    for (const c of colpi) { if (c.arriva >= t0) continue; const o = prev?.presi?.[c.a] || u.mappa?.[c.a]; if (o != null) m[o] = Math.min(m[o] || 1, mult[c.tipo] || 0.8); }
+    const m = {}, alleati = [], ostilita = {};
+    const eventi = negoziati.map(n => ({ at: DIR.inizio(n.k), fronte: n.fronte, scarto: -DIR.CALO_NEGOZIATI }));
+    const proprietario = id => prev?.presi?.[id] ?? u.mappa?.[id];
+    for (const c of colpi) {
+      if (c.arriva >= t0 || applicati.has(c.n)) continue;
+      const a = proprietario(c.da), d = proprietario(c.a);
+      if (c.stato === "colpito" && d != null) m[d] = Math.min(m[d] || 1, mult[c.tipo] || 0.8);
+      const scarto = INT.ATTACCHI[c.tipo]?.ostilita?.[c.stato];
+      if (liveQuindici(u) && a != null && d != null && a !== d && scarto)
+        eventi.push({ at: c.arriva, fronte: DIR.coppiaClassica(a, d), scarto });
+    }
+    for (const { at, fronte, scarto } of eventi.sort((a, b) => a.at - b.at)) {
+      if (at >= t0) break;
+      const attuale = ostilita[fronte] ?? u.diretta?.classica?.ostilita?.[fronte] ?? 0;
+      ostilita[fronte] = Math.min(100, Math.max(0, attuale + scarto));
+    }
     for (const x of nuovi) { if (Date.parse(x.creato) + DIR.SLOT >= t0) continue; alleati.push([x.da, ...JSON.parse(x.invitati).filter((y) => y.stato === "si").map((y) => y.o)]); }
-    return { m, alleati };
+    return { m, alleati, ostilita: eventi.length ? ostilita : undefined };
   };
 }
 
@@ -714,7 +745,8 @@ async function diretta(ctx, via, DB, url) {
       finestre++;
       if (r.scontro || r.f) scontri++;
     }
-    return json({ fino: ultima ? ultima.k : fino, completo: !ultima || ultima.k >= DIR.slotDi(ora), presi, press: ultima ? ultima.press : {}, scontri, finestre });
+    const negoziati = await negoziatiConclusi(DB, u, ultima?.k);
+    return json({ fino: ultima ? ultima.k : fino, completo: !ultima || ultima.k >= DIR.slotDi(ora), presi, press: ultima ? ultima.press : {}, scontri, finestre, negoziati });
   }
   if (request.method === "GET" && via === "diretta") {
     const ultima = await direttaAvanza(DB, u, ora);

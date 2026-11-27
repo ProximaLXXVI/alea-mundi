@@ -160,6 +160,7 @@
   const nuovoLive = (mondo) => !!mondo?.classica?.passo;
   const stagioneDi = (mondo, turno) => mondo?.classica?.stagione || String(turno || "").slice(0, 3);
   const coppiaClassica = (a, d) => a < d ? a + "|" + d : d + "|" + a;
+  const CALO_NEGOZIATI = 20;
   function confiniClassici(mondo, effetti, presi) {
     const own = { ...mondo.mappa, ...presi }, potenze = mondo.classica.potenze, live = nuovoLive(mondo);
     const vietati = new Set(mondo.classica.patti || []);
@@ -186,13 +187,21 @@
     return { own, rotto, scelta: rotto ? bloccati : confini };
   }
 
-  function pesaFronti(scelta, pressioni) {
+  function pesoCoppia(coppia, prossimoPasso = 0) {
+    const ostilita = Math.max(0, coppia.ostilita - (coppia.negoziati + Number(prossimoPasso < 0)) * CALO_NEGOZIATI);
+    return coppia.base * (1 + ostilita / 25) * 2 ** (coppia.passi + prossimoPasso);
+  }
+
+  function pesaFronti(scelta, pressioni, mondo, effetti) {
     const coppie = new Map(), direzioni = [];
     for (const a of [...scelta.keys()].sort()) {
       const vicini = scelta.get(a);
       for (const d of [...vicini.keys()].sort()) {
         const chiave = coppiaClassica(a, d), base = 1 / vicini.size;
-        if (!coppie.has(chiave)) coppie.set(chiave, { base: 0, passi: 0, n: 0 });
+        if (!coppie.has(chiave)) {
+          const ostilita = effetti?.ostilita?.[chiave] ?? mondo.classica.ostilita?.[chiave] ?? 0;
+          coppie.set(chiave, { base: 0, passi: 0, n: 0, ostilita, negoziati: 0 });
+        }
         const coppia = coppie.get(chiave);
         coppia.base += base;
         direzioni.push({ a, d, base, coppia });
@@ -203,20 +212,24 @@
       const c = coppie.get(p.fronte);
       c.passi += p.passo;
       c.n++;
+      if (p.passo < 0) c.negoziati++;
     }
     let totale = 0;
-    for (const c of coppie.values()) { c.peso = c.base * 2 ** c.passi; totale += c.peso; }
+    for (const c of coppie.values()) { c.peso = pesoCoppia(c); totale += c.peso; }
     return { coppie, direzioni, totale, utili };
   }
 
   function probabilitaFronti({ mondo, effetti, presi, pressioni = [] }) {
     const { scelta } = confiniClassici(mondo, effetti, presi);
-    const { coppie, totale } = pesaFronti(scelta, pressioni);
+    const { coppie, totale } = pesaFronti(scelta, pressioni, mondo, effetti);
     if (coppie.size < 2) return [];
     return [...coppie].map(([chiave, c]) => {
       const [a, d] = chiave.split("|");
+      const ostilita = Math.max(0, c.ostilita - c.negoziati * CALO_NEGOZIATI);
+      const incidente = pesoCoppia(c, 1), negoziati = pesoCoppia(c, -1), resto = totale - c.peso;
       return { chiave, a, d, na: mondo.classica.potenze[a].n, nd: mondo.classica.potenze[d].n,
-        n: c.n, attuale: c.peso / totale, incidente: c.peso * 2 / (totale + c.peso), negoziati: c.peso / (2 * totale - c.peso) };
+        n: c.n, ostilita, ostilitaDopoNegoziati: Math.max(0, ostilita - CALO_NEGOZIATI),
+        attuale: c.peso / totale, incidente: incidente / (resto + incidente), negoziati: negoziati / (resto + negoziati) };
     });
   }
 
@@ -226,11 +239,12 @@
     const potenze = mondo.classica.potenze, live = nuovoLive(mondo);
     const R = rng(live ? stagioneDi(mondo, turno) + "/live/" + k : turno + "/sorteggio/" + k);
     const scegli = (xs) => xs[Math.floor(R() * xs.length)];
-    const pesi = live && pressioni.length ? pesaFronti(scelta, pressioni) : null;
+    const pesi = live && (pressioni.length || mondo.classica.ostilita || effetti?.ostilita)
+      ? pesaFronti(scelta, pressioni, mondo, effetti) : null;
     let a, d;
-    if (pesi?.utili.length) {
+    if (pesi?.coppie.size > 1 && (pesi.utili.length || [...pesi.coppie.values()].some(c => c.ostilita > 0))) {
       let residuo = R() * pesi.totale;
-      const x = pesi.direzioni.find((f) => (residuo -= f.base * 2 ** f.coppia.passi) < 0) || pesi.direzioni.at(-1);
+      const x = pesi.direzioni.find((f) => (residuo -= f.base * f.coppia.peso / f.coppia.base) < 0) || pesi.direzioni.at(-1);
       ({ a, d } = x);
     } else {
       a = scegli([...scelta.keys()].sort());
@@ -460,12 +474,19 @@
       for (let j = i + 1; j < owners.length; j++) if (alleati.has(owners[j]) || G.blocks(o, owners[j])) patti.push(o + "|" + owners[j]);
     }
     const classica = { potenze, patti, coalizioni };
-    if (opt.passo) Object.assign(classica, { passo: opt.passo, stagione: opt.stagione });
+    if (opt.passo) {
+      Object.assign(classica, { passo: opt.passo, stagione: opt.stagione });
+      const ostilita = G.ostilitaAttiva?.();
+      if (ostilita && Object.keys(ostilita).length) classica.ostilita = ostilita;
+      classica.lanciApplicati = Object.entries(G.state.lanciBreviApplicati || {}).filter(([, r]) => r >= G.state.round - 3)
+        .map(([n]) => Number(n));
+    }
     return { ...mondoDiretta(G), classica };
   }
   // primo scontro dopo lo slot kOra con la cadenza del mondo pubblicato (lo usa l'API per anteprima e puntate)
   const prossimoK = (kOra, mondo) => { const p = passoDi(mondo); return kOra + p - (((kOra % p) + p) % p); };
-  const api = { SORPRESA, sorpresaDi, bonusSostegno, mondoClassico, PASSO_CLASSICO, PASSO_LIVE, CADENZA_LIVE, passoDi, prossimoK, forze, firma, idScontro, SLOT, P, slotDi, inizio, fronti, risolvi, anteprimaClassica, probabilitaFronti, applicaSfondamenti, mondoDiretta, pubblica, rng, km };
+  const api = { SORPRESA, sorpresaDi, bonusSostegno, mondoClassico, PASSO_CLASSICO, PASSO_LIVE, CADENZA_LIVE, CALO_NEGOZIATI, coppiaClassica,
+    passoDi, prossimoK, forze, firma, idScontro, SLOT, P, slotDi, inizio, fronti, risolvi, anteprimaClassica, probabilitaFronti, applicaSfondamenti, mondoDiretta, pubblica, rng, km };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.GD_DIRETTA = api;
 })(typeof window !== "undefined" ? window : this);
