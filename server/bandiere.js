@@ -10,10 +10,20 @@ const crypto = require("crypto");
 const JS = path.join(__dirname, "..", "js");
 const OUTF = path.join(__dirname, "..", "build", "out-flags");
 const FILES = ["data.js", "politica.js", "flagcolors.js", "emblems.js", "armoria-charges.js", "armoria.js", "armoria-bbox.js",
-  "flagderivata-dati.js", "flagderivata.js", "flagcomp.js"];
+  "flagderivata-dati.js", "flagderivata.js", "flagderivata-v4.js", "flagcomp.js"];
 
 // stessa normalizzazione dei nomi di js/flaglib.js
 const key = (n) => String(n || "").normalize("NFC").replace(/[’‘`´]/g, "'").replace(/\s+/g, " ").trim().toLowerCase();
+
+function scriviAtomico(file, contents) {
+  const temporary = file + `.${process.pid}-${crypto.randomBytes(6).toString("hex")}.tmp`;
+  try {
+    fs.writeFileSync(temporary, contents, { encoding: "utf8", flag: "wx" });
+    fs.renameSync(temporary, file);
+  } finally {
+    fs.rmSync(temporary, { force: true });
+  }
+}
 
 let CTX = null;
 function generatore() {
@@ -45,12 +55,17 @@ function chiave(G, id) {
 
 // disegna le bandiere composte di tutti gli imperi che compaiono nell'episodio (stato iniziale e dopo ogni passo).
 // Scrive i file in <dati>/bandiere/ e restituisce { chiave: "bandiere/xxx.svg" } da mettere nell'episodio.
-function bandiereEpisodio(G, P, ep, DATI) {
+function bandiereEpisodio(G, P, ep, DATI, statoCorrente) {
   const keep = G.state, out = {}, todo = new Map();
   const raccogli = () => { for (const o of G.owners()) { const c = chiave(G, o); if (c && !todo.has(c.k)) todo.set(c.k, c); } };
   try {
     G.state = P.clone(ep.inizio); G.buildAdj(); raccogli();
     for (const p of ep.passi) { P.apply(G.state, p.patch); if (p.k === "fineRound" || (p.out?.taken?.length || p.altroFronte?.out.taken.length)) G.buildAdj(); raccogli(); }
+    if (statoCorrente) {
+      G.state = P.clone(statoCorrente);
+      G.buildAdj();
+      raccogli();
+    }
   } finally { G.state = keep; G.buildAdj(); }
   if (!todo.size) return out;
   const C = generatore(), dir = path.join(DATI, "bandiere");
@@ -60,8 +75,13 @@ function bandiereEpisodio(G, P, ep, DATI) {
     const p = path.join(dir, file);
     if (!fs.existsSync(p)) {
       let uri;
-      try { uri = C.GD.flagComp.render(C.GD.flagComp.recipe(c.name, c.info)); } catch (e) { console.log("bandiera non disegnata:", c.name, e.message); continue; }
-      fs.writeFileSync(p, decodeURIComponent(uri.slice(uri.indexOf(",") + 1)));
+      try { uri = C.GD.flagComp.render(C.GD.flagComp.recipe(c.name, c.info)); } catch (e) {
+        if (statoCorrente) throw new Error(`Bandiera non disegnata: ${c.name}`, { cause: e });
+        console.log("bandiera non disegnata:", c.name, e.message);
+        continue;
+      }
+      const drawing = decodeURIComponent(uri.slice(uri.indexOf(",") + 1));
+      scriviAtomico(p, drawing);
     }
     out[k] = "bandiere/" + file;
   }
@@ -76,4 +96,43 @@ function pulisci(DATI, usate) {
   for (const f of fs.readdirSync(dir)) if (!ok.has(f)) fs.unlinkSync(path.join(dir, f));
 }
 
-module.exports = { bandiereEpisodio, pulisci, key };
+function rigeneraUltimo(DATI) {
+  const read = (file) => JSON.parse(fs.readFileSync(path.join(DATI, file), "utf8"));
+  const latest = read("ultimo.json");
+  const saved = read("stato.json");
+  if (!/^S\d+E\d+$/.test(latest.id) || latest.file !== `episodi/${latest.id}.json`) {
+    throw new Error("Indice dell’ultimo episodio non valido");
+  }
+  const episode = read(latest.file);
+  if (episode.id !== latest.id || saved.episodio !== latest.episodio || saved.stagione !== latest.stagione) {
+    throw new Error("L’episodio e la partita in corso devono provenire dallo stesso salvataggio");
+  }
+  const { caricaMotore } = require("./motore");
+  const G = caricaMotore();
+  const patch = require("./patch");
+  G.state = saved.state;
+  G.buildAdj();
+  const bandiere = bandiereEpisodio(G, patch, episode, DATI, saved.state);
+  for (const id of G.owners()) {
+    const candidate = chiave(G, id);
+    if (candidate && !bandiere[candidate.k]) throw new Error(`Manca la bandiera attiva di ${candidate.name}`);
+  }
+  const old = episode.bandiere || {};
+  const entries = Object.entries(bandiere);
+  const changed = entries.length !== Object.keys(old).length || entries.some(([k, value]) => old[k] !== value);
+  if (!changed) return { episode: episode.id, count: entries.length, changed };
+  const destination = path.join(DATI, latest.file);
+  // L'indice punta allo stesso episodio. Prima sono pronti gli SVG, poi cambia il JSON.
+  scriviAtomico(destination, JSON.stringify({ ...episode, bandiere }));
+  return { episode: episode.id, count: entries.length, changed };
+}
+
+if (require.main === module) {
+  const dir = process.argv[2];
+  if (!dir) throw new Error("Uso: node server/bandiere.js <cartella dati>");
+  const { episode, count, changed } = rigeneraUltimo(path.resolve(dir));
+  if (changed && process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, "rigenerate=1\n");
+  console.log(`${episode}: ${count} bandiere ${changed ? "rigenerate" : "già aggiornate"}`);
+}
+
+module.exports = { bandiereEpisodio, rigeneraUltimo, pulisci, key };

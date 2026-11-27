@@ -1,4 +1,5 @@
-// Prototipo per la galleria. Il gioco continua a caricare js/flagderivata.js.
+// Le stesse insegne derivate per app, episodi e galleria.
+(function (root) {
 const encodeSvg = (source) => "data:image/svg+xml;utf8," + encodeURIComponent(source);
 const svg = (body, width = 900, height = 600) =>
   encodeSvg(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}">${body}</svg>`);
@@ -111,7 +112,10 @@ function frenchEmblem() {
   </g>`;
 }
 
-function fromData(data, colors = {}, gameFlag = () => null) {
+function fromData(data, colors = {}, gameFlag = (id) => {
+  const drawing = data.fonti[`out-flags/${id}`];
+  return drawing ? encodeSvg(drawing) : null;
+}) {
   const raw = (id) => data.originali[data.bandiere[id]];
   const flag = (id) => raw(id).startsWith("data:") ? raw(id) : encodeSvg(raw(id));
   const asset = (category, id) => data.fonti[`${category}/${id}`];
@@ -204,7 +208,9 @@ function fromData(data, colors = {}, gameFlag = () => null) {
           "Vessillo nazionale con le armi autentiche al centro, come insegna di Stato.", "state",
           [`stemmi/${founder}`, ...(civil ? [`flags-storiche/${founder}-civile`] : [])]);
       }
-      throw new Error(`${nome}: manca una fonte per l’insegna militare o lo stemma di ${founder}`);
+      // Per i paesi senza un'insegna documentata o uno stemma disponibile,
+      // si conserva il vessillo nazionale.
+      return result(svg(image(original, 0, 0, 900, 600)), "Vessillo nazionale.", "state");
     }
     if (gov === "C" && union && members.length > 1 && founder === "LTU") {
       const rss = historicalFlag("LTU-rss", "Vessillo della RSS lituana per uno stato membro di un’unione socialista.", "LTU");
@@ -339,7 +345,10 @@ function fromData(data, colors = {}, gameFlag = () => null) {
       rect(113, 0, 14, 600, "#fff")), "Fascia verticale all’asta ricavata dai colori del fondatore.", "civil");
   }
 
-  return { derive };
+  return { derive, known: (id) => Object.hasOwn(data.bandiere, id) };
 }
 
-module.exports = { fromData };
+const api = { fromData };
+if (typeof module !== "undefined" && module.exports) module.exports = api;
+else root.GD_FLAGDERIVATA_V4 = api;
+})(typeof window === "undefined" ? globalThis : window);

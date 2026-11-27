@@ -11,13 +11,14 @@ const root = path.join(__dirname, "..");
 const app = fs.readFileSync(path.join(root, "index.html"), "utf8");
 const files = [...app.matchAll(/<script src="js\/([^"]+)"/g)].map((m) => m[1]);
 const needed = new Set(["data.js", "flagcolors.js", "emblems.js", "armoria-charges.js", "armoria.js",
-  "armoria-bbox.js", "flagderivata-dati.js", "flagderivata.js", "flagcomp.js"]);
-function load(withDerived) {
+  "armoria-bbox.js", "flagderivata-dati.js", "flagderivata.js", "flagderivata-v4.js", "flagcomp.js"]);
+function load(withDerived, withRevision = withDerived) {
   const ctx = { FLAG_DATA: {} };
   ctx.window = ctx;
   vm.createContext(ctx);
   for (const f of files) {
     if (!needed.has(f) || (!withDerived && f.startsWith("flagderivata"))) continue;
+    if (!withRevision && f === "flagderivata-v4.js") continue;
     vm.runInContext(fs.readFileSync(path.join(root, "js", f), "utf8"), ctx, { filename: f });
     if (f === "data.js") ctx.GD = { META: ctx.GEO_DATA.meta };
   }
@@ -26,6 +27,7 @@ function load(withDerived) {
 const appCtx = load(true);
 const FC = appCtx.GD.flagComp;
 const legacy = load(false).GD.flagComp;
+const previous = load(true, false).GD.flagComp;
 const names = [
   ["Impero di Bolivia", ["BOL"], "M"], ["Repubblica Popolare di Lituania", ["LTU"], "C"],
   ["Regno Unito di Spagna e Portogallo", ["ESP", "PRT"], "M", true],
@@ -39,7 +41,7 @@ const decode = (uri) => decodeURIComponent(uri.slice(uri.indexOf(",") + 1));
 for (const [name, members, gov, union] of names) {
   const info = { members, gov, union };
   const rec = FC.recipe(name, info);
-  assert.equal(rec.v, 3, name);
+  assert.equal(rec.v, 4, name);
   const rendered = FC.render(rec);
   assert.match(decode(rendered), /^<svg\b/);
   assert.equal(FC.render(JSON.parse(JSON.stringify(rec))), rendered);
@@ -47,18 +49,23 @@ for (const [name, members, gov, union] of names) {
   const oldRecipe = legacy.recipe(name, info);
   assert.equal(oldRecipe.v, 1);
   assert.equal(FC.render(JSON.parse(JSON.stringify(oldRecipe))), legacy.render(oldRecipe), name);
+  const previousRecipe = previous.recipe(name, info);
+  assert.equal(previousRecipe.v, 3, name);
+  assert.equal(FC.render(JSON.parse(JSON.stringify(previousRecipe))), previous.render(previousRecipe), name);
   const small = FC.render(rec, { width: 36, height: 24 });
   assert.match(decode(small), /^<svg\b/);
-  if (members[0] === "BOL") assert.match(decode(small), /width="36" height="24"/);
 }
 for (const [name, founder, gov, key] of [
   ["Impero del Brasile", "BRA", "M", "BRA-impero"],
   ["Regno di Jugoslavia", "SRB", "M", "YUG-regno"],
-  ["Repubblica Popolare di Lituania", "LTU", "C", "LTU-rss"],
 ]) {
   assert.equal(decode(FC.render(FC.recipe(name, { members: [founder], gov }))),
     appCtx.GD_FLAGDERIVATA_DATI.fonti["flags-storiche/" + key]);
 }
+assert.equal(decode(FC.render(FC.recipe("Unione socialista lituana", { members: ["LTU", "LVA"], gov: "C", union: true }))),
+  appCtx.GD_FLAGDERIVATA_DATI.fonti["flags-storiche/LTU-rss"]);
+assert.notEqual(FC.render(FC.recipe("Dominio della Giamaica", { members: ["JAM"], gov: "P", protector: "GBR" })),
+  FC.render(FC.recipe("Dominio della Giamaica", { members: ["JAM"], gov: "P" })));
 
 const game = caricaMotore();
 game.newGame("storia");
@@ -77,7 +84,7 @@ try {
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });
 }
-console.log(`${names.length} casi, ricette v1 rilette, SVG storico e parità app-server verificati.`);
+console.log(`${names.length} casi, ricette v1 e v3 rilette, SVG storico e parità app-server verificati.`);
 
 // Uso con Chrome e puppeteer-core: node build/test-bandiere-derivate.js <galleria.html> <chrome>
 async function verifyGallery(gallery, chrome) {

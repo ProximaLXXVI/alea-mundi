@@ -8,7 +8,7 @@ const { caricaMotore } = require("../server/motore");
 const genera = require("../server/genera");
 const patch = require("../server/patch");
 const { fromData: fromProduction } = require("../js/flagderivata");
-const { fromData: fromPreview } = require("./flagderivata-v3-prototipo");
+const { fromData: fromPreview } = require("../js/flagderivata-v4");
 
 const [previous, output, dataRef = "origin/dati"] = process.argv.slice(2);
 if (!previous || !output || path.resolve(previous) === path.resolve(output)) {
@@ -50,10 +50,7 @@ for (const file of fs.readdirSync(outFlags)) {
 
 const { derive: production } = fromProduction(ctx.GD_FLAGDERIVATA_DATI, ctx.GD_FLAGCOLORS, ctx.ARMORIA);
 const navalReferences = require("./flags-navali/fonti.json");
-const naval = Object.fromEntries(Object.keys(navalReferences).map(id =>
-  [id, fs.readFileSync(path.join(__dirname, id + ".svg"), "utf8")]));
-const previewData = { ...ctx.GD_FLAGDERIVATA_DATI, fonti: { ...ctx.GD_FLAGDERIVATA_DATI.fonti, ...naval } };
-const { derive } = fromPreview(previewData, ctx.GD_FLAGCOLORS, id => ctx.FLAG_DATA[id]);
+const { derive } = fromPreview(ctx.GD_FLAGDERIVATA_DATI, ctx.GD_FLAGCOLORS);
 
 const reported = [
   { nome: "Repubblica di Norvegia", info: { members: ["NOR"], gov: "R" } },
@@ -123,7 +120,7 @@ function live() {
     info.protector = game.nation(id)?.prot && game.founder(game.nation(id).prot);
     if (game.composesFlag(id)) {
       const key = game.compKey(nome, info);
-      const stored = episode.bandiere?.[key];
+      const stored = episode.bandiere?.[key] || episode.bandiere?.[game.compKey(nome, info, 4)];
       assert.match(stored || "", /^bandiere\/[\da-f]+\.svg$/, `${nome}: manca il file usato dall’ultimo episodio`);
       return { nome, info, old: src(read(stored)), round: game.state.round };
     }

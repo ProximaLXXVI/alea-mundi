@@ -222,7 +222,10 @@
       const previous = k + "|" + info.origin + "|" + info.faith;
       if (legacy === 3) return previous;
       const p = info.profile;
-      return previous + "|4:" + (p ? [p.area, p.culture, p.terrain, p.climate, p.shore].join(",") : "") + ":" + (info.gov === "D" && info.ideo === "naz" ? "naz" : "");
+      const profile = (p ? [p.area, p.culture, p.terrain, p.climate, p.shore].join(",") : "") + ":" +
+        (info.gov === "D" && info.ideo === "naz" ? "naz" : "");
+      if (legacy === 4) return previous + "|4:" + profile;
+      return previous + "|5:" + profile + ":" + (info.protector || "");
     },
     compFlag(id) {
       const name = this.name(id), info = this.compInfo(id);
@@ -264,7 +267,8 @@
       const origin = rule.startsWith("t3") ? "world" : union ? "pact" : rule.startsWith("c:") ? "claim" : rule.startsWith("t2") ? "realm" : rule.startsWith("p:") ? "dual" : n.kind || "state";
       const members = n.flagMembers || this.foundingMembers(id);
       const profile = window.GD_POLITICA?.flagProfile(META, members, this.ownedBy(id));
-      return { members, profile, gov: this.gov(id), ideo: this.state.pol?.[id]?.ideo, union, origin, faith: this.religion(id) };
+      return { members, profile, gov: this.gov(id), ideo: this.state.pol?.[id]?.ideo, union, origin,
+        faith: this.religion(id), protector: n.prot ? this.founder(n.prot) : undefined };
     },
     // Le prime edizioni degli episodi usavano una chiave con i territori correnti.
     legacyCompInfo(id) {
