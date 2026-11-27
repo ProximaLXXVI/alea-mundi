@@ -636,7 +636,7 @@ body:has(.scheda:not(.hidden)) .tgb, body:has(.fight:not(.hidden)) .tgb { displa
 .tgwin.vuota { opacity: 0; transform: scale(0.96); }
 .tgwin canvas { display: block; width: 100%; height: 100%; }
 .tgdove { position: absolute; left: 0; bottom: 0; display: flex; align-items: center; gap: 0.8cqi; padding: 0.6cqi 1.2cqi; background: rgba(5, 10, 18, 0.78); color: #fff; font: 600 1.5cqi/1.2 var(--sans); border-top-right-radius: 0.8cqi; }
-.tgdove img { width: 2.6cqi; height: 1.75cqi; object-fit: cover; border-radius: 0.2cqi; }
+.tgdove .tgflag { width: 2.6cqi; height: 1.75cqi; border-radius: 0.2cqi; }
 .tglogo { position: absolute; left: 2.2%; top: 3%; display: grid; grid-template-columns: auto auto; align-items: center; column-gap: 0.8cqi; color: #fff; }
 .tglogo b { grid-row: 1 / 3; background: #d81f2a; color: #fff; font: 900 3.2cqi/1 var(--sans); padding: 0.6cqi 1cqi; border-radius: 0.5cqi; letter-spacing: 0.05em; }
 .tglogo span { font: 800 1.9cqi/1 var(--sans); letter-spacing: 0.2em; }
