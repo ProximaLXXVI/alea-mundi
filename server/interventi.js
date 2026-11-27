@@ -547,20 +547,31 @@
   // per la difesa o per rinforzare l'attacco. All'impatto: probabilità = attacco / (attacco + difesa), poi la fortuna.
   const ATTACCHI = {
     // 18/11 (Andrea): si sceglie da dove parte e dove arriva; colpisce entro mezz'ora; chi lancia decide secondo il carattere
-    missile: { costo: 40, turni: 1, base: 20, m: 0.8, durata: 3, stab: 10, da: 1, it: "Missile: scegli chi lancia e il bersaglio. Il leader decide se lanciare al prossimo aggiornamento del mondo. Il missile si può intercettare", en: "Missile: pick the launcher and the target. The leader decides whether to fire at the next world update. The missile can be intercepted" },
+    missile: { costo: 40, turni: 1, base: 20, m: 0.8, durata: 3, stab: 10, da: 1, ostilita: { colpito: 30, intercettato: 10 }, it: "Missile: scegli chi lancia e il bersaglio. Il leader decide se lanciare al prossimo aggiornamento del mondo. Il missile si può intercettare", en: "Missile: pick the launcher and the target. The leader decides whether to fire at the next world update. The missile can be intercepted" },
     // nucleare (azione bonus): programma finanziato anche a quote (rinforzi); al turno dopo (22/11, Andrea: tolta l'attesa di
     // 3 ore "così vediamo subito l'animazione") il leader di un impero nemico decide se premere il bottone, secondo il
     // carattere; chi lancia si ritrova il mondo contro
     // attentato all'aereo presidenziale (Andrea 23/11: "rarissimi movimenti segnalati dei presidenti, fuga di notizie, con
     // token far ammazzare il presidente"): solo su un volo trapelato (pianificaViaggi), la scorta difende
     attentato: { costo: 1000, turni: 1, base: 600, bonus: 1, da: 1, viaggio: 1, it: "Attentato all'aereo presidenziale: se riesce il presidente muore e il paese cade nel caos (nuovo regime, forza −25% per 5 round, a volte guerra civile). La scorta lo difende", en: "Attack on the presidential plane: if it succeeds the president dies and the country falls into chaos (new regime, strength −25% for 5 rounds, sometimes civil war). The escort defends it" },
-    nucleare: { costo: 1500, turni: 1, base: 300, m: 0.5, durata: 8, stab: 30, bonus: 1, da: 1, it: "Programma nucleare: scegli chi lancia e il bersaglio. Serve uranio (suo o di un alleato). Al prossimo aggiornamento del mondo il leader decide se lanciare (un pacifista può rifiutare). Chi lancia si ritrova il mondo contro", en: "Nuclear programme: pick the launcher and the target. It needs uranium (its own or an ally's). At the next world update the leader decides whether to launch (a pacifist may refuse). Whoever launches turns the world against them" },
+    nucleare: { costo: 1500, turni: 1, base: 300, m: 0.5, durata: 8, stab: 30, bonus: 1, da: 1, ostilita: { colpito: 65, intercettato: 20 }, it: "Programma nucleare: scegli chi lancia e il bersaglio. Serve uranio (suo o di un alleato). Al prossimo aggiornamento del mondo il leader decide se lanciare (un pacifista può rifiutare). Chi lancia si ritrova il mondo contro", en: "Nuclear programme: pick the launcher and the target. It needs uranium (its own or an ally's). At the next world update the leader decides whether to launch (a pacifist may refuse). Whoever launches turns the world against them" },
   };
   // probabilità che un leader prema il bottone, per carattere (js/potenze.js)
   const LANCIA = { conq: 0.95, para: 0.85, opp: 0.65, prud: 0.35, paci: 0.08 };
   const LANCIA_M = { conq: 0.97, para: 0.9, opp: 0.8, prud: 0.55, paci: 0.2 }; // un missile si lancia più volentieri
   const CARN = { conq: "il conquistatore", para: "il paranoico", opp: "l'opportunista", prud: "il prudente", paci: "il pacifista" };
   const MAX_ATTACCHI = 10, MAX_SU_BERSAGLIO = 3, RINFORZO = [5, 100]; // attivi al massimo; punti per ogni rinforzo o difesa
+  function reazioneNucleare(G, aggressore, bersaglio, eventi) {
+    if (G.ownedBy(aggressore).length >= 2 && G.forceCoalition?.(aggressore, eventi)) return;
+    const vicino = G.POT?.pattoDifensivo && vicini(G, bersaglio).find(o => o !== aggressore && !G.atWar(o, bersaglio) &&
+      G.rel(o, aggressore)?.t !== "ally" && G.compat(G.ideo(o), G.ideo(bersaglio)) && !G.alleatiDifesa?.(bersaglio).includes(o));
+    const patto = vicino == null ? null : G.POT?.pattoDifensivo([bersaglio, vicino], 8);
+    if (patto?.ok) { eventi.push(patto.evento); return; }
+    const mods = (G.state.mods ||= {});
+    (mods[aggressore] ||= []).push({ m: 0.8, until: G.state.round + 9, label: "Isolamento internazionale" });
+    eventi.push({ type: "reazione", o: aggressore, ids: G.ownedBy(aggressore),
+      text: `Sanzioni internazionali: ${G.name(aggressore)} perde il 20% di forza per 10 round` });
+  }
   // lista = attacchi arrivati all'impatto [{ n, tipo, a, nome, att, dif }] (att = costo + rinforzi, dif = difese degli spettatori)
   function risolviAttacchi(G, lista) {
     const st = G.state, own = st.owner, r = st.round, eventi = [], risolti = [];
@@ -614,6 +625,7 @@
         if (G.tecHa && G.ecoOn && G.ecoOn() && !G.tecHa(qs, "missili")) colpito = Math.random() < p * 0.5; // senza missili balistici: mira peggiore
         if (Math.random() >= (LANCIA_M[car(qs)] || 0.6)) { eventi.push({ type: "difesa", o, ids: [x.a], text: `Missile rimasto a terra: ${capo} si rifiuta di colpire ${dove2}` }); risolti.push({ n: x.n, tipo: x.tipo, esito: "rifiutato" }); continue; }
         if (G.setRel && !G.atWar(qs, o)) G.setRel(qs, o, { t: "war", n: 0, s: {} }); // il lancio è un atto di guerra
+        G.cambiaOstilita(qs, o, T.ostilita[colpito ? "colpito" : "intercettato"]);
         if (colpito) {
           st.mods = st.mods || {};
           (st.mods[o] = st.mods[o] || []).push({ m: T.m, until: r + T.durata - 1, label: "Colpito da un missile" });
@@ -637,6 +649,7 @@
         const capo = capoDi(q);
         if (Math.random() >= (LANCIA[car(q)] || 0.5)) { eventi.push({ type: "difesa", o, ids: [x.a], text: `Il bottone resta intatto: ${capo} si rifiuta di lanciare la testata su ${dove}` }); risolti.push({ n: x.n, tipo: x.tipo, esito: "rifiutato" }); continue; }
         if (G.setRel && !G.atWar(q, o)) G.setRel(q, o, { t: "war", n: 0, s: {} });
+        G.cambiaOstilita(q, o, T.ostilita[colpito ? "colpito" : "intercettato"]);
         if (!colpito) { eventi.push({ type: "difesa", o, ids: [x.a], text: `Testata intercettata: ${capo} lancia su ${dove}, ma la difesa ${G.pa ? G.pa("di", G.name(o)) : "di " + G.name(o)} la abbatte in volo`, lancio: { da: daQ(q), k: "nucleare", ok: 0 } }); risolti.push({ n: x.n, tipo: x.tipo, esito: "intercettato", p: Math.round(p * 100) }); continue; }
         st.mods = st.mods || {};
         (st.mods[o] = st.mods[o] || []).push({ m: T.m, until: r + T.durata - 1, label: "Attacco nucleare" });
@@ -644,10 +657,7 @@
         const testo = `Attacco nucleare: ${capo} colpisce ${G.name(o) === dove ? dove : `${dove} (${G.name(o)})`}. Forza dimezzata per ${T.durata} round`;
         eventi.push({ type: "nucleare", o, ids: [x.a], text: testo, lancio: { da: daQ(q), k: "nucleare", ok: 1 } });
         if (G.chron) G.chron(q, testo, "nucleare");
-        // il mondo si rivolta contro chi ha lanciato
-        const extra = [];
-        if (G.forceCoalition && G.ownedBy(q).length >= 2 && G.forceCoalition(q, extra)) { eventi.push({ type: "reazione", o: q, ids: G.ownedBy(q), text: `Il mondo reagisce: coalizione contro ${G.sog ? G.sog(G.name(q)) : G.name(q)} dopo l'attacco nucleare` }); for (const e of extra) eventi.push(e); }
-        else { (st.mods[q] = st.mods[q] || []).push({ m: 0.8, until: r + 9, label: "Isolamento internazionale" }); eventi.push({ type: "reazione", o: q, ids: G.ownedBy(q), text: `Il mondo reagisce: isolamento internazionale ${G.pa ? G.pa("di", G.name(q)) : "di " + G.name(q)}, forza −20% per 10 round` }); }
+        reazioneNucleare(G, q, o, eventi);
         risolti.push({ n: x.n, tipo: x.tipo, esito: "colpito", p: Math.round(p * 100) });
         continue;
       }
@@ -714,7 +724,7 @@
     const pieno = tipi.reduce((a, t) => a + TIPI[t].costo, 0);
     return { pieno, costo: Math.round(pieno * (1 - PIANO.SCONTO[tipi.length])), sconto: PIANO.SCONTO[tipi.length], favore: PIANO.FAVORE.includes(tipi[0]) };
   }
-  const api = { MOSSE_VOLO, mosseVolo, idVolo, opzioniEscalation, candidatiPronostico, confiniDifesa, valutaDifese, PREMIO_CONFINE, PIANO, costoPiano, pianificaViaggi, TIPI, MAX_EPISODIO, MAX_GIOCATORE, MAX_BERSAGLIO, REAZIONE, probReazione, applica, ATTACCHI, MAX_ATTACCHI, MAX_SU_BERSAGLIO, RINFORZO, risolviAttacchi };
+  const api = { MOSSE_VOLO, mosseVolo, idVolo, opzioniEscalation, candidatiPronostico, confiniDifesa, valutaDifese, PREMIO_CONFINE, PIANO, costoPiano, pianificaViaggi, TIPI, MAX_EPISODIO, MAX_GIOCATORE, MAX_BERSAGLIO, REAZIONE, probReazione, applica, ATTACCHI, MAX_ATTACCHI, MAX_SU_BERSAGLIO, RINFORZO, risolviAttacchi, reazioneNucleare };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.GD_INTERVENTI = api;
 })(typeof window !== "undefined" ? window : this);

@@ -206,6 +206,12 @@ async function main() {
   // lanci arrivati dall'ultimo turno (con un'ora di margine: applicaAlTurno salta quelli già applicati)
   const ultPrima = leggi("ultimo.json", null);
   const lanciBrevi = LIVE ? await leggiLanci((ultPrima && ultPrima.at ? new Date(ultPrima.at).getTime() : Date.now()) - 3600e3) : [];
+  const trattative = Array.isArray(diretta?.negoziati) ? diretta.negoziati : [];
+  const eventiOstilita = [
+    ...lanciBrevi.map(lancio => ({ at: lancio.arriva || 0, lancio })),
+    ...trattative.filter(n => Number.isSafeInteger(n.n) && Number.isInteger(n.k) && typeof n.fronte === "string")
+      .map(negoziato => ({ at: DIR.inizio(negoziato.k), negoziato })),
+  ].sort((a, b) => a.at - b.at);
   let eventiLanci = [];
   let proposte = { esiti: [], eventi: [] };
   const attacchi = await leggiAttacchi(G.state.round);
@@ -220,7 +226,15 @@ async function main() {
     }
     const unito = LIVE15 ? genera.chiudiSeUnico(G) : null;
     if (unito) return sfondamenti.map((x) => ({ text: x.testo, o: x.o, type: "war", ids: x.ids || [x.t] })).concat(unito);
-    if (lanciBrevi.length) eventiLanci = LANCI.applicaAlTurno(G, lanciBrevi, INT) || [];
+    eventiLanci = [];
+    for (const { lancio, negoziato } of eventiOstilita) {
+      if (lancio) { eventiLanci.push(...LANCI.applicaAlTurno(G, [lancio], INT)); continue; }
+      const fatti = (G.state.negoziatiOstilita ||= {});
+      if (Object.hasOwn(fatti, negoziato.n)) continue;
+      fatti[negoziato.n] = G.state.round;
+      const [a, b] = negoziato.fronte.split("|");
+      if (b && G.ownedBy(a).length && G.ownedBy(b).length) G.cambiaOstilita(a, b, -DIR.CALO_NEGOZIATI);
+    }
     fatti = INT.applica(G, coda);
     proposte = PROP.risolvi(G, codaProposte);
     impatti = INT.risolviAttacchi(G, attacchi);

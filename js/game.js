@@ -1246,6 +1246,27 @@
       return r || null;
     },
     setRel(a, b, v) { const st = this.state; st.dip = st.dip || {}; v.since = st.round; st.dip[this.rkey(a, b)] = v; return v; },
+    ostilitaTra(a, b) {
+      const voce = this.state.ostilita?.[this.rkey(a, b)];
+      return voce ? Math.max(0, voce.valore - 5 * Math.max(0, this.state.round - voce.round)) : 0;
+    },
+    cambiaOstilita(a, b, scarto) {
+      if (a == null || b == null || a === b || !Number.isFinite(scarto)) return 0;
+      const valore = Math.max(0, Math.min(100, this.ostilitaTra(a, b) + scarto));
+      const chiave = this.rkey(a, b);
+      if (valore) (this.state.ostilita ||= {})[chiave] = { valore, round: this.state.round };
+      else if (this.state.ostilita) delete this.state.ostilita[chiave];
+      return valore;
+    },
+    ostilitaAttiva() {
+      const vivi = new Set(this.owners()), out = {};
+      for (const chiave of Object.keys(this.state.ostilita || {})) {
+        const [a, b] = chiave.split("|");
+        const valore = this.ostilitaTra(a, b);
+        if (valore && vivi.has(a) && vivi.has(b)) out[chiave] = valore;
+      }
+      return out;
+    },
     relsOf(o, t) {
       const d = this.state.dip, out = [];
       if (!d) return out;
