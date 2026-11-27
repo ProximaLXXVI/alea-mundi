@@ -519,8 +519,22 @@ async function schemaDiretta(DB) {
   ]);
   direttaPronta = true;
 }
-const mondoDiretta = (u) => u.diretta.adj
-  ? { mappa: u.mappa, adj: u.diretta.adj, cap: u.diretta.cap, classica: u.diretta.classica } : null;
+function mondoDiretta(u) {
+  const { adj, cap, classica } = u.diretta;
+  if (!adj) return null;
+  const mondo = { mappa: u.mappa, adj, cap, classica };
+  // Anche le istantanee pubblicate prima della correzione possono contenere ex membri.
+  if (classica?.coalizioni && u.dip?.o) {
+    const coalizioni = {};
+    for (const [o, membri] of Object.entries(classica.coalizioni)) {
+      const guerre = new Set(u.dip.o[o]?.w);
+      const attivi = membri.filter(m => classica.potenze[m] && guerre.has(m));
+      if (attivi.length >= 2) coalizioni[o] = attivi;
+    }
+    mondo.classica = { ...classica, coalizioni };
+  }
+  return mondo;
+}
 const liveQuindici = (u) => u?.diretta?.classica?.passo === DIR.PASSO_LIVE || u?.diretta?.cadenza === DIR.CADENZA_LIVE;
 
 async function negoziatiConclusi(DB, u, fino) {

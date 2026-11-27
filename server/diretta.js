@@ -154,18 +154,18 @@
   // Un sorteggio per potenza sovrana, poi uno fra i suoi vicini e infine uno fra i confini disponibili.
   // I patti valgono anche nel sorteggio. La mappa corrente include le conquiste ancora da registrare.
   // Live a 15 minuti: il fronte dipende solo da (stagione, k) e dalla mappa, non dal turno, così l'anteprima resta valida
-  // anche se il motore pubblica un turno prima dello scontro senza cambiare i confini. Se i patti bloccano tutti i confini
-  // rimasti, il sorteggio li ignora (patto rotto): la stagione non può restare ferma per sempre.
+  // anche se il motore pubblica un turno prima dello scontro senza cambiare i confini. Se tutti i confini sono protetti,
+  // lo slot passa senza scontro.
   const passoDi = (mondo) => (mondo?.classica?.passo > 0 ? mondo.classica.passo : PASSO_CLASSICO);
   const nuovoLive = (mondo) => !!mondo?.classica?.passo;
   const stagioneDi = (mondo, turno) => mondo?.classica?.stagione || String(turno || "").slice(0, 3);
   const coppiaClassica = (a, d) => a < d ? a + "|" + d : d + "|" + a;
   const CALO_NEGOZIATI = 20;
   function confiniClassici(mondo, effetti, presi) {
-    const own = { ...mondo.mappa, ...presi }, potenze = mondo.classica.potenze, live = nuovoLive(mondo);
+    const own = { ...mondo.mappa, ...presi }, potenze = mondo.classica.potenze;
     const vietati = new Set(mondo.classica.patti || []);
     for (const g of effetti?.alleati || []) for (const a of g) for (const d of g) vietati.add(coppiaClassica(a, d));
-    const confini = new Map(), bloccati = new Map();
+    const scelta = new Map();
     const aggiungi = (M, a, d, ta, td) => {
       let vic = M.get(a);
       if (!vic) { vic = new Map(); M.set(a, vic); }
@@ -179,12 +179,11 @@
       for (const td of vicini) {
         const d = own[td];
         if (d == null || a === d || !potenze[d]) continue;
-        if (vietati.has(coppiaClassica(a, d))) { if (live) aggiungi(bloccati, a, d, ta, td); continue; }
-        aggiungi(confini, a, d, ta, td);
+        if (vietati.has(coppiaClassica(a, d))) continue;
+        aggiungi(scelta, a, d, ta, td);
       }
     }
-    const rotto = !confini.size && bloccati.size > 0;
-    return { own, rotto, scelta: rotto ? bloccati : confini };
+    return { own, scelta };
   }
 
   function pesoCoppia(coppia, prossimoPasso = 0) {
@@ -234,7 +233,7 @@
   }
 
   function sorteggiaClassica({ turno, k, mondo, effetti, pressioni = [] }, presi) {
-    const { own, rotto, scelta } = confiniClassici(mondo, effetti, presi);
+    const { own, scelta } = confiniClassici(mondo, effetti, presi);
     if (!scelta.size) return null;
     const potenze = mondo.classica.potenze, live = nuovoLive(mondo);
     const R = rng(live ? stagioneDi(mondo, turno) + "/live/" + k : turno + "/sorteggio/" + k);
@@ -253,7 +252,6 @@
     const [ta, td] = scegli(scelta.get(a).get(d));
     const fa = potenze[a], fd = potenze[d];
     const fronte = { k: a + "|" + d, a, d, ta, td, na: fa.n, nd: fd.n, fa: fa.f, fd: fd.f };
-    if (rotto) fronte.pattoRotto = true;
     return { fronte, own, R, pressioni: pesi?.utili };
   }
 
@@ -465,7 +463,11 @@
   // opt = { passo, stagione }: Live a 15 minuti (passo = PASSO_LIVE). Senza opt resta il sorteggio al minuto.
   function mondoClassico(G, opt = {}) {
     const potenze = {}, patti = [];
-    const coalizioni = Object.fromEntries(Object.entries(G.state.coal || {}).map(([o, c]) => [o, c.m || []]));
+    const coalizioni = {};
+    for (const o of Object.keys(G.state.coal || {})) {
+      const membri = G.membriCoalizione(o);
+      if (membri.length) coalizioni[o] = membri;
+    }
     const owners = G.owners().sort();
     for (const [i, o] of owners.entries()) {
       const prontezza = 1 - (G.fronts?.(o) || 0);

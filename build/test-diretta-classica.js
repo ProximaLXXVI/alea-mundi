@@ -110,4 +110,22 @@ assert.equal(H.state.owner.MNG, resa.o);
 assert.equal(H.ownedBy("CHN").length, 0);
 assert.equal(H.settings.fightsPerRound, 0);
 assert.equal(H.settings.finaleRegionale, false);
+
+// Un vecchio salvataggio può ancora contenere membri che hanno fatto pace o sono diventati alleati.
+const C = motore();
+Object.assign(C.state.owner, { JPN: "JPN", KOR: "KOR", VNM: "VNM" });
+C.state.coal = { CHN: { m: ["PRK", "RUS", "JPN", "KOR", "VNM"], ok: C.state.round } };
+for (const [o, t] of Object.entries({ PRK: "war", RUS: "war", JPN: "ally", KOR: "truce", VNM: "peace" })) {
+  C.setRel(o, "CHN", { t });
+}
+assert.deepEqual(Array.from(C.membriCoalizione("CHN")), ["PRK", "RUS"]);
+assert.deepEqual(Array.from(DIR.mondoClassico(C).classica.coalizioni.CHN), ["PRK", "RUS"]);
+assert(C.pairModInfo("PRK", "CHN").some(([m]) => m === "Fronte comune"));
+assert(!C.pairModInfo("JPN", "CHN").some(([m]) => m === "Fronte comune"));
+C.setRel("PRK", "CHN", { t: "truce" });
+assert.equal(DIR.mondoClassico(C).classica.coalizioni.CHN, undefined);
+const agg = Object.fromEntries(C.owners().map(o => [o, C.ownedBy(o)]));
+C.rollCoalitions([], new Set(), agg);
+assert.equal(C.state.coal.CHN, undefined);
+assert(C.atWar("RUS", "CHN"));
 console.log("Sorteggio equo", conteggi, "patti, tre dadi, controffensiva, capitale e resa verificati.");

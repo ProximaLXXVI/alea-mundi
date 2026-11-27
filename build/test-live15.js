@@ -103,17 +103,20 @@ for (let j = 0; j < 200; j++) {
   if (r.mondoUnito) { assert(Object.values(own).every((o) => o === r.mondoUnito)); break; }
 }
 
-// --- 5. stallo da patti: se tutti i confini rimasti sono coperti da patti, il sorteggio rompe un patto ---
+// --- 5. tutti i confini protetti: lo slot passa senza scontro, con la stessa regola in anteprima ---
 const duo = { mappa: { CHN: "CHN", PRK: "PRK" }, adj: { CHN: ["PRK"], PRK: ["CHN"] }, classica: { potenze, patti: ["CHN|PRK"], passo: 30, stagione: "S02" } };
-const rotto = DIR.anteprimaClassica({ turno, k: k0, mondo: duo });
-assert(rotto && rotto.fronte.pattoRotto, "patto rotto per evitare lo stallo");
+assert.equal(DIR.anteprimaClassica({ turno, k: k0, mondo: duo }), null);
+assert(DIR.risolvi({ turno, k: k0, mondo: duo, segreto: SEGRETO }).vuoto);
+const senzaPatti = { ...duo, classica: { ...duo.classica, patti: [] } };
+assert.equal(DIR.anteprimaClassica({ turno, k: k0, mondo: senzaPatti, effetti: { alleati: [["CHN", "PRK"]] } }), null);
+assert(DIR.anteprimaClassica({ turno, k: k0 + 30, mondo: senzaPatti }), "il sorteggio riprende appena il patto scade");
 assert(DIR.risolvi({ turno, k: k0, mondo: { ...duo, classica: { potenze, patti: ["CHN|PRK"] } } }).vuoto, "regole vecchie: il patto blocca");
 
 // --- 6. l'ultimo territorio chiude la stagione ---
 // diretta: l'attaccante prende l'ultimo territorio → mondoUnito
 let unita = null;
 for (let i = 0; i < 200 && !unita; i++) {
-  const r = DIR.risolvi({ turno, k: k0, mondo: duo, segreto: SEGRETO + "#" + i });
+  const r = DIR.risolvi({ turno, k: k0, mondo: senzaPatti, segreto: SEGRETO + "#" + i });
   if (r.mondoUnito) unita = r;
 }
 assert(unita && unita.sfondamento && unita.mondoUnito === unita.sfondamento.o);
