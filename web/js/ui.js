@@ -480,7 +480,7 @@
   function riga(x) {
     const r = el("button", "agrow"); r.type = "button"; r.setAttribute("role", "option"); r.setAttribute("aria-selected", "false");
     const src = x.o != null && G.flagSrc ? G.flagSrc(x.o) : null;
-    if (src) { const i = el("img", "flag"); i.alt = ""; i.loading = "lazy"; i.src = src; r.append(i); } else r.append(el("span", "flag"));
+    r.append(window.GD.flagView(src));
     const tx = el("span", "agt"); tx.append(el("b", null, x.t)); if (x.s) tx.append(el("small", null, x.s)); r.append(tx);
     return r;
   }
@@ -710,7 +710,7 @@
       const r = el("button", "curow" + (vivo ? "" : " spento")); r.type = "button";
       const src = c.o != null && G.flagSrc ? G.flagSrc(c.o) : null;
       r.append((() => { const s = el("span", "cuic"); s.append(ICO(KI[c.k] || "stella")); return s; })(), el("span", "cut", sito ? sito.T(c.t) : c.t));
-      if (src) { const i = el("img", "flag"); i.alt = ""; i.loading = "lazy"; i.src = src; r.append(i); } else r.append(el("span"));
+      r.append(src ? window.GD.flagView(src) : el("span"));
       r.disabled = !vivo;
       if (!vivo) r.title = L("Questo impero non c'è più", "This empire no longer exists");
       r.onclick = () => { cuBox.classList.add("hidden"); if (sito) sito.openScheda(c.o); };
@@ -898,9 +898,8 @@
       }
     }
     if (bandiera) {
-      const img = el("img", "flag");
-      img.alt = L("Anteprima bandiera comune", "Common flag preview"); img.src = bandiera; img.width = 40; img.height = 27;
-      dettagliAnteprima.push(img);
+      dettagliAnteprima.push(window.GD.flagView(bandiera, "flag union-flag",
+        L("Anteprima bandiera comune", "Common flag preview")));
     }
     corpo.replaceChildren(h, ...dettagliAnteprima, messaggio, ok, modifica);
     box.classList.remove("hidden");

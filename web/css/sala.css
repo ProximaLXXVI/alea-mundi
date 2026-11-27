@@ -110,7 +110,27 @@ button { font: inherit; color: inherit; }
 .board li .v { font: 12px var(--mono); color: var(--muted); }
 .board li .bar { grid-column: 3 / 5; height: 2px; background: rgba(255, 255, 255, 0.06); border-radius: 2px; margin-top: -2px; }
 .board li .bar i { display: block; height: 100%; border-radius: 2px; }
-.flag { width: 30px; height: 20px; border-radius: 2px; object-fit: fill; background: #1a2433; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12); }
+.flag { width: 30px; height: 20px; border-radius: 2px; --flag-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12); }
+.flag-slot {
+  display: inline-grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  min-width: 0;
+  max-width: 100%;
+  flex: none;
+  vertical-align: middle;
+}
+.flag-slot > img {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: inherit;
+  box-shadow: var(--flag-shadow, none);
+}
+.flag-slot > img:not([src]) { visibility: hidden; }
+.flag.union-flag { width: 40px; height: 27px; }
 
 .feed ul { list-style: none; margin: 0; padding: 6px 0; overflow-y: auto; font-size: 12px; }
 .feed li { padding: 4px 12px; color: var(--muted); display: grid; grid-template-columns: 34px 1fr; gap: 6px; }
@@ -187,7 +207,7 @@ button { font: inherit; color: inherit; }
 .die { position: relative; }
 .die.ally { border-style: dashed; border-color: rgba(255, 211, 107, 0.7); }
 .die.none { visibility: hidden; }
-.die .aflag { position: absolute; right: -6px; bottom: -6px; width: 15px; height: 10px; border-radius: 2px; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6); }
+.die .aflag { position: absolute; right: -6px; bottom: -6px; width: 15px; height: 10px; border-radius: 2px; --flag-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6); }
 .die.roll { opacity: 0.5; transform: rotate(14deg) scale(0.92); }
 .pip { font: 600 11px var(--mono); text-align: center; color: var(--muted); }
 .pip.a { color: var(--atk); }
@@ -276,7 +296,7 @@ button { font: inherit; color: inherit; }
 .scheda .scx { position: absolute; right: 8px; top: 6px; background: none; border: 0; color: var(--muted); font-size: 22px; line-height: 1; cursor: pointer; padding: 4px 8px; border-radius: 6px; }
 .scheda .scx:hover, .scheda .scx:focus-visible { color: var(--text); background: rgba(255, 255, 255, 0.06); outline: none; }
 .scheda .sch { display: grid; grid-template-columns: 72px 1fr; gap: 12px; align-items: center; padding-right: 26px; }
-.scheda .sch img { width: 72px; height: 48px; object-fit: fill; border-radius: 3px; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12); }
+.scheda .sch .flag-slot { width: 72px; height: 48px; border-radius: 3px; }
 .scheda .scnm { font-size: 18px; font-weight: 650; line-height: 1.2; }
 .scheda .scsub { font: 11px/1.4 var(--mono); color: var(--muted); margin-top: 3px; }
 .scheda h4 { margin: 14px 0 6px; font: 600 10px var(--mono); letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted); }
@@ -296,7 +316,7 @@ button { font: inherit; color: inherit; }
 .lead h3 { margin: 10px 0 4px; font: 600 10px var(--mono); letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted); }
 .lead ol { list-style: none; margin: 0; padding: 0; }
 .lead li { display: grid; grid-template-columns: 30px 1fr; gap: 8px; align-items: center; padding: 5px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.04); }
-.lead li .flag { width: 30px; height: 20px; object-fit: fill; border-radius: 2px; }
+.lead li .flag { width: 30px; height: 20px; border-radius: 2px; }
 .lead li .nm { font-size: 13px; }
 .lead li .nm b { font-weight: 600; }
 .lead li .sub { font: 10.5px/1.35 var(--mono); color: var(--muted); }
@@ -382,7 +402,7 @@ button { font: inherit; color: inherit; }
 #adesso .pscelta { display: flex; gap: 5px; overflow-x: auto; scrollbar-width: none; }
 #adesso .pscelta button { display: flex; align-items: center; gap: 5px; flex: 0 0 auto; border: 1px solid rgba(255,255,255,.22); background: rgba(255,255,255,.06); color: #f3ead6; border-radius: 999px; padding: 5px 10px 5px 6px; cursor: pointer; font-size: 12px; white-space: nowrap; }
 #adesso .pscelta button:hover { border-color: #ffd36b; }
-#adesso .pscelta img { width: 20px; height: 14px; object-fit: cover; border-radius: 2px; }
+#adesso .pscelta .flag-slot { width: 20px; height: 14px; }
 #adesso .pcambia { background: none; border: 0; color: #9fb4d8; text-decoration: underline; cursor: pointer; font-size: 12px; padding: 0; }
 #adesso .pesito { font-size: 13px; color: #f3ead6; } #adesso .pesito.ok { color: #7fe0a0; font-weight: 700; }
 

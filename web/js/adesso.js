@@ -482,7 +482,7 @@
       const label = EN && window.GD_EN ? window.GD_EN.nome(q.n) || q.n : q.n;
       const b = el("button"); b.type = "button"; b.title = label;
       const src = G.flagSrc ? G.flagSrc(q.o) : null;
-      if (src) { const im = el("img"); im.src = src; im.alt = ""; b.append(im); }
+      if (src) b.append(window.GD.flagView(src));
       b.append(el("span", null, label));
       const atteso = epId;
       b.onclick = () => U.richiedi(async () => {
@@ -672,7 +672,8 @@
     const chiudi = tastoVolo("×", () => d.close()); chiudi.setAttribute("aria-label", L("Chiudi", "Close"));
     testata.append(titolo, chiudi);
     const scopi = { alleato: L("Vertice con un alleato", "Summit with an ally"), fronte: L("Visita al fronte", "Front visit"), deviazione: L("Tratta deviata", "Diverted route") };
-    const chi = el("div", "vchi"), band = el("img", "vflag"); band.alt = ""; const src = G.flagSrc ? G.flagSrc(v.o) : null; if (src) band.src = src;
+    const chi = el("div", "vchi");
+    const band = window.GD.flagView(G.flagSrc?.(v.o), "vflag");
     const chiTxt = el("div"); chiTxt.append(el("div", "vcapo", v.capo || nomeO(v.o)), el("div", "vpaese", `${nomeO(v.o)} · ${scopi[v.scopo] || L("Visita ufficiale", "Official visit")}`));
     chi.append(band, chiTxt);
     const rotta = el("div", "vrotta"), linea = el("div", "vlinea"), avanz = el("i"), aereo = el("span", "vaereo");

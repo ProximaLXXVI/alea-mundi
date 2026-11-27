@@ -29,7 +29,17 @@
 
   // ---------- utilità ----------
   function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
-  function flagImg(o, cls) { const i = el("img", cls || "flag"); i.alt = ""; i.decoding = "async"; i.loading = "lazy"; const s = G.flagSrc(o); if (s) i.src = s; return i; }
+  GD.flagView = function (src, cls = "flag", alt = "") {
+    const slot = el("span", cls + " flag-slot");
+    const image = el("img");
+    image.alt = alt;
+    image.decoding = "async";
+    image.loading = "lazy";
+    if (src) image.src = src;
+    slot.append(image);
+    return slot;
+  };
+  function flagImg(o, cls) { return GD.flagView(G.flagSrc(o), cls); }
   const dec = (s) => (EN ? s : s.replace(".", ","));
   const fmtPop = (n) => (n >= 1e9 ? dec((n / 1e9).toFixed(2)) + L(" Mld", " bn") : n >= 1e6 ? Math.round(n / 1e6) + " M" : Math.round(n / 1e3) + " k");
   const pad2 = (n) => String(n).padStart(2, "0");
