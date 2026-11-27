@@ -145,10 +145,11 @@
       corpo.replaceChildren(el("h2", null, L("Interventi temporaneamente sospesi", "Interventions temporarily paused")), retry);
     } else u?.richiedi(apriAgisci);
   };
+  const importoLive = (n) => n.toLocaleString(EN ? "en-GB" : "it-IT") + L(" monete", " coins");
   const azioniLive = [
-    ["sostegno", L("Sostieni", "Support"), L("Aumenta il punteggio di una potenza prima delle puntate.", "Boost one side's score before betting opens.")],
-    ["incidente", L("Incidente di confine", "Border incident"), L("Aumenta la probabilità che due potenze si affrontino.", "Make a battle between two powers more likely.")],
-    ["negoziati", L("Negoziati", "Negotiations"), L("Riduce la probabilità che due potenze si affrontino.", "Make a battle between two powers less likely.")],
+    ["sostegno", L("Sostieni", "Support"), L("Aumenta il punteggio di una potenza prima delle puntate.", "Boost one side's score before betting opens."), L("Importo a scelta", "Choose an amount")],
+    ["incidente", L("Incidente di confine", "Border incident"), L("Aumenta la probabilità che due potenze si affrontino.", "Make a battle between two powers more likely."), importoLive(INTV.COSTO_FRONTE_LIVE)],
+    ["negoziati", L("Negoziati", "Negotiations"), L("Riduce la probabilità che due potenze si affrontino.", "Make a battle between two powers less likely."), importoLive(INTV.COSTO_FRONTE_LIVE)],
   ];
   const oraLive = (at) => new Date(at).toLocaleTimeString(EN ? "en-GB" : "it-IT", { hour: "2-digit", minute: "2-digit" });
   const percentoFronte = (f) => (f * 100).toLocaleString(EN ? "en-GB" : "it-IT", { maximumFractionDigits: 3 }) + "%";
@@ -161,17 +162,17 @@
       const effetto = INTV.TIPI.crisi;
       const calo = Math.round((1 - effetto.m) * 100);
       azioni.push(["crisi", disordini.titolo(ctx),
-        L(`Forza −${calo}% per ${effetto.round} round · ${effetto.costo} monete`,
-          `Strength −${calo}% for ${effetto.round} rounds · ${effetto.costo} coins`)]);
+        L(`Forza −${calo}% per ${effetto.round} round`, `Strength −${calo}% for ${effetto.round} rounds`), importoLive(effetto.costo)]);
     }
     if (ctx?.o != null && azioniMappa.get("missile")?.quando(ctx)) {
       azioni.push(["attacca", L("Attacca un altro paese", "Attack another country"),
-        L("Scegli il tipo di attacco e il bersaglio.", "Choose the attack type and its target.")]);
+        L("Scegli il tipo di attacco e il bersaglio.", "Choose the attack type and its target."),
+        L("Da ", "From ") + importoLive(INTV.ATTACCHI.missile.costo)]);
     }
-    for (const [tipo, nome, descrizione] of azioni) {
+    for (const [tipo, nome, descrizione, prezzo] of azioni) {
       const b = el("button", "agcard");
       b.type = "button"; b.dataset.azione = tipo;
-      b.append(el("b", null, nome), el("small", null, descrizione));
+      b.append(el("b", null, nome), el("small", null, descrizione), el("small", "agcosto", prezzo));
       b.onclick = () => {
         if (destinazione) window.GD_SITO?.closeScheda?.();
         if (tipo === "crisi") confermaContesto(ctx, disordini, []);
@@ -213,7 +214,7 @@
         const costoAzione = azione.costo(ctx);
         const b = el("button", "agcard");
         b.type = "button"; b.dataset.azione = k;
-        b.append(el("b", null, azione.titolo(ctx)), el("small", null, L(`${costoAzione} monete`, `${costoAzione} coins`)));
+        b.append(el("b", null, azione.titolo(ctx)), el("small", "agcosto", importoLive(costoAzione)));
         b.onclick = () => selezionaContesto(ctx, azione);
         griglia.append(b);
       }

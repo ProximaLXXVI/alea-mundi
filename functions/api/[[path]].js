@@ -569,7 +569,7 @@ async function effettiDiretta(DB, u, conDanni = true) {
   };
 }
 
-const COSTO_FRONTE = 20, MAX_FRONTE = 3, DURATA_SOSTEGNI = 5 * 60e3;
+const COSTO_FRONTE = INT.COSTO_FRONTE_LIVE, MAX_FRONTE = 3, DURATA_SOSTEGNI = 5 * 60e3;
 // sostegno cumulativo (Andrea 25/11): importo a scelta tra min e max, nessun tetto di spettatori per lato
 const regoleSostegno = () => ({ costo: DIR.P.SOSTEGNO_COSTO, min: DIR.P.SOSTEGNO_MIN, max: DIR.P.SOSTEGNO_MAX_MONETE,
   bonus: DIR.P.SOSTEGNO_CLASSICO, tetto: DIR.P.SOSTEGNO_TETTO, mezzo: DIR.P.SOSTEGNO_MEZZO });
