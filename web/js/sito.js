@@ -2291,7 +2291,7 @@
     const flags = await Promise.all(rows.map((r) => loadI(G.flagSrc(r.o))));
     rows.forEach((r, i) => {
       y += 34;
-      if (flags[i]) x.drawImage(flags[i], X0, y - 20, 36, 24);
+      if (flags[i]) x.drawImage(flags[i], ...M.fitFlag(flags[i], X0, y - 20, 36, 24));
       x.fillStyle = "#f4f7f9"; x.font = F(600, 17);
       let nm = G.name(r.o); while (x.measureText(nm).width > PW - 175 && nm.length > 4) nm = nm.slice(0, -2);
       x.fillText(nm === G.name(r.o) ? nm : nm + "…", X0 + 48, y - 2);

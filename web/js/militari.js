@@ -219,7 +219,7 @@
       const tw = X.measureText(testo).width, bx = q[0] + 14 * kz, by = yq - 16 * kz, fw = fe && fe.ready ? 14 : 0, W = tw + fw + 12;
       X.fillStyle = "rgba(8,12,20,0.78)"; X.strokeStyle = "rgba(255,206,90,0.8)"; X.lineWidth = 1;
       X.beginPath(); if (X.roundRect) X.roundRect(bx, by - 8, W, 16, 5); else X.rect(bx, by - 8, W, 16); X.fill(); X.stroke();
-      if (fw) X.drawImage(fe.lods[256] || fe.img, bx + 4, by - 4.5, 12, 9);
+      if (fw) X.drawImage(fe.lods[256] || fe.img, ...GD.map.fitFlag(fe.img, bx + 4, by - 4.5, 12, 9));
       X.fillStyle = "#ffe3a0"; X.fillText(testo, bx + 6 + fw, by + 0.5);
       if (ora <= t1) colpiVoli.unshift({ x0: q[0] - 18, x1: bx + W + 6, y0: by - 12, y1: yq + 18, v });
     }

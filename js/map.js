@@ -844,6 +844,14 @@
     requestAnimationFrame(loop);
   };
   M.flagEntry = flagEntry;
+  M.fitFlag = function (image, x, y, maxWidth, maxHeight) {
+    const src = image.getAttribute?.("src");
+    const cached = src && flags.get(src);
+    const ratio = cached?.ready ? cached.ar : src ? aspectOf(src, image) : image.width / image.height;
+    const width = Math.min(maxWidth, maxHeight * ratio);
+    const height = width / ratio;
+    return [x + (maxWidth - width) / 2, y + (maxHeight - height) / 2, width, height];
+  };
   M.setView = function (mode) { vmode = mode || "flags"; if (GD.game.state) M.rebuild(); invalidate(); };
   M.getView = () => vmode;
   M.state = () => ({ k: T.k, baseK, S, dpr, clusters: clusters.length, W0 });

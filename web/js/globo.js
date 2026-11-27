@@ -191,7 +191,7 @@
       if (!q) continue;
       const src = window.FLAG_DATA?.[rec.bandiera] || rec.bandiera;
       const flag = src && M.flagEntry(src);
-      if (flag?.ready) X.drawImage(flag.img, q[0] - 14, q[1] - 30, 28, 18);
+      if (flag?.ready) X.drawImage(flag.img, ...M.fitFlag(flag.img, q[0] - 14, q[1] - 30, 28, 18));
       if (rec.nome) { X.font = "bold 12px system-ui"; X.textAlign = "center"; X.fillStyle = "#e4fff0"; X.fillText(rec.nome, q[0], q[1] - 34); }
     }
     for (const [k, rec] of sostegniLive) {
@@ -736,15 +736,17 @@ void main(){
     const inVista = (q) => q && q[0] > 25 && q[0] < w - 25 && q[1] > 45 && q[1] < h - 10;
     const centro = punto(proj, CEN[c.obiettivo]);
     const p = inVista(centro) ? centro : coppia[1];
-    const img = miniImg(G.flagSrc(c.vincitore));
-    if (inVista(p) && img) {
+    const entry = M.flagEntry(G.flagSrc(c.vincitore));
+    if (inVista(p) && entry.ready) {
       const [x, y] = p;
       X.globalAlpha = fade;
       X.strokeStyle = c.colore; X.lineWidth = 2;
       X.beginPath(); X.arc(x, y, 8 + (1 - arrivo) * 4, 0, 2 * Math.PI); X.stroke();
       X.fillStyle = "#121c2b";
-      X.beginPath(); X.rect(x - 17, y - 39, 34, 25); X.fill(); X.stroke();
-      X.drawImage(img, x - 13, y - 35, 26, 17);
+      const flag = M.fitFlag(entry.img, x - 13, y - 35, 26, 17);
+      const [left, top, width, height] = flag;
+      X.beginPath(); X.rect(left - 4, top - 4, width + 8, height + 8); X.fill(); X.stroke();
+      X.drawImage(entry.lods[256] || entry.img, ...flag);
     }
     X.restore();
   }
