@@ -466,7 +466,9 @@ body:has(.fight:not(.hidden)) .ctrl, body:has(.stepbar:not(.hidden)) .ctrl { bot
 .dprow { display: flex; align-items: center; gap: 9px; width: 100%; padding: 7px 9px; border: 0; border-radius: 9px; background: rgba(255, 255, 255, 0.04); color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
 .dprow:hover { background: rgba(255, 255, 255, 0.08); }
 .dprow .dpfl { width: 27px; height: 18px; border-radius: 2px; --flag-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12); }
-.dprow .dpnm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dprow .dpinfo { flex: 1; min-width: 0; }
+.dprow .dpnm { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dprow .dpdescr { display: block; font-size: 11px; color: var(--muted); }
 .dprow .dpn { font: 11px var(--mono); color: var(--muted); }
 .scstoria { padding: 10px 12px 8px; border-radius: 11px; background: rgba(255, 255, 255, 0.04); }
 .scstoria .sctit { margin-top: 0; }

@@ -282,6 +282,13 @@
   }
 
   Object.assign(G, {
+    membriCoalizione(contro) {
+      const membri = this.state.coal?.[contro]?.m;
+      if (!membri || !potenzaAttiva(contro)) return [];
+      const attivi = alleatiPresenti(membri).filter(o => o !== contro && this.atWar(o, contro));
+      return attivi.length >= 2 ? attivi : [];
+    },
+
     alleatiDifesa(o) {
       const st = this.state, alleati = new Set();
       for (const patto of Object.values(st.pattiDifesa || {})) {
@@ -466,12 +473,10 @@
     // coppia attaccante-bersaglio: coalizioni, piani di conquista, paura di chi cresce
     pairW(o, q, edges) {
       if (!this.settings.endings) return 1;
-      const st = this.state, lo = this.lead(o);
+      const lo = this.lead(o);
       let w = 1;
-      const cq = st.coal && st.coal[q];
-      if (cq && cq.m.includes(o)) w *= K.COAL_W; // la coalizione colpisce la minaccia
-      const co = st.coal && st.coal[o];
-      if (co && co.m.includes(q)) w *= 1.5; // e la minaccia risponde
+      if (this.membriCoalizione(q).includes(o)) w *= K.COAL_W; // la coalizione colpisce la minaccia
+      if (this.membriCoalizione(o).includes(q)) w *= 1.5; // e la minaccia risponde
       if (lo.plan && (lo.plan.k === "mondo" || edges.some(([, d]) => contK(d) === lo.plan.k))) w *= 2.5;
       if (this.rising(q)) {
         const no = this.growth()[o], nq = this.growth()[q];
@@ -486,8 +491,8 @@
     // territorio da attaccare: la coalizione mira alla capitale, il conquistatore alle terre del suo piano
     edgeW(o, q) {
       if (!this.settings.endings) return null;
-      const st = this.state, lo = this.lead(o), cq = st.coal && st.coal[q];
-      const capQ = cq && cq.m.includes(o) ? this.capital(q) : null;
+      const lo = this.lead(o);
+      const capQ = this.membriCoalizione(q).includes(o) ? this.capital(q) : null;
       const near = capQ ? new Set([capQ, ...(this.adj[capQ] || [])]) : null;
       const pk = lo.plan && lo.plan.k !== "mondo" ? lo.plan.k : null;
       if (!near && !pk) return null;
@@ -496,8 +501,8 @@
     // casus belli dei leader: coalizione, piano, paura, crisi interna
     potWhy(o, q, ed) {
       if (!this.settings.endings) return null;
-      const st = this.state, N = this.name(q), lo = this.lead(o), cq = st.coal && st.coal[q];
-      if (cq && cq.m.includes(o) && Math.random() < 0.75) return ed.some(([, d]) => d === this.capital(q)) ? `Attacco alla capitale: ${N}` : any([`Attacco mirato della coalizione: ${N}`, `Fronte della coalizione: ${N}`]);
+      const N = this.name(q), lo = this.lead(o);
+      if (this.membriCoalizione(q).includes(o) && Math.random() < 0.75) return ed.some(([, d]) => d === this.capital(q)) ? `Attacco alla capitale: ${N}` : any([`Attacco mirato della coalizione: ${N}`, `Fronte della coalizione: ${N}`]);
       if (lo.plan && Math.random() < 0.6) return `Piano di conquista ${REGD[lo.plan.k]}: ${N}`;
       if (this.rising(q) && Math.random() < 0.6) { const no = this.growth()[o], nq = this.growth()[q]; if (no && nq && nq.now >= 0.6 * no.now) return any([`Guerra preventiva: ${N}`, `Minaccia crescente: ${N}`, `Fermare l'ascesa: ${N}`]); }
       if (this.pol(o).stab < 30 && Math.random() < 0.4) return `Guerra diversiva: ${N}`;
@@ -509,7 +514,7 @@
     pairMod(ao, d0) {
       if (!this.settings.endings || !window.GD_LORE) return null;
       const f = this.fronts(ao), g = this.fronts(d0), st = this.state;
-      const ca = st.coal && st.coal[d0] && st.coal[d0].m.includes(ao), cd = st.coal && st.coal[ao] && st.coal[ao].m.includes(d0);
+      const ca = this.membriCoalizione(d0).includes(ao), cd = this.membriCoalizione(ao).includes(d0);
       const mc = (o) => (st.merc && st.merc[o] >= st.round ? 1.25 : 1); // mercenari degli spettatori: un solo scontro
       const a = (1 - f) * (ca ? K.COAL_B : 1) * mc(ao), d = (1 - g) * (cd ? K.COAL_B : 1) * mc(d0) * this.bonusVicini(d0);
       return a === 1 && d === 1 ? null : { a, d };
@@ -535,7 +540,7 @@
       if (!this.settings.endings) return [];
       const out = [], f = this.fronts(o), st = this.state;
       if (f) out.push(["Guerra su più fronti", 1 - f]);
-      if (st.coal && st.coal[other] && st.coal[other].m.includes(o)) out.push(["Fronte comune", K.COAL_B]);
+      if (this.membriCoalizione(other).includes(o)) out.push(["Fronte comune", K.COAL_B]);
       if (st.merc && st.merc[o] >= st.round) out.push(["Mercenari", 1.25]);
       return out;
     },
@@ -560,7 +565,7 @@
           if (left.length) ev.push({ type: "coal", o: left[0], ids: left.flatMap((m) => agg[m]), minor: false, text: `Vittoria della coalizione: cade ${this.sog(c.nome)}` });
           continue;
         }
-        c.m = left; c.w = (c.w || []).filter((m) => agg[m]); c.nome = N(X);
+        c.m = this.membriCoalizione(X); c.w = (c.w || []).filter((m) => agg[m] && this.rel(m, X)?.t === "ally"); c.nome = N(X);
         if (this.threat(X, agg, T)) c.ok = r;
         // carro del vincitore: chi tiene più di metà del mondo non si ferma più, la coalizione si sfalda
         if (agg[X].length >= K.SFALDA * T) {
@@ -601,7 +606,12 @@
       }
       if (join.length < 2) return false;
       join.sort((a, b) => agg[b].length - agg[a].length);
-      const m = join.slice(0, 6);
+      const m = [];
+      for (const y of join) {
+        if (m.every(other => !this.atWar(y, other))) m.push(y);
+        if (m.length === 6) break;
+      }
+      if (m.length < 2) return false;
       for (let i = 0; i < m.length; i++) for (let j = i + 1; j < m.length; j++) this.setRel(m[i], m[j], { t: "ally", until: r + this.ts(40) });
       for (const y of m) if (!this.atWar(y, X)) this.setRel(y, X, { t: "war", n: 0, s: {} });
       for (const y of side.slice(0, 3)) this.setRel(y, X, { t: "ally", until: r + this.ts(40) });

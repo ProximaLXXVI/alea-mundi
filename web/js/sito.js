@@ -2126,24 +2126,33 @@
     // ---------- Diplomazia: un gruppo per rapporto, tutti i paesi con bandiera (tocca per aprirne la scheda) ----------
     const vivi = (a) => a.filter((x) => x !== o && G.ownedBy(x).length);
     const rels = (tt) => vivi(G.relsOf ? G.relsOf(o, tt) : []);
+    const pattiDifensivi = G.alleatiDifesa?.(o) || [];
+    const difesa = new Set(pattiDifensivi), fronteComune = new Set(G.membriCoalizione?.(o) || []);
+    for (const x of Object.keys(st.coal || {})) {
+      if (G.membriCoalizione?.(x).includes(o)) fronteComune.add(x);
+    }
     const gruppi = [
       ["war", L("In guerra", "At war"), rels("war")],
       ["ally", L("Alleati", "Allies"), rels("ally")],
       ["peace", L("In pace", "At peace"), rels("peace")],
       ["truce", L("Armistizio", "Truce"), rels("truce")],
+      ["ally", L("Patti difensivi", "Defence pacts"), pattiDifensivi],
     ];
-    if (st.coal) {
-      if (st.coal[o]) gruppi.push(["war", L("Coalizione contro di lui", "Coalition against it"), vivi(st.coal[o].m)]);
-      gruppi.push(["ally", L("Nella coalizione contro", "In the coalition against"), vivi(Object.keys(st.coal).filter((X) => st.coal[X].m.includes(o)))]);
-    }
     if (G.rivalsOf) gruppi.push(["rival", L("Rivali storici", "Historic rivals"), vivi(G.rivalsOf(o))]);
-    for (const [cls, lab, arr] of gruppi) {
+    const elencati = new Set();
+    for (const [cls, lab, paesi] of gruppi) {
+      const arr = paesi.filter(x => !elencati.has(x));
       if (!arr.length) continue;
       const tt = el("div", "sctit dip " + cls); tt.append(el("i"), el("span", null, lab), el("span", "n", String(arr.length)));
       const ul = el("div", "dplist");
       for (const x of arr.sort((a, b) => G.ownedBy(b).length - G.ownedBy(a).length)) {
+        elencati.add(x);
         const b = el("button", "dprow"); b.type = "button";
-        b.append(flagImg(x, "dpfl"), el("span", "dpnm", G.name(x)), el("span", "dpn", String(G.ownedBy(x).length)));
+        const info = el("span", "dpinfo");
+        info.append(el("span", "dpnm", G.name(x)));
+        if (fronteComune.has(x)) info.append(el("small", "dpdescr", L("Fronte comune", "Common front")));
+        if (difesa.has(x) && paesi !== pattiDifensivi) info.append(el("small", "dpdescr", L("Patto difensivo", "Defence pact")));
+        b.append(flagImg(x, "dpfl"), info, el("span", "dpn", String(G.ownedBy(x).length)));
         b.title = L("Apri la scheda", "Open profile");
         b.onclick = () => openScheda(x);
         ul.append(b);
