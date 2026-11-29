@@ -16,6 +16,8 @@
   G.save = () => {}; // questa pagina non tocca la partita salvata dell'app
   const urlPartita = new URL(location.href);
   const tipoOnline = ["solo", "multi"].includes(urlPartita.searchParams.get("gioco")) ? urlPartita.searchParams.get("gioco") : null;
+  // ☰: pop-up con le tre modalità, quella in corso in grigio (Andrea 29/11)
+  $("#bModi").onclick = () => window.GD_MODI.apri({ attuale: tipoOnline === "multi" ? "multi" : "solo" });
   let sala = null, manoInviata = false, richiestaSala = false, serverOff = 0;
   // livello del profilo (Andrea 25/11): carte e bandiere sbloccate. null = non ancora noto
   const LV = window.AM_LIVELLI;
@@ -1155,7 +1157,7 @@
     set("#subT", "YOUR POWER"); set("#sK", "YOUR POWER"); set("#sH", "Found your power and conquer the world");
     set("#sP", "Place reinforcements, issue orders and play cards. All powers plan together.");
     set("#lNome", "Name of your power"); set("#lBand", "Flag"); set("#lUpl", "Upload your flag"); set("#lCasa", "Starting country"); set("#lBot", "Opponents (bots)");
-    set("#lModo", "Game"); set("#lTempo", "Time per turn"); set("#bInizia", "Start the game"); set("#bIndietro", "Back to Live"); set("#bCasa", "Back to Live");
+    set("#lModo", "Game"); set("#lTempo", "Time per turn"); set("#bInizia", "Start the game"); set("#bIndietro", "Back to Live"); $("#bModi").setAttribute("aria-label", "Modes");
     set("#stLive", "Back to Live"); set("#fineLive", "Back to Live");
     set("#sNote", "For now against bots, on your device. Coming soon: rooms with friends."); set("#bRivincita", "Rematch"); set("#bNuova", "New power"); set("#bPronto", "Ready ▶");
     $("#fModo").options[2].text = "Capitals: capture two and hold them for a turn";
