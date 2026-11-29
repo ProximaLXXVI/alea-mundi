@@ -1,6 +1,8 @@
 // Alea Mundi — generatore di bandiere (SVG) con schemi vessillologici realistici
-(function () {
-  const GD = (window.GD = window.GD || {});
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) factory(module.exports);
+  else factory(root.GD = root.GD || {});
+})(typeof self !== "undefined" ? self : this, function (GD) {
 
   const PALETTE = {
     rosso: ["#ce1126", "#da291c", "#c8102e", "#bf0a30"],
@@ -88,25 +90,29 @@
     return "data:image/svg+xml;utf8," + encodeURIComponent(svg);
   };
 
-  const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
   const lum = (hex) => { const n = parseInt(hex.slice(1), 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255; };
 
   // Parametri casuali ma "credibili"; hint = colore (hex) da tenere se possibile
-  GD.randomFlag = function (hint) {
+  GD.randomFlag = function (hint, R = Math.random) {
+    const pick = (arr) => arr[Math.floor(R() * arr.length)];
     const fams = Object.keys(PALETTE);
     const chosen = [];
     if (hint && /^#[0-9a-f]{6}$/i.test(hint)) chosen.push(hint);
-    const useWhite = Math.random() < 0.45;
+    const useWhite = R() < 0.45;
     if (useWhite) chosen.push("#ffffff");
     const pool = fams.filter((f) => f !== "bianco");
     while (chosen.length < 3) {
       const col = pick(PALETTE[pick(pool)]);
-      if (chosen.every((x) => Math.abs(lum(x) - lum(col)) > 0.12 || x[1] !== col[1])) chosen.push(col);
+      if (!chosen.includes(col)) chosen.push(col);
     }
-    const colors = chosen.slice(0, 3).sort(() => Math.random() - 0.5);
+    const colors = chosen.slice(0, 3);
+    for (let k = colors.length - 1; k > 0; k--) {
+      const j = Math.floor(R() * (k + 1));
+      [colors[k], colors[j]] = [colors[j], colors[k]];
+    }
     const layout = pick(LAYOUTS);
-    const emblem = Math.random() < 0.55 ? pick(EMBLEMS.slice(1)) : "none";
+    const emblem = R() < 0.55 ? pick(EMBLEMS.slice(1)) : "none";
     const ec = lum(colors[1]) > 0.6 ? pick(["#ce1126", "#002868", "#141414", "#007a3d"]) : pick(["#ffffff", "#fcd116"]);
-    return { layout, colors, emblem, emblemColor: ec, stars: 2 + Math.floor(Math.random() * 9) };
+    return { layout, colors, emblem, emblemColor: ec, stars: 2 + Math.floor(R() * 9) };
   };
-})();
+});

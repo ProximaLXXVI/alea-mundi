@@ -1,6 +1,8 @@
 // Prova il sito con API locale. Uso: node build/test-potenza-ui.js [porta=8380]
 const assert = require("node:assert/strict");
 const { createHash } = require("node:crypto");
+const { mkdirSync } = require("node:fs");
+const path = require("node:path");
 const puppeteer = require("puppeteer-core");
 const url = `http://127.0.0.1:${process.argv[2] || 8380}/potenza.html`;
 
@@ -14,6 +16,7 @@ async function apri(browser, gioco, ruolo, viewport) {
     if (location.origin === origine) localStorage.setItem("alea.id", profilo);
   }, id, new URL(url).origin);
   await pagina.setViewport(viewport);
+  await pagina.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
   await pagina.goto(`${url}?gioco=${gioco}`, { waitUntil: "load" });
   await pagina.waitForFunction(() => document.querySelector("#fCasa").options.length === 43);
   return { pagina, errori };
@@ -44,6 +47,63 @@ async function verificaPartita(pagina, posto, casa, turno = 1) {
 }
 
 const pronto = (pagina) => pagina.$eval("#bPronto", (b) => b.click());
+const aspetto = (pagina) => pagina.evaluate(() => GD_POTUI.stato().pl.map(({ bandiera, colore, bot }) => ({ bandiera, colore, bot })));
+const foto = process.env.ALEA_RISIKO_TEST_FOTO;
+if (foto) mkdirSync(foto, { recursive: true });
+const fotoVista = (pagina, nome) => foto && pagina.screenshot({ path: path.join(foto, nome + ".png") });
+
+async function verificaViste(pagina, casa, larghezza) {
+  await pagina.waitForFunction(() => GD_POTUI.vista().globo && GD_POTUI.vista().bandierineGlobo.length > 0);
+  const { gettoniGlobo, bandierineGlobo } = await pagina.evaluate(() => GD_POTUI.vista());
+  assert.equal(new Set(bandierineGlobo.map((b) => b.id)).size, bandierineGlobo.length);
+  for (const flag of bandierineGlobo) {
+    const gettone = gettoniGlobo.find((g) => g.id === flag.id);
+    assert.ok(gettone && flag.box[0] > gettone.box[2]);
+    assert.ok(!gettoniGlobo.some((g) => flag.box[0] < g.box[2] && flag.box[2] > g.box[0] && flag.box[1] < g.box[3] && flag.box[3] > g.box[1]));
+  }
+  await fotoVista(pagina, "globo-" + larghezza);
+  const prima = await pagina.evaluate(() => GD_POTUI.piano());
+  await pagina.click("#bVista");
+  await pagina.waitForFunction(() => !GD_POTUI.vista().globo && GD_POTUI.vista().gettoniPiatti.length === 42);
+  assert.deepEqual(await pagina.evaluate(() => GD_POTUI.piano()), prima);
+  await fotoVista(pagina, "piatta-" + larghezza);
+  const p = await pagina.evaluate((id) => {
+    const { gettoniPiatti, cameraPiatta: { x, y, k } } = GD_POTUI.vista();
+    const g = gettoniPiatti.find((t) => t.id === id);
+    return [(g.x - x) * k, (g.y - y) * k];
+  }, casa);
+  if (larghezza === 360) await pagina.touchscreen.tap(...p);
+  else await pagina.mouse.click(...p);
+  const rinforzo = await pagina.evaluate((id) => GD_POTUI.piano().metti[id], casa);
+  assert.equal(rinforzo, (prima.metti[casa] || 0) + 1);
+  const zoom = await pagina.evaluate(() => GD_POTUI.vista().cameraPiatta.k);
+  await pagina.click(".zoomb button:first-child");
+  await pagina.waitForFunction((k) => GD_POTUI.vista().cameraPiatta.k > k * 1.2, {}, zoom);
+  if (larghezza === 1280) {
+    const x = await pagina.evaluate(() => GD_POTUI.vista().cameraPiatta.x);
+    await pagina.mouse.move(640, 430);
+    await pagina.mouse.down();
+    await pagina.mouse.move(707, 441, { steps: 6 });
+    await pagina.mouse.up();
+    await pagina.waitForFunction((prima) => Math.abs(GD_POTUI.vista().cameraPiatta.x - prima) > 5, {}, x);
+  }
+  await pagina.click("#bVista");
+  await pagina.waitForFunction(() => GD_POTUI.vista().globo);
+  assert.equal(await pagina.evaluate((id) => GD_POTUI.piano().metti[id], casa), rinforzo);
+}
+
+function salvaConFormatoPrecedente(codice) {
+  const cartella = process.env.ALEA_RISIKO_TEST_SQLITE;
+  if (!cartella) return;
+  const { DatabaseSync } = require("node:sqlite");
+  const db = new DatabaseSync(path.join(cartella, "d1.sqlite"));
+  try {
+    const { partita } = db.prepare("SELECT partita FROM pot_stanze WHERE codice = ?").get(codice);
+    const s = JSON.parse(partita);
+    for (const p of s.pl) { delete p.colore; if (p.bot) delete p.bandiera; }
+    db.prepare("UPDATE pot_stanze SET partita = ?, versione = versione + 1 WHERE codice = ?").run(JSON.stringify(s), codice);
+  } finally { db.close(); }
+}
 
 (async () => {
   const opzioni = {
@@ -61,6 +121,7 @@ const pronto = (pagina) => pagina.$eval("#bPronto", (b) => b.click());
     await solo.pagina.select("#fCasa", "AM19");
     await azione(solo.pagina, "#bInizia", "crea");
     await verificaPartita(solo.pagina, 0, "AM19");
+    await verificaViste(solo.pagina, "AM19", 360);
     await solo.pagina.click("#hPotenze");
     assert.equal(await solo.pagina.$eval("#hPotenze", (n) => n.getAttribute("aria-expanded")), "true");
     await solo.pagina.click("#hPotenze");
@@ -68,8 +129,15 @@ const pronto = (pagina) => pagina.$eval("#bPronto", (b) => b.click());
     assert.match(await solo.pagina.$eval("#selBox", (e) => e.textContent), /Italia/);
     await pronto(solo.pagina);
     await verificaPartita(solo.pagina, 0, "AM19", 2);
+    const stiliSolo = await aspetto(solo.pagina);
+    salvaConFormatoPrecedente(new URL(solo.pagina.url()).searchParams.get("stanza"));
+    await solo.pagina.click("#bVista");
     await solo.pagina.reload({ waitUntil: "load" });
     await verificaPartita(solo.pagina, 0, "AM19", 2);
+    assert.equal(await solo.pagina.evaluate(() => GD_POTUI.vista().globo), false);
+    const dopo = await aspetto(solo.pagina);
+    assert.deepEqual(dopo.map((p) => p.bandiera), stiliSolo.map((p) => p.bandiera));
+    assert.ok(dopo.every((p) => /^#[0-9a-f]{6}$/.test(p.colore)));
 
     secondoBrowser = await puppeteer.launch(opzioni);
     const capo = await apri(browser, "multi", "capo", { width: 1280, height: 800 });
@@ -93,6 +161,13 @@ const pronto = (pagina) => pagina.$eval("#bPronto", (b) => b.click());
     await capo.pagina.waitForFunction(() => !document.querySelector("#stAvvia").disabled);
     await azione(capo.pagina, "#stAvvia", "avvia");
     await Promise.all([verificaPartita(capo.pagina, 0, "AM19"), verificaPartita(ospite.pagina, 1, "AM22")]);
+    const condiviso = await aspetto(capo.pagina);
+    assert.deepEqual(condiviso, await aspetto(ospite.pagina));
+    assert.equal(new Set(condiviso.map((p) => p.colore)).size, condiviso.length);
+    const finte = condiviso.filter((p) => p.bot).map((p) => p.bandiera);
+    assert.ok(finte.length >= 2 && finte.every((b) => b.startsWith("data:image/svg+xml;utf8,")));
+    assert.equal(new Set(finte).size, finte.length);
+    await verificaViste(capo.pagina, "AM19", 1280);
     assert.ok(await capo.pagina.evaluate(() => GD_POTUI.stato().pl[0].carte.includes("reduci") && !GD_POTUI.stato().pl[1].carte));
     assert.ok(await ospite.pagina.evaluate(() => GD_POTUI.stato().pl[1].obiettivo && !GD_POTUI.stato().pl[0].obiettivo));
     await capo.pagina.click("#hObiettivo");
@@ -101,7 +176,7 @@ const pronto = (pagina) => pagina.$eval("#bPronto", (b) => b.click());
     await Promise.all([pronto(capo.pagina), pronto(ospite.pagina)]);
     await Promise.all([verificaPartita(capo.pagina, 0, "AM19", 2), verificaPartita(ospite.pagina, 1, "AM22", 2)]);
     assert.deepEqual([...solo.errori, ...capo.errori, ...ospite.errori], []);
-    console.log("Chrome a 360 e 1280 px: mazzo, obiettivo privato, turno e ripresa Singleplayer, Multiplayer su due browser.");
+    console.log("Chrome a 360 e 1280 px: globo e piatta, bandierine singole, tocco, zoom, ripresa e due browser con lo stesso aspetto.");
   } finally {
     await browser.close();
     await secondoBrowser?.close();

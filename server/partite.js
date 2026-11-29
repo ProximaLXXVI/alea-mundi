@@ -1,5 +1,6 @@
 const POT = require("../web/js/potenza-motore.js");
 const XP = require("./esperienza.js");
+const STILE = require("../web/js/potenza-stile.js");
 const LIV = XP.LIV;
 
 const ID = /^[0-9a-f]{32}$/;
@@ -117,6 +118,7 @@ async function avvia(DB, room, ora) {
   for (const [i, m] of umani.entries()) {
     partita.pl[i].preset = m.preset;
   }
+  STILE.generaBandiere(partita);
   await DB.prepare(`UPDATE pot_stanze SET fase = 'partita', turno = ?, chiude = ?, partita = ?, versione = versione + 1
     WHERE codice = ? AND fase = 'attesa' AND versione = ?`)
     .bind(partita.turno, chiusura(room, ora), JSON.stringify(partita), room.codice, room.versione).run();
@@ -155,6 +157,7 @@ async function vista(DB, room, id, da = 0) {
   const mondo = JSON.parse(room.mondo);
   const partita = room.partita ? JSON.parse(room.partita) : null;
   if (partita) {
+    if (!STILE.conAspetto(partita)) STILE.generaBandiere(partita);
     delete partita.seed;
     delete partita.opz.seed;
     if (partita.v < 2) partita.pl[mio.posto].energia = Math.min(partita.opz.energiaMax, punti);
@@ -173,6 +176,11 @@ async function vista(DB, room, id, da = 0) {
     turno: room.turno, chiude: room.chiude, ora: Date.now(), punti, partita, ultimo,
     ...(partita && da === 0 && !mondo.mappa ? { mondo } : {}),
     membri: partecipanti.map(({ posto, nome }) => ({ posto, nome, pronto: corrente.some((x) => x.posto === posto) })) };
+}
+
+function salvaAspetto(DB, room, partita) {
+  return DB.prepare("UPDATE pot_stanze SET partita = ?, versione = versione + 1 WHERE codice = ? AND versione = ?")
+    .bind(JSON.stringify(partita), room.codice, room.versione).run();
 }
 
 async function http(ctx, via, { json, giocatore }) {
@@ -248,6 +256,19 @@ async function http(ctx, via, { json, giocatore }) {
   }
   const membro = await DB.prepare("SELECT posto FROM pot_membri WHERE codice = ? AND id = ?").bind(codice, id).first();
   if (!membro) return errore("stanza", 404);
+  if (post && via === "aspetto") {
+    if (!room.partita || !Array.isArray(b.tavolozze) || b.tavolozze.length !== room.posti) return errore("richiesta");
+    const partita = JSON.parse(room.partita);
+    if (!STILE.conAspetto(partita)) {
+      const tavolozze = b.tavolozze.map(STILE.valida);
+      if (tavolozze.includes(null)) return errore("richiesta");
+      STILE.generaBandiere(partita);
+      STILE.assegnaColori(partita.pl, tavolozze);
+      const aggiornato = await salvaAspetto(DB, room, partita);
+      if (!aggiornato.meta?.changes) return errore("turno", 409);
+    }
+    return json({ colori: partita.pl.map((p) => p.colore) });
+  }
   if (get) {
     room = await avanza(DB, room, ora);
     return json(await vista(DB, room, id, Number(url.searchParams.get("da")) || 0));

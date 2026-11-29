@@ -347,7 +347,11 @@ ok(entraBandiera === 400 && erroreBandiera.errore === "bandiera", "l’accesso a
 const [accesso, invitato] = await api("potenza/entra", { ...entraRisiko, preset: -1, bandiera: bandieraRisiko });
 ok(accesso === 200 && invitato.posto === 1 && !invitato.capo, "secondo profilo nella stessa stanza");
 ok((await api("potenza/avvia", { id: Bb, codice: lobby.codice }))[0] === 403, "avvio riservato all’ospitante");
-const [avvio, match] = await api("potenza/avvia", { id: A, codice: lobby.codice });
+const [avvio] = await api("potenza/avvia", { id: A, codice: lobby.codice });
+ok((await api("potenza/aspetto", { id: A, codice: lobby.codice, tavolozze: [[["#123456"]], [], []] }))[0] === 400,
+  "una tavolozza con valori non testuali viene rifiutata");
+await api("potenza/aspetto", { id: A, codice: lobby.codice, tavolozze: [["#bb3329"], ["#bb3329", "#396dcb"], ["#55aa33"]] });
+const [, match] = await api(`potenza/${lobby.codice}?id=${A}`);
 ok(avvio === 200 && match.turno === 1 && match.partita.pl[2].bot &&
   !Object.values(match.partita.own).includes(null) && !Object.hasOwn(match.partita, "seed") && !Object.hasOwn(match.partita.opz, "seed"),
   "stessa partita per tutti, territori assegnati, bot ai posti liberi e seme privato");
@@ -357,6 +361,9 @@ ok(ricevute.every(([st]) => st === 200) && saldoStanze(A) === 100 &&
   ricevute[0][1].membri[0].pronto && ricevute[0][1].turno === 1, "l’invio ripetuto usa solo l’energia della partita, turno in attesa dell’altro umano");
 const [, attesaStanza] = await api("potenza/" + lobby.codice + "?id=" + Bb);
 ok(attesaStanza.membri[0].pronto && !Object.hasOwn(attesaStanza.membri[0], "piano"), "l’avversario vede solo lo stato pronto");
+const aspetto = (sala) => sala.partita.pl.map(({ bandiera, colore }) => ({ bandiera, colore }));
+ok(JSON.stringify(aspetto(match)) === JSON.stringify(aspetto(attesaStanza)) && new Set(match.partita.pl.map((p) => p.colore)).size === 3 &&
+  match.partita.pl[2].bandiera?.startsWith("data:image/svg+xml;utf8,"), "bandiera del bot e colori distinti condivisi dai due giocatori");
 const [, risolto] = await api("potenza/ordini", { id: Bb, codice: lobby.codice, turno: 1, piano: vuoto });
 const [, aDopo] = await api("potenza/" + lobby.codice + "?da=1&id=" + A);
 const saldoDopo = saldoStanze(A);
@@ -371,6 +378,7 @@ ok(bandiereStanza.partita.pl[0].bandiera === bandieraRisiko && bandiereStanza.pa
   "le bandiere caricate restano disponibili agli altri giocatori dopo il turno");
 const [soloStatus, solo] = await api("potenza/crea", { ...configura, posti: 2, secondi: 0, tipo: "solo", id: C, nome: "Solista",
   preset: -1, bandiera: bandieraRisiko });
+const vecchia = JSON.parse(sql.prepare("SELECT partita FROM pot_stanze WHERE codice = ?").get(solo.codice).partita);
 const [, solista] = await api("potenza/ordini", { id: C, codice: solo.codice, turno: 1, piano: vuoto });
 const [, ripresaSolo] = await api("potenza/" + solo.codice + "?id=" + C);
 ok(ripresaSolo.partita.pl[0].bandiera === bandieraRisiko, "la bandiera caricata rimane alla ripresa del Singleplayer");
@@ -378,16 +386,19 @@ ok(ripresaSolo.mondo.ids.join() === tavola.ids.join() && !Object.hasOwn(aDopo, "
   "la mappa precedente viene restituita alla ripresa, senza inviarla a ogni turno");
 ok(soloStatus === 200 && solo.chiude === null && solo.partita.pl[1].bot && solista.turno === 2 &&
   ripresaSolo.turno === 2 && saldoStanze(C) === 100 && ripresaSolo.partita.pl[0].energia >= 20, "Singleplayer contro bot, turno immediato e ripresa con energia salvata");
-const vecchia = JSON.parse(sql.prepare("SELECT partita FROM pot_stanze WHERE codice = ?").get(solo.codice).partita);
 Object.assign(vecchia, { v: 1, modo: "classica", turno: 10, fine: null });
 Object.assign(vecchia.opz, { energiaIniz: 2, energiaTurno: 2, energiaMax: 12 });
 vecchia.pl[0].carte = ["rinforzi", "scudo"];
 delete vecchia.pl[1].carte;
 delete vecchia.postazioni;
 delete vecchia.condottieri;
-for (const p of vecchia.pl) { delete p.obiettivo; delete p.ricariche; }
+for (const p of vecchia.pl) { delete p.obiettivo; delete p.ricariche; delete p.colore; if (p.bot) delete p.bandiera; }
 sql.prepare("UPDATE pot_stanze SET fase = 'partita', turno = 10, partita = ? WHERE codice = ?").run(JSON.stringify(vecchia), solo.codice);
 const [, ripresaVecchia] = await api(`potenza/${solo.codice}?id=${C}`);
+const [aspettoStatus, recuperato] = await api("potenza/aspetto", { id: C, codice: solo.codice, tavolozze: [["#cc55aa"], []] });
+const [, aspettoSalvato] = await api(`potenza/${solo.codice}?id=${C}`);
+ok(aspettoStatus === 200 && recuperato.colori.length === 2 && ripresaVecchia.partita.pl[1].bandiera === aspettoSalvato.partita.pl[1].bandiera &&
+  JSON.stringify(recuperato.colori) === JSON.stringify(aspettoSalvato.partita.pl.map((p) => p.colore)), "vecchio salvataggio: bandiera fittizia ripetibile e colori persistiti dopo il caricamento");
 const [esitoVecchio, turnoVecchio] = await api("potenza/ordini", { id: C, codice: solo.codice, turno: 10, piano: {
   ...vuoto, carte: [{ c: "rinforzi", t: ripresaVecchia.partita.pl[0].casa }],
 } });
