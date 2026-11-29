@@ -205,3 +205,23 @@
   .pot .carte .carta .cc.costo svg { width: 10px; height: 10px; }
   .pot .hint { bottom: calc(var(--gut) + 196px + env(safe-area-inset-bottom)); }
 }
+
+/* schermo intero (Andrea 29/11): guida per iPhone e telefono in orizzontale */
+.pot #bSchermo .ico { width: 24px; height: 24px; }
+.pot #guidaHome { width: min(420px, 100%); }
+.pot #guidaHome ol { margin: 8px 0 0; padding-left: 22px; display: grid; gap: 6px; text-align: left; }
+@media (orientation: landscape) and (max-height: 500px) {
+  .pot { --pot-top: 64px; }
+  .pot .top { padding-block: 6px; }
+  .pot .hud .seg small { font-size: 9px; }
+  .pot .hud .seg b { font-size: 17px; }
+  .pot .carte { width: 132px; max-height: calc(100dvh - var(--pot-top) - 8px); padding: 4px; gap: 4px; }
+  .pot .carte .carta .carta-nome { font-size: 9px; }
+  .pot .selbox { left: calc(var(--gut) + 140px); max-height: calc(100dvh - var(--pot-top) - 70px); }
+  .pot .potlist { width: 190px; max-height: calc(100dvh - var(--pot-top) - 70px); overflow: auto; padding: 4px; }
+  .pot .prow { font-size: 12px; padding: 3px 5px; gap: 6px; }
+  .pot .pflag { width: 24px; height: 16px; }
+  .pot .zoomb button { width: 40px; height: 40px; }
+  .pot .hint { bottom: calc(var(--gut) + 50px); max-width: min(480px, calc(100% - 340px)); font-size: 12px; padding: 6px 10px; }
+  .pot #bPronto { min-height: 40px; padding: 6px 14px; }
+}

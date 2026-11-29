@@ -94,6 +94,8 @@
     grafico: P("M4 4v16h16M7.5 15l4-4.5 3 3 5-5.5"),
     coppa: P("M8 4h8v5a4 4 0 0 1-8 0zM8 5.5H5a3 3 0 0 0 3.3 4.4M16 5.5h3a3 3 0 0 1-3.3 4.4M12 13v3.5M9.5 16.5h5v4h-5z"),
     freccia: P("M5 12h14M13 6l6 6-6 6"),
+    schermo: P("M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"),
+    finestra: P("M9 4v5H4M15 4v5h5M20 15h-5v5M4 15h5v5"),
   };
   const NS = "http://www.w3.org/2000/svg";
   function el(nome, cls) {

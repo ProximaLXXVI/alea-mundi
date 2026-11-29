@@ -46,6 +46,7 @@ cp("web/js/en.js", "js/en.js"); // traduttore inglese dei testi del motore
 cp("icon.png", "icon.png");
 // "La tua potenza": la stessa mappa per le nuove partite nel browser e sul server.
 cp("web/potenza.html", "potenza.html");
+cp("web/potenza.webmanifest", "potenza.webmanifest"); // gioco aperto come app dalla schermata Home, senza barre del browser (Andrea 29/11)
 cp("web/css/potenza.css", "css/potenza.css");
 cp("web/js/potenza.js", "js/potenza.js");
 cp("web/js/potenza-motore.js", "js/potenza-motore.js");
@@ -111,7 +112,7 @@ if (fs.existsSync(path.join(DATI, "tg"))) {
 
 // regole di sicurezza per Cloudflare Pages (le stesse di build/web-serve.js)
 fs.writeFileSync(path.join(DIST, "_headers"), `/*
-  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; media-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; manifest-src 'self'; font-src 'self'; img-src 'self' data:; media-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()

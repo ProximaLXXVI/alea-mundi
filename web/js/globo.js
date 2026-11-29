@@ -1084,6 +1084,9 @@ void main(){
       rv.onclick = cambiaRisorse;
       b.append(rv);
     }
+    // schermo intero, solo nel Risiko (Andrea 29/11)
+    const schermo = M.pulsanteSchermo?.();
+    if (schermo) b.append(schermo);
     if (M.overlayGlobo) document.body.append(b);
     else pannelloMappaMobile(b, controlliLivelli(b, en), en);
   }

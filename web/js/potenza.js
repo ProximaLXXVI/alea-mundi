@@ -558,8 +558,65 @@
     salva(globo) {
       if (!globo && !visitataPiatta) { visitataPiatta = true; M.home(0); }
       try { localStorage.setItem(VISTA, globo ? "globo" : "piatta"); } catch { /* preferenza facoltativa */ }
+      orientamento(globo);
     },
   };
+  // ---------- schermo intero (Andrea 29/11) ----------
+  // Android e PC: Fullscreen API, e sul telefono orizzontale bloccato con la vista piatta.
+  // iPhone: le pagine non vanno a schermo intero, quindi una breve guida per aprire il gioco dalla schermata Home.
+  const D = document, docEl = D.documentElement;
+  const inSchermo = () => !!(D.fullscreenElement || D.webkitFullscreenElement);
+  const puoSchermo = !!(docEl.requestFullscreen || docEl.webkitRequestFullscreen) && (D.fullscreenEnabled ?? D.webkitFullscreenEnabled ?? true);
+  const comeApp = matchMedia("(display-mode: fullscreen), (display-mode: standalone)").matches || navigator.standalone === true;
+  const telefono = matchMedia("(pointer: coarse)").matches;
+  function orientamento(globo = window.GD_GLOBO?.on) {
+    const o = screen.orientation;
+    if (!o || !telefono || !inSchermo()) return;
+    try {
+      if (globo) o.unlock?.();
+      else o.lock?.("landscape")?.catch(() => { /* non tutti i browser lo permettono */ });
+    } catch { /* idem */ }
+  }
+  function guidaHome() {
+    let d = $("#guidaHome");
+    if (!d) {
+      d = el("dialog", "box"); d.id = "guidaHome"; d.setAttribute("aria-labelledby", "guidaHomeTitolo");
+      const h = el("h2", "", L("Gioca a schermo intero", "Play full screen")); h.id = "guidaHomeTitolo";
+      const p = el("p", "", L("Su iPhone Safari non può nascondere le sue barre. Apri il gioco come app:",
+        "On iPhone, Safari can't hide its bars. Open the game as an app:"));
+      const ol = el("ol");
+      for (const t of [L("Tocca Condividi in basso (il quadrato con la freccia)", "Tap Share at the bottom (the square with the arrow)"),
+        L("Scegli «Aggiungi alla schermata Home»", "Choose “Add to Home Screen”"),
+        L("Apri Alea Risiko dalla schermata Home: niente barre di Safari", "Open Alea Risiko from the Home Screen: no Safari bars")]) ol.append(el("li", "", t));
+      const x = el("button", "", L("Ho capito", "Got it")); x.type = "button"; x.onclick = () => d.close();
+      const b = el("div", "btns"); b.append(x);
+      d.append(h, p, ol, b); D.body.append(d);
+    }
+    d.showModal();
+  }
+  function aggiornaSchermo() {
+    const b = $("#bSchermo"); if (!b) return;
+    const on = inSchermo(), t = on ? L("Esci da schermo intero", "Exit full screen") : L("Schermo intero", "Full screen");
+    b.title = t; b.setAttribute("aria-label", t); b.setAttribute("aria-pressed", String(on));
+    b.replaceChildren(window.GD_ICO ? window.GD_ICO.el(on ? "finestra" : "schermo") : D.createTextNode(on ? "⤡" : "⤢"));
+    orientamento();
+  }
+  M.pulsanteSchermo = () => {
+    if (comeApp && !puoSchermo) return null; // già aperto come app su iPhone: niente da fare
+    const b = el("button"); b.type = "button"; b.id = "bSchermo";
+    b.onclick = async () => {
+      if (!puoSchermo) return guidaHome();
+      try {
+        if (inSchermo()) await (D.exitFullscreen || D.webkitExitFullscreen).call(D);
+        else await (docEl.requestFullscreen || docEl.webkitRequestFullscreen).call(docEl, { navigationUI: "hide" });
+      } catch { /* rifiutato dal browser: si resta come prima */ }
+    };
+    setTimeout(aggiornaSchermo);
+    return b;
+  };
+  D.addEventListener("fullscreenchange", aggiornaSchermo);
+  D.addEventListener("webkitfullscreenchange", aggiornaSchermo);
+
   let gettoniGlobo = [], gettoniPiatti = [], bandierineGlobo = [], cameraPiatta;
   const dentro = (r, x, y) => x >= r[0] && x <= r[2] && y >= r[1] && y <= r[3];
   const sovrapposti = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
