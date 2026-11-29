@@ -355,7 +355,7 @@ body:has(#bAdesso:not([hidden])) #bCu { display: none; }
 /* logo: la prima parola cambia colore con la modalità, "Mundi" resta oro (Andrea 29/11) */
 .logo :is(.logo-w, .logo-m) { -webkit-background-clip: text; background-clip: text; color: transparent; }
 .logo .logo-m { background-image: linear-gradient(180deg, #ffe3a3, var(--brass) 55%, var(--brass-2)); }
-.logo .logo-w { background-image: linear-gradient(180deg, #d4f1ff, #6cc3ee 55%, #2f86c2); } /* Live: azzurro */
+.logo .logo-w { background-image: linear-gradient(180deg, #ffffff, #eef0f5 55%, #c4c9d4); } /* Live: bianco */
 .pot .logo .logo-w { background-image: linear-gradient(180deg, #ffc2b8, #ec5f52 55%, #b0342b); } /* Singleplayer: rosso */
 .pot.modo-multi .logo .logo-w { background-image: linear-gradient(180deg, #e6d4ff, #ab7ef2 55%, #6d44c4); } /* Multiplayer: viola */
 .logo:focus-visible { outline: 2px solid var(--brass); outline-offset: 6px; border-radius: 4px; }
