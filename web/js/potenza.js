@@ -591,7 +591,7 @@
       const ol = el("ol");
       for (const t of [L("Tocca Condividi in basso (il quadrato con la freccia)", "Tap Share at the bottom (the square with the arrow)"),
         L("Scegli «Aggiungi alla schermata Home»", "Choose “Add to Home Screen”"),
-        L("Apri Alea Risiko dalla schermata Home: niente barre di Safari", "Open Alea Risiko from the Home Screen: no Safari bars")]) ol.append(el("li", "", t));
+        L("Apri Imperium Mundi dalla schermata Home: niente barre di Safari", "Open Imperium Mundi from the Home Screen: no Safari bars")]) ol.append(el("li", "", t));
       const x = el("button", "", L("Ho capito", "Got it")); x.type = "button"; x.onclick = () => d.close();
       const b = el("div", "btns"); b.append(x);
       d.append(h, p, ol, b); D.body.append(d);
@@ -1191,8 +1191,9 @@
     setup();
   })();
   if (tipoOnline) {
-    const multi = tipoOnline === "multi", titolo = multi ? "Risiko Multiplayer" : "Risiko Singleplayer";
-    $("#sK").textContent = titolo;
+    const multi = tipoOnline === "multi", titolo = multi ? "Multiplayer" : "Singleplayer"; // nome del gioco: Imperium Mundi (Andrea 29/11, niente "Risiko")
+    $("#sK").textContent = "Imperium Mundi · " + titolo;
+    document.body.classList.add(multi ? "modo-multi" : "modo-solo"); // colore di "Imperium" nel logo
     $("#subT").textContent = titolo;
     $("#fModo").options[2].remove();
     $("#sNote").textContent = L("Le carte usano l’energia della partita. Le conquiste aumentano l’energia del turno successivo.",

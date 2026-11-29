@@ -352,6 +352,12 @@ body:has(#bAdesso:not([hidden])) #bCu { display: none; }
 .box h1, .box h2, .box p, .news .nt, .stepbar .sbi, .agsub, .verdict .vh, .verdict .vs2, .scheda .scnm { text-wrap: balance; }
 /* ritorno alla schermata iniziale */
 .logo { pointer-events: auto; cursor: pointer; }
+/* logo: la prima parola cambia colore con la modalità, "Mundi" resta oro (Andrea 29/11) */
+.logo :is(.logo-w, .logo-m) { -webkit-background-clip: text; background-clip: text; color: transparent; }
+.logo .logo-m { background-image: linear-gradient(180deg, #ffe3a3, var(--brass) 55%, var(--brass-2)); }
+.logo .logo-w { background-image: linear-gradient(180deg, #d4f1ff, #6cc3ee 55%, #2f86c2); } /* Live: azzurro */
+.pot .logo .logo-w { background-image: linear-gradient(180deg, #ffc2b8, #ec5f52 55%, #b0342b); } /* Singleplayer: rosso */
+.pot.modo-multi .logo .logo-w { background-image: linear-gradient(180deg, #e6d4ff, #ab7ef2 55%, #6d44c4); } /* Multiplayer: viola */
 .logo:focus-visible { outline: 2px solid var(--brass); outline-offset: 6px; border-radius: 4px; }
 .esci { pointer-events: auto; font: 700 11px/1 var(--sans); letter-spacing: 0.12em; text-transform: uppercase; color: var(--text); background: rgba(255, 255, 255, 0.08); border: 1px solid var(--line); border-radius: 999px; padding: 7px 12px; cursor: pointer; }
 .esci:hover, .esci:focus-visible { border-color: rgba(240, 181, 74, 0.6); outline: none; }
