@@ -205,3 +205,69 @@
   .pot .carte .carta .cc.costo svg { width: 10px; height: 10px; }
   .pot .hint { bottom: calc(var(--gut) + 196px + env(safe-area-inset-bottom)); }
 }
+
+/* schermo intero (Andrea 29/11): guida per iPhone e telefono in orizzontale */
+.pot #guidaHome { width: min(420px, 100%); }
+.pot #guidaHome ol { margin: 8px 0 0; padding-left: 22px; display: grid; gap: 6px; text-align: left; }
+@media (orientation: landscape) and (max-height: 500px) {
+  /* telefono in orizzontale: la mappa prima di tutto (Andrea 29/11) */
+  .pot { --pot-top: 50px; --gut: 8px; }
+  .pot .top { padding-block: 4px; }
+  .pot .logo { font-size: 13px; padding: 5px 9px; }
+  .pot .hud .seg { padding-inline: 8px; }
+  .pot .hud .seg small { font-size: 8px; }
+  .pot .hud .seg b { font-size: 14px; }
+  .pot .risiko-comandi :is(button, a) { min-height: 34px; padding: 5px 9px; font-size: 12px; }
+  .pot .risiko-comandi a { font-size: 0; gap: 0; }
+  .pot .risiko-comandi a .ico { width: 18px; height: 18px; }
+  .pot #hPotenze { display: inline-flex; align-items: center; font-size: 12px; }
+  .pot #potList:not(.aperto) { display: none; }
+  .pot #potList { top: var(--pot-top); bottom: auto; right: calc(var(--gut) + 48px); width: 200px; z-index: 5;
+    max-height: calc(100dvh - var(--pot-top) - 8px); overflow: auto; padding: 4px; }
+  .pot .prow { font-size: 12px; padding: 3px 5px; gap: 6px; }
+  .pot .pflag { width: 22px; height: 15px; }
+  .pot .carte { display: flex; flex-direction: column; width: 62px; padding: 3px; gap: 3px;
+    max-height: calc(100dvh - var(--pot-top) - 8px); }
+  .pot .carte .carta { width: 54px; border-radius: 7px; }
+  .pot .carte .carta .carta-nome { font-size: 8px; }
+  .pot .carte .carta .carta-dati { padding: 8px 1px 2px; }
+  .pot .carte .carta .cc.costo { min-width: 20px; height: 17px; padding: 0 4px; font-size: 10px; top: 2px; left: 2px; }
+  .pot .carte .carta .cc.costo svg { width: 9px; height: 9px; }
+  .pot .selbox { left: calc(var(--gut) + 70px); width: 230px; max-height: calc(100dvh - var(--pot-top) - 60px); padding: 8px; }
+  .pot .zoomb { top: var(--pot-top); }
+  .pot .zoomb button { width: 38px; height: 38px; }
+  .pot .hint { bottom: calc(var(--gut) + 44px); max-width: min(420px, calc(100% - 200px)); font-size: 11px; padding: 4px 9px; }
+  .pot #bPronto { min-height: 36px; min-width: 110px; padding: 5px 12px; font-size: 13px; }
+}
+
+/* icone dei menu tutte della stessa misura e centrate (Andrea 29/11) */
+.pot .zoomb button { display: grid; place-items: center; line-height: 1; }
+.pot .zoomb button .ico { display: block; width: 21px; height: 21px; vertical-align: 0; }
+.pot .risiko-comandi :is(button, a) { display: inline-flex; align-items: center; justify-content: center; }
+.pot .risiko-comandi .ico { display: block; vertical-align: 0; }
+.pot .carta .cc.costo { line-height: 1; }
+.pot .carta .cc.costo svg { display: block; flex: none; }
+
+/* telefono: carte sempre in griglia a due colonne a sinistra, misurate sullo schermo (Andrea 29/11) */
+@media (max-width: 760px), (orientation: landscape) and (max-height: 500px) {
+  .pot { --cw: clamp(48px, 15vw, 64px); }
+  .pot .carte { display: grid; grid-template-columns: repeat(2, var(--cw)); align-content: start; gap: 4px; padding: 4px;
+    left: var(--gut); top: var(--pot-top, 96px); bottom: auto; transform: none; width: auto;
+    max-height: calc(100dvh - var(--pot-top, 96px) - 70px - env(safe-area-inset-bottom)); overflow: auto; }
+  .pot .carte .carta { width: var(--cw); min-width: 0; min-height: 0; border-radius: 7px; }
+  .pot .carte .carta .carta-nome { font-size: clamp(8px, 2.3vw, 10px); }
+  .pot .carte .carta .carta-dati { padding: 8px 1px 3px; }
+  .pot .carte .carta .cc.costo { min-width: 0; height: 17px; padding: 0 5px; gap: 2px; font-size: 11px; top: 3px; left: 3px; }
+  .pot .carte .carta .cc.costo svg { width: 9px; height: 9px; }
+  .pot .selbox { left: calc(var(--gut) + 2 * var(--cw) + 20px); right: calc(var(--gut) + 48px); width: auto; }
+  .pot .hint { bottom: calc(var(--gut) + 56px + env(safe-area-inset-bottom)); }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  /* quattro file di carte nell'altezza disponibile */
+  .pot { --cw: min(64px, calc((100dvh - var(--pot-top) - 36px) / 4 * 0.75)); }
+  .pot .carte { max-height: calc(100dvh - var(--pot-top) - 8px); }
+  .pot .selbox { right: auto; width: 230px; }
+}
+
+/* zoom solo sul globo: nella vista piatta restano vista e schermo intero (Andrea 29/11) */
+.pot.vista-piatta .zoomb button:not(#bVista):not(#bSchermo) { display: none; }
