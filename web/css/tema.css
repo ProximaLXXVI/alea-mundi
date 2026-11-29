@@ -1121,3 +1121,10 @@ a.modo:hover, a.modo:focus-visible { border-color: rgba(240, 181, 74, 0.6); outl
 
 /* le modalità ora stanno nel pop-up del menu ☰: niente doppione nel menu laterale (Andrea 29/11) */
 #mSezModi, #mModi { display: none; }
+
+/* schermata d'ingresso del Live: le altre modalità con lo stesso pulsante-logo del menu ☰ (Andrea 29/11) */
+.introaltre .btns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.introaltre .btns .modi-b { display: grid; justify-items: center; align-content: center; gap: 4px; padding: 12px 8px; min-height: 64px; }
+.introaltre .modi-logo { font-size: 15px; letter-spacing: 0.1em; }
+.introaltre .modi-sotto { font-size: 12px; }
+@media (max-width: 480px) { .introaltre .btns { grid-template-columns: 1fr; } }

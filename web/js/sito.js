@@ -2854,7 +2854,7 @@
     set("#sumK", "END OF EPISODE"); set("#sumH", "How the world has changed");
     const h3 = document.querySelectorAll("#summary h3"); if (h3[0]) h3[0].textContent = "Most territories"; if (h3[1]) h3[1].textContent = "Key moments";
     set("#bExplore", "Explore the map"); set("#tabSpect", "Viewers"); set("#spH", "Viewers"); set("#pronH", "Your prediction"); set("#pronQ", "Who will gain the most territory before the next world update?"); set("#bShare", "Share"); set("#mioK", "YOUR COUNTRY"); set("#mioH", "Follow a country"); set("#mioOk", "Follow this country"); set("#mioNo", "Close");
-    const ms = $("#mioSel"); if (ms) ms.setAttribute("aria-label", "Country to follow"); set("#bReplay", "Replay"); set("#mSezModi", "Game modes"); set("#mLiveS", "watching"); set("#mSezClass", "Rankings and stats"); set("#mSezAltro", "More"); set("#bFree", "Imperium Mundi Singleplayer"); set("#bPot", "Imperium Mundi Multiplayer"); set("#mFree", "Imperium Mundi Singleplayer"); set("#mPot", "Imperium Mundi Multiplayer"); set("#bLive", "Back to the live show");
+    const ms = $("#mioSel"); if (ms) ms.setAttribute("aria-label", "Country to follow"); set("#bReplay", "Replay"); set("#mSezModi", "Game modes"); set("#mLiveS", "watching"); set("#mSezClass", "Rankings and stats"); set("#mSezAltro", "More"); set("#mFree", "Imperium Mundi Singleplayer"); set("#mPot", "Imperium Mundi Multiplayer"); set("#bLive", "Back to the live show");
     set("#freeK", "FREE PLAY"); set("#freeH", "Play yourself: go as far as you like");
     set("#freeP", "You roll the dice: one round at a time, played right here on your device. The official game does not change.");
     attr("#bMode", "aria-label", "Step by step or automatic");
