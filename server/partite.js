@@ -1,5 +1,6 @@
 const POT = require("../web/js/potenza-motore.js");
 const XP = require("./esperienza.js");
+const LIV = XP.LIV;
 
 const ID = /^[0-9a-f]{32}$/;
 const CODICE = /^[A-HJ-NP-Z2-9]{8}$/;
@@ -20,6 +21,7 @@ function schema(DB) {
       `CREATE TABLE IF NOT EXISTS pot_ordini (codice TEXT NOT NULL, turno INTEGER NOT NULL, id TEXT NOT NULL,
         posto INTEGER NOT NULL, piano TEXT NOT NULL, budget INTEGER NOT NULL, spesa INTEGER NOT NULL,
         premio INTEGER, PRIMARY KEY (codice, turno, id))`,
+      `CREATE TABLE IF NOT EXISTS pot_mazzi (id TEXT NOT NULL, contesto TEXT NOT NULL, carte TEXT NOT NULL, PRIMARY KEY (id, contesto))`,
       `CREATE TRIGGER IF NOT EXISTS pot_membro_versione AFTER INSERT ON pot_membri BEGIN
         UPDATE pot_stanze SET versione = versione + 1 WHERE codice = NEW.codice;
       END`,
@@ -73,22 +75,47 @@ function pianoValido(piano) {
   return Object.entries(piano.metti).every(([id, n]) => /^[A-Z0-9]+$/.test(id) && Number.isSafeInteger(n)) &&
     piano.ordini.every((o) => o && typeof o.da === "string" && typeof o.a === "string" && Number.isSafeInteger(o.n) &&
       (o.para === undefined || typeof o.para === "boolean") && (o.ponte === undefined || typeof o.ponte === "boolean")) &&
-    piano.carte.every((c) => c && Object.hasOwn(POT.CARTE, c.c) && (typeof c.t === "string" || Number.isInteger(c.t)));
+    piano.carte.every((c) => c && (Object.hasOwn(POT.CARTE, c.c) || Object.hasOwn(POT.CARTE_V1, c.c))
+      && (typeof c.t === "string" || Number.isInteger(c.t) || c.t === null));
+}
+
+async function leggiMazzo(DB, id, livello, room) {
+  const contesto = room?.tutte ? "tutte" : "profilo";
+  const disponibili = LIV.carteMazzo(livello, !!room?.tutte);
+  const stanzaMazzo = room?.codice || contesto;
+  const salvato = await DB.prepare(`SELECT carte FROM pot_mazzi WHERE id = ? AND contesto IN (?, ?, 'profilo')
+    ORDER BY contesto = ? DESC, contesto = ? DESC LIMIT 1`).bind(id, stanzaMazzo, contesto, stanzaMazzo, contesto).first();
+  const carte = LIV.mazzoPredefinito(disponibili, salvato ? JSON.parse(salvato.carte) : []);
+  return { carte, disponibili };
+}
+
+async function salvaMazzo(DB, id, carte, room) {
+  const contesto = room?.tutte ? "tutte" : "profilo";
+  const scelta = JSON.stringify(carte);
+  const profilo = DB.prepare(`INSERT INTO pot_mazzi (id, contesto, carte) VALUES (?, ?, ?)
+    ON CONFLICT (id, contesto) DO UPDATE SET carte = excluded.carte`).bind(id, contesto, scelta);
+  if (!room) { await profilo.run(); return true; }
+  const scrivi = (chiave) => DB.prepare(`INSERT INTO pot_mazzi (id, contesto, carte) SELECT ?, ?, ? FROM pot_stanze
+      WHERE codice = ? AND fase = 'attesa' ON CONFLICT (id, contesto) DO UPDATE SET carte = excluded.carte`).bind(id, chiave, scelta, room.codice);
+  const risultati = await DB.batch([
+    scrivi(room.codice), scrivi(contesto),
+    DB.prepare("UPDATE pot_stanze SET versione = versione + 1 WHERE codice = ? AND fase = 'attesa'").bind(room.codice),
+  ]);
+  return !!risultati[0].meta?.changes;
 }
 
 async function avvia(DB, room, ora) {
   const umani = await membri(DB, room.codice);
   if (room.tipo === "multi" && umani.length < 2) return null;
   const mondo = JSON.parse(room.mondo);
-  const giocatori = umani.map(({ nome, casa, bandiera }) => ({ nome, casa, bandiera }));
+  const { results: livelli } = await DB.prepare("SELECT m.posto, g.xp FROM pot_membri m JOIN giocatori g ON g.id = m.id WHERE m.codice = ?").bind(room.codice).all();
+  const xpDi = new Map(livelli.map((x) => [x.posto, x.xp || 0]));
+  const giocatori = await Promise.all(umani.map(async ({ id, posto, nome, casa, bandiera }) => ({ nome, casa, bandiera,
+    carte: (await leggiMazzo(DB, id, LIV.livello(xpDi.get(posto)), room)).carte })));
   while (giocatori.length < room.posti) giocatori.push({ nome: `Bot ${giocatori.length + 1}`, bot: true });
   const partita = POT.nuova(mondo, giocatori, { modo: room.modo, seed: nuovoSeme(), risiko: true, truppeIniz: 1 });
-  // carte del livello di ciascuno (fissate all'avvio), oppure tutte se il creatore l'ha scelto; i bot le hanno tutte
-  const { results: livelli } = await DB.prepare("SELECT m.posto, g.xp FROM pot_membri m JOIN giocatori g ON g.id = m.id WHERE m.codice = ?").bind(room.codice).all();
-  const xpDi = new Map((livelli || []).map((x) => [x.posto, x.xp || 0]));
   for (const [i, m] of umani.entries()) {
     partita.pl[i].preset = m.preset;
-    if (!room.tutte) partita.pl[i].carte = XP.LIV.carte(XP.LIV.livello(xpDi.get(m.posto) || 0));
   }
   await DB.prepare(`UPDATE pot_stanze SET fase = 'partita', turno = ?, chiude = ?, partita = ?, versione = versione + 1
     WHERE codice = ? AND fase = 'attesa' AND versione = ?`)
@@ -108,11 +135,11 @@ async function avanza(DB, room, ora) {
     if (p.fuori) return null;
     if (p.bot) return POT.bot(partita, mondo, p.i);
     const inviato = perPosto.get(p.i);
-    p.energia = inviato?.budget || 0;
+    if (partita.v < 2) p.energia = inviato?.budget || 0;
     return inviato ? JSON.parse(inviato.piano) : null;
   });
   const eventi = POT.turno(partita, mondo, piani);
-  const premi = partita.pl.map((p) => perPosto.has(p.i) ? POT.creditoTurno(partita, p.i) : 0);
+  const premi = partita.pl.map((p) => partita.v < 2 && perPosto.has(p.i) ? POT.creditoTurno(partita, p.i) : 0);
   const fase = partita.fine ? "fine" : "partita";
   await DB.prepare(`UPDATE pot_stanze SET fase = ?, turno = ?, chiude = ?, partita = ?, eventi = ?, premi = ?, versione = versione + 1
     WHERE codice = ? AND fase = 'partita' AND versione = ?`).bind(fase, partita.turno, partita.fine ? null : chiusura(room, ora),
@@ -129,7 +156,15 @@ async function vista(DB, room, id, da = 0) {
   const partita = room.partita ? JSON.parse(room.partita) : null;
   if (partita) {
     delete partita.seed;
-    partita.pl[mio.posto].energia = Math.min(partita.opz.energiaMax, punti);
+    delete partita.opz.seed;
+    if (partita.v < 2) partita.pl[mio.posto].energia = Math.min(partita.opz.energiaMax, punti);
+    for (const p of partita.pl) if (p.i !== mio.posto) {
+      delete p.carte;
+      delete p.energia;
+      delete p.ricariche;
+      delete p.spiate;
+      if (!partita.fine) delete p.obiettivo;
+    }
   }
   const corrente = room.fase === "partita" ? await ordini(DB, room) : [];
   const ultimo = room.eventi && room.turno === da + 1
@@ -157,6 +192,22 @@ async function http(ctx, via, { json, giocatore }) {
   const id = post ? b?.id : url.searchParams.get("id");
   if (typeof id !== "string" || !ID.test(id)) return errore("profilo");
   await schema(DB);
+  if (via === "mazzo" && (get || post)) {
+    const codiceMazzo = post ? b.codice : url.searchParams.get("codice");
+    if (codiceMazzo != null && (typeof codiceMazzo !== "string" || !CODICE.test(codiceMazzo))) return errore("stanza", 404);
+    const room = codiceMazzo ? await stanza(DB, codiceMazzo) : null;
+    if (codiceMazzo && (!room || !(await membri(DB, codiceMazzo)).some((m) => m.id === id))) return errore("stanza", 404);
+    if (room && room.fase !== "attesa") return errore("turno", 409);
+    const g = await DB.prepare("SELECT xp FROM giocatori WHERE id = ?").bind(id).first();
+    const livello = LIV.livello(g?.xp);
+    const mazzo = await leggiMazzo(DB, id, livello, room);
+    if (post) {
+      if (!LIV.mazzoValido(b.carte, mazzo.disponibili)) return errore("mazzo");
+      if (!(await salvaMazzo(DB, id, b.carte, room))) return errore("turno", 409);
+      mazzo.carte = b.carte;
+    }
+    return json({ livello, ...mazzo });
+  }
   if (post && via === "crea") {
     if (!["solo", "multi"].includes(b.tipo) || !["rapida", "classica"].includes(b.modo) ||
         !Number.isInteger(b.posti) || b.posti < 2 || b.posti > 6 || ![0, 60, 90].includes(b.secondi)) return errore("configurazione");
@@ -213,10 +264,10 @@ async function http(ctx, via, { json, giocatore }) {
   const partita = JSON.parse(room.partita), posto = membro.posto;
   if (partita.pl[posto].fuori) return errore("eliminato", 409);
   const { punti } = await DB.prepare("SELECT punti FROM giocatori WHERE id = ?").bind(id).first();
-  const budget = Math.min(partita.opz.energiaMax, punti);
+  const budget = partita.v >= 2 ? partita.pl[posto].energia : Math.min(partita.opz.energiaMax, punti);
   partita.pl[posto].energia = budget;
   const legali = POT.valida(partita, JSON.parse(room.mondo), posto, b.piano);
-  const spesa = budget - legali.energia;
+  const spesa = partita.v >= 2 ? 0 : budget - legali.energia;
   if (legali.carte.length !== b.piano.carte.length + b.piano.ordini.filter((o) => o.para || o.ponte).length) return errore("carte", 409);
   const esito = await DB.prepare(`INSERT OR IGNORE INTO pot_ordini (codice, turno, id, posto, piano, budget, spesa)
     SELECT s.codice, s.turno, g.id, ?, ?, ?, ? FROM pot_stanze s JOIN giocatori g ON g.id = ?

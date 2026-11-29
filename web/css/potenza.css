@@ -126,3 +126,45 @@
 .pot .carta.bloccata .cc svg { width: 12px; height: 12px; }
 .pot .tutte { display: flex; align-items: center; gap: 8px; flex-direction: row; }
 .pot .tutte input { width: 18px; height: 18px; accent-color: var(--brass); }
+
+.pot #bPronto { position: fixed; z-index: 5; bottom: calc(var(--gut) + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
+  min-width: 136px; min-height: 45px; padding: 9px 17px; border: 1px solid var(--brass); border-radius: var(--r);
+  background: var(--brass); color: #241631; font: 700 15px var(--sans); cursor: pointer; }
+.pot #bPronto:disabled { opacity: .55; cursor: default; }
+.pot :is(#hObiettivo, #hPotenze) { font: 650 13px var(--sans); color: var(--brass); background: var(--glass);
+  border: 1px solid var(--line); border-radius: 10px; cursor: pointer; padding: 7px 9px; white-space: nowrap; }
+.pot #hPotenze { display: none; }
+.pot .prow.primo { outline: 1px solid var(--brass); outline-offset: -1px; }
+.pot .parita { grid-column: 2 / -1; color: var(--brass); margin-top: -3px; }
+.pot .esito-obiettivo { display: block; margin-top: 3px; color: var(--muted); }
+.pot .carta-dati { display: flex; flex-flow: row wrap; align-items: center; gap: 2px 8px; }
+.pot .carta-nome { font: 700 12px var(--serif, Georgia, serif); }
+.pot .ricarica { width: 100%; color: var(--muted); }
+.pot .carta .cc { display: inline-flex; align-items: center; gap: 4px; }
+.pot .carta .cc svg { width: 14px; height: 14px; }
+.pot dialog.box { max-width: calc(100% - 24px); max-height: 88dvh; margin: auto; color: var(--text); background: var(--bg);
+  padding: 20px; border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--glass-shadow); overflow: auto; }
+.pot dialog::backdrop { background: rgba(12, 6, 21, 0.7); }
+.pot .mazzo-griglia { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(116px, 100%), 1fr)); gap: 7px; }
+.pot .mazzo-griglia .carta { min-width: 0; min-height: 54px; }
+.pot #mazzo .btns { position: sticky; bottom: -20px; padding: 9px 0; background: var(--bg); }
+
+@media (min-width: 761px) {
+  .pot .carte { left: var(--gut); top: var(--pot-top, 80px); bottom: auto; transform: none; width: clamp(148px, 16vw, 212px);
+    flex-direction: column; max-height: calc(100dvh - var(--pot-top, 80px) - 12px); overflow: auto; }
+  .pot .carte .carta { flex-direction: row; justify-content: start; text-align: left; min-width: 0; }
+  .pot .selbox { left: calc(var(--gut) + clamp(148px, 16vw, 212px) + 8px); width: min(280px, 28vw); }
+  .pot .hint { bottom: calc(var(--gut) + 55px + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 760px) {
+  .pot #hPotenze { display: inline-flex; align-items: center; }
+  .pot #potList:not(.aperto) { display: none; }
+  .pot #potList { top: var(--pot-top, 96px); bottom: auto; z-index: 5; width: min(220px, 66%); }
+  .pot .prow { grid-template-columns: 4px 24px minmax(0, 1fr) auto; }
+  .pot .prow .pt { display: block; }
+  .pot .carte { bottom: calc(var(--gut) + 51px + env(safe-area-inset-bottom)); width: max-content; }
+  .pot .carte .carta { min-width: 90px; min-height: 50px; }
+  .pot .carte .carta-dati { flex-direction: column; }
+  .pot .hint { bottom: calc(var(--gut) + 125px + env(safe-area-inset-bottom)); }
+  .pot :is(#hPotenze, #hObiettivo) { font-size: 11px; }
+}

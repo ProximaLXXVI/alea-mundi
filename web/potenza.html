@@ -22,16 +22,18 @@
   <div class="hud" id="hud" hidden>
     <div class="seg"><small id="hTurnoLabel">Turno</small><b id="hTurno">1/10</b></div>
     <button type="button" id="hCapitali" aria-controls="listaCapitali" aria-expanded="false" hidden></button>
+    <button type="button" id="hObiettivo" aria-controls="obiettivo" hidden>◎ <span>Obiettivo</span></button>
     <div class="seg" id="hTempo" hidden><small id="hTempoLabel">Tempo</small><b class="tim" id="hTimer">60</b></div>
     <div class="seg"><small id="hRinfLabel">Rinforzi</small><b id="hRinf">+0</b></div>
     <div class="seg" id="hEn"><small id="hEnLabel">Energia</small><b id="hEnN">0</b></div>
     <div class="seg" id="hPortafoglio" hidden><small id="hSaldoLabel">Saldo</small><b id="hSaldo">0</b></div>
   </div>
   <div class="btns risiko-comandi">
-    <button type="button" class="primary" id="bPronto" hidden>Pronto ▶</button>
+    <button type="button" id="hPotenze" aria-controls="potList" aria-expanded="false" hidden>Potenze</button>
     <a href="./" id="bCasa" data-ico="casa">Torna al Live</a>
   </div>
 </header>
+<button type="button" class="primary" id="bPronto" hidden>Pronto ▶</button>
 
 <!-- elenco delle potenze -->
 <aside class="potlist" id="potList" hidden></aside>
@@ -51,7 +53,7 @@
     <div class="btns setup-nav"><a href="./" id="bIndietro" data-ico="casa">Torna al Live</a></div>
     <div class="k mono" id="sK">LA TUA POTENZA</div>
     <h1 id="sH">Fonda la tua potenza e conquista il mondo</h1>
-    <p id="sP">Partita a turni: ogni turno tutti dispongono i rinforzi, danno gli ordini e giocano le carte nello stesso momento; poi gli scontri si risolvono insieme, a colpi di dadi.</p>
+    <p id="sP">Piazza i rinforzi, dai gli ordini e gioca le carte. Tutte le potenze pianificano insieme.</p>
     <label class="fld"><span id="lNome">Nome della potenza</span><input id="fNome" maxlength="32" autocomplete="off" placeholder="Impero di Atlantide"></label>
     <div class="fld"><span id="lBand">Bandiera</span><div class="preset" id="fPreset"></div>
       <label class="upl"><input type="file" id="fFile" accept="image/png,image/jpeg,image/webp,image/svg+xml"><span id="lUpl">Carica la tua bandiera</span></label><span id="fFlagStatus" role="status"></span></div>
@@ -60,10 +62,11 @@
       <label class="fld"><span id="lBot">Avversari (bot)</span><select id="fBot"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select></label>
     </div>
     <div class="row2">
-      <label class="fld"><span id="lModo">Partita</span><select id="fModo"><option value="rapida">Rapida: più territori dopo 10 turni, spareggio a parità</option><option value="classica">Classica: due terzi del mondo o eliminazione</option><option value="capitali">Capitali: conquistane due e tienile un turno</option></select></label>
+      <label class="fld"><span id="lModo">Partita</span><select id="fModo"><option value="rapida">Rapida: più territori dopo 10 turni, spareggio a parità</option><option value="classica">Classica: obiettivo segreto o più territori dopo 10 turni</option><option value="capitali">Capitali: conquistane due e tienile un turno</option></select></label>
       <label class="fld"><span id="lTempo">Tempo per turno</span><select id="fTempo"><option value="60">60 secondi</option><option value="90">90 secondi</option><option value="0">Senza limite</option></select></label>
     </div>
     <div class="btns">
+      <button type="button" id="bMazzo">Il tuo mazzo</button>
       <button type="button" class="primary" id="bInizia">Inizia la partita</button>
       <button type="button" id="bRiprendi" hidden>Riprendi ultima partita</button>
     </div>
@@ -83,6 +86,7 @@
     <p id="stSpiega"></p>
     <ul id="stMembri"></ul>
     <div class="btns">
+      <button type="button" id="stMazzo">Il tuo mazzo</button>
       <button type="button" id="stAvvia" class="primary">Avvia partita</button>
       <button type="button" id="stEsci">Torna alla scelta</button>
       <a href="./" id="stLive" data-ico="casa">Torna al Live</a>
@@ -90,6 +94,19 @@
     <p id="stStato" class="note" role="status"></p>
   </div>
 </div>
+
+<dialog id="mazzo" class="box setbox" aria-labelledby="mazzoTitolo">
+  <h2 id="mazzoTitolo">Il tuo mazzo</h2>
+  <p id="mazzoConto" role="status"></p>
+  <div class="mazzo-griglia" id="mazzoCarte"></div>
+  <p id="mazzoErrore" class="note" role="status"></p>
+  <div class="btns"><button type="button" id="mazzoChiudi">Chiudi</button><button type="button" id="mazzoSalva" class="primary">Salva mazzo</button></div>
+</dialog>
+<dialog id="obiettivo" class="box" aria-labelledby="obiettivoTitolo">
+  <h2 id="obiettivoTitolo">Il tuo obiettivo</h2>
+  <div id="obiettivoPassi"></div>
+  <div class="btns"><button type="button" id="obiettivoChiudi">Chiudi</button></div>
+</dialog>
 
 <!-- fine partita -->
 <div class="overlay hidden" id="fine">

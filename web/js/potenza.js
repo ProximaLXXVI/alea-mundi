@@ -20,6 +20,11 @@
   // livello del profilo (Andrea 25/11): carte e bandiere sbloccate. null = non ancora noto
   const LV = window.AM_LIVELLI;
   let mioLivello = null;
+  let mazzoLocale = [], modificaMazzo = null;
+  const cartaNome = (C) => EN ? C.en : C.it;
+  const cartaTesto = (C) => EN ? C.den : C.dit;
+  const catalogo = () => POT.catalogo(s);
+  const haLimite = () => s.modo !== "classica" || s.v >= 2 && !!s.pl[ME].obiettivo;
 
   // ---------- bandiere preimpostate (5 libere, 5 da sbloccare con una donazione: per ora bloccate) ----------
   const svg = (body) => "data:image/svg+xml;utf8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 200">${body}</svg>`);
@@ -76,7 +81,7 @@
   function inizia(cfg) {
     preparaMondo();
     giocatori = cfg.giocatori;
-    caricaPartita(POT.nuova(mondo, giocatori, { modo: cfg.modo, seed: cfg.seed }));
+    caricaPartita(POT.nuova(mondo, giocatori, { modo: cfg.modo, seed: cfg.seed, risiko: cfg.modo !== "capitali", truppeIniz: cfg.modo === "capitali" ? 8 : 1 }));
   }
   function caricaPartita(stato) {
     s = stato;
@@ -90,7 +95,7 @@
     preload().then(() => M.rebuild());
     $("#setup").classList.add("hidden"); $("#fine").classList.add("hidden");
     $("#pStanza").classList.add("hidden");
-    for (const x of ["#hud", "#bPronto", "#potList", "#carte"]) $(x).hidden = false;
+    for (const x of ["#hud", "#bPronto", "#potList", "#carte", "#hPotenze"]) $(x).hidden = false;
     listaCapitali.hidden = true; hCapitali.setAttribute("aria-expanded", "false");
     if (s.fine) fine();
     else nuovoTurno();
@@ -104,10 +109,9 @@
   function nuovoTurno() {
     piano = { metti: {}, ordini: [], carte: [] };
     sel = null; carta = null;
-    const spareggio = s.modo === "rapida" && s.turno > s.turni;
-    $("#hTurnoLabel").textContent = spareggio ? L("Spareggio", "Tiebreak") : L("Turno", "Turn");
-    $("#hTurno").textContent = !spareggio && (s.modo === "rapida" || s.modo === "capitali")
-      ? `${s.turno}/${s.turni}` : String(s.turno);
+    const spareggio = s.modo !== "capitali" && haLimite() && s.turno > s.turni;
+    $("#hTurnoLabel").textContent = spareggio ? L("Supplementare", "Overtime") : L("Turno", "Turn");
+    $("#hTurno").textContent = spareggio ? String(s.turno - s.turni) : haLimite() ? `${s.turno}/${s.turni}` : String(s.turno);
     const sec = cfgTempo;
     clearInterval(timer);
     if (sala) {
@@ -138,27 +142,34 @@
   }
   const primoAiuto = () => {
     if (s.turno === 1) return L("Tocca un tuo territorio per piazzare i rinforzi, poi un territorio confinante per attaccarlo. Quando hai finito: Pronto.", "Tap one of your territories to place reinforcements, then a bordering territory to attack it. When done: Ready.");
-    if (s.modo === "rapida" && s.turno > s.turni) return L("Parità al primo posto. Vince chi chiude il turno con più territori di tutti.", "Tied for first. The player with the most territories at the end of the turn wins.");
+    if (s.modo !== "capitali" && haLimite() && s.turno > s.turni) return L("Parità al primo posto. Vince chi chiude il turno con più territori di tutti.", "Tied for first. The player with the most territories at the end of the turn wins.");
     return L("Piazza i rinforzi, dai gli ordini, gioca le carte. Poi Pronto.", "Place reinforcements, give orders, play cards. Then Ready.");
   };
 
   // quanto resta da piazzare / energia ancora libera, contando il piano
   const rinfTot = () => POT.rinforzi(s, mondo, ME);
   const rinfUsati = () => Object.values(piano.metti).reduce((a, b) => a + b, 0);
-  const enUsata = () => piano.carte.reduce((a, c) => a + POT.CARTE[c.c].costo, 0) + piano.ordini.filter((o) => o.para).length * POT.CARTE.paracadutisti.costo
-    + piano.ordini.filter((o) => o.ponte).length * POT.CARTE.ponte.costo;
+  const enUsata = () => piano.carte.reduce((a, c) => a + catalogo()[c.c].costo, 0) + piano.ordini.filter((o) => o.para).length * catalogo().paracadutisti.costo
+    + piano.ordini.filter((o) => o.ponte).length * catalogo().ponte.costo;
   const cartaOrdine = (k, o) => (k === "paracadutisti" && o.para) || (k === "ponte" && o.ponte);
-  const enLibera = () => Math.max(0, s.pl[ME].energia - (manoInviata ? 0 : enUsata()));
+  const enLibera = () => {
+    const bonus = !manoInviata && piano.carte.some((c) => c.c === "centrale") ? 15 : 0;
+    return Math.max(0, Math.min(s.opz.energiaMax, s.pl[ME].energia + bonus) - (manoInviata ? 0 : enUsata()));
+  };
   const usciti = (id) => piano.ordini.filter((o) => o.da === id).reduce((a, o) => a + o.n, 0);
-  const extra = (id) => (piano.metti[id] || 0) + piano.carte.filter((c) => c.c === "rinforzi" && c.t === id).length * 5;
+  const extra = (id) => (piano.metti[id] || 0) + piano.carte.filter((c) => c.t === id)
+    .reduce((n, c) => n + (c.c === "rinforzi" ? 5 : c.c === "riservisti" ? 2 * (s.pl[ME].territoriPersi || 0) : 0), 0);
   const disp = (id) => s.tr[id] + extra(id) - 1 - usciti(id);
 
   function render() {
     renderCapitali();
+    $("#hObiettivo").hidden = !s.pl[ME].obiettivo;
+    if ($("#obiettivo").open) mostraObiettivo();
     $("#hRinf").textContent = `+${rinfTot() - rinfUsati()}`;
     $("#hRinf").classList.toggle("todo", rinfTot() - rinfUsati() > 0);
     $("#hEnN").textContent = String(enLibera());
-    $("#hPortafoglio").hidden = !sala;
+    $("#hPortafoglio").hidden = !sala || s.v >= 2;
+    $("#hEnLabel").textContent = sala && s.v < 2 ? L("Carte", "Cards") : L("Energia", "Energy");
     if (sala) $("#hSaldo").textContent = String(sala.punti);
     renderLista(); renderCarte(); renderSel();
     M.refresh();
@@ -166,15 +177,37 @@
   function renderLista() {
     const box = $("#potList"); box.replaceChildren();
     const c = classificaPartita(), tot = Object.keys(s.own).length;
+    const primi = c.filter((r) => !r.fuori && r.terr === c[0].terr && s.modo !== "capitali");
     for (const r of c) {
-      const p = s.pl[r.p], row = el("div", "prow" + (r.p === ME ? " p-mio" : "") + (p.fuori ? " out" : ""));
+      const p = s.pl[r.p], primo = primi.includes(r);
+      const row = el("div", "prow" + (r.p === ME ? " p-mio" : "") + (p.fuori ? " out" : "") + (primo ? " primo" : ""));
       const f = el("img", "pflag"); f.src = p.bandiera; f.alt = "";
       const sw = el("i", "psw"); sw.style.background = COL[r.p];
-      row.append(sw, f, el("span", "pn", p.nome), (() => { const t = el("span", "pt mono"); if (p.fuori) t.append(ICO("teschio")); else t.textContent = s.modo === "capitali" ? contiCapitali(r.p) : `${r.terr} · ${r.truppe}`; return t; })());
+      row.append(sw, f, el("span", "pn", p.nome), (() => { const t = el("span", "pt mono"); if (p.fuori) t.append(ICO("teschio")); else t.textContent = s.modo === "capitali" ? contiCapitali(r.p) : String(r.terr); return t; })());
+      if (primo && primi.length > 1) row.append(el("small", "parita", L("Parità", "Tied")));
       row.title = L(`${r.terr} territori su ${tot}, ${r.truppe} truppe`, `${r.terr} of ${tot} territories, ${r.truppe} troops`);
       box.append(row);
     }
   }
+  $("#hPotenze").onclick = () => {
+    const aperto = $("#potList").classList.toggle("aperto");
+    $("#hPotenze").setAttribute("aria-expanded", String(aperto));
+  };
+  const areaEN = { "Nord America": "North America", "Sud America": "South America", Europa: "Europe", Asia: "Asia", Africa: "Africa", Oceania: "Oceania" };
+  const nomeArea = (a) => L(a, areaEN[a] || a);
+  function testoObiettivo(i) {
+    const progress = POT.progressoObiettivo(s, mondo, i);
+    return (progress?.passi || []).map(({ area, tipo, fatto, serve, p }) => {
+      if (area) return `${nomeArea(area)} ${fatto}/${serve}`;
+      if (tipo === "elimina") return L(`Elimina ${s.pl[p].nome} · ${fatto}/${serve}`, `Eliminate ${s.pl[p].nome} · ${fatto}/${serve}`);
+      return `${tipo === "continenti" ? L("Continenti", "Continents") : L("Territori", "Territories")} ${fatto}/${serve}`;
+    });
+  }
+  function mostraObiettivo() {
+    $("#obiettivoPassi").replaceChildren(...testoObiettivo(ME).map((t) => el("p", null, t)));
+  }
+  $("#hObiettivo").onclick = () => { mostraObiettivo(); $("#obiettivo").showModal(); };
+  $("#obiettivoChiudi").onclick = () => $("#obiettivo").close();
   function classificaPartita() {
     const classifica = POT.classifica(s);
     if (s.modo === "capitali") classifica.sort((a, b) => POT.contaCapitali(s, b.p) - POT.contaCapitali(s, a.p));
@@ -204,43 +237,55 @@
     }
   }
   function renderCarte() {
-    const box = $("#carte"); box.replaceChildren();
-    const ordine = Object.keys(POT.CARTE);
-    if (LV) ordine.sort((a, b) => LV.livelloCarta(a) - LV.livelloCarta(b)); // nell'ordine in cui si sbloccano
+    const box = $("#carte"), scroll = box.scrollLeft;
+    const attiva = box.contains(document.activeElement) ? document.activeElement.dataset.carta : null;
+    box.replaceChildren();
+    const ordine = s.v >= 2 ? s.pl[ME].carte : Object.keys(catalogo());
     for (const k of ordine) {
-      const C = POT.CARTE[k], b = el("button", "carta");
+      const C = catalogo()[k], b = el("button", "carta");
       b.type = "button";
+      b.dataset.carta = k;
       const usata = piano.carte.some((c) => c.c === k) || piano.ordini.some((o) => cartaOrdine(k, o));
       const bloccata = !POT.permessa(s, ME, k);
-      b.disabled = anim || manoInviata || s.pl[ME].fuori || bloccata || (!usata && enLibera() < C.costo);
+      const ricarica = POT.ricarica(s, ME, k);
+      b.disabled = anim || manoInviata || s.pl[ME].fuori || bloccata || !!ricarica || (!usata && enLibera() < C.costo);
       b.setAttribute("aria-pressed", String(carta === k || usata));
-      b.title = EN ? C.den : C.dit;
+      b.title = cartaTesto(C);
       const prezzo = el("b", "cc mono");
       if (bloccata) {
         // carta non ancora sbloccata: si vede il livello che serve
-        const l = LV ? LV.livelloCarta(k) : 0;
         b.classList.add("bloccata");
-        prezzo.append(ICO("lucchetto"), L(` Livello ${l}`, ` Level ${l}`));
-        b.title = L(`Si sblocca al livello ${l} del profilo. `, `Unlocks at profile level ${l}. `) + b.title;
-      } else if (sala) prezzo.textContent = L(`${C.costo} monete`, `${C.costo} coins`);
+        prezzo.append(ICO("lucchetto"));
+      } else if (sala && s.v < 2) prezzo.textContent = L(`${C.costo} monete`, `${C.costo} coins`);
       else prezzo.append(ICO("fulmine"), String(C.costo));
-      b.append(prezzo, el("span", null, EN ? C.en : C.it));
+      const descrizione = el("span", "carta-dati");
+      descrizione.append(el("span", "carta-nome", cartaNome(C)), prezzo);
+      if (ricarica) descrizione.append(el("small", "ricarica", L(`Ricarica ${ricarica}`, `Cooldown ${ricarica}`)));
+      b.append(descrizione);
       b.onclick = () => {
         if (usata) { // annulla la carta già giocata
           piano.carte = piano.carte.filter((c) => c.c !== k);
           piano.ordini = piano.ordini.filter((o) => !cartaOrdine(k, o));
           carta = null; hint(L("Carta annullata.", "Card cancelled.")); render(); return;
         }
+        if (C.bersaglio === "nessuno") {
+          piano.carte.push({ c: k, t: null }); carta = null;
+          hint(cartaTesto(C)); render(); return;
+        }
         carta = carta === k ? null : k;
         hint(carta ? cartaAiuto(k) : primoAiuto()); render();
       };
       box.append(b);
     }
+    if (attiva) box.querySelector(`[data-carta="${attiva}"]`)?.focus({ preventScroll: true });
+    box.scrollLeft = scroll;
   }
   function cartaAiuto(k) {
-    const B = POT.CARTE[k].bersaglio;
+    const B = catalogo()[k].bersaglio;
     if (B === "mio") return L("Scegli un tuo territorio.", "Choose one of your territories.");
     if (B === "vicino") return L("Scegli un territorio nemico o neutrale che confina con te.", "Choose an enemy or neutral territory bordering you.");
+    if (B === "nemicoVicino") return L("Scegli un territorio nemico confinante.", "Choose a bordering enemy territory.");
+    if (B === "nemico" || B === "ostile") return L("Scegli il territorio da colpire.", "Choose the target territory.");
     if (B === "potenza") return L("Scegli un territorio della potenza da colpire.", "Choose a territory of the power to target.");
     if (B === "costa") return L("Scegli un territorio sul mare: per questo turno niente attacchi via mare da lì o verso lì.", "Choose a coastal territory: no attacks by sea to or from it this turn.");
     if (B === "debole") return L("Scegli un territorio di un'altra potenza con 1 o 2 truppe.", "Choose another power's territory with 1 or 2 troops.");
@@ -260,6 +305,9 @@
     head.append(titolo, el("span", "mono", `${s.tr[sel] + extra(sel)} ${L("truppe", "troops")}${usciti(sel) ? ` (${usciti(sel)} ${L("in uscita", "leaving")})` : ""}`));
     const x = el("button", "sx"); x.append(ICO("chiudi")); x.setAttribute("aria-label", L("Chiudi", "Close")); x.type = "button"; x.onclick = () => { sel = null; render(); }; head.append(x);
     box.append(head);
+    const area = mondo.meta[sel].sub;
+    const bonus = POT.continenti(s, mondo, ME).find((c) => c.area === area)?.bonus;
+    if (bonus) box.append(el("p", "smsg", `${nomeArea(area)} · +${bonus} ${L("rinforzi con il continente completo", "reinforcements for holding the continent")}`));
     const libere = rinfTot() - rinfUsati();
     const rb = el("div", "srow");
     rb.append(el("span", null, L("Rinforzi", "Reinforce")));
@@ -287,11 +335,12 @@
     if (s.pl[ME].fuori) return;
     const mio = s.own[id] === ME;
     if (carta) {
-      const C = POT.CARTE[carta], B = C.bersaglio;
+      const C = catalogo()[carta], B = C.bersaglio;
       if (B === "salto") {
-        if (mio && (!sel || POT.distanze(mondo)(sel, id) !== 2)) { sel = id; hint(cartaAiuto(carta)); render(); return; }
+        const distante = sel && sel !== id && !mondo.adj[sel].includes(id);
+        if (mio && (!distante || s.v < 2)) { sel = id; hint(cartaAiuto(carta)); render(); return; }
         if (!sel) { hint(cartaAiuto(carta)); return; }
-        if (POT.distanze(mondo)(sel, id) !== 2 || mio) { hint(L("Serve un territorio a due passi esatti.", "It must be exactly two steps away.")); return; }
+        if (!mio && POT.distanze(mondo)(sel, id) !== 2) { hint(L("Serve un bersaglio a due passi esatti.", "The target must be exactly two steps away.")); return; }
         const n = Math.min(POT.OPZ.paraMax, disp(sel));
         if (n < 1) { hint(L("Non ci sono truppe libere qui.", "No free troops here.")); return; }
         piano.ordini.push({ da: sel, a: id, n, para: true }); carta = null; hint(primoAiuto()); render(); return;
@@ -304,12 +353,8 @@
         if (n < 1) { hint(L("Non ci sono truppe libere qui.", "No free troops here.")); return; }
         piano.ordini.push({ da: sel, a: id, n, ponte: true }); carta = null; hint(primoAiuto()); render(); return;
       }
-      let t = id;
-      if (B === "costa" && !POT.haMare(mondo, id)) { hint(L(`${NT(id)} non ha collegamenti via mare.`, `${NT(id)} has no sea links.`)); return; }
-      if (B === "debole" && (mio || s.own[id] === null || s.tr[id] > 2)) { hint(cartaAiuto(carta)); return; }
-      if (B === "mio" && !mio) { hint(cartaAiuto(carta)); return; }
-      if (B === "vicino" && (mio || !mondo.adj[id].some((x) => s.own[x] === ME))) { hint(cartaAiuto(carta)); return; }
-      if (B === "potenza") { if (s.own[id] === null || mio) { hint(cartaAiuto(carta)); return; } t = s.own[id]; }
+      const t = B === "potenza" ? s.own[id] : id;
+      if (!POT.bersaglioValido(s, mondo, ME, B, t)) { hint(cartaAiuto(carta)); return; }
       piano.carte.push({ c: carta, t }); carta = null; hint(primoAiuto()); render(); return;
     }
     if (mio && sel !== id) {
@@ -349,36 +394,51 @@
   let skip = false;
   async function anima(prima, ev) {
     skip = false;
-    const v = prima, nm = (i) => s.pl[i].nome;
+    const v = prima, nm = (i) => s.pl[i]?.nome || L("Neutrale", "Neutral");
     mostra = { own: Object.assign({}, v.own), tr: Object.assign({}, v.tr) };
     const mio = (e) => e.p === ME || e.q === ME;
-    const linee = [];
     for (const e of ev) {
       if (e.k === "carta") {
-        const C = POT.CARTE[e.c], cn = EN ? C.en : C.it;
-        if (e.c === "rinforzi") mostra.tr[e.t] += 5;
-        if (e.c === "kamikaze") mostra.tr[e.t] = Math.max(1, mostra.tr[e.t] - e.n);
+        const C = catalogo()[e.c], cn = cartaNome(C);
+        if (e.aggiunte != null) mostra.tr[e.t] += e.aggiunte;
+        else if (s.v < 2 && e.c === "rinforzi") mostra.tr[e.t] += 5;
+        if (s.v < 2 && e.c === "kamikaze") mostra.tr[e.t] = Math.max(1, mostra.tr[e.t] - e.n);
+        if (s.v >= 2 && e.c === "kamikaze" && e.da) mostra.tr[e.da]--;
+        for (const { t, n } of e.colpi || []) mostra.tr[t] -= n;
+        for (const [t, n] of Object.entries(e.recuperi || {})) mostra.tr[t] += n;
+        if (e.ribelle) { mostra.own[e.t] = null; mostra.tr[e.t] = e.ribelle; G.state.owner[e.t] = e.t; M.rebuild(); }
         if (e.c === "insurrezione" && e.preso) { mostra.own[e.t] = e.p; G.state.owner[e.t] = oid(e.p); M.rebuild(); }
         if (e.c === "insurrezione" && !e.preso && (e.p === ME || e.q === ME)) { hint(L(`Insurrezione fallita a ${NT(e.t)}.`, `Uprising failed in ${NT(e.t)}.`), "fulmine"); await wait(700); }
-        const dove = typeof e.t === "string" ? NT(e.t) : nm(e.t);
-        linee.push(`${nm(e.p)}: ${cn} → ${dove}`);
+        const dove = typeof e.t === "string" ? NT(e.t) : e.t == null ? null : nm(e.t);
         if (typeof e.t === "string") { M.pulse(e.t, COL[e.p]); }
-        if (mio(e) || e.t === ME || (typeof e.t === "string" && (v.own[e.t] === ME))) { hint(`${nm(e.p)}: ${cn} → ${dove}`, "fulmine"); await wait(900); }
+        hint(L(`${cn} di ${nm(e.p)}${dove ? ` · ${dove}` : ""}`, `${cn} by ${nm(e.p)}${dove ? ` · ${dove}` : ""}`), "fulmine");
+        M.refresh(); await wait(440);
       } else if (e.k === "rinforzi") {
         for (const id in e.metti) mostra.tr[id] += e.metti[id];
+      } else if (e.k === "partenze") {
+        for (const o of e.ordini) mostra.tr[o.da] -= o.n;
+      } else if (e.k === "postazione") {
+        mostra.tr[e.t] -= e.n;
+        if (e.convertita) mostra.tr[e.da] += e.n;
+      } else if (e.k === "intercetta") {
+        hint(L(`Contraerea a ${NT(e.t)}`, `Anti-air interception in ${NT(e.t)}`), "scudo"); await wait(400);
+      } else if (e.k === "frontale") {
+        frecce = [{ ...e }, { da: e.a, a: e.da, p: e.q, n: e.m }]; M.refresh();
+        hint(L(`Scontro frontale · ${nm(e.p)} ${e.n} contro ${e.m} ${nm(e.q)}`, `Head-on clash · ${nm(e.p)} ${e.n} vs ${e.m} ${nm(e.q)}`), "spade"); await wait(650);
       } else if (e.k === "attacco" || e.k === "sposta" || e.k === "scudo" || e.k === "tregua" || e.k === "blocco") {
         // partenza (le truppe escono tutte insieme: qui una alla volta, per farle vedere)
-        mostra.tr[e.da] = Math.max(1, mostra.tr[e.da] - (e.n || 0));
+        if (s.v < 2) mostra.tr[e.da] = Math.max(1, mostra.tr[e.da] - (e.n || 0));
+        for (const o of e.rientri || []) mostra.tr[o.da] += o.n;
         frecce = [{ da: e.da, a: e.a, p: e.p, n: e.n }];
         M.refresh();
-        if (e.k === "sposta") { mostra.tr[e.a] += e.n; await wait(120); continue; }
+        if (e.k === "sposta") { mostra.tr[e.a] += e.n - (e.perdute || 0); await wait(120); continue; }
         if (e.k === "blocco") {
-          mostra.tr[e.da] += e.n || 0;
-          if (mio(e)) { hint(L(`Blocco navale: l'attacco via mare di ${nm(e.p)} verso ${NT(e.a)} non parte.`, `Naval blockade: ${nm(e.p)}'s sea attack on ${NT(e.a)} is stopped.`), "ancora"); await wait(900); }
+          if (s.v < 2) mostra.tr[e.da] += e.n || 0;
+          if (mio(e)) { hint(L(`Attacco bloccato a ${NT(e.a)}`, `Attack blocked at ${NT(e.a)}`), "scudo"); await wait(550); }
           continue;
         }
         if (e.k === "scudo" || e.k === "tregua") {
-          mostra.tr[e.da] += e.n || 0;
+          if (s.v < 2) mostra.tr[e.da] += e.n || 0;
           if (mio(e)) { hint(e.k === "scudo" ? L(`Lo scudo protegge ${NT(e.a)}: l'attacco ${s.pl[e.p] ? "di " + nm(e.p) : ""} rimbalza.`, `The shield protects ${NT(e.a)}: the attack bounces off.`) : L(`Tregua: ${nm(e.p)} non può attaccare ${NT(e.a)}.`, `Truce: ${nm(e.p)} cannot attack ${NT(e.a)}.`)); await wait(900); }
           continue;
         }
@@ -394,7 +454,7 @@
           hint(txt, e.para ? "paracadute" : "spade"); await wait(700);
         }
       } else if (e.k === "eliminato") {
-        hint(L(`${nm(e.p)} è eliminata da ${nm(e.da)}`, `${nm(e.p)} is eliminated by ${nm(e.da)}`), "teschio"); await wait(1400);
+        hint(L(`${nm(e.p)} è eliminata`, `${nm(e.p)} is eliminated`), "teschio"); await wait(650);
       }
     }
     frecce = [];
@@ -410,11 +470,20 @@
       tempo: L("ha più territori allo scadere", "holds the most territories at the end"),
       spareggio: L("chiude lo spareggio con più territori di tutti", "ends the tiebreak with the most territories"),
       eliminazione: L("ha eliminato tutte le altre potenze", "has eliminated every other power"),
+      obiettivo: L("ha completato il suo obiettivo", "completed their objective"),
     }[s.fine.perche] || "";
     $("#fK").textContent = s.fine.p === ME ? L("VITTORIA", "VICTORY") : L("FINE DELLA PARTITA", "GAME OVER");
-    $("#fH").textContent = `${w.nome} ${perche}`;
+    $("#fH").textContent = w ? `${w.nome} ${perche}` : L("Nessuna potenza rimasta", "No power remains");
     const ol = $("#fRank"); ol.replaceChildren();
-    for (const r of c) { const li = el("li", r.p === ME ? "p-mio" : ""), f = el("img"); f.src = s.pl[r.p].bandiera; f.alt = ""; li.append(f, el("span", null, s.pl[r.p].nome), el("span", "mono", s.modo === "capitali" ? `${contiCapitali(r.p)} · ${r.terr}` : `${r.terr}/${tot} · ${r.truppe}`)); ol.append(li); }
+    for (const r of c) {
+      const li = el("li", r.p === ME ? "p-mio" : ""), f = el("img"), nome = el("span", null, s.pl[r.p].nome);
+      f.src = s.pl[r.p].bandiera; f.alt = "";
+      const obiettivo = testoObiettivo(r.p).join(" · ");
+      if (obiettivo) nome.append(el("small", "esito-obiettivo", obiettivo));
+      li.append(f, nome, el("span", "mono", s.modo === "capitali" ? `${contiCapitali(r.p)} · ${r.terr}` : `${r.terr}/${tot} · ${r.truppe}`));
+      ol.append(li);
+    }
+    if ($("#obiettivo").open) $("#obiettivo").close();
     $("#fine").classList.remove("hidden");
     $("#bPronto").hidden = true; hint("");
   }
@@ -422,7 +491,7 @@
   // ---------- disegno sopra la mappa: truppe e frecce ----------
   let bersagliTruppe = [];
   M.bersaglioGlobo = (x, y) => bersagliTruppe.find((b) => Math.abs(b.x - x) <= b.w / 2 && Math.abs(b.y - y) <= 9)?.id;
-  M.bandieraGlobo = (id) => !mostra || mostra.own[id] != null;
+  M.bandieraGlobo = (id) => !mostra || (s.v < 2 && mostra.own[id] != null);
   M.overlay = (X, k) => disegnaMappa(X, k, (id) => M.labelOf(id), (ids, contorno) => {
     for (const id of ids) {
       const p = M.pathOf(id);
@@ -452,20 +521,21 @@
     items.sort((a, b) => Number(b.id === sel) - Number(a.id === sel) || b.pri - a.pri || b.n - a.n);
     const placed = [], R = 10 / k;
     X.save();
-    // neutrali in ombra, potenze con il bordo del loro colore: si vede subito chi ha cosa
     X.fillStyle = "rgba(4, 8, 14, 0.58)";
     disegna(neutrali, false);
-    X.lineWidth = 2 / k; X.lineJoin = "round";
-    territori.forEach((ids, o) => { X.strokeStyle = COL[o]; disegna(ids, true); });
-    if (sel && !anim && mondo === mappa.mondo) {
-      const a = punto(sel);
-      X.strokeStyle = "rgba(225, 235, 250, 0.65)";
+    X.lineWidth = 1.5 / k; X.lineJoin = "round";
+    territori.forEach((ids, o) => {
+      if (s.v >= 2) { X.fillStyle = COL[o]; disegna(ids, false); }
+      X.strokeStyle = s.v >= 2 ? "#282031" : COL[o]; disegna(ids, true);
+    });
+    if (!anim && mondo === mappa.mondo) {
       X.lineWidth = 1.5 / k;
       X.setLineDash([4 / k, 5 / k]);
-      for (const vicino of mondo.adj[sel]) {
-        if (!POT.viaMare(mondo, sel, vicino)) continue;
-        const b = punto(vicino);
-        if (!a || !b) continue;
+      for (const id of mondo.ids) for (const vicino of mondo.adj[id]) {
+        if (id >= vicino || !POT.viaMare(mondo, id, vicino)) continue;
+        const a = punto(id), b = punto(vicino);
+        if (!a || !b || Math.abs(a[0] - b[0]) * k > innerWidth * 0.55) continue;
+        X.strokeStyle = id === sel || vicino === sel ? "#fff6e4" : "rgba(225, 235, 250, 0.54)";
         X.beginPath(); X.moveTo(a[0], a[1]); X.lineTo(b[0], b[1]); X.stroke();
       }
       X.setLineDash([]);
@@ -481,12 +551,18 @@
       const sx = it.x * k, sy = it.y * k;
       if (placed.some((q) => Math.abs(q[0] - sx) < 19 && Math.abs(q[1] - sy) < 15) && it.id !== sel) continue;
       placed.push([sx, sy]);
-      const t = String(it.n), w = Math.max(R * 2, (t.length * 7 + 8) / k);
+      const t = String(it.n), w = Math.max(R * 2, (t.length * 7 + 17) / k);
       bersagli?.push({ id: it.id, x: it.x, y: it.y, w });
       X.beginPath(); X.roundRect ? X.roundRect(it.x - w / 2, it.y - R * 0.8, w, R * 1.6, R * 0.8) : X.rect(it.x - w / 2, it.y - R * 0.8, w, R * 1.6);
-      X.fillStyle = it.o == null ? "rgba(20,28,40,0.85)" : COL[it.o]; X.fill();
+      X.fillStyle = s.v >= 2 ? "#221927" : it.o == null ? "rgba(20,28,40,0.85)" : COL[it.o]; X.fill();
       if (it.id === sel) { X.lineWidth = 2.5 / k; X.strokeStyle = "#fff"; X.stroke(); }
-      X.fillStyle = it.o == null ? "#cfd8e3" : "#071018"; X.fillText(t, it.x, it.y + 0.5 / k);
+      X.fillStyle = it.o == null ? "#cfd8e3" : s.v >= 2 ? COL[it.o] : "#071018";
+      if (s.v >= 2) {
+        const px = it.x - w / 2 + 7 / k;
+        X.beginPath(); X.arc(px, it.y - 2 / k, 2 / k, 0, Math.PI * 2); X.fill();
+        X.fillRect(px - 3 / k, it.y + 1 / k, 6 / k, 2 / k);
+      }
+      X.fillText(t, it.x + (s.v >= 2 ? 4 / k : 0), it.y + 0.5 / k);
     }
     X.restore();
   }
@@ -505,7 +581,8 @@
     const t = $("#tip");
     if (!id || !s || !e) { t.hidden = true; return; }
     const o = (mostra || s).own[id], n = (mostra || s).tr[id];
-    t.textContent = `${NT(id)} · ${o == null ? L("neutrale", "neutral") : s.pl[o].nome} · ${n} ${L("truppe", "troops")}`;
+    const a = mondo.meta[id].sub, bonus = POT.continenti(s, mondo, ME).find((c) => c.area === a)?.bonus;
+    t.textContent = `${NT(id)} · ${o == null ? L("neutrale", "neutral") : s.pl[o].nome} · ${n} ${L("truppe", "troops")}${bonus ? ` · ${nomeArea(a)} +${bonus}` : ""}`;
     t.style.left = Math.min(innerWidth - 220, e.clientX + 14) + "px"; t.style.top = e.clientY + 14 + "px"; t.hidden = false;
   }
 
@@ -532,17 +609,78 @@
       return id;
     } catch { return ""; }
   }
-  async function apiStanza(via, corpo) {
+  async function apiStanza(via, corpo, query = {}) {
     const id = idOnline();
     if (!id) return { errore: "profilo" };
     const endpoint = "api/potenza/" + via;
     try {
-      const r = await fetch(corpo ? endpoint : `${endpoint}?id=${id}&da=${s?.turno || 0}`, corpo ? {
+      const parametri = new URLSearchParams({ id, da: s?.turno || 0, ...query });
+      const r = await fetch(corpo ? endpoint : `${endpoint}?${parametri}`, corpo ? {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...corpo, id }),
       } : { cache: "no-store" });
       return await r.json();
     } catch { return { errore: "rete" }; }
   }
+  function mazzoOffline() {
+    let salvato = [];
+    try { const dati = JSON.parse(localStorage.getItem(`alea.mazzo.${idOnline()}`) || "[]"); if (Array.isArray(dati)) salvato = dati; } catch { /* preferenza locale assente */ }
+    const disponibili = LV.carteMazzo(mioLivello ?? 0);
+    return { disponibili, livello: mioLivello ?? 0, carte: LV.mazzoPredefinito(disponibili, salvato) };
+  }
+  const caricaMazzo = () => apiStanza("mazzo");
+  async function apriMazzo() {
+    const codice = sala?.fase === "attesa" ? sala.codice : null;
+    const d = $("#mazzo");
+    const errore = $("#mazzoErrore");
+    modificaMazzo = null;
+    $("#mazzoSalva").disabled = true;
+    $("#mazzoCarte").replaceChildren();
+    $("#mazzoConto").textContent = L("Caricamento…", "Loading…");
+    errore.textContent = "";
+    d.showModal();
+    let dati = await (codice ? apiStanza("mazzo", null, { codice }) : caricaMazzo());
+    if (!d.open) return;
+    if (dati.errore && (codice || tipoOnline)) { errore.textContent = erroreStanza(dati.errore); return; }
+    if (dati.errore) dati = { ...mazzoOffline(), offline: true };
+    modificaMazzo = { ...dati, codice };
+    renderMazzo();
+  }
+  function renderMazzo() {
+    const { carte, disponibili } = modificaMazzo, grid = $("#mazzoCarte");
+    $("#mazzoConto").textContent = L(`${carte.length}/${LV.POSTI_MAZZO} carte selezionate`, `${carte.length}/${LV.POSTI_MAZZO} cards selected`);
+    $("#mazzoSalva").disabled = !LV.mazzoValido(carte, disponibili);
+    grid.replaceChildren(...Object.entries(POT.CARTE).map(([k, C]) => {
+      const b = el("button", "carta"), scelta = carte.includes(k), blocco = !disponibili.includes(k), livello = LV.livelloCarta(k);
+      b.type = "button";
+      b.setAttribute("aria-pressed", String(scelta));
+      b.disabled = blocco;
+      b.classList.toggle("bloccata", blocco);
+      b.title = cartaTesto(C);
+      b.append(el("span", "carta-nome", cartaNome(C)), el("small", "cc", blocco ? L(`Livello ${livello}`, `Level ${livello}`) : String(C.costo)));
+      b.onclick = () => {
+        if (!scelta && carte.length >= LV.POSTI_MAZZO) { $("#mazzoErrore").textContent = L("Togli una carta prima di aggiungerne un’altra.", "Remove a card before adding another."); return; }
+        modificaMazzo.carte = scelta ? carte.filter((c) => c !== k) : [...carte, k];
+        $("#mazzoErrore").textContent = "";
+        renderMazzo();
+        grid.children[Object.keys(POT.CARTE).indexOf(k)]?.focus({ preventScroll: true });
+      };
+      return b;
+    }));
+  }
+  $("#bMazzo").onclick = apriMazzo;
+  $("#stMazzo").onclick = apriMazzo;
+  $("#mazzoChiudi").onclick = () => $("#mazzo").close();
+  $("#mazzoSalva").onclick = async () => {
+    const { carte, offline, codice } = modificaMazzo;
+    $("#mazzoSalva").disabled = true;
+    const risposta = offline ? { carte } : await apiStanza("mazzo", { carte, ...(codice ? { codice } : {}) });
+    if (risposta.errore) { $("#mazzoErrore").textContent = erroreStanza(risposta.errore); $("#mazzoSalva").disabled = false; return; }
+    if (!codice) {
+      mazzoLocale = risposta.carte;
+      try { localStorage.setItem(`alea.mazzo.${idOnline()}`, JSON.stringify(mazzoLocale)); } catch { /* cache facoltativa */ }
+    }
+    $("#mazzo").close();
+  };
   function erroreStanza(codice) {
     return {
       stanza: L("Stanza non disponibile per questo profilo.", "Room unavailable for this profile."),
@@ -550,6 +688,7 @@
       attesa: L("Servono almeno due giocatori per iniziare.", "At least two players are needed to start."),
       turno: L("Il turno è già chiuso.", "This turn is already closed."),
       carte: L("Una carta non è valida o il saldo disponibile è cambiato.", "A card is invalid or your available balance changed."),
+      mazzo: L("Scegli otto carte sbloccate.", "Choose eight unlocked cards."),
       saldo_turno: L("Saldo o turno cambiato. Controlla gli ordini.", "Your balance or the turn changed. Check your orders."),
       profilo: L("Profilo monete non disponibile in questo browser.", "Your coin profile is unavailable in this browser."),
       bandiera: L("La bandiera non è stata salvata. Carica di nuovo l’immagine.", "Your flag could not be saved. Upload the image again."),
@@ -579,6 +718,7 @@
       return;
     }
     if (nuova) {
+      if ($("#mazzo").open) $("#mazzo").close();
       preparaMondo(dati.mondo);
       caricaPartita(dati.partita);
       return;
@@ -654,13 +794,13 @@
     $("#pStanza").classList.add("hidden");
     $("#fine").classList.add("hidden");
     $("#setup").classList.remove("hidden");
-    for (const x of ["#hud", "#bPronto", "#potList", "#listaCapitali", "#carte", "#selBox"]) $(x).hidden = true;
+    for (const x of ["#hud", "#bPronto", "#potList", "#listaCapitali", "#carte", "#selBox", "#hPotenze", "#hObiettivo"]) $(x).hidden = true;
     $("#bRiprendi").hidden = !codiceValido.test(ultimoCodice());
     hint("");
   }
   function setup() {
     const pr = $("#fPreset"); pr.replaceChildren();
-    const sbloccate = LV && mioLivello ? LV.stato(LV.SOGLIE[mioLivello - 1]).bandiere : [];
+    const sbloccate = LV.stato(LV.SOGLIE[mioLivello ?? 0]).bandiere;
     PRESET.forEach((p, i) => {
       const daLivello = LV && i === LV.SBLOCCHI[7].bandiera, chiusa = !!p.locked && !sbloccate.includes(i);
       const b = el("button", "pf" + (chiusa ? " lock" : "")); b.type = "button";
@@ -743,7 +883,7 @@
     const nb = +$("#fBot").value, casa = $("#fCasa").value || null;
     cfgTempo = +$("#fTempo").value;
     const g = [{ nome, bandiera, casa }];
-    if (LV && mioLivello) g[0].carte = LV.carte(mioLivello); // carte del livello del profilo (anche contro i bot sul dispositivo)
+    g[0].carte = mazzoLocale.length ? mazzoLocale : mazzoOffline().carte;
     for (let i = 0; i < nb; i++) g.push({ bot: true, nome: null });
     ultimaCfg = { giocatori: g, modo: $("#fModo").value, seed: Math.floor(Math.random() * 2 ** 31) };
     avvia(ultimaCfg);
@@ -773,7 +913,7 @@
   $("#bPronto").onclick = () => { if (anim) { skip = true; return; } pronto(); };
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") { carta = null; sel = null; if (s) { hint(primoAiuto()); render(); } }
-    if (e.key === "Enter" && s && !s.fine && $("#setup").classList.contains("hidden")) { if (anim) skip = true; else pronto(); }
+    if (e.key === "Enter" && !document.querySelector("dialog[open]") && e.target.tagName !== "BUTTON" && s && !s.fine && $("#setup").classList.contains("hidden")) { if (anim) skip = true; else pronto(); }
   });
 
   // testi in inglese
@@ -783,15 +923,18 @@
     set("#hTempoLabel", "Time"); set("#hRinfLabel", "Reinforcements");
     set("#hEnLabel", "Energy"); set("#hSaldoLabel", "Balance");
     set("#subT", "YOUR POWER"); set("#sK", "YOUR POWER"); set("#sH", "Found your power and conquer the world");
-    set("#sP", "Turn-based game: each turn everyone places reinforcements, gives orders and plays cards at the same time; then all battles are resolved together, by the dice.");
+    set("#sP", "Place reinforcements, issue orders and play cards. All powers plan together.");
     set("#lNome", "Name of your power"); set("#lBand", "Flag"); set("#lUpl", "Upload your flag"); set("#lCasa", "Starting country"); set("#lBot", "Opponents (bots)");
     set("#lModo", "Game"); set("#lTempo", "Time per turn"); set("#bInizia", "Start the game"); set("#bIndietro", "Back to Live"); set("#bCasa", "Back to Live");
     set("#stLive", "Back to Live"); set("#fineLive", "Back to Live");
     set("#sNote", "For now against bots, on your device. Coming soon: rooms with friends."); set("#bRivincita", "Rematch"); set("#bNuova", "New power"); set("#bPronto", "Ready ▶");
     $("#fModo").options[2].text = "Capitals: capture two and hold them for a turn";
-    $("#fModo").options[0].text = "Quick: most territories after 10 turns, tiebreak if tied"; $("#fModo").options[1].text = "Classic: two thirds of the world or elimination";
+    $("#fModo").options[0].text = "Quick: most territories after 10 turns, tiebreak if tied"; $("#fModo").options[1].text = "Classic: secret objective or most territories after 10 turns";
     $("#fTempo").options[0].text = "60 seconds"; $("#fTempo").options[1].text = "90 seconds"; $("#fTempo").options[2].text = "No limit";
     $("#fNome").placeholder = "Empire of Atlantis";
+    for (const q of ["#bMazzo", "#stMazzo", "#mazzoTitolo"]) set(q, "Your deck");
+    set("#mazzoSalva", "Save deck"); set("#mazzoChiudi", "Close");
+    set("#hPotenze", "Powers"); set("#hObiettivo span", "Objective"); set("#obiettivoTitolo", "Your objective"); set("#obiettivoChiudi", "Close");
   }
 
   window.GD_POTUI = { clic: (id) => clic(id), stato: () => s, piano: () => piano }; // per le prove automatiche (build/shot-potenza.js)
@@ -808,28 +951,19 @@
   misuraPannelli.observe(messaggio);
   M.rebuild();
   setup();
-  // livello del profilo per carte e bandiere: senza profilo si parte dal livello 1, senza rete nessun limite sul dispositivo
   (async () => {
-    const id = (() => { try { return localStorage.getItem("alea.id") || ""; } catch { return ""; } })();
-    if (!LV) return;
-    if (!/^[0-9a-f]{32}$/.test(id)) { mioLivello = 1; setup(); return; }
-    try {
-      const r = await fetch(`api/io?id=${id}&crea=0`, { cache: "no-store" });
-      if (r.status === 404) mioLivello = 1;
-      else if (r.ok) mioLivello = (await r.json()).esperienza?.livello || 1;
-    } catch { /* senza rete: nessun limite */ }
-    if (mioLivello) setup();
+    const dati = await caricaMazzo();
+    mioLivello = dati.livello ?? mioLivello ?? 0;
+    mazzoLocale = dati.carte ?? mazzoOffline().carte;
+    setup();
   })();
   if (tipoOnline) {
     const multi = tipoOnline === "multi", titolo = multi ? "Risiko Multiplayer" : "Risiko Singleplayer";
     $("#sK").textContent = titolo;
     $("#subT").textContent = titolo;
     $("#fModo").options[2].remove();
-    $("#fModo").options[1].text = L("Classica: elimina tutte le altre potenze", "Classic: eliminate every other power");
-    $("#sNote").textContent = L("Usi le stesse monete del Live. Guadagni monete a ogni turno in cui confermi gli ordini.",
-      "Use the same coins as Live. Earn coins each turn you submit orders.");
-    $("#hEn").title = L("Monete spendibili in carte in questo turno", "Coins you can spend on cards this turn");
-    $("#hEnLabel").textContent = L("Carte", "Cards");
+    $("#sNote").textContent = L("Le carte usano l’energia della partita. Le conquiste aumentano l’energia del turno successivo.",
+      "Cards use match energy. Captures increase the energy you get next turn.");
     $("#bRiprendi").hidden = !codiceValido.test(ultimoCodice());
     $("#bRiprendi").textContent = L("Riprendi ultima partita", "Resume last game");
     $("#bRivincita").hidden = multi;
