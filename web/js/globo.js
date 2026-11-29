@@ -350,8 +350,10 @@
   function titoloVista(b) {
     let en = false;
     try { en = (localStorage.getItem("alea.lang") || (/^it/i.test(navigator.language || "") ? "it" : "en")) === "en"; } catch (e) { /* niente */ }
-    const t = fisica ? (en ? "Show flags" : "Mostra le bandiere") : (en ? "Show physical map" : "Mostra la cartina fisica");
-    b.title = t; b.setAttribute("aria-label", t); b.setAttribute("aria-pressed", String(!fisica));
+    const t = M.mappaAlternativa
+      ? on ? (en ? "Show flat map" : "Mostra mappa piatta") : (en ? "Show globe" : "Mostra il globo")
+      : fisica ? (en ? "Show flags" : "Mostra le bandiere") : (en ? "Show physical map" : "Mostra la cartina fisica");
+    b.title = t; b.setAttribute("aria-label", t); b.setAttribute("aria-pressed", String(M.mappaAlternativa ? !on : !fisica));
   }
 
   // ---------- rilievo ad alta risoluzione (build/rilievo-tasselli.py) ----------
@@ -1063,15 +1065,15 @@ void main(){
     try { en = (localStorage.getItem("alea.lang") || (/^it/i.test(navigator.language || "") ? "it" : "en")) === "en"; } catch (e) { /* niente */ }
     for (const [t, k, lab] of [["+", 1.6, en ? "Zoom in" : "Avvicina"], ["−", 1 / 1.6, en ? "Zoom out" : "Allontana"]]) {
       const x = document.createElement("button"); x.type = "button"; x.textContent = t; x.setAttribute("aria-label", lab); x.title = lab;
-      x.onclick = () => zooma(zoomT * k);
+      x.onclick = () => on ? zooma(zoomT * k) : M.zoomBy(k);
       b.append(x);
     }
     // cartina fisica ↔ bandiere (solo con WebGL: senza, il globo resta a bandiere)
-    if (gl) {
+    if (gl || M.mappaAlternativa) {
       const v = document.createElement("button"); v.type = "button"; v.id = "bVista";
       if (window.GD_ICO) v.append(window.GD_ICO.el("mappa")); else v.textContent = "◐";
       titoloVista(v);
-      v.onclick = () => cambiaVista(!fisica);
+      v.onclick = () => M.mappaAlternativa ? set(!on) : cambiaVista(!fisica);
       b.append(v);
     }
     // vista Risorse (23/11)
@@ -1334,12 +1336,17 @@ void main(){
 
   function set(v) {
     on = !!v;
-    try { localStorage.setItem(KEY, on ? "1" : "0"); } catch (e) { /* niente */ }
+    if (M.mappaAlternativa) {
+      M.mappaAlternativa.salva(on);
+      const b = document.getElementById("bVista");
+      if (b) titoloVista(b);
+    } else try { localStorage.setItem(KEY, on ? "1" : "0"); } catch (e) { /* niente */ }
     for (const c of [cv, glc, bg]) if (c) c.style.display = on ? "block" : "none";
     if (!gl && glc) glc.style.display = "none";
     const b = document.getElementById("bGlobe");
     if (b) { b.setAttribute("aria-pressed", String(on)); b.classList.toggle("on", on); }
     if (on) { resize(); render(); }
+    else M.render();
   }
 
   // aggancio alla mappa: stessi clic e passaggi del mouse della mappa piatta, e il globo segue le inquadrature
@@ -1363,7 +1370,8 @@ void main(){
     let rs;
     window.addEventListener("resize", () => { clearTimeout(rs); rs = setTimeout(() => on && resize(), 120); });
     // nuova interfaccia (Andrea 17/11): solo il globo, la mappa piatta resta sotto come riserva
-    set(true);
+    if (M.mappaAlternativa) fisica = true;
+    set(M.mappaAlternativa?.globo ?? true);
   };
   const focus0 = M.focus, render0 = M.render, home0 = M.home, spot0 = M.setSpot, setFight0 = M.setFight;
   M.setFight = function (f) { fronteLive = f; return setFight0.call(M, f); };

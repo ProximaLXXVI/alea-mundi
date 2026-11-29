@@ -49,6 +49,7 @@ cp("web/potenza.html", "potenza.html");
 cp("web/css/potenza.css", "css/potenza.css");
 cp("web/js/potenza.js", "js/potenza.js");
 cp("web/js/potenza-motore.js", "js/potenza-motore.js");
+cp("web/js/potenza-stile.js", "js/potenza-stile.js");
 cpDir(path.join(ROOT, "web/img/carte"), "img/carte", (f) => f.endsWith(".webp")); // illustrazioni delle 32 carte (Andrea 29/11)
 const datiMappa = require("node:vm").runInNewContext(fs.readFileSync(path.join(ROOT, "js/data.js"), "utf8") + "\nwindow.GEO_DATA", { window: {} });
 const mappaPotenza = require("./potenza-mappa").preparaMappa(datiMappa);

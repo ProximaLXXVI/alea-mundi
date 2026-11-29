@@ -477,6 +477,17 @@
     lastDraw = ts || performance.now();
     const G = GD.game, own = G.state.owner, k = T.k, pxs = k * dpr;
     const now = performance.now();
+    if (M.disegnaPiatto) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.setTransform(pxs, 0, 0, pxs, dpr * T.x, dpr * T.y);
+      M.disegnaPiatto(ctx, k, { x: -T.x / k, y: -T.y / k, w: sw / k, h: sh / k });
+      disegnaFlash(now, k, 10);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      disegnaImpulsi(now, k);
+      if (pulses.length || flash) M.render();
+      return;
+    }
     const _t0 = performance.now(); updateBitmap(); const _t1 = performance.now();
     const moving = now - lastZoomEvt < 110;
     const view = viewOf(T);
@@ -529,11 +540,7 @@
       ctx.restore();
     }
     if (fades.length && fight) glow(ctx, fades.map((f) => f.id), "#7ee2a8", 2.4, 0, k);
-    if (flash) {
-      const t = (now - flash.t0) / flash.dur;
-      if (t >= 1) flash = null;
-      else { ctx.globalAlpha = Math.min(1, 2.2 * (1 - t)); glow(ctx, flash.ids, flash.col, 2.6, moving ? 0 : 16, k); ctx.globalAlpha = 1; }
-    }
+    disegnaFlash(now, k, moving ? 0 : 16);
     if (hover && C[hover]) {
       // tutto l'impero del proprietario, non il singolo territorio
       const ho = GD.game.state.owner[hover];
@@ -562,6 +569,23 @@
     // ---- livello schermo ----
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     drawMarkers(k);
+    disegnaImpulsi(now, k);
+    const sn = G.settings.showNames;
+    if (sn === "always" || sn === true || (sn === "fight" && fight)) drawLabels(k, sn === "fight");
+    if (fades.length || pulses.length || flash || stretches.length) M.render();
+    if (!fresh) { clearTimeout(settleTimer); settleTimer = setTimeout(M.render, 120); }
+  }
+
+  function disegnaFlash(now, k, blur) {
+    if (!flash) return;
+    const t = (now - flash.t0) / flash.dur;
+    if (t >= 1) { flash = null; return; }
+    ctx.globalAlpha = Math.min(1, 2.2 * (1 - t));
+    glow(ctx, flash.ids, flash.col, 2.6, blur, k);
+    ctx.globalAlpha = 1;
+  }
+
+  function disegnaImpulsi(now, k) {
     pulses = pulses.filter((p) => now - p.t0 < p.dur);
     for (const p of pulses) {
       const t = (now - p.t0) / p.dur;
@@ -569,10 +593,6 @@
       ctx.beginPath(); ctx.arc(x, y, 8 + t * 70, 0, Math.PI * 2);
       ctx.strokeStyle = p.col; ctx.globalAlpha = 1 - t; ctx.lineWidth = 3 * (1 - t) + 1; ctx.stroke(); ctx.globalAlpha = 1;
     }
-    const sn = G.settings.showNames;
-    if (sn === "always" || sn === true || (sn === "fight" && fight)) drawLabels(k, sn === "fight");
-    if (fades.length || pulses.length || flash || stretches.length) M.render();
-    if (!fresh) { clearTimeout(settleTimer); settleTimer = setTimeout(M.render, 120); }
   }
 
   function drawDiplomacy(k, pxs) {
@@ -697,6 +717,7 @@
     return sel.transition().duration(dur).ease(d3.easeCubicInOut).call(zoom.transform, t).end().catch(() => {});
   }
   M.home = (dur = 900) => go(homeT(), dur);
+  M.zoomBy = (fattore) => sel.transition().duration(180).call(zoom.scaleBy, fattore);
   M.focus = function (ids, dur = 900, opts = {}) {
     let b = null;
     for (const id of ids) if (C[id]) b = union(b, C[id].core);
@@ -755,6 +776,8 @@
 
   // ---------------- input ----------------
   M.pick = function (sx, sy) {
+    const scelta = M.bersaglioPiatto?.(sx, sy, T);
+    if (scelta) return scelta;
     const k = T.k, own = GD.game.state.owner;
     for (const id in C) {
       const c = C[id];
@@ -772,6 +795,7 @@
     return best;
   };
   M.labelOf = (id) => (C[id] ? C[id].label : null);
+  M.proiezionePiatta = () => gpath.projection();
   M.pathOf = (id) => (C[id] ? C[id].path : null); // contorno del territorio (Path2D, coordinate mondo) // centro del territorio in coordinate mondo (sito: truppe di "La tua potenza")
   M.setHover = function (id) { if (id !== hover) { hover = id; M.render(); } };
 

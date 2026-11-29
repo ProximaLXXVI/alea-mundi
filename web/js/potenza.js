@@ -3,7 +3,7 @@
 (function () {
   "use strict";
   const ICO = (n) => (window.GD_ICO ? window.GD_ICO.el(n) : document.createTextNode(""));
-  const GD = window.GD, G = GD.game, M = GD.map, META = GD.META, POT = window.GD_POT;
+  const GD = window.GD, G = GD.game, M = GD.map, META = GD.META, POT = window.GD_POT, STILE = window.GD_POT_STILE;
   const $ = (s) => document.querySelector(s);
   let LANG = "";
   try { LANG = localStorage.getItem("alea.lang") || ""; } catch (e) { /* niente */ }
@@ -11,7 +11,7 @@
   const L = (it, en) => (EN ? en : it);
   const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
   const NT = (id) => (EN ? META[id].en || META[id].n : META[id].n); // nome del territorio
-  const COL = ["#ffd36b", "#5fd4ff", "#ff6b6b", "#7ee08a", "#c79bff", "#ff9a52"]; // colori delle potenze (badge e frecce)
+  const colore = (i) => s?.pl[i]?.colore || "#68738a";
   const TOUCH = matchMedia("(pointer: coarse)").matches;
   G.save = () => {}; // questa pagina non tocca la partita salvata dell'app
   const urlPartita = new URL(location.href);
@@ -78,16 +78,52 @@
     G.state.owner = o;
     mostra = { own: Object.assign({}, own), tr: Object.assign({}, tr) };
   }
+  const paletteCache = new Map();
+  function tavolozza(src) {
+    if (!paletteCache.has(src)) {
+      const img = new Image();
+      img.src = src;
+      paletteCache.set(src, img.decode().then(() => {
+        const canvas = document.createElement("canvas");
+        canvas.width = 48; canvas.height = 32;
+        const ctx = canvas.getContext("2d", { willReadFrequently: true });
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        return STILE.tavolozza(ctx.getImageData(0, 0, canvas.width, canvas.height).data);
+      }).catch(() => []));
+    }
+    return paletteCache.get(src);
+  }
+  function sorgenteBandiera(p) {
+    return p.bandiera || PRESET[p.preset]?.s || window.FLAG_DATA?.[META[p.casa]?.f] || GD.fallbackFlag(p.casa);
+  }
+  async function preparaAspetto(stato) {
+    if (STILE.conAspetto(stato)) return;
+    if (!sala) {
+      STILE.generaBandiere(stato);
+      const liste = await Promise.all(stato.pl.map((p) => tavolozza(sorgenteBandiera(p))));
+      STILE.assegnaColori(stato.pl, liste);
+      return;
+    }
+    // Il primo browser campiona le bandiere. Il server fissa il risultato per tutti i dispositivi.
+    const liste = await Promise.all(stato.pl.map((p) => tavolozza(sorgenteBandiera(p))));
+    for (let i = 0; i < 2; i++) {
+      const d = await apiStanza("aspetto", { codice: sala.codice, tavolozze: liste });
+      if (d.colori) { stato.pl.forEach((p, i) => { p.colore = d.colori[i]; }); return; }
+      if (d.errore !== "turno") break;
+    }
+    STILE.assegnaColori(stato.pl, liste);
+  }
   function inizia(cfg) {
     preparaMondo();
     giocatori = cfg.giocatori;
-    caricaPartita(POT.nuova(mondo, giocatori, { modo: cfg.modo, seed: cfg.seed, risiko: cfg.modo !== "capitali", truppeIniz: cfg.modo === "capitali" ? 8 : 1 }));
+    return caricaPartita(POT.nuova(mondo, giocatori, { modo: cfg.modo, seed: cfg.seed, risiko: cfg.modo !== "capitali", truppeIniz: cfg.modo === "capitali" ? 8 : 1 }));
   }
-  function caricaPartita(stato) {
+  async function caricaPartita(stato) {
+    await preparaAspetto(stato);
     s = stato;
     G.state.nations = {};
     s.pl.forEach((p) => {
-      if (!p.bandiera) p.bandiera = PRESET[p.preset]?.s || (META[p.casa] && window.FLAG_DATA[META[p.casa].f]) || GD.fallbackFlag(p.casa);
+      p.bandiera = sorgenteBandiera(p);
       G.state.nations[oid(p.i)] = { n: p.nome, flag: p.bandiera, home: p.casa };
     });
     sync(s.own, s.tr);
@@ -100,6 +136,7 @@
     if (s.fine) fine();
     else nuovoTurno();
     M.focus([s.pl[ME].casa, ...mondo.adj[s.pl[ME].casa]], 1200, { top: 90, bottom: 140, maxZoom: 6 });
+    if (!window.GD_GLOBO.on) M.home(0);
   }
   function preload() {
     const srcs = s.pl.map((p) => p.bandiera);
@@ -182,7 +219,7 @@
       const p = s.pl[r.p], primo = primi.includes(r);
       const row = el("div", "prow" + (r.p === ME ? " p-mio" : "") + (p.fuori ? " out" : "") + (primo ? " primo" : ""));
       const f = el("img", "pflag"); f.src = p.bandiera; f.alt = "";
-      const sw = el("i", "psw"); sw.style.background = COL[r.p];
+      const sw = el("i", "psw"); sw.style.background = colore(r.p);
       row.append(sw, f, el("span", "pn", p.nome), (() => { const t = el("span", "pt mono"); if (p.fuori) t.append(ICO("teschio")); else t.textContent = s.modo === "capitali" ? contiCapitali(r.p) : String(r.terr); return t; })());
       if (primo && primi.length > 1) row.append(el("small", "parita", L("Parità", "Tied")));
       row.title = L(`${r.terr} territori su ${tot}, ${r.truppe} truppe`, `${r.terr} of ${tot} territories, ${r.truppe} troops`);
@@ -300,7 +337,14 @@
     if (B === "ponte") return sel ? L(`Scegli un tuo territorio lontano da ${NT(sel)} dove far arrivare le truppe.`, `Choose one of your territories far from ${NT(sel)} to fly the troops to.`) : L("Prima scegli il tuo territorio da cui partono le truppe, poi quello di arrivo.", "First choose your territory the troops leave from, then the destination.");
     return sel ? L(`Scegli un territorio a due passi da ${NT(sel)}.`, `Choose a territory two steps from ${NT(sel)}.`) : L("Prima scegli un tuo territorio da cui partire, poi il bersaglio a due passi.", "First choose one of your territories to launch from, then the target two steps away.");
   }
-  function hint(t, ico) { const h = $("#hint"); h.replaceChildren(); if (ico && t) h.append(ICO(ico)); h.append(t || ""); h.hidden = !t; }
+  function hint(t, ico, potenza) {
+    const h = $("#hint"); h.replaceChildren();
+    if (ico && t) h.append(ICO(ico));
+    h.append(t || ""); h.hidden = !t;
+    h.classList.toggle("risoluzione", potenza != null);
+    if (potenza != null) h.style.setProperty("--pot-colore", colore(potenza));
+    else h.style.removeProperty("--pot-colore");
+  }
 
   // pannello del territorio selezionato: rinforzi e ordini che partono da lì
   function renderSel() {
@@ -428,8 +472,8 @@
         if (e.c === "insurrezione" && e.preso) { mostra.own[e.t] = e.p; G.state.owner[e.t] = oid(e.p); M.rebuild(); }
         if (e.c === "insurrezione" && !e.preso && (e.p === ME || e.q === ME)) { hint(L(`Insurrezione fallita a ${NT(e.t)}.`, `Uprising failed in ${NT(e.t)}.`), "fulmine"); await wait(700); }
         const dove = typeof e.t === "string" ? NT(e.t) : e.t == null ? null : nm(e.t);
-        if (typeof e.t === "string") { M.pulse(e.t, COL[e.p]); }
-        hint(L(`${cn} di ${nm(e.p)}${dove ? ` · ${dove}` : ""}`, `${cn} by ${nm(e.p)}${dove ? ` · ${dove}` : ""}`), "fulmine");
+        if (typeof e.t === "string") { M.pulse(e.t, colore(e.p)); }
+        hint(L(`${cn} di ${nm(e.p)}${dove ? ` · ${dove}` : ""}`, `${cn} by ${nm(e.p)}${dove ? ` · ${dove}` : ""}`), "fulmine", e.p);
         M.refresh(); await wait(440);
       } else if (e.k === "rinforzi") {
         for (const id in e.metti) mostra.tr[id] += e.metti[id];
@@ -442,7 +486,7 @@
         hint(L(`Contraerea a ${NT(e.t)}`, `Anti-air interception in ${NT(e.t)}`), "scudo"); await wait(400);
       } else if (e.k === "frontale") {
         frecce = [{ ...e }, { da: e.a, a: e.da, p: e.q, n: e.m }]; M.refresh();
-        hint(L(`Scontro frontale · ${nm(e.p)} ${e.n} contro ${e.m} ${nm(e.q)}`, `Head-on clash · ${nm(e.p)} ${e.n} vs ${e.m} ${nm(e.q)}`), "spade"); await wait(650);
+        hint(L(`Scontro frontale · ${nm(e.p)} ${e.n} contro ${e.m} ${nm(e.q)}`, `Head-on clash · ${nm(e.p)} ${e.n} vs ${e.m} ${nm(e.q)}`), "spade", e.p); await wait(650);
       } else if (e.k === "attacco" || e.k === "sposta" || e.k === "scudo" || e.k === "tregua" || e.k === "blocco") {
         // partenza (le truppe escono tutte insieme: qui una alla volta, per farle vedere)
         if (s.v < 2) mostra.tr[e.da] = Math.max(1, mostra.tr[e.da] - (e.n || 0));
@@ -462,14 +506,14 @@
         }
         const chi = e.q == null ? L("neutrale", "neutral") : nm(e.q);
         const rilevante = mio(e) || e.preso && (e.n >= 6 || e.q != null);
-        if (rilevante) M.flash([e.a], COL[e.p], 900);
+        if (rilevante) M.flash([e.a], colore(e.p), 900);
         await wait(rilevante ? (mio(e) ? 650 : 260) : 40);
         if (e.preso) { mostra.own[e.a] = e.p; mostra.tr[e.a] = e.resta; G.state.owner[e.a] = oid(e.p); if (rilevante) M.rebuild(); }
         else mostra.tr[e.a] = e.restaD;
         if (mio(e)) {
           const txt = e.preso ? L(`${nm(e.p)} conquista ${NT(e.a)} (${chi}): ${e.n} contro ${e.difesa}, restano ${e.resta}`, `${nm(e.p)} takes ${NT(e.a)} (${chi}): ${e.n} vs ${e.difesa}, ${e.resta} left`)
             : L(`${nm(e.p)} respinto a ${NT(e.a)} (${chi}): ${e.n} contro ${e.difesa}, la difesa tiene con ${e.restaD}`, `${nm(e.p)} repelled at ${NT(e.a)} (${chi}): ${e.n} vs ${e.difesa}, defence holds with ${e.restaD}`);
-          hint(txt, e.para ? "paracadute" : "spade"); await wait(700);
+          hint(txt, e.para ? "paracadute" : "spade", e.p); await wait(700);
         }
       } else if (e.k === "eliminato") {
         hint(L(`${nm(e.p)} è eliminata`, `${nm(e.p)} is eliminated`), "teschio"); await wait(650);
@@ -506,117 +550,183 @@
     $("#bPronto").hidden = true; hint("");
   }
 
-  // ---------- disegno sopra la mappa: truppe e frecce ----------
-  let bersagliTruppe = [];
-  M.bersaglioGlobo = (x, y) => bersagliTruppe.find((b) => Math.abs(b.x - x) <= b.w / 2 && Math.abs(b.y - y) <= 9)?.id;
-  // mappa a 42 macroregioni: le bandierine le disegna disegnaMappa, una per ogni paese della regione (Andrea 29/11)
-  M.bandieraGlobo = (id) => !mostra || (mondo !== mappa.mondo && mostra.own[id] != null);
-  M.overlay = (X, k) => disegnaMappa(X, k, (id) => M.labelOf(id), (ids, contorno) => {
-    for (const id of ids) {
-      const p = M.pathOf(id);
-      if (p) { if (contorno) X.stroke(p); else X.fill(p); }
-    }
-  });
-  M.overlayGlobo = (X, punto, traccia, puntoLL) => {
-    bersagliTruppe = [];
+  // ---------- viste, gettoni e bersagli ----------
+  const VISTA = "alea.risiko.vista";
+  let visitataPiatta = false;
+  M.mappaAlternativa = {
+    get globo() { try { return localStorage.getItem(VISTA) !== "piatta"; } catch { return true; } },
+    salva(globo) {
+      if (!globo && !visitataPiatta) { visitataPiatta = true; M.home(0); }
+      try { localStorage.setItem(VISTA, globo ? "globo" : "piatta"); } catch { /* preferenza facoltativa */ }
+    },
+  };
+  let gettoniGlobo = [], gettoniPiatti = [], bandierineGlobo = [], cameraPiatta;
+  const dentro = (r, x, y) => x >= r[0] && x <= r[2] && y >= r[1] && y <= r[3];
+  const sovrapposti = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
+  const gettoneIn = (gettoni, x, y) => gettoni.reduce((vicino, g) => {
+    if (!dentro(g.box, x, y)) return vicino;
+    const d = (g.x - x) ** 2 + (g.y - y) ** 2;
+    return !vicino || d < vicino.d ? { id: g.id, d } : vicino;
+  }, null)?.id;
+  M.bersaglioGlobo = (x, y) => gettoneIn(gettoniGlobo, x, y) || bandierineGlobo.find((b) => dentro(b.box, x, y))?.id;
+  M.bersaglioPiatto = (x, y, T) => gettoneIn(gettoniPiatti, (x - T.x) / T.k, (y - T.y) / T.k);
+  M.bandieraGlobo = () => !mostra;
+  M.overlayGlobo = (X, punto, traccia) => {
+    gettoniGlobo = []; bandierineGlobo = [];
     disegnaMappa(X, 1, punto, (ids, contorno) => {
       X.beginPath();
       for (const id of ids) traccia(id);
       if (contorno) X.stroke(); else X.fill();
-    }, bersagliTruppe, puntoLL);
+    }, gettoniGlobo, false);
+  };
+  const OCEANI = [
+    [-150, 30, "Pacifico", "Pacific"], [-111, -28, "Pacifico", "Pacific"],
+    [-42, 23, "Atlantico", "Atlantic"], [-24, -32, "Atlantico", "Atlantic"],
+    [81, -32, "Indiano", "Indian"], [10, 76, "Artico", "Arctic"],
+  ];
+  let cartografia;
+  function cartePiatte() {
+    const proiezione = M.proiezionePiatta();
+    if (cartografia?.proiezione !== proiezione || cartografia?.mondo !== mondo) {
+      const geo = d3.geoPath(proiezione), rotte = [];
+      for (const id of mondo.ids) for (const vicino of mondo.adj[id]) {
+        if (id >= vicino || !POT.viaMare(mondo, id, vicino)) continue;
+        const a = window.GD_CENTRI[id], b = window.GD_CENTRI[vicino];
+        if (a && b) rotte.push({ id, vicino, path: new Path2D(geo({ type: "LineString", coordinates: [a, b] })) });
+      }
+      cartografia = { mondo, proiezione, rotte, griglia: new Path2D(geo(d3.geoGraticule().step([30, 20])())),
+        oceani: OCEANI.map(([lon, lat, it, en]) => [proiezione([lon, lat]), L(it, en)]) };
+    }
+    return cartografia;
+  }
+  const disegnaPiatto = (X, ids, contorno) => {
+    for (const id of ids) {
+      const p = M.pathOf(id);
+      if (p) { if (contorno) X.stroke(p); else X.fill(p); }
+    }
+  };
+  M.disegnaPiatto = (X, k, { x, y, w, h }) => {
+    cameraPiatta = { x, y, k };
+    gettoniPiatti = [];
+    const carta = cartePiatte();
+    const mare = X.createLinearGradient(0, y, 0, y + h);
+    mare.addColorStop(0, "#172c4a"); mare.addColorStop(0.48, "#285579"); mare.addColorStop(1, "#152c4b");
+    X.save();
+    X.fillStyle = mare; X.fillRect(x - 1, y - 1, w + 2, h + 2);
+    X.strokeStyle = "rgba(177,216,240,0.17)"; X.lineWidth = 0.8 / k; X.stroke(carta.griglia);
+    X.fillStyle = "rgba(179,221,246,0.54)";
+    X.font = `600 ${(innerWidth <= 480 ? 10 : 17) / k}px Cinzel, Georgia, serif`;
+    X.textAlign = "center"; X.textBaseline = "middle";
+    for (const [[px, py], nome] of carta.oceani) X.fillText(nome.toUpperCase(), px, py);
+    // Il contorno chiaro resta visibile solo sul mare, dopo il riempimento dei territori.
+    X.strokeStyle = "rgba(161,213,244,0.25)"; X.lineJoin = "round"; X.lineWidth = 8 / k;
+    disegnaPiatto(X, mondo.ids, true);
+    X.strokeStyle = "rgba(180,222,246,0.34)"; X.lineWidth = 4 / k;
+    disegnaPiatto(X, mondo.ids, true);
+    X.lineWidth = 1.7 / k; X.lineCap = "round"; X.setLineDash([0.1 / k, 4.8 / k]);
+    for (const r of carta.rotte) {
+      X.strokeStyle = r.id === sel || r.vicino === sel ? "#ffebbe" : "rgba(226,242,255,0.84)";
+      X.stroke(r.path);
+    }
+    X.restore();
+    if (mostra) disegnaMappa(X, k, (id) => M.labelOf(id), (ids, contorno) => disegnaPiatto(X, ids, contorno), gettoniPiatti, true);
+    else {
+      X.fillStyle = "#3f6477"; disegnaPiatto(X, mondo.ids, false);
+      X.lineWidth = 1 / k; X.strokeStyle = "#17263b"; disegnaPiatto(X, mondo.ids, true);
+    }
   };
 
-  // bandierina con asta sul centro di ogni paese della macroregione, con la bandiera di chi la possiede (Andrea 29/11).
-  // Si salta quella che si sovrappone a un'altra o al numero delle truppe: avvicinando il globo compaiono tutte.
-  function bandierinePaesi(X, punto, puntoLL) {
-    const occupati = [];
-    for (const id in mostra.own) { const p = punto(id); if (p) occupati.push([p[0] - 16, p[1] - 10, p[0] + 16, p[1] + 10]); }
-    const fh = 10;
-    for (const id in mostra.own) {
-      const o = mostra.own[id];
-      if (o == null || !s.pl[o]) continue;
-      const e = M.flagEntry(s.pl[o].bandiera);
-      if (!e?.ready || !e.img.width) continue;
-      const fw = Math.min(fh * 2, fh * (e.img.width / e.img.height)), asta = fh * 1.9;
-      for (const paese of mappa.membri?.[id] || []) {
-        const ll = window.GD_CENTRI[paese]; if (!ll) continue;
-        const p = puntoLL(ll);
-        if (!p || p[0] < 0 || p[0] > innerWidth || p[1] < 0 || p[1] > innerHeight) continue;
-        const box = [p[0] - 2, p[1] - asta - 2, p[0] + fw + 3, p[1] + 2];
-        if (occupati.some((r) => box[0] < r[2] && box[2] > r[0] && box[1] < r[3] && box[3] > r[1])) continue;
-        occupati.push(box);
-        const top = p[1] - asta;
-        X.fillStyle = "rgba(0,0,0,0.4)"; X.beginPath(); X.ellipse(p[0] + 1.5, p[1], 2.6, 0.9, 0, 0, Math.PI * 2); X.fill();
-        X.fillStyle = "#e9edf2"; X.fillRect(p[0] - 0.7, top, 1.4, asta);
-        X.fillStyle = "#e8c45a"; X.beginPath(); X.arc(p[0], top - 0.5, 1.3, 0, Math.PI * 2); X.fill();
-        X.drawImage(e.img, p[0] + 0.7, top + 0.5, fw, fh);
-        X.strokeStyle = COL[o]; X.lineWidth = 1.2; X.strokeRect(p[0] + 0.7, top + 0.5, fw, fh);
-      }
+  function disegnaBandierine(X, gettoni) {
+    const occupati = gettoni.map((g) => g.box);
+    for (const g of gettoni) {
+      if (g.o == null) continue;
+      const e = M.flagEntry(s.pl[g.o].bandiera);
+      if (!e.ready || !e.img.width) continue;
+      const fh = 11, fw = Math.min(22, fh * e.img.width / e.img.height);
+      const x = g.box[2] + 4, y = g.y, top = y - 18;
+      const box = [x - 2, top - 2, x + fw + 2, y + 2];
+      if (box[2] > innerWidth || box[1] < 0 || occupati.some((r) => sovrapposti(box, r))) continue;
+      occupati.push(box);
+      bandierineGlobo.push({ id: g.id, box });
+      X.fillStyle = "#ebdfc2"; X.fillRect(x - 0.8, top, 1.6, y - top);
+      X.drawImage(e.img, x + 0.8, top, fw, fh);
+      X.strokeStyle = colore(g.o); X.lineWidth = 1; X.strokeRect(x + 0.8, top, fw, fh);
     }
   }
 
-  function disegnaMappa(X, k, punto, disegna, bersagli, puntoLL) {
+  function disegnaMappa(X, k, punto, disegna, gettoni, piatto) {
     if (!mostra) return;
-    const items = [], territori = Array.from({ length: COL.length }, () => []), neutrali = [];
+    const items = [], territori = s.pl.map(() => []), neutrali = [];
     for (const id in mostra.own) {
       const o = mostra.own[id];
       (o == null ? neutrali : territori[o]).push(id);
       const p = punto(id);
-      if (!p || (bersagli && (p[0] < 0 || p[0] > innerWidth || p[1] < 0 || p[1] > innerHeight))) continue;
+      if (!p || (!piatto && (p[0] < 0 || p[0] > innerWidth || p[1] < 0 || p[1] > innerHeight))) continue;
       const n = mostra.tr[id] + (!anim && o === ME && piano ? extra(id) : 0);
       items.push({ id, x: p[0], y: p[1], o, n, pri: o === ME ? 3 : o != null ? 2 : 1 });
     }
     items.sort((a, b) => Number(b.id === sel) - Number(a.id === sel) || b.pri - a.pri || b.n - a.n);
-    const placed = [], R = 10 / k;
     X.save();
-    X.fillStyle = "rgba(4, 8, 14, 0.58)";
+    X.lineJoin = "round";
+    X.fillStyle = piatto ? "#40546f" : "rgba(4,8,14,0.58)";
     disegna(neutrali, false);
-    X.lineWidth = 1.5 / k; X.lineJoin = "round";
-    // niente tinta piena: resta la cartina fisica. Confine doppio, scuro sotto e colore della potenza sopra, ben leggibile (Andrea 29/11)
-    territori.forEach((ids, o) => {
-      if (!ids.length) return;
-      if (s.v >= 2) {
-        X.lineWidth = 4.5 / k; X.strokeStyle = "rgba(8, 5, 16, 0.8)"; disegna(ids, true);
-        X.lineWidth = 2.2 / k; X.strokeStyle = COL[o]; disegna(ids, true);
-      } else { X.lineWidth = 1.5 / k; X.strokeStyle = COL[o]; disegna(ids, true); }
-    });
-    if (s.v >= 2 && puntoLL) bandierinePaesi(X, punto, puntoLL);
-    if (!anim && mondo === mappa.mondo) {
-      X.lineWidth = 1.5 / k;
-      X.setLineDash([4 / k, 5 / k]);
-      for (const id of mondo.ids) for (const vicino of mondo.adj[id]) {
-        if (id >= vicino || !POT.viaMare(mondo, id, vicino)) continue;
-        const a = punto(id), b = punto(vicino);
-        if (!a || !b || Math.abs(a[0] - b[0]) * k > innerWidth * 0.55) continue;
-        X.strokeStyle = id === sel || vicino === sel ? "#fff6e4" : "rgba(225, 235, 250, 0.54)";
-        X.beginPath(); X.moveTo(a[0], a[1]); X.lineTo(b[0], b[1]); X.stroke();
+    if (piatto) {
+      for (const [o, ids] of territori.entries()) { X.fillStyle = colore(o); disegna(ids, false); }
+      X.lineWidth = 1.35 / k; X.strokeStyle = "#1b1830"; disegna(mondo.ids, true);
+    } else {
+      for (const [o, ids] of territori.entries()) {
+        if (!ids.length) continue;
+        X.lineWidth = 4.5; X.strokeStyle = "rgba(8,5,16,0.8)"; disegna(ids, true);
+        X.lineWidth = 2.2; X.strokeStyle = colore(o); disegna(ids, true);
       }
-      X.setLineDash([]);
+      if (!anim && mondo === mappa.mondo) {
+        X.lineWidth = 1.5; X.setLineDash([4, 5]);
+        for (const id of mondo.ids) for (const vicino of mondo.adj[id]) {
+          if (id >= vicino || !POT.viaMare(mondo, id, vicino)) continue;
+          const a = punto(id), b = punto(vicino);
+          if (!a || !b || Math.abs(a[0] - b[0]) > innerWidth * 0.55) continue;
+          X.strokeStyle = id === sel || vicino === sel ? "#fff6e4" : "rgba(225,235,250,0.54)";
+          X.beginPath(); X.moveTo(a[0], a[1]); X.lineTo(b[0], b[1]); X.stroke();
+        }
+        X.setLineDash([]);
+      }
     }
-    // frecce degli ordini (miei in pianificazione, quello in corso durante l'animazione)
+    if (sel && !anim) { X.lineWidth = 2.2 / k; X.strokeStyle = "#ffefb7"; disegna([sel], true); }
     const ord = anim ? frecce : piano ? piano.ordini.map((o) => ({ ...o, p: ME })) : [];
     for (const o of ord) {
-      const a = punto(o.da), b = punto(o.a); if (!a || !b) continue;
-      freccia(X, a, b, COL[o.p], k, o.para);
+      const a = punto(o.da), b = punto(o.a);
+      if (a && b) freccia(X, a, b, colore(o.p), k, o.para);
     }
-    X.font = `700 ${11 / k}px ui-monospace, Consolas, monospace`; X.textAlign = "center"; X.textBaseline = "middle";
-    for (const it of items) {
-      const sx = it.x * k, sy = it.y * k;
-      if (placed.some((q) => Math.abs(q[0] - sx) < 19 && Math.abs(q[1] - sy) < 15) && it.id !== sel) continue;
-      placed.push([sx, sy]);
-      const t = String(it.n), w = Math.max(R * 2, (t.length * 7 + 17) / k);
-      bersagli?.push({ id: it.id, x: it.x, y: it.y, w });
-      X.beginPath(); X.roundRect ? X.roundRect(it.x - w / 2, it.y - R * 0.8, w, R * 1.6, R * 0.8) : X.rect(it.x - w / 2, it.y - R * 0.8, w, R * 1.6);
-      X.fillStyle = s.v >= 2 ? "#221927" : it.o == null ? "rgba(20,28,40,0.85)" : COL[it.o]; X.fill();
-      if (it.id === sel) { X.lineWidth = 2.5 / k; X.strokeStyle = "#fff"; X.stroke(); }
-      X.fillStyle = it.o == null ? "#cfd8e3" : s.v >= 2 ? COL[it.o] : "#071018";
-      if (s.v >= 2) {
-        const px = it.x - w / 2 + 7 / k;
-        X.beginPath(); X.arc(px, it.y - 2 / k, 2 / k, 0, Math.PI * 2); X.fill();
-        X.fillRect(px - 3 / k, it.y + 1 / k, 6 / k, 2 / k);
+    const fine = piatto && innerWidth <= 480;
+    X.font = `700 ${(fine ? 9 : 11) / k}px ui-monospace, Consolas, monospace`;
+    X.textAlign = "center"; X.textBaseline = "middle";
+    // Il selezionato ha precedenza anche quando due gettoni della vista piatta si incrociano.
+    const pila = piatto ? items.slice().reverse() : items;
+    for (const it of pila) {
+      const t = String(it.n);
+      const r = Math.max(fine ? 7.3 : 10.7, t.length * (fine ? 2.7 : 3.5) + 3) / k;
+      const hw = piatto ? r : Math.max(12, (t.length * 7 + 17) / 2);
+      const hh = piatto ? r : 8;
+      const box = [it.x - hw, it.y - hh, it.x + hw, it.y + hh];
+      if (!piatto && gettoni.some((g) => sovrapposti(box, g.box))) continue;
+      gettoni.push({ ...it, box });
+      X.beginPath();
+      if (piatto) X.arc(it.x, it.y, r, 0, Math.PI * 2);
+      else X.roundRect(it.x - hw, it.y - hh, 2 * hw, 2 * hh, hh);
+      X.fillStyle = piatto ? colore(it.o) : "#221927"; X.fill();
+      X.lineWidth = (it.id === sel ? 2.3 : 1.5) / k;
+      X.strokeStyle = it.id === sel ? "#fff1ba" : "#21182d"; X.stroke();
+      if (!piatto) {
+        const px = it.x - hw + 7;
+        X.fillStyle = colore(it.o);
+        X.beginPath(); X.arc(px, it.y - 2, 2, 0, Math.PI * 2); X.fill();
+        X.fillRect(px - 3, it.y + 1, 6, 2);
+      } else {
+        X.strokeStyle = "#241b35"; X.lineWidth = 2.4 / k; X.strokeText(t, it.x, it.y + 0.5 / k);
       }
-      X.fillText(t, it.x + (s.v >= 2 ? 4 / k : 0), it.y + 0.5 / k);
+      X.fillStyle = "#fff5eb"; X.fillText(t, it.x + (piatto ? 0 : 4), it.y + 0.5 / k);
     }
+    if (!piatto) disegnaBandierine(X, gettoni);
     X.restore();
   }
   function freccia(X, a, b, col, k, para) {
@@ -776,7 +886,7 @@
     if (nuova) {
       if ($("#mazzo").open) $("#mazzo").close();
       preparaMondo(dati.mondo);
-      caricaPartita(dati.partita);
+      await caricaPartita(dati.partita);
       return;
     }
     if (dati.turno === s.turno) {
@@ -793,7 +903,10 @@
     }
     const prima = { own: s.own, tr: s.tr }, potenze = s.pl;
     s = dati.partita;
-    for (const p of s.pl) p.bandiera = potenze[p.i].bandiera;
+    for (const p of s.pl) {
+      p.bandiera ||= potenze[p.i].bandiera;
+      p.colore ||= potenze[p.i].colore;
+    }
     clearInterval(timer);
     if (dati.ultimo) {
       anim = true;
@@ -944,8 +1057,8 @@
     ultimaCfg = { giocatori: g, modo: $("#fModo").value, seed: Math.floor(Math.random() * 2 ** 31) };
     avvia(ultimaCfg);
   };
-  function avvia(cfg) {
-    inizia({ ...cfg, giocatori: cfg.giocatori.map((x) => ({ ...x })) });
+  async function avvia(cfg) {
+    await inizia({ ...cfg, giocatori: cfg.giocatori.map((x) => ({ ...x })) });
     // nomi dei bot: dal paese di partenza ("Impero del Brasile")
     s.pl.forEach((p, i) => {
       if (!p.bot) return;
@@ -993,7 +1106,10 @@
     set("#hPotenze", "Powers"); set("#hObiettivo span", "Objective"); set("#obiettivoTitolo", "Your objective"); set("#obiettivoChiudi", "Close");
   }
 
-  window.GD_POTUI = { clic: (id) => clic(id), stato: () => s, piano: () => piano }; // per le prove automatiche (build/shot-potenza.js)
+  window.GD_POTUI = {
+    clic, stato: () => s, piano: () => piano,
+    vista: () => ({ globo: window.GD_GLOBO.on, gettoniGlobo, gettoniPiatti, bandierineGlobo, cameraPiatta }),
+  };
   // ---------- avvio ----------
   G.settings.showNames = "never";
   preparaMondo();

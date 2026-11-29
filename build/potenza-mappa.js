@@ -62,7 +62,7 @@ const rotte = [
 
 function preparaMappa({ topology, meta: paesi }) {
   const mondo = { mappa: "macroregioni-v1", ids: [], adj: {}, terra: {}, meta: {} };
-  const geometrie = [], centri = {}, paesiRegione = {}; // membri: paesi di ogni macroregione (bandierine sul globo, Andrea 29/11)
+  const geometrie = [], centri = {};
   const regioniPerPaese = new Map();
   const forme = new Map(topology.objects.countries.geometries.map((g) => [g.id, g]));
   for (const [id, sub, n, en, centro, membri] of regioni) {
@@ -77,7 +77,6 @@ function preparaMappa({ topology, meta: paesi }) {
     if (!forma.arcs.length || !idsPaesi.includes(centro)) throw new Error(`Macroregioni: geometria o centro mancante per ${id}`);
     geometrie.push({ id, ...forma });
     centri[id] = centro;
-    paesiRegione[id] = [centro, ...idsPaesi.filter((paese) => paese !== centro)];
     mondo.ids.push(id);
     mondo.meta[id] = { n, en, pop, sub, f: paesi[centro].f };
     mondo.terra[id] = [];
@@ -106,7 +105,7 @@ function preparaMappa({ topology, meta: paesi }) {
     const isolati = mondo.ids.filter((id) => !raggiunti.has(id));
     throw new Error(`Macroregioni: paesi mancanti [${mancanti}], regioni irraggiungibili [${isolati}]`);
   }
-  return { mondo, geometrie, centri, membri: paesiRegione };
+  return { mondo, geometrie, centri };
 }
 
 module.exports = { preparaMappa };
