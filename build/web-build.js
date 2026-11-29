@@ -25,7 +25,8 @@ cp("web/js/sito.js", "js/sito.js");
 cp("web/js/rotte.js", "js/rotte.js"); // tratte commerciali sulla mappa
 cp("web/js/utente.js", "js/utente.js");
 cp("web/js/livelli.js", "js/livelli.js"); // esperienza e livelli dei profili (Andrea 25/11), stesso file del server
-cp("web/js/ui.js", "js/ui.js"); // menu ☰ e pulsante "Agisci" della nuova interfaccia // profilo dello spettatore: badge con nome e punti, scheda personale (Andrea 17/11)
+cp("web/js/ui.js", "js/ui.js");
+cp("web/js/modi.js", "js/modi.js"); // pop-up delle modalità dal menu ☰ (Andrea 29/11) // menu ☰ e pulsante "Agisci" della nuova interfaccia // profilo dello spettatore: badge con nome e punti, scheda personale (Andrea 17/11)
 cp("web/js/adesso.js", "js/adesso.js"); // striscia "Adesso": azioni a tempo in volo (Andrea 16/11)
 cp("web/js/globo.js", "js/globo.js"); // vista globo (Andrea 17/11)
 cp("web/js/tecnologie.js", "js/tecnologie.js"); // tecnologie dei paesi e satelliti (Andrea 22/11)

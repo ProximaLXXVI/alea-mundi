@@ -16,6 +16,8 @@
   G.save = () => {}; // questa pagina non tocca la partita salvata dell'app
   const urlPartita = new URL(location.href);
   const tipoOnline = ["solo", "multi"].includes(urlPartita.searchParams.get("gioco")) ? urlPartita.searchParams.get("gioco") : null;
+  // ☰: pop-up con le tre modalità, quella in corso in grigio (Andrea 29/11)
+  $("#bModi").onclick = () => window.GD_MODI.apri({ attuale: tipoOnline === "multi" ? "multi" : "solo" });
   let sala = null, manoInviata = false, richiestaSala = false, serverOff = 0;
   // livello del profilo (Andrea 25/11): carte e bandiere sbloccate. null = non ancora noto
   const LV = window.AM_LIVELLI;
@@ -131,7 +133,8 @@
     preload().then(() => M.rebuild());
     $("#setup").classList.add("hidden"); $("#fine").classList.add("hidden");
     $("#pStanza").classList.add("hidden");
-    for (const x of ["#hud", "#bPronto", "#potList", "#carte", "#hPotenze"]) $(x).hidden = false;
+    for (const x of ["#hud", "#bPronto", "#potList", "#carte", "#hPotenze", "#bCarte"]) $(x).hidden = false;
+    document.body.classList.add("in-partita");
     listaCapitali.hidden = true; hCapitali.setAttribute("aria-expanded", "false");
     if (s.fine) fine();
     else nuovoTurno();
@@ -337,8 +340,22 @@
     if (B === "ponte") return sel ? L(`Scegli un tuo territorio lontano da ${NT(sel)} dove far arrivare le truppe.`, `Choose one of your territories far from ${NT(sel)} to fly the troops to.`) : L("Prima scegli il tuo territorio da cui partono le truppe, poi quello di arrivo.", "First choose your territory the troops leave from, then the destination.");
     return sel ? L(`Scegli un territorio a due passi da ${NT(sel)}.`, `Choose a territory two steps from ${NT(sel)}.`) : L("Prima scegli un tuo territorio da cui partire, poi il bersaglio a due passi.", "First choose one of your territories to launch from, then the target two steps away.");
   }
+  // Telefono in verticale (Andrea 29/11): carte in un cassetto che si apre col pulsante "Carte" e si chiude
+  // dopo la scelta, suggerimento che sparisce da solo: la mappa resta libera.
+  const verticale = matchMedia("(max-width: 760px) and (orientation: portrait)");
+  function cassettoCarte(v) {
+    document.body.classList.toggle("carte-aperte", v);
+    $("#bCarte").setAttribute("aria-expanded", String(v));
+  }
+  $("#bCarte").onclick = () => cassettoCarte(!document.body.classList.contains("carte-aperte"));
+  $("#carte").addEventListener("click", (e) => {
+    if (verticale.matches && e.target.closest(".carta:not(:disabled)")) setTimeout(() => cassettoCarte(false), 180);
+  });
+  let hintTimer;
   function hint(t, ico, potenza) {
     const h = $("#hint"); h.replaceChildren();
+    clearTimeout(hintTimer); h.classList.remove("sparito");
+    if (t && potenza == null && verticale.matches) hintTimer = setTimeout(() => h.classList.add("sparito"), 5000);
     if (ico && t) h.append(ICO(ico));
     h.append(t || ""); h.hidden = !t;
     h.classList.toggle("risoluzione", potenza != null);
@@ -591,7 +608,7 @@
       const ol = el("ol");
       for (const t of [L("Tocca Condividi in basso (il quadrato con la freccia)", "Tap Share at the bottom (the square with the arrow)"),
         L("Scegli «Aggiungi alla schermata Home»", "Choose “Add to Home Screen”"),
-        L("Apri Alea Risiko dalla schermata Home: niente barre di Safari", "Open Alea Risiko from the Home Screen: no Safari bars")]) ol.append(el("li", "", t));
+        L("Apri Imperium Mundi dalla schermata Home: niente barre di Safari", "Open Imperium Mundi from the Home Screen: no Safari bars")]) ol.append(el("li", "", t));
       const x = el("button", "", L("Ho capito", "Got it")); x.type = "button"; x.onclick = () => d.close();
       const b = el("div", "btns"); b.append(x);
       d.append(h, p, ol, b); D.body.append(d);
@@ -671,19 +688,17 @@
     gettoniPiatti = [];
     const carta = cartePiatte();
     const mare = X.createLinearGradient(0, y, 0, y + h);
-    mare.addColorStop(0, "#172c4a"); mare.addColorStop(0.48, "#285579"); mare.addColorStop(1, "#152c4b");
+    mare.addColorStop(0, "#0b1426"); mare.addColorStop(0.5, "#10203a"); mare.addColorStop(1, "#0b1426");
     X.save();
     X.fillStyle = mare; X.fillRect(x - 1, y - 1, w + 2, h + 2);
-    X.strokeStyle = "rgba(177,216,240,0.17)"; X.lineWidth = 0.8 / k; X.stroke(carta.griglia);
-    X.fillStyle = "rgba(179,221,246,0.54)";
+    const tex = texturaPiatta(carta.proiezione);
+    if (tex) X.drawImage(tex.canvas, tex.x, tex.y, tex.w, tex.h);
+    X.strokeStyle = "rgba(177,216,240,0.12)"; X.lineWidth = 0.8 / k; X.stroke(carta.griglia);
+    X.fillStyle = "rgba(205,232,250,0.5)";
     X.font = `600 ${(innerWidth <= 480 ? 10 : 17) / k}px Cinzel, Georgia, serif`;
     X.textAlign = "center"; X.textBaseline = "middle";
     for (const [[px, py], nome] of carta.oceani) X.fillText(nome.toUpperCase(), px, py);
-    // Il contorno chiaro resta visibile solo sul mare, dopo il riempimento dei territori.
-    X.strokeStyle = "rgba(161,213,244,0.25)"; X.lineJoin = "round"; X.lineWidth = 8 / k;
-    disegnaPiatto(X, mondo.ids, true);
-    X.strokeStyle = "rgba(180,222,246,0.34)"; X.lineWidth = 4 / k;
-    disegnaPiatto(X, mondo.ids, true);
+    X.lineJoin = "round";
     X.lineWidth = 1.7 / k; X.lineCap = "round"; X.setLineDash([0.1 / k, 4.8 / k]);
     for (const r of carta.rotte) {
       X.strokeStyle = r.id === sel || r.vicino === sel ? "#ffebbe" : "rgba(226,242,255,0.84)";
@@ -696,6 +711,46 @@
       X.lineWidth = 1 / k; X.strokeStyle = "#17263b"; disegnaPiatto(X, mondo.ids, true);
     }
   };
+
+  // Cartina fisica del globo (img/terra-r.jpg, equirettangolare) riproiettata nella proiezione della vista piatta.
+  // Si calcola una volta sola, a pezzi per non bloccare la pagina, poi si disegna come immagine (Andrea 29/11).
+  let texPiatta = null;
+  function texturaPiatta(proiezione) {
+    if (texPiatta?.proiezione === proiezione) return texPiatta.pronta ? texPiatta : null;
+    const t = texPiatta = { proiezione, pronta: false };
+    const img = new Image();
+    img.onload = () => {
+      if (texPiatta !== t) return;
+      const SW = 2048, SH = 1024, src = document.createElement("canvas"); src.width = SW; src.height = SH;
+      const sx = src.getContext("2d", { willReadFrequently: true }); sx.drawImage(img, 0, 0, SW, SH);
+      const dati = sx.getImageData(0, 0, SW, SH).data;
+      const [[x0, y0], [x1, y1]] = d3.geoPath(proiezione).bounds({ type: "Sphere" });
+      const OW = 1400, sc = OW / (x1 - x0), OH = Math.round((y1 - y0) * sc);
+      const out = document.createElement("canvas"); out.width = OW; out.height = OH;
+      const ox = out.getContext("2d"), px = ox.createImageData(OW, OH), d = px.data;
+      let riga = 0;
+      (function pezzo() {
+        if (texPiatta !== t) return;
+        const fino = Math.min(OH, riga + 60);
+        for (; riga < fino; riga++) for (let c = 0; c < OW; c++) {
+          const mx = x0 + (c + 0.5) / sc, my = y0 + (riga + 0.5) / sc, ll = proiezione.invert([mx, my]);
+          if (!ll || !isFinite(ll[0]) || !isFinite(ll[1])) continue;
+          const back = proiezione(ll);
+          if (!back || Math.abs(back[0] - mx) > 1 || Math.abs(back[1] - my) > 1) continue; // fuori dalla sfera
+          const u = Math.min(SW - 1, Math.max(0, Math.floor((ll[0] + 180) / 360 * SW)));
+          const v = Math.min(SH - 1, Math.max(0, Math.floor((90 - ll[1]) / 180 * SH)));
+          const i = (riga * OW + c) * 4, j = (v * SW + u) * 4;
+          d[i] = dati[j]; d[i + 1] = dati[j + 1]; d[i + 2] = dati[j + 2]; d[i + 3] = 255;
+        }
+        if (riga < OH) return setTimeout(pezzo, 0);
+        ox.putImageData(px, 0, 0);
+        Object.assign(t, { canvas: out, x: x0, y: y0, w: x1 - x0, h: y1 - y0, pronta: true });
+        M.render();
+      })();
+    };
+    img.src = "img/terra-r.jpg";
+    return null;
+  }
 
   function disegnaBandierine(X, gettoni) {
     const occupati = gettoni.map((g) => g.box);
@@ -729,17 +784,19 @@
     items.sort((a, b) => Number(b.id === sel) - Number(a.id === sel) || b.pri - a.pri || b.n - a.n);
     X.save();
     X.lineJoin = "round";
-    X.fillStyle = piatto ? "#40546f" : "rgba(4,8,14,0.58)";
+    // Cartina fisica sotto, ogni territorio velato nel colore del padrone e confini marcati (Andrea 29/11):
+    // si capisce a colpo d'occhio di chi è ogni territorio, su globo e piatta.
+    X.fillStyle = "rgba(4,8,14,0.5)";
     disegna(neutrali, false);
-    if (piatto) {
-      for (const [o, ids] of territori.entries()) { X.fillStyle = colore(o); disegna(ids, false); }
-      X.lineWidth = 1.35 / k; X.strokeStyle = "#1b1830"; disegna(mondo.ids, true);
-    } else {
-      for (const [o, ids] of territori.entries()) {
-        if (!ids.length) continue;
-        X.lineWidth = 4.5; X.strokeStyle = "rgba(8,5,16,0.8)"; disegna(ids, true);
-        X.lineWidth = 2.2; X.strokeStyle = colore(o); disegna(ids, true);
-      }
+    X.globalAlpha = 0.46;
+    for (const [o, ids] of territori.entries()) if (ids.length) { X.fillStyle = colore(o); disegna(ids, false); }
+    X.globalAlpha = 1;
+    X.lineWidth = 3.6 / k; X.strokeStyle = "rgba(8,5,16,0.85)"; disegna(mondo.ids, true);
+    for (const [o, ids] of territori.entries()) {
+      if (!ids.length) continue;
+      X.lineWidth = 1.7 / k; X.strokeStyle = colore(o); disegna(ids, true);
+    }
+    if (!piatto) {
       if (!anim && mondo === mappa.mondo) {
         X.lineWidth = 1.5; X.setLineDash([4, 5]);
         for (const id of mondo.ids) for (const vicino of mondo.adj[id]) {
@@ -759,35 +816,24 @@
       if (a && b) freccia(X, a, b, colore(o.p), k, o.para);
     }
     const fine = piatto && innerWidth <= 480;
-    X.font = `700 ${(fine ? 9 : 11) / k}px ui-monospace, Consolas, monospace`;
+    X.font = `800 ${(fine ? 10 : 12) / k}px ui-monospace, Consolas, monospace`;
     X.textAlign = "center"; X.textBaseline = "middle";
     // Il selezionato ha precedenza anche quando due gettoni della vista piatta si incrociano.
     const pila = piatto ? items.slice().reverse() : items;
     for (const it of pila) {
       const t = String(it.n);
-      const r = Math.max(fine ? 7.3 : 10.7, t.length * (fine ? 2.7 : 3.5) + 3) / k;
-      const hw = piatto ? r : Math.max(12, (t.length * 7 + 17) / 2);
-      const hh = piatto ? r : 8;
+      const r = Math.max(fine ? 8 : 11, t.length * (fine ? 3 : 3.7) + 3.5) / k;
+      const hw = r, hh = r;
       const box = [it.x - hw, it.y - hh, it.x + hw, it.y + hh];
       if (!piatto && gettoni.some((g) => sovrapposti(box, g.box))) continue;
       gettoni.push({ ...it, box });
-      X.beginPath();
-      if (piatto) X.arc(it.x, it.y, r, 0, Math.PI * 2);
-      else X.roundRect(it.x - hw, it.y - hh, 2 * hw, 2 * hh, hh);
-      X.fillStyle = piatto ? colore(it.o) : "#221927"; X.fill();
-      X.lineWidth = (it.id === sel ? 2.3 : 1.5) / k;
-      X.strokeStyle = it.id === sel ? "#fff1ba" : "#21182d"; X.stroke();
-      if (!piatto) {
-        const px = it.x - hw + 7;
-        X.fillStyle = colore(it.o);
-        X.beginPath(); X.arc(px, it.y - 2, 2, 0, Math.PI * 2); X.fill();
-        X.fillRect(px - 3, it.y + 1, 6, 2);
-      } else {
-        X.strokeStyle = "#241b35"; X.lineWidth = 2.4 / k; X.strokeText(t, it.x, it.y + 0.5 / k);
-      }
-      X.fillStyle = "#fff5eb"; X.fillText(t, it.x + (piatto ? 0 : 4), it.y + 0.5 / k);
+      X.beginPath(); X.arc(it.x, it.y, r, 0, Math.PI * 2);
+      X.fillStyle = it.o == null ? "#3a4256" : colore(it.o); X.fill();
+      X.lineWidth = (it.id === sel ? 2.6 : 1.6) / k;
+      X.strokeStyle = it.id === sel ? "#fff1ba" : "#120d1c"; X.stroke();
+      X.strokeStyle = "#1a1326"; X.lineWidth = 2.6 / k; X.strokeText(t, it.x, it.y + 0.5 / k);
+      X.fillStyle = "#fffaf2"; X.fillText(t, it.x, it.y + 0.5 / k);
     }
-    if (!piatto) disegnaBandierine(X, gettoni);
     X.restore();
   }
   function freccia(X, a, b, col, k, para) {
@@ -1024,7 +1070,8 @@
     $("#pStanza").classList.add("hidden");
     $("#fine").classList.add("hidden");
     $("#setup").classList.remove("hidden");
-    for (const x of ["#hud", "#bPronto", "#potList", "#listaCapitali", "#carte", "#selBox", "#hPotenze", "#hObiettivo"]) $(x).hidden = true;
+    for (const x of ["#hud", "#bPronto", "#potList", "#listaCapitali", "#carte", "#selBox", "#hPotenze", "#hObiettivo", "#bCarte"]) $(x).hidden = true;
+    document.body.classList.remove("in-partita"); cassettoCarte(false);
     $("#bRiprendi").hidden = !codiceValido.test(ultimoCodice());
     hint("");
   }
@@ -1155,7 +1202,7 @@
     set("#subT", "YOUR POWER"); set("#sK", "YOUR POWER"); set("#sH", "Found your power and conquer the world");
     set("#sP", "Place reinforcements, issue orders and play cards. All powers plan together.");
     set("#lNome", "Name of your power"); set("#lBand", "Flag"); set("#lUpl", "Upload your flag"); set("#lCasa", "Starting country"); set("#lBot", "Opponents (bots)");
-    set("#lModo", "Game"); set("#lTempo", "Time per turn"); set("#bInizia", "Start the game"); set("#bIndietro", "Back to Live"); set("#bCasa", "Back to Live");
+    set("#lModo", "Game"); set("#lTempo", "Time per turn"); set("#bInizia", "Start the game"); set("#bIndietro", "Back to Live"); $("#bModi").setAttribute("aria-label", "Modes"); set("#bCarte", "Cards");
     set("#stLive", "Back to Live"); set("#fineLive", "Back to Live");
     set("#sNote", "For now against bots, on your device. Coming soon: rooms with friends."); set("#bRivincita", "Rematch"); set("#bNuova", "New power"); set("#bPronto", "Ready ▶");
     $("#fModo").options[2].text = "Capitals: capture two and hold them for a turn";
@@ -1191,8 +1238,9 @@
     setup();
   })();
   if (tipoOnline) {
-    const multi = tipoOnline === "multi", titolo = multi ? "Risiko Multiplayer" : "Risiko Singleplayer";
-    $("#sK").textContent = titolo;
+    const multi = tipoOnline === "multi", titolo = multi ? "Multiplayer" : "Singleplayer"; // nome del gioco: Imperium Mundi (Andrea 29/11, niente "Risiko")
+    $("#sK").textContent = "Imperium Mundi · " + titolo;
+    document.body.classList.add(multi ? "modo-multi" : "modo-solo"); // colore di "Imperium" nel logo
     $("#subT").textContent = titolo;
     $("#fModo").options[2].remove();
     $("#sNote").textContent = L("Le carte usano l’energia della partita. Le conquiste aumentano l’energia del turno successivo.",

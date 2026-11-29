@@ -419,7 +419,7 @@
       L(`+${X.giorno} ogni giorno in cui torni`, `+${X.giorno} every day you come back`),
       L(`Live: +${X.puntata} per puntata, +${X.puntataVinta} se vince; +${X.sostegno} per sostegno, +${X.sostegnoVinto} se il lato vince`, `Live: +${X.puntata} per bet, +${X.puntataVinta} if it wins; +${X.sostegno} per support, +${X.sostegnoVinto} if that side wins`),
       L(`Pronostico giusto +${X.pronostico}, impero cresciuto +${X.pronosticoCresciuto}`, `Correct pick +${X.pronostico}, empire grew +${X.pronosticoCresciuto}`),
-      L(`Risiko: +${X.turno} per turno confermato, +${X.partita} a fine partita, vittoria +${X.vittoria} (+${X.vittoriaMulti} in Multiplayer)`, `Risiko: +${X.turno} per confirmed turn, +${X.partita} at the end, win +${X.vittoria} (+${X.vittoriaMulti} in Multiplayer)`),
+      L(`Imperium Mundi: +${X.turno} per turno confermato, +${X.partita} a fine partita, vittoria +${X.vittoria} (+${X.vittoriaMulti} in Multiplayer)`, `Imperium Mundi: +${X.turno} per confirmed turn, +${X.partita} at the end, win +${X.vittoria} (+${X.vittoriaMulti} in Multiplayer)`),
     ]) come.append(el("li", null, t));
     det.append(sm, ul, come);
     out.push(det);

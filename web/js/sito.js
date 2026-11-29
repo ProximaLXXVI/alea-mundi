@@ -2854,7 +2854,7 @@
     set("#sumK", "END OF EPISODE"); set("#sumH", "How the world has changed");
     const h3 = document.querySelectorAll("#summary h3"); if (h3[0]) h3[0].textContent = "Most territories"; if (h3[1]) h3[1].textContent = "Key moments";
     set("#bExplore", "Explore the map"); set("#tabSpect", "Viewers"); set("#spH", "Viewers"); set("#pronH", "Your prediction"); set("#pronQ", "Who will gain the most territory before the next world update?"); set("#bShare", "Share"); set("#mioK", "YOUR COUNTRY"); set("#mioH", "Follow a country"); set("#mioOk", "Follow this country"); set("#mioNo", "Close");
-    const ms = $("#mioSel"); if (ms) ms.setAttribute("aria-label", "Country to follow"); set("#bReplay", "Replay"); set("#mSezModi", "Game modes"); set("#mLiveS", "watching"); set("#mSezClass", "Rankings and stats"); set("#mSezAltro", "More"); set("#bFree", "Singleplayer"); set("#bPot", "Multiplayer"); set("#mFree", "Singleplayer"); set("#mPot", "Multiplayer"); set("#bLive", "Back to the live show");
+    const ms = $("#mioSel"); if (ms) ms.setAttribute("aria-label", "Country to follow"); set("#bReplay", "Replay"); set("#mSezModi", "Game modes"); set("#mLiveS", "watching"); set("#mSezClass", "Rankings and stats"); set("#mSezAltro", "More"); set("#bFree", "Imperium Mundi Singleplayer"); set("#bPot", "Imperium Mundi Multiplayer"); set("#mFree", "Imperium Mundi Singleplayer"); set("#mPot", "Imperium Mundi Multiplayer"); set("#bLive", "Back to the live show");
     set("#freeK", "FREE PLAY"); set("#freeH", "Play yourself: go as far as you like");
     set("#freeP", "You roll the dice: one round at a time, played right here on your device. The official game does not change.");
     attr("#bMode", "aria-label", "Step by step or automatic");
@@ -2933,7 +2933,10 @@
   }
   async function start() {
     document.title = NOME;
-    $(".logo").textContent = NOME;
+    // prima parola nel colore della modalità, "Mundi" sempre oro (Andrea 29/11)
+    const [parola, ...resto] = NOME.split(" "), logo = $(".logo"), w = document.createElement("span"), m = document.createElement("span");
+    w.className = "logo-w"; w.textContent = parola; m.className = "logo-m"; m.textContent = resto.join(" ");
+    logo.replaceChildren(w, " ", m);
     if (EN) staticEN();
     const bl = $("#bLang"); bl.textContent = EN ? "IT" : "EN"; bl.setAttribute("aria-label", EN ? "Passa all'italiano" : "Switch to English"); bl.title = bl.getAttribute("aria-label");
     G.settings.showNames = "never";
@@ -2942,8 +2945,8 @@
     try {
       ultimo = await getJSON("dati/ultimo.json");
       if (!/^episodi\/S\d{2}E\d{3}\.json$/.test(String(ultimo.file))) throw new Error("percorso episodio non valido");
-      if (ultimo.diretta?.cadenza === 900000) $("#introP").textContent = L("Ogni 15 minuti due potenze si sfidano. Guarda lo scontro o punta le tue monete sulla vittoria. Le stesse monete servono per le carte nel Risiko.",
-        "Two powers battle every 15 minutes. Watch or bet your coins on a winner. Use those same coins for cards in Singleplayer and Multiplayer.");
+      if (ultimo.diretta?.cadenza === 900000) $("#introP").textContent = L("Ogni 15 minuti due potenze si sfidano. Guarda lo scontro o punta le tue monete sulla vittoria. Le stesse monete servono per le carte in Imperium Mundi.",
+        "Two powers battle every 15 minutes. Watch or bet your coins on a winner. Use those same coins for cards in Imperium Mundi.");
       if (ultimo.live && window.GD_GENERA && window.GD_GENERA.regoleLive) {
         window.GD_GENERA.regoleLive(G);
         if (ultimo.diretta?.classica) window.GD_GENERA.regoleDirettaClassica(G);

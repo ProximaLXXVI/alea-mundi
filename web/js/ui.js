@@ -31,7 +31,11 @@
     if (!v && window.GD_SITO && window.GD_SITO.pane()) window.GD_SITO.openPane(null);
     titolo();
   }
-  bMenu.onclick = () => apri(!aperto());
+  // ☰ apre al centro le tre modalità; da lì un pulsante piccolo apre questo menu (Andrea 29/11)
+  bMenu.onclick = () => {
+    if (aperto() || !window.GD_MODI) return apri(!aperto());
+    window.GD_MODI.apri({ attuale: "live", menu: () => apri(true), etichettaMenu: L("Menu del Live e impostazioni", "Live menu and settings") });
+  };
   bg.onclick = () => apri(false);
   $("#sideX").onclick = () => apri(false);
   $("#sideBack").onclick = () => { if (window.GD_SITO && window.GD_SITO.pane()) { window.GD_SITO.openPane(null); titolo(); } else apri(false); };

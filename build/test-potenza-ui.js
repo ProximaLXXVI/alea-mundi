@@ -53,13 +53,13 @@ if (foto) mkdirSync(foto, { recursive: true });
 const fotoVista = (pagina, nome) => foto && pagina.screenshot({ path: path.join(foto, nome + ".png") });
 
 async function verificaViste(pagina, casa, larghezza) {
-  await pagina.waitForFunction(() => GD_POTUI.vista().globo && GD_POTUI.vista().bandierineGlobo.length > 0);
+  // sul globo gettoni tondi nel colore del padrone, uno per territorio e senza sovrapposizioni; niente bandierine (Andrea 29/11)
+  await pagina.waitForFunction(() => GD_POTUI.vista().globo && GD_POTUI.vista().gettoniGlobo.length > 0);
   const { gettoniGlobo, bandierineGlobo } = await pagina.evaluate(() => GD_POTUI.vista());
-  assert.equal(new Set(bandierineGlobo.map((b) => b.id)).size, bandierineGlobo.length);
-  for (const flag of bandierineGlobo) {
-    const gettone = gettoniGlobo.find((g) => g.id === flag.id);
-    assert.ok(gettone && flag.box[0] > gettone.box[2]);
-    assert.ok(!gettoniGlobo.some((g) => flag.box[0] < g.box[2] && flag.box[2] > g.box[0] && flag.box[1] < g.box[3] && flag.box[3] > g.box[1]));
+  assert.equal(bandierineGlobo.length, 0);
+  assert.equal(new Set(gettoniGlobo.map((g) => g.id)).size, gettoniGlobo.length);
+  for (const [i, a] of gettoniGlobo.entries()) for (const b of gettoniGlobo.slice(i + 1)) {
+    assert.ok(!(a.box[0] < b.box[2] && a.box[2] > b.box[0] && a.box[1] < b.box[3] && a.box[3] > b.box[1]));
   }
   await fotoVista(pagina, "globo-" + larghezza);
   const prima = await pagina.evaluate(() => GD_POTUI.piano());
