@@ -552,16 +552,17 @@
 
   // ---------- viste, gettoni e bersagli ----------
   const VISTA = "alea.risiko.vista";
-  let visitataPiatta = false;
   M.mappaAlternativa = {
     get globo() { try { return localStorage.getItem(VISTA) !== "piatta"; } catch { return true; } },
     salva(globo) {
-      if (!globo && !visitataPiatta) { visitataPiatta = true; M.home(0); }
+      if (!globo) M.home(0); // vista piatta sempre intera: lì non si zooma
+      document.body.classList.toggle("vista-piatta", !globo);
       try { localStorage.setItem(VISTA, globo ? "globo" : "piatta"); } catch { /* preferenza facoltativa */ }
       orientamento(globo);
     },
   };
   // la vista piatta si inquadra sotto la barra in alto, così non copre la Russia (Andrea 29/11)
+  M.zoomBloccato = () => !window.GD_GLOBO?.on;
   M.spazioAlto = () => { const t = $(".top"); return t ? Math.ceil(t.getBoundingClientRect().bottom) : 0; };
 
   // ---------- schermo intero (Andrea 29/11) ----------

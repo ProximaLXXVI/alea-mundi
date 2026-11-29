@@ -831,6 +831,8 @@
     sel = d3.select(canvas);
     zoom = d3.zoom()
       .clickDistance(5)
+      // M.zoomBloccato: nel Risiko la vista piatta resta fissa, lo zoom c'è solo sul globo (Andrea 29/11)
+      .filter((e) => !M.zoomBloccato?.() && (!e.ctrlKey || e.type === "wheel") && !e.button)
       .on("start", (e) => { if (e.sourceEvent) interacting = true; })
       .on("zoom", (e) => { T = e.transform; lastZoomEvt = performance.now(); M.render(); })
       .on("end", () => { interacting = false; clearTimeout(idleTimer); idleTimer = setTimeout(processLods, 120); setTimeout(M.render, 130); });

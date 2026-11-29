@@ -76,17 +76,18 @@ async function verificaViste(pagina, casa, larghezza) {
   else await pagina.mouse.click(...p);
   const rinforzo = await pagina.evaluate((id) => GD_POTUI.piano().metti[id], casa);
   assert.equal(rinforzo, (prima.metti[casa] || 0) + 1);
-  const zoom = await pagina.evaluate(() => GD_POTUI.vista().cameraPiatta.k);
-  await pagina.click(".zoomb button:first-child");
-  await pagina.waitForFunction((k) => GD_POTUI.vista().cameraPiatta.k > k * 1.2, {}, zoom);
+  // vista piatta fissa: niente +/−, rotellina e trascinamento non la spostano (Andrea 29/11)
+  const camera = await pagina.evaluate(() => { const { x, y, k } = GD_POTUI.vista().cameraPiatta; return { x, y, k }; });
+  assert.equal(await pagina.evaluate(() => [...document.querySelectorAll(".zoomb button")].filter((b) => b.offsetParent).length), 2);
   if (larghezza === 1280) {
-    const x = await pagina.evaluate(() => GD_POTUI.vista().cameraPiatta.x);
     await pagina.mouse.move(640, 430);
+    await pagina.mouse.wheel({ deltaY: -400 });
     await pagina.mouse.down();
     await pagina.mouse.move(707, 441, { steps: 6 });
     await pagina.mouse.up();
-    await pagina.waitForFunction((prima) => Math.abs(GD_POTUI.vista().cameraPiatta.x - prima) > 5, {}, x);
+    await new Promise((r) => setTimeout(r, 400));
   }
+  assert.deepEqual(await pagina.evaluate(() => { const { x, y, k } = GD_POTUI.vista().cameraPiatta; return { x, y, k }; }), camera);
   await pagina.click("#bVista");
   await pagina.waitForFunction(() => GD_POTUI.vista().globo);
   assert.equal(await pagina.evaluate((id) => GD_POTUI.piano().metti[id], casa), rinforzo);

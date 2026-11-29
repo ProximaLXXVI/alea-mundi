@@ -268,3 +268,6 @@
   .pot .carte { max-height: calc(100dvh - var(--pot-top) - 8px); }
   .pot .selbox { right: auto; width: 230px; }
 }
+
+/* zoom solo sul globo: nella vista piatta restano vista e schermo intero (Andrea 29/11) */
+.pot.vista-piatta .zoomb button:not(#bVista):not(#bSchermo) { display: none; }
