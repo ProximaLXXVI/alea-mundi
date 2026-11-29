@@ -561,6 +561,9 @@
       orientamento(globo);
     },
   };
+  // la vista piatta si inquadra sotto la barra in alto, così non copre la Russia (Andrea 29/11)
+  M.spazioAlto = () => { const t = $(".top"); return t ? Math.ceil(t.getBoundingClientRect().bottom) : 0; };
+
   // ---------- schermo intero (Andrea 29/11) ----------
   // Android e PC: Fullscreen API, e sul telefono orizzontale bloccato con la vista piatta.
   // iPhone: le pagine non vanno a schermo intero, quindi una breve guida per aprire il gioco dalla schermata Home.

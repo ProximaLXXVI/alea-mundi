@@ -708,15 +708,16 @@
 
   // ---------------- camera ----------------
   function setExtents() {
-    baseK = Math.min(sw / W0, sh / H0) * 0.96;
+    const alto = M.spazioAlto?.() || 0; // spazio occupato in alto da barre fisse (Risiko, Andrea 29/11)
+    baseK = Math.min(sw / W0, (sh - alto) / H0) * 0.96;
     zoom.scaleExtent([baseK * 0.8, baseK * 90]).translateExtent([[-W0 * 0.15, -H0 * 0.2], [W0 * 1.15, H0 * 1.2]]);
   }
-  const homeT = () => d3.zoomIdentity.translate((sw - W0 * baseK) / 2, (sh - H0 * baseK) / 2 + 10).scale(baseK);
+  const homeT = () => { const alto = M.spazioAlto?.() || 0; return d3.zoomIdentity.translate((sw - W0 * baseK) / 2, alto + (sh - alto - H0 * baseK) / 2 + (alto ? 0 : 10)).scale(baseK); };
   function go(t, dur) {
     if (!dur) { sel.interrupt(); sel.call(zoom.transform, t); return Promise.resolve(); }
     return sel.transition().duration(dur).ease(d3.easeCubicInOut).call(zoom.transform, t).end().catch(() => {});
   }
-  M.home = (dur = 900) => go(homeT(), dur);
+  M.home = (dur = 900) => { if (M.spazioAlto) setExtents(); return go(homeT(), dur); };
   M.zoomBy = (fattore) => sel.transition().duration(180).call(zoom.scaleBy, fattore);
   M.focus = function (ids, dur = 900, opts = {}) {
     let b = null;
