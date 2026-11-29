@@ -819,7 +819,7 @@ void main(){
     }
     if (M.overlayGlobo) {
       geo();
-      M.overlayGlobo(X, (id) => punto(proj, CEN[id]), (id) => { if (feats[id]) path(feats[id]); });
+      M.overlayGlobo(X, (id) => punto(proj, CEN[id]), (id) => { if (feats[id]) path(feats[id]); }, (ll) => punto(proj, ll));
     }
     // tratte commerciali sul globo (web/js/rotte.js): navi, aerei, convogli; quelli dietro la Terra non si vedono
     if (window.GD_ROTTE && window.GD_ROTTE.drawGlobe) { const c = proj.invert([CX, CY]); if (c) window.GD_ROTTE.drawGlobe(X, { proj, c, R, now, fight: !!fw, livelli, selezionato: spot }); }

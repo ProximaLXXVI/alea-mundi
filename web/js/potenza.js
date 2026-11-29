@@ -141,7 +141,7 @@
     render();
   }
   const primoAiuto = () => {
-    if (s.turno === 1) return L("Tocca un tuo territorio per piazzare i rinforzi, poi un territorio confinante per attaccarlo. Quando hai finito: Pronto.", "Tap one of your territories to place reinforcements, then a bordering territory to attack it. When done: Ready.");
+    if (s.turno === 1) return L("Ogni tocco su un tuo territorio aggiunge 1 truppa. Finiti i rinforzi, tocca un territorio confinante per attaccarlo. Poi Pronto.", "Each tap on one of your territories adds 1 troop. Once reinforcements are placed, tap a bordering territory to attack it. Then Ready.");
     if (s.modo !== "capitali" && haLimite() && s.turno > s.turni) return L("Parità al primo posto. Vince chi chiude il turno con più territori di tutti.", "Tied for first. The player with the most territories at the end of the turn wins.");
     return L("Piazza i rinforzi, dai gli ordini, gioca le carte. Poi Pronto.", "Place reinforcements, give orders, play cards. Then Ready.");
   };
@@ -236,6 +236,13 @@
       listaCapitali.append(b);
     }
   }
+  // illustrazione della carta (web/img/carte, Andrea 29/11); senza immagine la carta resta solo testo
+  function cartaImg(k) {
+    const im = el("img", "carta-img");
+    im.src = `img/carte/${k}.webp`; im.alt = ""; im.loading = "lazy"; im.decoding = "async";
+    im.onerror = () => im.remove();
+    return im;
+  }
   function renderCarte() {
     const box = $("#carte"), scroll = box.scrollLeft;
     const attiva = box.contains(document.activeElement) ? document.activeElement.dataset.carta : null;
@@ -258,10 +265,11 @@
         prezzo.append(ICO("lucchetto"));
       } else if (sala && s.v < 2) prezzo.textContent = L(`${C.costo} monete`, `${C.costo} coins`);
       else prezzo.append(ICO("fulmine"), String(C.costo));
+      prezzo.classList.add("costo");
       const descrizione = el("span", "carta-dati");
-      descrizione.append(el("span", "carta-nome", cartaNome(C)), prezzo);
+      descrizione.append(el("span", "carta-nome", cartaNome(C)));
       if (ricarica) descrizione.append(el("small", "ricarica", L(`Ricarica ${ricarica}`, `Cooldown ${ricarica}`)));
-      b.append(descrizione);
+      b.append(cartaImg(k), prezzo, descrizione);
       b.onclick = () => {
         if (usata) { // annulla la carta già giocata
           piano.carte = piano.carte.filter((c) => c.c !== k);
@@ -356,6 +364,16 @@
       const t = B === "potenza" ? s.own[id] : id;
       if (!POT.bersaglioValido(s, mondo, ME, B, t)) { hint(cartaAiuto(carta)); return; }
       piano.carte.push({ c: carta, t }); carta = null; hint(primoAiuto()); render(); return;
+    }
+    // finché restano rinforzi, ogni tocco su un tuo territorio aggiunge 1 truppa (Andrea 29/11, come Wartime Glory);
+    // finiti i rinforzi i tocchi tornano a selezionare e spostare. Il pannello resta per togliere o metterne di più.
+    const libere = rinfTot() - rinfUsati();
+    if (mio && libere > 0) {
+      piano.metti[id] = (piano.metti[id] || 0) + 1;
+      sel = id;
+      hint(libere > 1 ? L(`+1 truppa su ${NT(id)}. Restano ${libere - 1} rinforzi.`, `+1 troop on ${NT(id)}. ${libere - 1} reinforcements left.`)
+        : L("Rinforzi piazzati. Ora tocca un territorio confinante per attaccarlo.", "Reinforcements placed. Now tap a bordering territory to attack it."));
+      render(); return;
     }
     if (mio && sel !== id) {
       // territorio mio: se confina con quello selezionato e ho truppe, sposto; altrimenti lo seleziono
@@ -491,23 +509,53 @@
   // ---------- disegno sopra la mappa: truppe e frecce ----------
   let bersagliTruppe = [];
   M.bersaglioGlobo = (x, y) => bersagliTruppe.find((b) => Math.abs(b.x - x) <= b.w / 2 && Math.abs(b.y - y) <= 9)?.id;
-  M.bandieraGlobo = (id) => !mostra || (s.v < 2 && mostra.own[id] != null);
+  // mappa a 42 macroregioni: le bandierine le disegna disegnaMappa, una per ogni paese della regione (Andrea 29/11)
+  M.bandieraGlobo = (id) => !mostra || (mondo !== mappa.mondo && mostra.own[id] != null);
   M.overlay = (X, k) => disegnaMappa(X, k, (id) => M.labelOf(id), (ids, contorno) => {
     for (const id of ids) {
       const p = M.pathOf(id);
       if (p) { if (contorno) X.stroke(p); else X.fill(p); }
     }
   });
-  M.overlayGlobo = (X, punto, traccia) => {
+  M.overlayGlobo = (X, punto, traccia, puntoLL) => {
     bersagliTruppe = [];
     disegnaMappa(X, 1, punto, (ids, contorno) => {
       X.beginPath();
       for (const id of ids) traccia(id);
       if (contorno) X.stroke(); else X.fill();
-    }, bersagliTruppe);
+    }, bersagliTruppe, puntoLL);
   };
 
-  function disegnaMappa(X, k, punto, disegna, bersagli) {
+  // bandierina con asta sul centro di ogni paese della macroregione, con la bandiera di chi la possiede (Andrea 29/11).
+  // Si salta quella che si sovrappone a un'altra o al numero delle truppe: avvicinando il globo compaiono tutte.
+  function bandierinePaesi(X, punto, puntoLL) {
+    const occupati = [];
+    for (const id in mostra.own) { const p = punto(id); if (p) occupati.push([p[0] - 16, p[1] - 10, p[0] + 16, p[1] + 10]); }
+    const fh = 10;
+    for (const id in mostra.own) {
+      const o = mostra.own[id];
+      if (o == null || !s.pl[o]) continue;
+      const e = M.flagEntry(s.pl[o].bandiera);
+      if (!e?.ready || !e.img.width) continue;
+      const fw = Math.min(fh * 2, fh * (e.img.width / e.img.height)), asta = fh * 1.9;
+      for (const paese of mappa.membri?.[id] || []) {
+        const ll = window.GD_CENTRI[paese]; if (!ll) continue;
+        const p = puntoLL(ll);
+        if (!p || p[0] < 0 || p[0] > innerWidth || p[1] < 0 || p[1] > innerHeight) continue;
+        const box = [p[0] - 2, p[1] - asta - 2, p[0] + fw + 3, p[1] + 2];
+        if (occupati.some((r) => box[0] < r[2] && box[2] > r[0] && box[1] < r[3] && box[3] > r[1])) continue;
+        occupati.push(box);
+        const top = p[1] - asta;
+        X.fillStyle = "rgba(0,0,0,0.4)"; X.beginPath(); X.ellipse(p[0] + 1.5, p[1], 2.6, 0.9, 0, 0, Math.PI * 2); X.fill();
+        X.fillStyle = "#e9edf2"; X.fillRect(p[0] - 0.7, top, 1.4, asta);
+        X.fillStyle = "#e8c45a"; X.beginPath(); X.arc(p[0], top - 0.5, 1.3, 0, Math.PI * 2); X.fill();
+        X.drawImage(e.img, p[0] + 0.7, top + 0.5, fw, fh);
+        X.strokeStyle = COL[o]; X.lineWidth = 1.2; X.strokeRect(p[0] + 0.7, top + 0.5, fw, fh);
+      }
+    }
+  }
+
+  function disegnaMappa(X, k, punto, disegna, bersagli, puntoLL) {
     if (!mostra) return;
     const items = [], territori = Array.from({ length: COL.length }, () => []), neutrali = [];
     for (const id in mostra.own) {
@@ -524,10 +572,15 @@
     X.fillStyle = "rgba(4, 8, 14, 0.58)";
     disegna(neutrali, false);
     X.lineWidth = 1.5 / k; X.lineJoin = "round";
+    // niente tinta piena: resta la cartina fisica. Confine doppio, scuro sotto e colore della potenza sopra, ben leggibile (Andrea 29/11)
     territori.forEach((ids, o) => {
-      if (s.v >= 2) { X.fillStyle = COL[o]; disegna(ids, false); }
-      X.strokeStyle = s.v >= 2 ? "#282031" : COL[o]; disegna(ids, true);
+      if (!ids.length) return;
+      if (s.v >= 2) {
+        X.lineWidth = 4.5 / k; X.strokeStyle = "rgba(8, 5, 16, 0.8)"; disegna(ids, true);
+        X.lineWidth = 2.2 / k; X.strokeStyle = COL[o]; disegna(ids, true);
+      } else { X.lineWidth = 1.5 / k; X.strokeStyle = COL[o]; disegna(ids, true); }
     });
+    if (s.v >= 2 && puntoLL) bandierinePaesi(X, punto, puntoLL);
     if (!anim && mondo === mappa.mondo) {
       X.lineWidth = 1.5 / k;
       X.setLineDash([4 / k, 5 / k]);
@@ -656,7 +709,10 @@
       b.disabled = blocco;
       b.classList.toggle("bloccata", blocco);
       b.title = cartaTesto(C);
-      b.append(el("span", "carta-nome", cartaNome(C)), el("small", "cc", blocco ? L(`Livello ${livello}`, `Level ${livello}`) : String(C.costo)));
+      const prezzo = el("b", "cc mono costo");
+      if (blocco) prezzo.append(ICO("lucchetto"), L(`Liv. ${livello}`, `Lv. ${livello}`));
+      else prezzo.append(ICO("fulmine"), String(C.costo));
+      b.append(cartaImg(k), prezzo, el("span", "carta-nome", cartaNome(C)));
       b.onclick = () => {
         if (!scelta && carte.length >= LV.POSTI_MAZZO) { $("#mazzoErrore").textContent = L("Togli una carta prima di aggiungerne un’altra.", "Remove a card before adding another."); return; }
         modificaMazzo.carte = scelta ? carte.filter((c) => c !== k) : [...carte, k];
