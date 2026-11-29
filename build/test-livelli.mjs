@@ -12,12 +12,10 @@ let errori = 0;
 const ok = (c, m) => { console.log((c ? "ok   " : "NO   ") + m); if (!c) errori++; };
 
 // ---------- regole ----------
-ok(LIV.livello(0) === 1 && LIV.livello(99) === 1 && LIV.livello(100) === 2 && LIV.livello(899) === 4 && LIV.livello(900) === 5 &&
-  LIV.livello(6199) === 9 && LIV.livello(6200) === 10 && LIV.livello(1e9) === 10, "soglie dei 10 livelli");
-ok(JSON.stringify(LIV.carte(1)) === '["rinforzi","scudo"]' && LIV.carte(5).length === 6 && LIV.carte(6).includes("ponte") &&
-  !LIV.carte(7).includes("blocco") && LIV.carte(8).includes("blocco") && !LIV.carte(9).includes("insurrezione") && LIV.carte(10).length === 9,
-  "carte sbloccate livello per livello");
-ok(LIV.carte(10).every((c) => POT.CARTE[c]) && Object.keys(POT.CARTE).every((c) => LIV.carte(10).includes(c)), "ogni carta del motore ha il suo livello");
+ok(LIV.livello(0) === 0 && LIV.livello(49) === 0 && LIV.livello(50) === 1 && LIV.livello(100) === 2 && LIV.livello(900) === 5 &&
+  LIV.livello(6199) === 9 && LIV.livello(6200) === 10 && LIV.livello(8000) === 11 && LIV.livello(10000) === 12, "soglie dei livelli 0–12");
+ok(Array.from({ length: 13 }, (_, l) => LIV.carte(l).length === 8 + 2 * l).every(Boolean) && !LIV.carte(12).includes("insurrezione"), "otto carte base e due carte per livello");
+ok(LIV.carte(12).every((c) => POT.CARTE[c]) && Object.keys(POT.CARTE).every((c) => LIV.carte(12).includes(c)), "ogni carta del motore ha il suo livello");
 const st = LIV.stato(1000);
 ok(st.livello === 5 && st.da === 900 && st.a === 1500 && st.manca === 500 && !st.cornice && LIV.stato(4600).cornice && LIV.stato(3300).bandiere[0] === 5,
   "stato del profilo: livello, soglie, cornice e bandiera");
@@ -30,14 +28,17 @@ const terra = Object.fromEntries(ids.map((id) => [id, adj[id].filter((x) => !((i
 const mondo = { ids, adj, terra, meta: Object.fromEntries(ids.map((id) => [id, { pop: 1e6, sub: "Z" }])) };
 function partita(carte) {
   const s = POT.nuova(mondo, [{ nome: "Io", casa: "A0" }, { nome: "Lei", casa: "A7" }], { seed: 7 });
+  s.v = 1;
+  Object.assign(s.opz, { energiaIniz: 2, energiaTurno: 2, energiaMax: 12 });
   Object.assign(s.own, { A0: 0, A1: 0, A2: 0, A3: 0, A4: 1, A5: 1, A6: 1, A7: 1 });
   Object.assign(s.tr, { A0: 12, A1: 1, A2: 1, A3: 10, A4: 2, A5: 1, A6: 5, A7: 6 });
   s.pl[0].energia = 12; s.pl[1].energia = 0;
+  for (const p of s.pl) { delete p.carte; delete p.ricariche; }
   if (carte) s.pl[0].carte = carte;
   return s;
 }
 const nulla = { metti: {}, ordini: [], carte: [] };
-let s = partita(LIV.carte(1));
+let s = partita(["rinforzi", "scudo"]);
 let v = POT.valida(s, mondo, 0, { ...nulla, carte: [{ c: "kamikaze", t: "A4" }, { c: "rinforzi", t: "A0" }] });
 ok(v.carte.length === 1 && v.carte[0].c === "rinforzi", "livello 1: il kamikaze è bloccato, i rinforzi passano");
 v = POT.valida(s, mondo, 0, { ...nulla, ordini: [{ da: "A0", a: "A2", n: 4, para: true }] });
@@ -47,10 +48,10 @@ v = POT.valida(s, mondo, 0, { ...nulla, carte: [{ c: "kamikaze", t: "A4" }] });
 ok(v.carte.length === 1, "senza elenco di carte tutto è permesso");
 
 // ponte aereo: da A0 ad A3 (non confinanti), massimo 10 truppe, prima degli attacchi
-s = partita(LIV.carte(6));
+s = partita(["ponte"]);
 v = POT.valida(s, mondo, 0, { ...nulla, ordini: [{ da: "A0", a: "A3", n: 15, ponte: true }] });
 ok(v.ordini.length === 1 && v.ordini[0].n === 10 && v.carte[0].c === "ponte" && v.energia === 9, "ponte aereo: 10 truppe al massimo, 3 di energia");
-ok(!POT.valida(partita(LIV.carte(5)), mondo, 0, { ...nulla, ordini: [{ da: "A0", a: "A3", n: 5, ponte: true }] }).ordini.length, "ponte aereo bloccato sotto il livello 6");
+ok(!POT.valida(partita(["rinforzi"]), mondo, 0, { ...nulla, ordini: [{ da: "A0", a: "A3", n: 5, ponte: true }] }).ordini.length, "vecchio salvataggio: ponte aereo bloccato se assente dall’elenco salvato");
 ok(!POT.valida(s, mondo, 0, { ...nulla, ordini: [{ da: "A0", a: "A5", n: 5, ponte: true }] }).ordini.length, "ponte aereo solo verso un proprio territorio");
 let ev = POT.turno(s, mondo, [{ ...nulla, ordini: [{ da: "A0", a: "A3", n: 8, ponte: true }] }, nulla]);
 ok(s.tr.A0 === 4 && ev.some((e) => e.k === "sposta" && e.ponte && e.n === 8), "ponte aereo eseguito: A0 12 → 4, truppe arrivate ad A3");
@@ -130,7 +131,7 @@ const xp = (id) => sql.prepare("SELECT xp FROM giocatori WHERE id = ?").get(id).
 let [st0, io] = await api("io?id=" + VECCHIO);
 const attesoVecchio = 3 * 30 + 10 + 5 + 5 + 15 + 20; // 3 giusti, 1 cresciuto, 2 puntate, 1 vinta, ritorno di oggi
 ok(st0 === 200 && io.esperienza && xp(VECCHIO) === attesoVecchio && io.esperienza.livello === 2, `storico recuperato: ${xp(VECCHIO)} XP, livello ${io.esperienza.livello}`);
-ok(xp(RISIKO) === LIV.SOGLIE[4], `chi ha già giocato al Risiko parte almeno dal livello 5 (${xp(RISIKO)} XP)`);
+ok(xp(RISIKO) === LIV.SOGLIE[5], `chi ha già giocato al Risiko parte almeno dal livello 5 (${xp(RISIKO)} XP)`);
 ok(xp(NIENTE) === 0, "chi non ha storico parte da zero");
 await api("io?id=" + VECCHIO);
 ok(xp(VECCHIO) === attesoVecchio, "il ritorno giornaliero conta una volta al giorno");
@@ -163,8 +164,8 @@ await api("io?id=" + NUOVO);
 sql.prepare("UPDATE giocatori SET punti = 100 WHERE id = ?").run(NUOVO);
 const vuoto = { metti: {}, ordini: [], carte: [] };
 let [cs, solo] = await api("potenza/crea", { id: NUOVO, tipo: "solo", modo: "rapida", posti: 2, secondi: 0, nome: "Novizio", casa: "A0", preset: 5 });
-ok(cs === 200 && JSON.stringify(solo.partita.pl[0].carte) === '["rinforzi","scudo"]' && !solo.partita.pl[1].carte, "Singleplayer: carte del livello 1, il bot le ha tutte");
-ok(solo.partita.pl[0].preset == null, "bandiera del livello 7 rifiutata a un livello 1");
+ok(cs === 200 && LIV.mazzoValido(solo.partita.pl[0].carte, LIV.carte(0)) && !solo.partita.pl[1].carte, "Singleplayer: mazzo iniziale da otto carte e mazzo del bot privato");
+ok(solo.partita.pl[0].preset == null, "bandiera del livello 7 rifiutata al livello 0");
 const vicinoBot = Object.keys(solo.partita.own).find((t) => solo.partita.own[t] === 1 && adj[t].some((x) => solo.partita.own[x] === 0));
 let [so, risp] = await api("potenza/ordini", { id: NUOVO, codice: solo.codice, turno: 1, piano: { ...vuoto, carte: [{ c: "kamikaze", t: vicinoBot }] } });
 ok(so === 409 && risp.errore === "carte", "il server rifiuta una carta non ancora sbloccata");
@@ -180,15 +181,32 @@ ok(xp(NUOVO) === prima + 3 + 20 + 60, "partita finita +20 e vittoria in Singlepl
 // Multiplayer con "tutte le carte"
 const OSPITE = rid();
 await api("io?id=" + OSPITE);
-let [, stanza] = await api("potenza/crea", { id: NUOVO, tipo: "multi", modo: "rapida", posti: 2, secondi: 60, nome: "Capo", casa: "A0", tutte: true });
+let [, stanza] = await api("potenza/crea", { id: NUOVO, tipo: "multi", modo: "classica", posti: 2, secondi: 60, nome: "Capo", casa: "A0", tutte: true });
 await api("potenza/entra", { id: OSPITE, codice: stanza.codice, nome: "Ospite", casa: "A7" });
+const scelto = LIV.carte(12).slice(-8);
+const [rifiutoMazzo] = await api("potenza/mazzo", { id: NUOVO, carte: scelto });
+const [salvatoMazzo] = await api("potenza/mazzo", { id: NUOVO, codice: stanza.codice, carte: scelto });
+ok(rifiutoMazzo === 400 && salvatoMazzo === 200, "l’API rifiuta carte bloccate al profilo e le accetta nella stanza libera");
 let [, mp] = await api("potenza/avvia", { id: NUOVO, codice: stanza.codice });
-ok(mp.tutte && mp.partita.pl.every((p) => !p.carte), "Multiplayer con tutte le carte per tutti");
+const [, ospiteVista] = await api(`potenza/${stanza.codice}?id=${OSPITE}`);
+ok(mp.tutte && mp.partita.pl[0].carte.join() === scelto.join() && mp.partita.pl[0].obiettivo && !mp.partita.pl[1].carte && !mp.partita.pl[1].obiettivo &&
+  ospiteVista.partita.pl[1].obiettivo && !ospiteVista.partita.pl[0].obiettivo, "stanza libera: otto carte scelte, obiettivi e mazzi privati");
+const partitaFinita = JSON.parse(sql.prepare("SELECT partita FROM pot_stanze WHERE codice = ?").get(stanza.codice).partita);
+partitaFinita.fine = { p: 0, perche: "obiettivo" };
+sql.prepare("UPDATE pot_stanze SET fase = 'fine', partita = ? WHERE codice = ?").run(JSON.stringify(partitaFinita), stanza.codice);
+const [, finita] = await api(`potenza/${stanza.codice}?id=${OSPITE}`);
+ok(finita.partita.pl.every((p) => p.obiettivo) && !finita.partita.pl[0].carte, "a fine partita si vedono tutti gli obiettivi e il proprio mazzo");
 [, stanza] = await api("potenza/crea", { id: NUOVO, tipo: "multi", modo: "rapida", posti: 2, secondi: 60, nome: "Capo", casa: "A0" });
+const mazzoVeterano = LIV.carte(5).slice(-8);
+const [salvatoProfilo] = await api("potenza/mazzo", { id: RISIKO, carte: mazzoVeterano });
+const [, mazzoRiletto] = await api(`potenza/mazzo?id=${RISIKO}`);
+ok(salvatoProfilo === 200 && mazzoRiletto.carte.join() === mazzoVeterano.join(), "il profilo conserva il mazzo scelto");
 await api("potenza/entra", { id: RISIKO, codice: stanza.codice, nome: "Veterano", casa: "A7" });
 [, mp] = await api("potenza/avvia", { id: NUOVO, codice: stanza.codice });
-ok(!mp.tutte && mp.partita.pl[0].carte.length === LIV.carte(LIV.livello(xp(NUOVO))).length && LIV.livello(xp(NUOVO)) === 2 && mp.partita.pl[1].carte.length === 6,
-  "Multiplayer: ognuno con le carte del suo livello (2 dopo la prima vittoria, 5 il veterano)");
+const [, matchVeterano] = await api(`potenza/${stanza.codice}?id=${RISIKO}`);
+ok(!mp.tutte && LIV.mazzoValido(mp.partita.pl[0].carte, LIV.carte(LIV.livello(xp(NUOVO)))) && !mp.partita.pl[1].carte,
+  "stanza per livello: il mazzo libero non aggira gli sblocchi del profilo");
+ok(matchVeterano.partita.pl[1].carte.join() === mazzoVeterano.join(), "la partita successiva recupera il mazzo del profilo");
 
 // Live: puntate e sostegni (trigger sulle tabelle di server/mercato-live.js e della diretta)
 const MERC = require("../server/mercato-live.js");

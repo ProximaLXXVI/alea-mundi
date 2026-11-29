@@ -408,9 +408,9 @@
       : L(`${x.xp} XP · ne mancano ${x.manca} per il livello ${x.livello + 1}: ${LV.testo(x.livello + 1, false)}`, `${x.xp} XP · ${x.manca} to level ${x.livello + 1}: ${LV.testo(x.livello + 1, true)}`)));
     out.push(el("p", "memuted", L(`Oggi ${x.oggi}/${x.tetto} XP. L'esperienza non si spende e non si compra.`, `Today ${x.oggi}/${x.tetto} XP. Experience can't be spent or bought.`)));
     const ul = el("ul", "melivelli");
-    for (let l = 1; l <= x.max; l++) {
+    for (let l = 0; l <= x.max; l++) {
       const li = el("li", l <= x.livello ? "ok" : "");
-      li.append(el("b", "mono", String(l)), el("span", null, LV.testo(l, EN)), el("small", "mono", l <= x.livello ? "✓" : `${LV.SOGLIE[l - 1]} XP`));
+      li.append(el("b", "mono", String(l)), el("span", null, LV.testo(l, EN)), el("small", "mono", l <= x.livello ? "✓" : `${LV.SOGLIE[l]} XP`));
       ul.append(li);
     }
     const det = el("details", "mealtro"), sm = el("summary", null, L("Cosa sblocca ogni livello e come si guadagna XP", "What each level unlocks and how to earn XP"));

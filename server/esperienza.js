@@ -93,7 +93,7 @@ async function storico(DB) {
       FROM pot_stanze s JOIN pot_membri m ON m.codice = s.codice WHERE s.fase = 'fine' AND m.posto = json_extract(s.partita, '$.fine.p')`);
   }
   if (c.has("pot_ordini")) {
-    const l5 = LIV.SOGLIE[4];
+    const l5 = LIV.SOGLIE[5];
     da(`SELECT 'min5:' || id, id, 'storico', ${l5} - xp FROM giocatori WHERE xp < ${l5} AND id IN (SELECT id FROM pot_ordini)`);
   }
   q.push(`INSERT OR IGNORE INTO regali (k, creato) VALUES ('${K}', '${new Date().toISOString()}')`);

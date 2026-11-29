@@ -349,20 +349,20 @@ ok(accesso === 200 && invitato.posto === 1 && !invitato.capo, "secondo profilo n
 ok((await api("potenza/avvia", { id: Bb, codice: lobby.codice }))[0] === 403, "avvio riservato all’ospitante");
 const [avvio, match] = await api("potenza/avvia", { id: A, codice: lobby.codice });
 ok(avvio === 200 && match.turno === 1 && match.partita.pl[2].bot &&
-  !Object.values(match.partita.own).includes(null) && !Object.hasOwn(match.partita, "seed"),
+  !Object.values(match.partita.own).includes(null) && !Object.hasOwn(match.partita, "seed") && !Object.hasOwn(match.partita.opz, "seed"),
   "stessa partita per tutti, territori assegnati, bot ai posti liberi e seme privato");
-const primoOrdine = { id: A, codice: lobby.codice, turno: 1, piano: { ...vuoto, carte: [{ c: "rinforzi", t: match.partita.pl[0].casa }] } };
+const primoOrdine = { id: A, codice: lobby.codice, turno: 1, piano: { ...vuoto, carte: [{ c: "blocco", t: match.partita.pl[0].casa }] } };
 const ricevute = await Promise.all([api("potenza/ordini", primoOrdine), api("potenza/ordini", primoOrdine)]);
-ok(ricevute.every(([st]) => st === 200) && saldoStanze(A) === 98 &&
-  ricevute[0][1].membri[0].pronto && ricevute[0][1].turno === 1, "un solo addebito per la carta, turno in attesa dell’altro umano");
+ok(ricevute.every(([st]) => st === 200) && saldoStanze(A) === 100 &&
+  ricevute[0][1].membri[0].pronto && ricevute[0][1].turno === 1, "l’invio ripetuto usa solo l’energia della partita, turno in attesa dell’altro umano");
 const [, attesaStanza] = await api("potenza/" + lobby.codice + "?id=" + Bb);
 ok(attesaStanza.membri[0].pronto && !Object.hasOwn(attesaStanza.membri[0], "piano"), "l’avversario vede solo lo stato pronto");
 const [, risolto] = await api("potenza/ordini", { id: Bb, codice: lobby.codice, turno: 1, piano: vuoto });
 const [, aDopo] = await api("potenza/" + lobby.codice + "?da=1&id=" + A);
 const saldoDopo = saldoStanze(A);
 ok(risolto.turno === 2 && aDopo.turno === 2 && JSON.stringify(risolto.partita.own) === JSON.stringify(aDopo.partita.own) &&
-  aDopo.ultimo.eventi.some((e) => e.k === "carta" && e.c === "rinforzi") && saldoDopo === 98 + aDopo.ultimo.premio,
-  "verdetto condiviso, effetti della carta e premio accreditato sul saldo");
+  aDopo.ultimo.eventi.some((e) => e.k === "carta" && e.c === "blocco") && saldoDopo === 100 && aDopo.partita.pl[0].ricariche.blocco === 4,
+  "verdetto condiviso, carta svelata dopo la risoluzione e ricarica salvata");
 await api("potenza/ordini", primoOrdine);
 ok(saldoStanze(A) === saldoDopo, "riprova del turno concluso senza nuovo addebito o premio");
 
@@ -377,7 +377,23 @@ ok(ripresaSolo.partita.pl[0].bandiera === bandieraRisiko, "la bandiera caricata 
 ok(ripresaSolo.mondo.ids.join() === tavola.ids.join() && !Object.hasOwn(aDopo, "mondo"),
   "la mappa precedente viene restituita alla ripresa, senza inviarla a ogni turno");
 ok(soloStatus === 200 && solo.chiude === null && solo.partita.pl[1].bot && solista.turno === 2 &&
-  ripresaSolo.turno === 2 && saldoStanze(C) === 100 + solista.ultimo.premio, "Singleplayer contro bot, turno immediato e ripresa con saldo condiviso");
+  ripresaSolo.turno === 2 && saldoStanze(C) === 100 && ripresaSolo.partita.pl[0].energia >= 20, "Singleplayer contro bot, turno immediato e ripresa con energia salvata");
+const vecchia = JSON.parse(sql.prepare("SELECT partita FROM pot_stanze WHERE codice = ?").get(solo.codice).partita);
+Object.assign(vecchia, { v: 1, modo: "classica", turno: 10, fine: null });
+Object.assign(vecchia.opz, { energiaIniz: 2, energiaTurno: 2, energiaMax: 12 });
+vecchia.pl[0].carte = ["rinforzi", "scudo"];
+delete vecchia.pl[1].carte;
+delete vecchia.postazioni;
+delete vecchia.condottieri;
+for (const p of vecchia.pl) { delete p.obiettivo; delete p.ricariche; }
+sql.prepare("UPDATE pot_stanze SET fase = 'partita', turno = 10, partita = ? WHERE codice = ?").run(JSON.stringify(vecchia), solo.codice);
+const [, ripresaVecchia] = await api(`potenza/${solo.codice}?id=${C}`);
+const [esitoVecchio, turnoVecchio] = await api("potenza/ordini", { id: C, codice: solo.codice, turno: 10, piano: {
+  ...vuoto, carte: [{ c: "rinforzi", t: ripresaVecchia.partita.pl[0].casa }],
+} });
+ok(ripresaVecchia.partita.v === 1 && esitoVecchio === 200 && turnoVecchio.turno === 11 && turnoVecchio.partita.v === 1 &&
+  turnoVecchio.ultimo.eventi.some((e) => e.c === "rinforzi") && saldoStanze(C) === 98 + turnoVecchio.ultimo.premio,
+  "vecchio salvataggio: regole e costo originari riprendono oltre il turno 10");
 
 const slotMercato = (Math.floor(DIR.slotDi(oraReale()) / DIR.PASSO_LIVE) + 2) * DIR.PASSO_LIVE;
 let oraMercato = DIR.inizio(slotMercato - DIR.PASSO_LIVE + 1) + 500;
