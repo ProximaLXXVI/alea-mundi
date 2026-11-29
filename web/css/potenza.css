@@ -271,3 +271,30 @@
 
 /* zoom solo sul globo: nella vista piatta restano vista e schermo intero (Andrea 29/11) */
 .pot.vista-piatta .zoomb button:not(#bVista):not(#bSchermo) { display: none; }
+
+/* telefono in verticale: mappa libera (Andrea 29/11). Barra su una riga, carte nel cassetto, suggerimento che sparisce */
+.pot #bCarte { display: none; }
+.pot #hint { transition: opacity 0.4s; }
+.pot #hint.sparito { opacity: 0; }
+@media (max-width: 760px) and (orientation: portrait) {
+  .pot.in-partita .brand { display: none; }
+  .pot.in-partita .top { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+  .pot.in-partita .hud { grid-area: 1 / 1; justify-self: start; min-height: 0; }
+  .pot.in-partita .hud .seg { padding: 3px 6px; }
+  .pot.in-partita .hud .seg small { font-size: 8px; letter-spacing: 0.06em; }
+  .pot.in-partita .hud .seg b { font-size: 15px; }
+  .pot.in-partita { --pot-top: 62px; }
+  .pot .carte { display: none; }
+  .pot.carte-aperte .carte { display: grid; --cw: clamp(64px, 21vw, 86px); top: auto; left: var(--gut);
+    bottom: calc(var(--gut) + 56px + env(safe-area-inset-bottom)); max-height: calc(100dvh - var(--pot-top) - 70px); z-index: 6; }
+  .pot.carte-aperte .carte .carta .carta-nome { font-size: 10px; }
+  .pot #bCarte:not([hidden]) { display: inline-flex; align-items: center; justify-content: center; gap: 6px; position: fixed; z-index: 5;
+    left: var(--gut); bottom: calc(var(--gut) + env(safe-area-inset-bottom)); min-height: 45px; padding: 9px 14px;
+    border: 1px solid var(--line); border-radius: var(--r); background: var(--glass); box-shadow: var(--glass-shadow);
+    color: var(--brass); font: 700 15px var(--sans); cursor: pointer; }
+  .pot #bCarte[aria-expanded="true"] { border-color: var(--brass); background: rgba(240, 181, 74, 0.16); }
+  .pot #bPronto { left: auto; right: var(--gut); transform: none; }
+  .pot .selbox { left: var(--gut); right: calc(var(--gut) + 48px); }
+  .pot .hint { bottom: calc(var(--gut) + 56px + env(safe-area-inset-bottom)); font-size: 12px; padding: 6px 10px;
+    display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+}
