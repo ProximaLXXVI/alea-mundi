@@ -581,12 +581,27 @@
     const ll = M.labelOf(id), T = cameraPiatta;
     return ll && T ? [(ll[0] - T.x) * T.k, (ll[1] - T.y) * T.k] : null;
   };
-  function inquadraTurno(id) {
-    if (motoRidotto.matches || !window.GD_GLOBO.on || !id) return;
+  // Sul globo l'azione si porta al centro ruotando, senza zoom; la vista piatta resta ferma (Andrea 30/11).
+  // Restituisce true se il globo ha dovuto girare, così la mossa aspetta la fine della rotazione.
+  function inquadraTurno(id, altro) {
+    if (motoRidotto.matches || !window.GD_GLOBO.on || !id) return false;
     const p = puntoTurno(id);
-    if (!p || p[0] < 20 || p[0] > innerWidth - 20 || p[1] < 56 || p[1] > innerHeight - 60) {
-      window.GD_GLOBO.gira([id], 340 / (veloce ? 2 : 1));
-    }
+    const alCentro = p && p[0] > innerWidth * 0.25 && p[0] < innerWidth * 0.75 && p[1] > innerHeight * 0.25 && p[1] < innerHeight * 0.7;
+    if (alCentro) return false;
+    window.GD_GLOBO.gira(altro ? [altro, id] : [id], 800 / (veloce ? 2 : 1));
+    return true;
+  }
+  // anello che pulsa su un territorio: indica dove sta succedendo l'azione, su globo e piatta
+  function anello(id, col, t, forte) {
+    const c = puntoTurno(id);
+    if (!c) return;
+    const r = (forte ? 22 : 17) + 5 * Math.sin(t * Math.PI * 4);
+    penna.save();
+    penna.lineWidth = 5; penna.strokeStyle = "rgba(10,6,20,0.75)";
+    penna.beginPath(); penna.arc(c[0], c[1], r, 0, Math.PI * 2); penna.stroke();
+    penna.lineWidth = 3; penna.strokeStyle = col;
+    penna.beginPath(); penna.arc(c[0], c[1], r, 0, Math.PI * 2); penna.stroke();
+    penna.restore();
   }
 
   function disegnaTurno(progresso, disegna) {
@@ -721,10 +736,10 @@
     figura.hidden = false;
     const dove = bersaglioCarta(e.t);
     mostraBanner([`${nomePotenza(e.p)} · ${cartaNome(C)}`, dove, effettoCarta(e, C, delta)].filter(Boolean).join(" · "), e.p);
-    if (bersaglio) inquadraTurno(bersaglio);
+    if (bersaglio && inquadraTurno(bersaglio)) await attendiTurno(850);
     if (!motoRidotto.matches) {
       const base = figura.getBoundingClientRect();
-      await attendiTurno(economica ? 520 : 780, (t) => {
+      await attendiTurno(economica ? 800 : 1200, (t) => {
         const entrata = Math.max(0, 1 - t * 3);
         const destinazione = !economica && bersaglio && puntoTurno(bersaglio);
         const volo = destinazione ? Math.max(0, (t - 0.35) / 0.65) : 0;
@@ -742,7 +757,7 @@
     if (minaScattata) segnalini.get(e.t)?.delete("mine");
     else if (bersaglio && !e.annullata && postazioniTurno.has(e.c)) aggiungiSegnalino(bersaglio, e.c);
     M.refresh();
-    await attendiTurno(economica ? 980 : 530, (t) => {
+    await attendiTurno(economica ? 1300 : 900, (t) => {
       if (!motoRidotto.matches && !e.annullata && bersaglio) impatto(puntoTurno(bersaglio), impattiCarta[e.c] || (minaScattata ? "scoppio" : null), t);
       cifreTurno(delta, t);
     });
@@ -786,12 +801,20 @@
     };
     const testo = `${nomePotenza(p)} · ${nome} · ${NT(da)} → ${NT(a)}${n ? ` · ${n}${frontale ? ` / ${e.m}` : ""}` : ""}`;
     mostraBanner(testo, p);
-    inquadraTurno(a);
+    if (inquadraTurno(a, da)) await attendiTurno(850);
+    if (scartato) return;
+    // prima di muovere: chi attacca e chi è colpito lampeggiano (Andrea 30/11)
+    await attendiTurno(800, (t) => {
+      anello(da, colore(p), t);
+      anello(a, q != null ? colore(q) : "#fff1ba", t, true);
+    });
+    if (scartato) return;
     const ritirata = ["tregua", "scudo", "blocco"].includes(e.k);
     if (s.v < 2 && !ritirata) mostra.tr[da] -= n || 0;
     M.refresh();
-    await attendiTurno(610, (t) => {
+    await attendiTurno(1200, (t) => {
       if (motoRidotto.matches) return;
+      anello(a, q != null ? colore(q) : "#fff1ba", t, true);
       const A = puntoMossa(0), B = puntoMossa(1);
       if (A && B) freccia(penna, A, B, colore(p), 1, e.para);
       const andata = puntoMossa(t * (frontale ? 0.5 : 1)), ritorno = frontale && puntoMossa(1 - t * 0.5);
@@ -822,10 +845,12 @@
       }
     }
     M.refresh();
-    await attendiTurno(scontro ? 560 : 380, (t) => {
+    await attendiTurno(scontro ? 1100 : 700, (t) => {
+      if (!motoRidotto.matches) anello(a, colore(e.preso ? p : (q ?? p)), t, true);
       if (!motoRidotto.matches && scontro) impatto(puntoMossa(frontale ? 0.5 : 1) || puntoTurno(a), "fumo", t);
       cifreTurno(delta, t);
     });
+    await attendiTurno(450); // respiro prima della mossa successiva
     evidenza = null;
     M.refresh();
   }
@@ -839,7 +864,7 @@
     const anticipate = new Set(primaDeiRinforzi.filter((e) => e.k === "carta" && carteEconomiche.has(e.c)));
     const attese = ev.reduce((ms, e) => ms + (e.k === "carta" ? 1500 : mosseTurno.has(e.k) ? 1170 :
       ["postazione", "intercetta", "eliminato"].includes(e.k) ? 570 : 0), 7300);
-    scalaTurno = Math.min(1, 39000 / attese);
+    scalaTurno = 1; // Andrea 30/11: niente compressione, i turni lunghi durano di più; Veloce e Salta restano
     segnalini = new Map();
     for (const [id, post] of Object.entries(prima.postazioni)) for (const [c, attiva] of Object.entries(post)) {
       if (attiva && postazioniTurno.has(c)) aggiungiSegnalino(id, c);
@@ -889,7 +914,7 @@
           if (e.n) { mostra.tr[e.t] -= e.n; delta[e.t] = -e.n; }
           if (e.convertita) { mostra.tr[e.da] += e.n; delta[e.da] = e.n; }
           if (e.k === "intercetta") segnalini.get(e.t)?.delete("contraerea");
-          inquadraTurno(e.t);
+          if (inquadraTurno(e.t)) await attendiTurno(850);
           mostraBanner(`${e.c ? cartaNome(catalogo()[e.c]) : L("Intercettazione", "Interception")} · ${NT(e.t)}`, e.p);
           M.refresh();
           await attendiTurno(570, (t) => cifreTurno(delta, t));
