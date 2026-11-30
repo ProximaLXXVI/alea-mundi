@@ -31,7 +31,8 @@ async function azione(pagina, pulsante, operazione) {
 }
 
 async function verificaPartita(pagina, posto, casa, turno = 1) {
-  await pagina.waitForFunction((t) => window.GD_POTUI.stato()?.turno === t && !document.querySelector("#hud").hidden, {}, turno);
+  await pagina.waitForFunction((t) => window.GD_POTUI.stato()?.turno === t && !document.querySelector("#hud").hidden &&
+    document.querySelector("#riproduzioneTurno").hidden, {}, turno);
   const visibile = await pagina.evaluate((p) => ({
     capitale: GD_POTUI.stato().pl[p].casa,
     territori: Object.keys(GD_POTUI.stato().own),
@@ -51,6 +52,77 @@ const aspetto = (pagina) => pagina.evaluate(() => GD_POTUI.stato().pl.map(({ ban
 const foto = process.env.ALEA_RISIKO_TEST_FOTO;
 if (foto) mkdirSync(foto, { recursive: true });
 const fotoVista = (pagina, nome) => foto && pagina.screenshot({ path: path.join(foto, nome + ".png") });
+const tappa = (pagina, nome) => pagina.waitForSelector(`#riproduzioneTurno[data-tappa="${nome}"]`, { timeout: 120_000 });
+
+async function verificaRisoluzione(browser, viewport, globo) {
+  const vista = globo ? "globo" : "piatta";
+  const prefisso = `turno-${viewport.width}-${vista}`;
+  const { pagina, errori } = await apri(browser, "locale", prefisso, viewport);
+  try {
+    await pagina.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "no-preference" }]);
+    await pagina.select("#fCasa", "AM19");
+    await pagina.click("#bInizia");
+    await verificaPartita(pagina, 0, "AM19");
+    if (await pagina.evaluate(() => GD_POTUI.vista().globo) !== globo) await pagina.click("#bVista");
+    await pagina.waitForFunction((globo) => GD_POTUI.vista().globo === globo &&
+      (globo ? GD_POTUI.vista().gettoniGlobo.length > 0 : GD_POTUI.vista().gettoniPiatti.length === 42), {}, globo);
+    const camera = await pagina.evaluate(() => GD_POTUI.vista().cameraPiatta);
+    await pagina.evaluate(() => { window.oraReale = Date.now; Date.now = () => window.oraReale() + 51000; });
+    await pagina.waitForSelector("#hTimer.poco");
+    assert.match(await pagina.$eval("#hTimer", (e) => e.textContent), /^0:0[0-9]$/);
+    await pagina.evaluate(() => { Date.now = window.oraReale; });
+    await pagina.evaluate(() => {
+      const { stato, piano, clic } = GD_POTUI;
+      const W = GD_POT_MAPPA.mondo, s = stato(), casa = s.pl[0].casa;
+      const vicino = W.adj[casa].find((id) => s.own[id] !== 0) || W.adj[casa][0];
+      const p = piano();
+      for (let i = 0, n = GD_POT.rinforzi(s, W, 0); i < n; i++) clic(casa);
+      s.tr[casa] = 12;
+      const nemico = s.pl[1].i;
+      s.own[vicino] = nemico; s.tr[vicino] = 10;
+      s.pl[0].energia = 50;
+      s.pl[0].carte = ["centrale", "diga", "scudo", "mine", "gas", "rinforzi", "blitz", "contraerea"];
+      p.carte.push({ c: "centrale", t: null }, { c: "diga", t: casa }, { c: "scudo", t: casa },
+        { c: "mine", t: casa }, { c: "gas", t: vicino });
+      clic(vicino);
+    });
+    const [ordine] = await pagina.evaluate(() => GD_POTUI.piano().ordini);
+    assert.ok(ordine.n > 6);
+    await pagina.click('[data-quantita="2"]');
+    assert.equal(await pagina.evaluate(() => GD_POTUI.piano().ordini[0].n), 2);
+    await pagina.click('[data-quantita="tutte"]');
+    assert.equal(await pagina.evaluate(() => GD_POTUI.piano().ordini[0].n), ordine.n);
+    await pagina.click("#bOrdini");
+    assert.equal(await pagina.$$eval("#pOrdini .srow", (righe) => righe.length), 7);
+    await pagina.$eval("#pOrdini .srow:last-child button", (b) => b.click());
+    assert.ok(await pagina.evaluate(() => !GD_POTUI.piano().carte.some((c) => c.c === "gas")));
+    await pagina.evaluate((id) => GD_POTUI.piano().carte.push({ c: "gas", t: id }), ordine.a);
+    await fotoVista(pagina, `${prefisso}-00-ordini`);
+    await pronto(pagina);
+    const tappe = ["turno", "produzione", "rinforzi", "classifica", "tattica", "movimenti", "bilancio"];
+    for (const [i, fase] of tappe.entries()) {
+      await tappa(pagina, fase);
+      const nome = `${prefisso}-0${i + 1}-${fase}`;
+      const haAzione = ["produzione", "tattica", "movimenti"].includes(fase);
+      if (haAzione) await pagina.waitForSelector(`#riproduzioneTurno[data-tappa="${fase}"][data-fase="azione"]`);
+      if (foto && haAzione) await new Promise((r) => setTimeout(r, 450));
+      await fotoVista(pagina, nome);
+      if (haAzione) {
+        await pagina.waitForSelector(`#riproduzioneTurno[data-tappa="${fase}"][data-fase="esito"]`);
+        if (foto) await new Promise((r) => setTimeout(r, 550));
+        await fotoVista(pagina, `${nome}-esito`);
+      }
+      if (fase === "classifica") {
+        assert.equal(await pagina.$$eval("#turnoClassifica tbody tr", (righe) => righe.length), 4);
+        assert.equal(await pagina.$$eval("#turnoClassifica tbody td:last-child", (celle) => celle.every((td) => /^\d+$/.test(td.textContent))), true);
+        await pagina.click("#turnoClassifica button");
+      }
+    }
+    await verificaPartita(pagina, 0, "AM19", 2);
+    if (!globo) assert.deepEqual(await pagina.evaluate(() => GD_POTUI.vista().cameraPiatta), camera);
+    assert.deepEqual(errori, []);
+  } finally { await pagina.browserContext().close(); }
+}
 
 async function verificaViste(pagina, casa, larghezza) {
   // sul globo gettoni tondi nel colore del padrone, uno per territorio e senza sovrapposizioni; niente bandierine (Andrea 29/11)
@@ -129,6 +201,10 @@ function salvaConFormatoPrecedente(codice) {
     await solo.pagina.evaluate(() => GD_POTUI.clic("AM19"));
     assert.match(await solo.pagina.$eval("#selBox", (e) => e.textContent), /Italia/);
     await pronto(solo.pagina);
+    await tappa(solo.pagina, "turno");
+    await tappa(solo.pagina, "classifica");
+    assert.equal(await solo.pagina.$eval("#turnoCarta", (e) => getComputedStyle(e).display), "none");
+    await solo.pagina.keyboard.press("Enter");
     await verificaPartita(solo.pagina, 0, "AM19", 2);
     const stiliSolo = await aspetto(solo.pagina);
     salvaConFormatoPrecedente(new URL(solo.pagina.url()).searchParams.get("stanza"));
@@ -175,9 +251,23 @@ function salvaConFormatoPrecedente(codice) {
     assert.ok(await capo.pagina.$eval("#obiettivoPassi", (n) => n.textContent.includes("/")));
     await capo.pagina.click("#obiettivoChiudi");
     await Promise.all([pronto(capo.pagina), pronto(ospite.pagina)]);
+    await Promise.all([tappa(capo.pagina, "turno"), tappa(ospite.pagina, "turno")]);
+    await capo.pagina.click("#bVeloce");
+    assert.equal(await capo.pagina.$eval("#bVeloce", (e) => e.getAttribute("aria-pressed")), "true");
+    await Promise.all([tappa(capo.pagina, "classifica"), tappa(ospite.pagina, "classifica")]);
+    const graduatoria = (p) => p.$$eval("#turnoClassifica tr", (righe) => righe.map((e) => e.textContent));
+    assert.deepEqual(await graduatoria(capo.pagina), await graduatoria(ospite.pagina));
+    await capo.pagina.click("#bSalta");
+    assert.equal(await ospite.pagina.$eval("#riproduzioneTurno", (e) => e.hidden), false);
+    await ospite.pagina.click("#bSalta");
     await Promise.all([verificaPartita(capo.pagina, 0, "AM19", 2), verificaPartita(ospite.pagina, 1, "AM22", 2)]);
     assert.deepEqual([...solo.errori, ...capo.errori, ...ospite.errori], []);
-    console.log("Chrome a 360 e 1280 px: globo e piatta, bandierine singole, tocco, zoom, ripresa e due browser con lo stesso aspetto.");
+    await verificaRisoluzione(browser, { width: 844, height: 390, isMobile: true, hasTouch: true }, false);
+    await verificaRisoluzione(browser, { width: 360, height: 800, isMobile: true, hasTouch: true }, true);
+    await verificaRisoluzione(browser, { width: 1280, height: 800 }, true);
+    await verificaRisoluzione(browser, { width: 360, height: 800, isMobile: true, hasTouch: true }, false);
+    await verificaRisoluzione(browser, { width: 1280, height: 800 }, false);
+    console.log("Chrome a 360, 844 e 1280 px: pianificazione, sequenza completa, movimento ridotto, ripresa e riproduzione in due browser.");
   } finally {
     await browser.close();
     await secondoBrowser?.close();

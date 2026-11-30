@@ -71,14 +71,19 @@
 
   // ---------- partita ----------
   let s = null, giocatori = null, piano = null, sel = null, carta = null, timer = 0, tEnd = 0, anim = false, mostra = null;
+  let ordineAttivo = null;
   let ME = 0;
+  let versioneTerritori = 0;
   const oid = (i) => "P" + i;
   // stato visibile sulla mappa: proprietari e truppe (durante l'animazione cambiano un passo alla volta)
   function sync(own, tr) {
+    const palette = s.pl.map((p) => p.colore).join("|");
+    if (!mostra || palette !== mostra.palette || Object.keys(own).length !== Object.keys(mostra.own).length ||
+      Object.entries(own).some(([id, p]) => mostra.own[id] !== p)) versioneTerritori++;
     const o = {};
     for (const id in own) o[id] = own[id] === null ? id : oid(own[id]);
     G.state.owner = o;
-    mostra = { own: Object.assign({}, own), tr: Object.assign({}, tr) };
+    mostra = { own: { ...own }, tr: { ...tr }, palette };
   }
   const paletteCache = new Map();
   function tavolozza(src) {
@@ -133,7 +138,7 @@
     preload().then(() => M.rebuild());
     $("#setup").classList.add("hidden"); $("#fine").classList.add("hidden");
     $("#pStanza").classList.add("hidden");
-    for (const x of ["#hud", "#bPronto", "#potList", "#carte", "#hPotenze", "#bCarte"]) $(x).hidden = false;
+    for (const x of ["#hud", "#bPronto", "#potList", "#carte", "#hPotenze", "#bCarte", "#bOrdini"]) $(x).hidden = false;
     document.body.classList.add("in-partita");
     listaCapitali.hidden = true; hCapitali.setAttribute("aria-expanded", "false");
     if (s.fine) fine();
@@ -148,30 +153,32 @@
 
   function nuovoTurno() {
     piano = { metti: {}, ordini: [], carte: [] };
-    sel = null; carta = null;
+    sel = null; carta = null; ordineAttivo = null;
+    apriOrdini(false);
     const spareggio = s.modo !== "capitali" && haLimite() && s.turno > s.turni;
     $("#hTurnoLabel").textContent = spareggio ? L("Supplementare", "Overtime") : L("Turno", "Turn");
     $("#hTurno").textContent = spareggio ? String(s.turno - s.turni) : haLimite() ? `${s.turno}/${s.turni}` : String(s.turno);
-    const sec = cfgTempo;
     clearInterval(timer);
-    if (sala) {
-      $("#hTempo").hidden = sala.chiude == null;
-      if (sala.chiude != null) {
-        const aggiorna = () => {
-          const r = Math.max(0, Math.ceil((sala.chiude - (Date.now() + serverOff)) / 1000));
-          $("#hTimer").textContent = r;
-          $("#hTimer").classList.toggle("poco", r <= 10);
-          if (!r) $("#bPronto").disabled = true;
-        };
-        aggiorna();
-        timer = setInterval(aggiorna, 250);
-      }
-    } else if (sec) {
-      tEnd = Date.now() + sec * 1000;
-      timer = setInterval(() => { const r = Math.max(0, Math.ceil((tEnd - Date.now()) / 1000)); $("#hTimer").textContent = r; $("#hTimer").classList.toggle("poco", r <= 10); if (!r) pronto(); }, 250);
-      $("#hTempo").hidden = false;
-    } else $("#hTempo").hidden = true;
+    tEnd = cfgTempo ? Date.now() + cfgTempo * 1000 : null;
+    const scadenza = () => sala ? sala.chiude : tEnd;
     $("#bPronto").disabled = manoInviata || !!(sala && s.pl[ME].fuori);
+    $("#hTempo").hidden = scadenza() == null;
+    if (scadenza() != null) {
+      const aggiorna = () => {
+        const r = Math.max(0, Math.ceil((scadenza() - Date.now() - (sala ? serverOff : 0)) / 1000));
+        $("#hTimer").textContent = `${Math.floor(r / 60)}:${String(r % 60).padStart(2, "0")}`;
+        $("#hTimer").classList.toggle("poco", r <= 10);
+        if (!r) {
+          if (sala) {
+            clearInterval(timer);
+            $("#bPronto").disabled = true; renderOrdini(); renderSel(); renderCarte();
+          }
+          else pronto();
+        }
+      };
+      timer = setInterval(aggiorna, 250);
+      aggiorna();
+    }
     if (s.pl[ME].fuori) {
       hint(L("La tua potenza è stata eliminata: guardi la fine della partita.", "Your power has been eliminated: watching the rest of the game."));
       if (!sala) setTimeout(pronto, 600);
@@ -211,7 +218,7 @@
     $("#hPortafoglio").hidden = !sala || s.v >= 2;
     $("#hEnLabel").textContent = sala && s.v < 2 ? L("Carte", "Cards") : L("Energia", "Energy");
     if (sala) $("#hSaldo").textContent = String(sala.punti);
-    renderLista(); renderCarte(); renderSel();
+    renderLista(); renderCarte(); renderSel(); renderOrdini();
     M.refresh();
   }
   function renderLista() {
@@ -295,7 +302,7 @@
       const usata = piano.carte.some((c) => c.c === k) || piano.ordini.some((o) => cartaOrdine(k, o));
       const bloccata = !POT.permessa(s, ME, k);
       const ricarica = POT.ricarica(s, ME, k);
-      b.disabled = anim || manoInviata || s.pl[ME].fuori || bloccata || !!ricarica || (!usata && enLibera() < C.costo);
+      b.disabled = !puoPianificare() || bloccata || !!ricarica || (!usata && enLibera() < C.costo);
       b.setAttribute("aria-pressed", String(carta === k || usata));
       b.title = cartaTesto(C);
       const prezzo = el("b", "cc mono");
@@ -363,10 +370,93 @@
     else h.style.removeProperty("--pot-colore");
   }
 
+  const nomePotenza = (i) => s.pl[i]?.nome || L("Neutrale", "Neutral");
+  const bersaglioCarta = (t) => typeof t === "string" ? NT(t) : t == null ? "" : nomePotenza(t);
+  const puoPianificare = () => !anim && !manoInviata && !s.fine && !s.pl[ME].fuori &&
+    !(sala?.chiude != null && sala.chiude <= Date.now() + serverOff);
+  const bottone = (t, azione) => {
+    const b = el("button", null, t);
+    b.type = "button"; b.onclick = azione;
+    return b;
+  };
+  function apriOrdini(aperto) {
+    $("#pOrdini").hidden = !aperto;
+    $("#bOrdini").setAttribute("aria-expanded", String(aperto));
+    if (aperto) renderOrdini();
+  }
+  function togliOrdine(o) {
+    piano.ordini = piano.ordini.filter((x) => x !== o);
+    if (ordineAttivo === o) ordineAttivo = null;
+    render();
+  }
+  function renderOrdini() {
+    const box = $("#pOrdini");
+    const voci = Object.entries(piano.metti).map(([id, n]) => ({
+      testo: L(`+${n} truppe → ${NT(id)}`, `+${n} troops → ${NT(id)}`),
+      togli: () => { delete piano.metti[id]; render(); },
+    }));
+    for (const o of piano.ordini) {
+      const nome = o.para ? cartaNome(catalogo().paracadutisti) : o.ponte ? cartaNome(catalogo().ponte) :
+        s.own[o.a] === ME ? L("Spostamento", "Move") : L("Attacco", "Attack");
+      voci.push({ testo: `${nome} · ${L(`${o.n} truppe`, `${o.n} troops`)} · ${NT(o.da)} → ${NT(o.a)}`, togli: () => togliOrdine(o) });
+    }
+    for (const c of piano.carte) {
+      const dove = bersaglioCarta(c.t);
+      voci.push({ testo: cartaNome(catalogo()[c.c]) + (dove ? ` → ${dove}` : ""),
+        togli: () => { piano.carte = piano.carte.filter((x) => x !== c); render(); } });
+    }
+    $("#bOrdini").textContent = L("Ordini", "Orders") + (voci.length ? ` ${voci.length}` : "");
+    if (box.hidden) return;
+    const head = el("div", "sh"), titolo = el("h2", "", L("Ordini", "Orders"));
+    titolo.id = "titOrdini";
+    const chiudi = bottone("×", () => { apriOrdini(false); $("#bOrdini").focus(); });
+    chiudi.className = "sx"; chiudi.setAttribute("aria-label", L("Chiudi ordini", "Close orders"));
+    head.append(titolo, chiudi);
+    box.replaceChildren(head);
+    if (!voci.length) box.append(el("p", "smsg", L("Nessun ordine per questo turno.", "No orders this turn.")));
+    for (const { testo, togli } of voci) {
+      const r = el("div", "srow");
+      const b = bottone("×", () => { togli(); box.querySelector(".srow button:not(:disabled)")?.focus(); });
+      b.setAttribute("aria-label", `${L("Togli", "Remove")} ${testo}`);
+      b.disabled = !puoPianificare();
+      r.append(el("span", "", testo), b);
+      box.append(r);
+    }
+  }
+  $("#bOrdini").onclick = () => apriOrdini($("#pOrdini").hidden);
+
+  function selettoreTruppe(o) {
+    const max = Math.min(o.n + disp(o.da), o.para ? POT.OPZ.paraMax : o.ponte ? POT.OPZ.ponteMax : Infinity);
+    const barra = el("div", "quantita-ordine");
+    const titolo = L(`Truppe verso ${NT(o.a)}`, `Troops to ${NT(o.a)}`);
+    barra.setAttribute("role", "group"); barra.setAttribute("aria-label", titolo);
+    function scegli(n, chiave) {
+      o.n = Math.min(max, Math.max(1, Math.floor(n) || o.n));
+      render();
+      $("#selBox").querySelector(`[data-quantita="${chiave}"]`)?.focus({ preventScroll: true });
+    }
+    const opzione = (n, testo, chiave) => {
+      const b = bottone(testo, () => scegli(n, chiave));
+      b.dataset.quantita = chiave;
+      b.setAttribute("aria-pressed", String(o.n === n && (chiave === "tutte" || n !== max)));
+      barra.append(b);
+    };
+    for (let n = 1; n <= Math.min(6, max); n++) opzione(n, String(n), n);
+    if (max > 6) {
+      const input = el("input");
+      input.type = "number"; input.min = 1; input.max = max; input.value = o.n;
+      input.dataset.quantita = "numero"; input.setAttribute("aria-label", titolo);
+      input.onchange = () => scegli(input.valueAsNumber, "numero");
+      barra.append(input);
+    }
+    if (max > 0) opzione(max, L("Tutte", "All"), "tutte");
+    return barra;
+  }
+
   // pannello del territorio selezionato: rinforzi e ordini che partono da lì
   function renderSel() {
     const box = $("#selBox");
-    if (!sel || s.own[sel] !== ME || anim) { box.hidden = true; return; }
+    if (!sel || s.own[sel] !== ME || !puoPianificare()) { box.hidden = true; return; }
     box.replaceChildren();
     const head = el("div", "sh");
     const titolo = el("h2", null, NT(sel));
@@ -388,11 +478,14 @@
       const r = el("div", "srow ord");
       const q = s.own[o.a];
       r.append((() => { const t = el("span"); t.append(ICO(o.para ? "paracadute" : q === ME ? "freccia" : "spade"), (o.ponte ? L("Ponte aereo → ", "Airlift → ") : "") + NT(o.a)); return t; })());
-      const n = el("b", "mono", String(o.n));
-      const st = (d) => { const b = el("button", null, d > 0 ? "+" : "−"); b.type = "button"; b.onclick = () => { o.n = Math.max(1, Math.min(o.n + d, o.n + disp(sel), o.para ? POT.OPZ.paraMax : o.ponte ? POT.OPZ.ponteMax : 1e9)); render(); }; return b; };
-      const del = el("button"); del.append(ICO("chiudi")); del.setAttribute("aria-label", L("Togli", "Remove")); del.type = "button"; del.onclick = () => { piano.ordini = piano.ordini.filter((y) => y !== o); render(); };
-      r.append(st(-1), n, st(1), del);
+      const n = bottone(String(o.n), () => { ordineAttivo = ordineAttivo === o ? null : o; renderSel(); });
+      n.setAttribute("aria-label", L(`Truppe verso ${NT(o.a)}: ${o.n}`, `Troops to ${NT(o.a)}: ${o.n}`));
+      n.setAttribute("aria-expanded", String(ordineAttivo === o));
+      const del = bottone("×", () => togliOrdine(o));
+      del.setAttribute("aria-label", L("Togli", "Remove"));
+      r.append(n, del);
       box.append(r);
+      if (ordineAttivo === o) box.append(selettoreTruppe(o));
     }
     if (!ord.length) box.append(el("p", "smsg", L("Tocca un territorio confinante per attaccarlo o spostarci truppe.", "Tap a bordering territory to attack it or move troops there.")));
     box.hidden = false;
@@ -400,8 +493,7 @@
 
   // clic sulla mappa
   function clic(id) {
-    if (!s || anim || manoInviata || s.fine || !id || s.own[id] === undefined) return;
-    if (s.pl[ME].fuori) return;
+    if (!s || !puoPianificare() || !id || s.own[id] === undefined) return;
     const mio = s.own[id] === ME;
     if (carta) {
       const C = catalogo()[carta], B = C.bersaglio;
@@ -412,7 +504,8 @@
         if (!mio && POT.distanze(mondo)(sel, id) !== 2) { hint(L("Serve un bersaglio a due passi esatti.", "The target must be exactly two steps away.")); return; }
         const n = Math.min(POT.OPZ.paraMax, disp(sel));
         if (n < 1) { hint(L("Non ci sono truppe libere qui.", "No free troops here.")); return; }
-        piano.ordini.push({ da: sel, a: id, n, para: true }); carta = null; hint(primoAiuto()); render(); return;
+        ordineAttivo = { da: sel, a: id, n, para: true };
+        piano.ordini.push(ordineAttivo); carta = null; hint(primoAiuto()); render(); return;
       }
       if (B === "ponte") {
         if (!mio) { hint(cartaAiuto(carta)); return; }
@@ -420,7 +513,8 @@
         if (mondo.adj[sel].includes(id)) { hint(L("Per un territorio confinante basta un normale spostamento. Il ponte aereo serve per quelli lontani.", "A bordering territory only needs a normal move. The airlift is for distant ones.")); return; }
         const n = Math.min(POT.OPZ.ponteMax, disp(sel));
         if (n < 1) { hint(L("Non ci sono truppe libere qui.", "No free troops here.")); return; }
-        piano.ordini.push({ da: sel, a: id, n, ponte: true }); carta = null; hint(primoAiuto()); render(); return;
+        ordineAttivo = { da: sel, a: id, n, ponte: true };
+        piano.ordini.push(ordineAttivo); carta = null; hint(primoAiuto()); render(); return;
       }
       const t = B === "potenza" ? s.own[id] : id;
       if (!POT.bersaglioValido(s, mondo, ME, B, t)) { hint(cartaAiuto(carta)); return; }
@@ -439,7 +533,8 @@
     if (mio && sel !== id) {
       // territorio mio: se confina con quello selezionato e ho truppe, sposto; altrimenti lo seleziono
       if (sel && mondo.adj[sel].includes(id) && disp(sel) > 0 && !piano.ordini.some((o) => o.da === sel && o.a === id)) {
-        piano.ordini.push({ da: sel, a: id, n: disp(sel) }); render(); return;
+        ordineAttivo = { da: sel, a: id, n: disp(sel) };
+        piano.ordini.push(ordineAttivo); render(); return;
       }
       sel = id; render(); return;
     }
@@ -447,96 +542,478 @@
     if (!sel) { hint(L("Prima tocca un tuo territorio che confina con questo.", "First tap one of your territories bordering this one.")); return; }
     if (!mondo.adj[sel].includes(id)) { hint(L(`${NT(id)} non confina con ${NT(sel)}. Per saltare un territorio usa i Paracadutisti.`, `${NT(id)} does not border ${NT(sel)}. Use Paratroopers to skip one.`)); return; }
     const gia = piano.ordini.find((o) => o.da === sel && o.a === id);
-    if (gia) { gia.n += Math.max(0, disp(sel)); render(); return; }
+    if (gia) { ordineAttivo = gia; render(); return; }
     const n = disp(sel);
     if (n < 1) { hint(L("Non ci sono truppe libere: aggiungi rinforzi o togli un altro ordine.", "No free troops: add reinforcements or remove another order.")); return; }
-    piano.ordini.push({ da: sel, a: id, n }); hint(""); render();
+    ordineAttivo = { da: sel, a: id, n };
+    piano.ordini.push(ordineAttivo); hint(""); render();
   }
 
   // ---------- turno: piani dei bot, risoluzione, animazione ----------
   async function pronto() {
     if (anim || manoInviata || !s || s.fine) return;
     if (sala) return inviaOrdini();
-    anim = true; clearInterval(timer); $("#bPronto").disabled = true; sel = null; carta = null;
-    hint(L("Gli ordini partono…", "Orders under way…"));
-    renderSel(); renderCarte();
+    const prima = statoPrima();
     const piani = s.pl.map((p) => (p.fuori ? null : p.i === ME ? piano : POT.bot(s, mondo, p.i)));
-    const prima = { own: Object.assign({}, s.own), tr: Object.assign({}, s.tr) };
-    const ev = POT.turno(s, mondo, piani);
-    await anima(prima, ev);
-    sync(s.own, s.tr); M.rebuild(); anim = false;
+    await anima(prima, POT.turno(s, mondo, piani));
     if (s.fine) return fine();
     nuovoTurno();
   }
-  let frecce = []; // ordini in corso, disegnati sulla mappa
-  const wait = (ms) => new Promise((r) => setTimeout(r, skip ? 0 : ms));
-  let skip = false;
-  async function anima(prima, ev) {
-    skip = false;
-    const v = prima, nm = (i) => s.pl[i]?.nome || L("Neutrale", "Neutral");
-    mostra = { own: Object.assign({}, v.own), tr: Object.assign({}, v.tr) };
-    const mio = (e) => e.p === ME || e.q === ME;
-    for (const e of ev) {
-      if (e.k === "carta") {
-        const C = catalogo()[e.c], cn = cartaNome(C);
-        if (e.aggiunte != null) mostra.tr[e.t] += e.aggiunte;
-        else if (s.v < 2 && e.c === "rinforzi") mostra.tr[e.t] += 5;
-        if (s.v < 2 && e.c === "kamikaze") mostra.tr[e.t] = Math.max(1, mostra.tr[e.t] - e.n);
-        if (s.v >= 2 && e.c === "kamikaze" && e.da) mostra.tr[e.da]--;
-        for (const { t, n } of e.colpi || []) mostra.tr[t] -= n;
-        for (const [t, n] of Object.entries(e.recuperi || {})) mostra.tr[t] += n;
-        if (e.ribelle) { mostra.own[e.t] = null; mostra.tr[e.t] = e.ribelle; G.state.owner[e.t] = e.t; M.rebuild(); }
-        if (e.c === "insurrezione" && e.preso) { mostra.own[e.t] = e.p; G.state.owner[e.t] = oid(e.p); M.rebuild(); }
-        if (e.c === "insurrezione" && !e.preso && (e.p === ME || e.q === ME)) { hint(L(`Insurrezione fallita a ${NT(e.t)}.`, `Uprising failed in ${NT(e.t)}.`), "fulmine"); await wait(700); }
-        const dove = typeof e.t === "string" ? NT(e.t) : e.t == null ? null : nm(e.t);
-        if (typeof e.t === "string") { M.pulse(e.t, colore(e.p)); }
-        hint(L(`${cn} di ${nm(e.p)}${dove ? ` · ${dove}` : ""}`, `${cn} by ${nm(e.p)}${dove ? ` · ${dove}` : ""}`), "fulmine", e.p);
-        M.refresh(); await wait(440);
-      } else if (e.k === "rinforzi") {
-        for (const id in e.metti) mostra.tr[id] += e.metti[id];
-      } else if (e.k === "partenze") {
-        for (const o of e.ordini) mostra.tr[o.da] -= o.n;
-      } else if (e.k === "postazione") {
-        mostra.tr[e.t] -= e.n;
-        if (e.convertita) mostra.tr[e.da] += e.n;
-      } else if (e.k === "intercetta") {
-        hint(L(`Contraerea a ${NT(e.t)}`, `Anti-air interception in ${NT(e.t)}`), "scudo"); await wait(400);
-      } else if (e.k === "frontale") {
-        frecce = [{ ...e }, { da: e.a, a: e.da, p: e.q, n: e.m }]; M.refresh();
-        hint(L(`Scontro frontale · ${nm(e.p)} ${e.n} contro ${e.m} ${nm(e.q)}`, `Head-on clash · ${nm(e.p)} ${e.n} vs ${e.m} ${nm(e.q)}`), "spade", e.p); await wait(650);
-      } else if (e.k === "attacco" || e.k === "sposta" || e.k === "scudo" || e.k === "tregua" || e.k === "blocco") {
-        // partenza (le truppe escono tutte insieme: qui una alla volta, per farle vedere)
-        if (s.v < 2) mostra.tr[e.da] = Math.max(1, mostra.tr[e.da] - (e.n || 0));
-        for (const o of e.rientri || []) mostra.tr[o.da] += o.n;
-        frecce = [{ da: e.da, a: e.a, p: e.p, n: e.n }];
-        M.refresh();
-        if (e.k === "sposta") { mostra.tr[e.a] += e.n - (e.perdute || 0); await wait(120); continue; }
-        if (e.k === "blocco") {
-          if (s.v < 2) mostra.tr[e.da] += e.n || 0;
-          if (mio(e)) { hint(L(`Attacco bloccato a ${NT(e.a)}`, `Attack blocked at ${NT(e.a)}`), "scudo"); await wait(550); }
-          continue;
-        }
-        if (e.k === "scudo" || e.k === "tregua") {
-          if (s.v < 2) mostra.tr[e.da] += e.n || 0;
-          if (mio(e)) { hint(e.k === "scudo" ? L(`Lo scudo protegge ${NT(e.a)}: l'attacco ${s.pl[e.p] ? "di " + nm(e.p) : ""} rimbalza.`, `The shield protects ${NT(e.a)}: the attack bounces off.`) : L(`Tregua: ${nm(e.p)} non può attaccare ${NT(e.a)}.`, `Truce: ${nm(e.p)} cannot attack ${NT(e.a)}.`)); await wait(900); }
-          continue;
-        }
-        const chi = e.q == null ? L("neutrale", "neutral") : nm(e.q);
-        const rilevante = mio(e) || e.preso && (e.n >= 6 || e.q != null);
-        if (rilevante) M.flash([e.a], colore(e.p), 900);
-        await wait(rilevante ? (mio(e) ? 650 : 260) : 40);
-        if (e.preso) { mostra.own[e.a] = e.p; mostra.tr[e.a] = e.resta; G.state.owner[e.a] = oid(e.p); if (rilevante) M.rebuild(); }
-        else mostra.tr[e.a] = e.restaD;
-        if (mio(e)) {
-          const txt = e.preso ? L(`${nm(e.p)} conquista ${NT(e.a)} (${chi}): ${e.n} contro ${e.difesa}, restano ${e.resta}`, `${nm(e.p)} takes ${NT(e.a)} (${chi}): ${e.n} vs ${e.difesa}, ${e.resta} left`)
-            : L(`${nm(e.p)} respinto a ${NT(e.a)} (${chi}): ${e.n} contro ${e.difesa}, la difesa tiene con ${e.restaD}`, `${nm(e.p)} repelled at ${NT(e.a)} (${chi}): ${e.n} vs ${e.difesa}, defence holds with ${e.restaD}`);
-          hint(txt, e.para ? "paracadute" : "spade", e.p); await wait(700);
-        }
-      } else if (e.k === "eliminato") {
-        hint(L(`${nm(e.p)} è eliminata`, `${nm(e.p)} is eliminated`), "teschio"); await wait(650);
+
+  const motoRidotto = matchMedia("(prefers-reduced-motion: reduce)");
+  const quadro = $("#turnoMappa"), penna = quadro.getContext("2d");
+  const replay = $("#riproduzioneTurno"), banner = $("#turnoBanner"), figura = $("#turnoCarta"), graduatoria = $("#turnoClassifica");
+  const carteEconomiche = new Set(["centrale", "diga", "economia", "sabotaggio", "riservisti", "rinforzi"]);
+  const postazioniTurno = new Set(["scudo", "mine", "contraerea", "artiglieria", "lanciarazzi", "diga", "predicatore", "condottiero"]);
+  const impattiCarta = {
+    raid: "scoppio", bombardiere: "raffica", kamikaze: "fiammata", testata: "onda", gas: "nube", tempesta: "scarica",
+    insurrezione: "conquista", rinforzi: "rinforzi", riservisti: "rinforzi", scudo: "difesa", blocco: "difesa",
+  };
+  const mosseTurno = new Set(["attacco", "sposta", "frontale", "tregua", "scudo", "blocco", "deviazione"]);
+  let puntiGlobo, coordinateGlobo, scartato = false, veloce = false, passo = null;
+  let segnalini, evidenza;
+
+  const statoPrima = () => ({
+    turno: s.turno, own: { ...s.own }, tr: { ...s.tr }, energia: s.pl.map((p) => p.energia),
+    postazioni: structuredClone(s.postazioni || {}), condottieri: { ...s.condottieri },
+    supplementare: s.modo !== "capitali" && haLimite() && s.turno > s.turni,
+    conLimite: haLimite(),
+  });
+  const puntoTurno = (id) => {
+    if (!id) return null;
+    if (window.GD_GLOBO.on) return puntiGlobo?.(id);
+    const ll = M.labelOf(id), T = cameraPiatta;
+    return ll && T ? [(ll[0] - T.x) * T.k, (ll[1] - T.y) * T.k] : null;
+  };
+  // Sul globo l'azione si porta al centro ruotando, senza zoom; la vista piatta resta ferma (Andrea 30/11).
+  async function inquadraTurno(...ids) {
+    const globo = window.GD_GLOBO;
+    if (scartato || motoRidotto.matches || !globo.on) return;
+    const luoghi = ids.filter((id) => window.GD_CENTRI[id]);
+    if (!luoghi.length) return;
+    const centrato = globo.gira(luoghi, veloce ? 400 : 800);
+    await attendiTurno(800, undefined, centrato);
+  }
+  // anello che pulsa su un territorio: indica dove sta succedendo l'azione, su globo e piatta
+  function anello(id, col, t, forte) {
+    const c = puntoTurno(id);
+    if (!c) return;
+    const r = (forte ? 22 : 17) + 5 * Math.sin(t * Math.PI * 4);
+    penna.save();
+    penna.lineWidth = 5; penna.strokeStyle = "rgba(10,6,20,0.75)";
+    penna.beginPath(); penna.arc(c[0], c[1], r, 0, Math.PI * 2); penna.stroke();
+    penna.lineWidth = 3; penna.strokeStyle = col;
+    penna.beginPath(); penna.arc(c[0], c[1], r, 0, Math.PI * 2); penna.stroke();
+    penna.restore();
+  }
+
+  function disegnaTurno(progresso, disegna) {
+    const dpr = Math.min(1.5, devicePixelRatio || 1);
+    const w = Math.round(innerWidth * dpr), h = Math.round(innerHeight * dpr);
+    if (quadro.width !== w || quadro.height !== h) { quadro.width = w; quadro.height = h; }
+    penna.setTransform(dpr, 0, 0, dpr, 0, 0);
+    penna.clearRect(0, 0, innerWidth, innerHeight);
+    if (!motoRidotto.matches) {
+      for (const [id, carte] of segnalini) {
+        const p = puntoTurno(id);
+        if (p && carte.size) gettoneTurno([p[0] + 13, p[1] + 10], carte.size > 1 ? carte.size : "◆", "#3c3155", 7);
       }
     }
-    frecce = [];
+    disegna?.(progresso);
+  }
+  function gettoneTurno([x, y], valore, col, r = 13) {
+    penna.beginPath(); penna.arc(x, y, r, 0, Math.PI * 2);
+    penna.fillStyle = col; penna.fill();
+    penna.strokeStyle = "#fff0cb"; penna.lineWidth = 1.5; penna.stroke();
+    penna.fillStyle = "#fffaf2"; penna.font = "700 12px system-ui";
+    penna.textAlign = "center"; penna.textBaseline = "middle";
+    penna.fillText(valore, x, y);
+  }
+  function cifreTurno(delta, t) {
+    penna.font = "800 16px system-ui"; penna.textAlign = "center"; penna.textBaseline = "middle";
+    for (const [id, n] of Object.entries(delta)) {
+      const p = puntoTurno(id);
+      if (!p || !n) continue;
+      const y = p[1] - 19 - 17 * t, testo = n > 0 ? "+" + n : "−" + -n;
+      penna.strokeStyle = "#161020"; penna.lineWidth = 4; penna.strokeText(testo, p[0], y);
+      penna.fillStyle = n > 0 ? "#acebb9" : "#ffd1bd"; penna.fillText(testo, p[0], y);
+    }
+  }
+  function impatto(p, tipo, t) {
+    if (!p || !tipo) return;
+    const [x, y] = p;
+    penna.save();
+    penna.globalAlpha = 1 - t * 0.8;
+    if (tipo === "difesa" || tipo === "postazione" || tipo === "conquista" || tipo === "rinforzi" || tipo === "energia") {
+      const tinta = { difesa: "#a8deff", postazione: "#e9bc79", conquista: "#ffdf85", rinforzi: "#a6ebb9", energia: "#e4b3ff" }[tipo];
+      const simbolo = { difesa: "⛨", postazione: "◆", conquista: "⚑", rinforzi: "+", energia: "ϟ" }[tipo];
+      const r = 17 + 16 * t;
+      penna.lineWidth = 3; penna.strokeStyle = tinta;
+      penna.beginPath(); penna.arc(x, y, r, 0, Math.PI * 2); penna.stroke();
+      gettoneTurno([x, y - r], simbolo, "#28203d", 11);
+    } else if (tipo === "scarica") {
+      penna.lineWidth = 2; penna.strokeStyle = "#c5e7ff";
+      for (const dx of [-11, 0, 11]) {
+        penna.beginPath(); penna.moveTo(x + dx / 2, y - 27);
+        penna.lineTo(x + dx - 5, y - 12); penna.lineTo(x + dx + 6, y - 15); penna.lineTo(x + dx, y + 5); penna.stroke();
+      }
+    } else if (tipo === "onda" || tipo === "scoppio" || tipo === "fiammata" || tipo === "raffica") {
+      const n = tipo === "raffica" ? 3 : tipo === "onda" ? 2 : 1;
+      for (let i = 0; i < n; i++) {
+        const fase = Math.max(0, t - i * 0.14);
+        const r = 5 + fase * (tipo === "onda" ? 62 : 34);
+        const dx = tipo === "raffica" ? (i - 1) * 16 : 0;
+        penna.beginPath(); penna.arc(x + dx, y, r, 0, Math.PI * 2);
+        penna.fillStyle = tipo === "onda" ? "#ffc36625" : "#f8834550"; penna.fill();
+        penna.lineWidth = tipo === "fiammata" ? 5 : 2.5;
+        penna.strokeStyle = tipo === "fiammata" ? "#ff8556" : "#ffd48a"; penna.stroke();
+      }
+    } else {
+      const r = 6 + 24 * t;
+      penna.beginPath(); penna.arc(x, y, r, 0, Math.PI * 2);
+      penna.strokeStyle = tipo === "nube" ? "#aee286" : "#bbc8e0";
+      penna.lineWidth = 2.5; penna.stroke();
+      penna.fillStyle = tipo === "nube" ? "#93be6c88" : "#a4a2b488";
+      for (let i = 0; i < 5; i++) {
+        const a = i * (2 * Math.PI / 5);
+        penna.beginPath(); penna.arc(x + Math.cos(a) * r * 0.65, y + Math.sin(a) * r * 0.55, r * 0.46, 0, Math.PI * 2); penna.fill();
+      }
+    }
+    penna.restore();
+  }
+
+  function attendiTurno(ms, disegna, pronto) {
+    if (scartato) return;
+    return new Promise((risolvi) => {
+      const durata = ms;
+      let trascorso = 0, inizio = performance.now(), frame, timerPasso;
+      const tempoPassato = () => trascorso + (performance.now() - inizio) * (veloce ? 2 : 1);
+      const dipingi = () => {
+        disegnaTurno(motoRidotto.matches ? 0 : Math.min(1, tempoPassato() / durata), disegna);
+        if (!motoRidotto.matches && disegna) frame = requestAnimationFrame(dipingi);
+      };
+      const fine = () => {
+        clearTimeout(timerPasso); cancelAnimationFrame(frame);
+        passo = null; risolvi();
+      };
+      const programma = () => {
+        clearTimeout(timerPasso);
+        const termina = () => {
+          if (pronto && !pronto()) { timerPasso = setTimeout(termina, 24); return; }
+          fine();
+        };
+        timerPasso = setTimeout(termina, Math.max(0, durata - trascorso) / (veloce ? 2 : 1));
+      };
+      passo = { fine, cambia: () => {
+        trascorso = tempoPassato(); inizio = performance.now();
+        veloce = !veloce;
+        programma();
+      } };
+      programma(); dipingi();
+    });
+  }
+  function saltaTurno() { scartato = true; passo?.fine(); }
+  $("#bSalta").onclick = saltaTurno;
+  $("#bVeloce").onclick = () => {
+    if (passo) passo.cambia(); else veloce = !veloce;
+    $("#bVeloce").setAttribute("aria-pressed", String(veloce));
+  };
+  function mostraBanner(testo, p) {
+    banner.textContent = testo;
+    banner.style.setProperty("--pot-colore", p == null ? "" : colore(p));
+    banner.hidden = !testo;
+  }
+  function faseTurno(fase) { replay.dataset.fase = fase; }
+  function aggiungiSegnalino(id, c) {
+    if (!segnalini.has(id)) segnalini.set(id, new Set());
+    segnalini.get(id).add(c);
+  }
+  function cambiaPadrone(id, p) {
+    versioneTerritori++;
+    mostra.own[id] = p;
+    G.state.owner[id] = p == null ? id : oid(p);
+    segnalini.delete(id);
+    evidenza = { id, p };
+  }
+
+  function effettoCarta(e, C, delta) {
+    if (e.annullata || e.c === "insurrezione" && !e.preso) return L("Annullata", "Cancelled");
+    if (e.c === "centrale" && e.energia != null) return L(`+${e.energia} energia`, `+${e.energia} energy`);
+    if (e.c === "sabotaggio" && s.v >= 2) return L("−35% rinforzi al prossimo turno", "−35% reinforcements next turn");
+    const n = Object.values(delta).filter((x) => x > 0).reduce((tot, x) => tot + x, 0);
+    if (n) return L(`+${n} truppe`, `+${n} troops`);
+    return cartaTesto(C);
+  }
+  async function animaCarta(e, economica) {
+    const C = catalogo()[e.c];
+    if (!C) return;
+    const bersaglio = typeof e.t === "string" ? e.t : null;
+    const delta = {};
+    if (e.aggiunte != null) delta[e.t] = e.aggiunte;
+    else if (s.v < 2 && e.c === "rinforzi") delta[e.t] = 5;
+    if (s.v < 2 && e.c === "kamikaze") delta[e.t] = Math.max(1, mostra.tr[e.t] - e.n) - mostra.tr[e.t];
+    if (e.c === "kamikaze" && e.da) delta[e.da] = -1;
+    for (const { t, n } of e.colpi || []) delta[t] = -n;
+    Object.assign(delta, e.recuperi);
+    const minaScattata = e.c === "mine" && e.n != null;
+    if (minaScattata) delta[e.t] = -e.n;
+    const img = cartaImg(e.c);
+    figura.replaceChildren(img, el("strong", "", cartaNome(C)));
+    const dove = bersaglioCarta(e.t);
+    const annuncio = [`${nomePotenza(e.p)} · ${cartaNome(C)}`, dove].filter(Boolean).join(" · ");
+    faseTurno("annuncio");
+    mostraBanner(annuncio, e.p);
+    await inquadraTurno(bersaglio);
+    await attendiTurno(1000, (t) => { if (!motoRidotto.matches && bersaglio) anello(bersaglio, colore(e.p), t, true); });
+    if (scartato) return;
+    faseTurno("azione");
+    if (!motoRidotto.matches) {
+      figura.hidden = false;
+      const base = figura.getBoundingClientRect();
+      await attendiTurno(1100, (t) => {
+        const entrata = Math.max(0, 1 - t * 3);
+        const destinazione = !economica && bersaglio && puntoTurno(bersaglio);
+        const volo = destinazione ? Math.max(0, (t - 0.35) / 0.65) : 0;
+        const dx = destinazione ? destinazione[0] - (base.left + base.width / 2) : 0;
+        const dy = destinazione ? destinazione[1] - (base.top + base.height / 2) : 0;
+        figura.style.transform = `translate(${dx * volo + 90 * entrata}px,${dy * volo + 40 * entrata}px) scale(${1 - 0.86 * volo})`;
+      });
+    } else await attendiTurno(1100);
+    figura.style.transform = "";
+    if (!economica) figura.hidden = true;
+    if (scartato) return;
+    if (!minaScattata) for (const [id, n] of Object.entries(delta)) mostra.tr[id] += n;
+    if (e.ribelle) { cambiaPadrone(e.t, null); mostra.tr[e.t] = e.ribelle; }
+    if (e.c === "insurrezione" && e.preso) cambiaPadrone(e.t, e.p);
+    if (minaScattata) segnalini.get(e.t)?.delete("mine");
+    else if (bersaglio && !e.annullata && postazioniTurno.has(e.c)) aggiungiSegnalino(bersaglio, e.c);
+    M.refresh();
+    faseTurno("esito");
+    mostraBanner(`${annuncio} · ${effettoCarta(e, C, delta)}`, e.p);
+    const effetto = minaScattata ? "scoppio" : impattiCarta[e.c] || (postazioniTurno.has(e.c) ? "postazione" : economica ? "energia" : null);
+    await attendiTurno(1500, (t) => {
+      if (!motoRidotto.matches && !e.annullata) impatto(puntoTurno(bersaglio), effetto, t);
+      cifreTurno(delta, t);
+    });
+    figura.hidden = true;
+    evidenza = null;
+    M.refresh();
+  }
+  function classificaTurno(prima, rinforzi, titolo) {
+    const energia = new Map(rinforzi.map((e) => [e.p, e.energia]));
+    const h = el("h2", "", titolo); h.id = "turnoTitoloClassifica";
+    const chiudi = bottone("×", () => { $("#bSalta").focus(); passo?.fine(); });
+    chiudi.setAttribute("aria-label", L("Chiudi classifica", "Close standings"));
+    const tavola = el("table"), head = el("tr");
+    for (const testo of [L("Potenza", "Power"), L("Territori", "Territories"), L("Truppe", "Troops"), L("Energia", "Energy")]) {
+      const th = el("th", "", testo); th.scope = "col"; head.append(th);
+    }
+    const thead = el("thead"), tbody = el("tbody"); thead.append(head);
+    for (const r of POT.classifica({ ...s, ...mostra })) {
+      const row = el("tr"), nome = el("th", "", nomePotenza(r.p)); nome.scope = "row";
+      nome.style.setProperty("--pot-colore", colore(r.p)); row.append(nome);
+      for (const n of [r.terr, r.truppe, energia.get(r.p) ?? prima.energia[r.p] ?? "—"]) row.append(el("td", "mono", String(n)));
+      tbody.append(row);
+    }
+    tavola.append(thead, tbody);
+    graduatoria.replaceChildren(h, chiudi, tavola);
+  }
+  async function animaMossa(e) {
+    const { da, a, p, q, n } = e;
+    const frontale = e.k === "frontale", scontro = e.k === "attacco" || frontale;
+    const ritirata = ["tregua", "scudo", "blocco"].includes(e.k);
+    const nome = ({
+      frontale: L("Scontro frontale", "Head-on clash"), attacco: L("Attacco", "Attack"), sposta: L("Spostamento", "Move"),
+      tregua: L("Tregua", "Truce"), scudo: L("Attacco respinto dallo scudo", "Shield repels attack"),
+      blocco: L("Attacco bloccato", "Attack blocked"), deviazione: L("Ordine deviato", "Order redirected"),
+    })[e.k];
+    const centri = window.GD_CENTRI;
+    const percorso = centri[da] && centri[a] && d3.geoInterpolate(centri[da], centri[a]);
+    const puntoMossa = (r) => {
+      if (window.GD_GLOBO.on && percorso) return coordinateGlobo?.(percorso(r));
+      const A = puntoTurno(da), B = puntoTurno(a);
+      return A && B ? [A[0] + (B[0] - A[0]) * r, A[1] + (B[1] - A[1]) * r] : null;
+    };
+    const testo = `${nomePotenza(p)} · ${nome} · ${NT(da)} → ${NT(a)}${n ? ` · ${n}${frontale ? ` / ${e.m}` : ""}` : ""}`;
+    faseTurno("annuncio");
+    mostraBanner(testo, p);
+    await inquadraTurno(...(scontro || e.k === "sposta" ? [da, a] : [a]));
+    if (scartato) return;
+    await attendiTurno(1050, (t) => {
+      if (motoRidotto.matches) return;
+      anello(da, colore(p), t);
+      anello(a, q != null ? colore(q) : "#fff1ba", t, true);
+    });
+    if (scartato) return;
+    faseTurno("azione");
+    if (s.v < 2 && !ritirata && e.k !== "deviazione") mostra.tr[da] -= n || 0;
+    M.refresh();
+    await attendiTurno(1250, (t) => {
+      if (motoRidotto.matches) return;
+      if (ritirata) { impatto(puntoTurno(a), "difesa", t); return; }
+      if (e.k === "deviazione") {
+        anello(e.prima, "#df9a9e", t); anello(a, colore(p), t, true);
+        return;
+      }
+      const A = puntoMossa(0), B = puntoMossa(1);
+      if (A && B) {
+        const mezzo = frontale && puntoMossa(0.5);
+        freccia(penna, A, mezzo || B, colore(p), 1, e.k === "sposta" || e.para);
+        if (mezzo) freccia(penna, B, mezzo, colore(q), 1);
+      }
+      const andata = puntoMossa(t * (frontale ? 0.5 : 1)), ritorno = frontale && puntoMossa(1 - t * 0.5);
+      if (andata) gettoneTurno(andata, e.k === "sposta" ? `+${n}` : n, colore(p), e.k === "sposta" ? 11 : 14);
+      if (ritorno) gettoneTurno(ritorno, e.m, colore(q));
+    });
+    if (scartato) return;
+    faseTurno("esito");
+    const delta = {};
+    for (const o of e.rientri || []) mostra.tr[o.da] += o.n;
+    if (frontale) {
+      delta[da] = -e.perseA; delta[a] = -e.perseB;
+      mostraBanner(`${testo} · −${e.perseA} / −${e.perseB}`, p);
+    }
+    if (e.k === "sposta") {
+      mostra.tr[a] += n - (e.perdute || 0);
+      delta[a] = n - (e.perdute || 0);
+      mostraBanner(`${testo} · ${L(`${delta[a]} truppe arrivate`, `${delta[a]} troops arrived`)}`, p);
+    }
+    if (e.k === "attacco") {
+      delta[da] = -Math.max(0, n - e.resta + (e.bonusCondottiero || 0));
+      delta[a] = e.restaD - mostra.tr[a];
+      mostra.tr[a] = e.preso ? e.resta : e.restaD;
+      if (e.preso) {
+        const ereditate = [...segnalini.get(a) || []].filter((c) => c === "diga" || c === "lanciarazzi");
+        cambiaPadrone(a, p);
+        for (const c of ereditate) aggiungiSegnalino(a, c);
+        if (e.condottiero) { segnalini.get(e.condottiero)?.delete("condottiero"); aggiungiSegnalino(a, "condottiero"); }
+        mostraBanner(L(`${nomePotenza(p)} conquista ${NT(a)}`, `${nomePotenza(p)} captures ${NT(a)}`), p);
+      } else {
+        mostraBanner(L(`${NT(a)} resiste · ${e.restaD} difensori`, `${NT(a)} holds · ${e.restaD} defenders`), q);
+      }
+    }
+    M.refresh();
+    const effetto = frontale ? "scoppio" : e.preso ? "conquista" : e.k === "sposta" ? "rinforzi" : e.k === "deviazione" ? null : "difesa";
+    await attendiTurno(1600, (t) => {
+      if (!motoRidotto.matches) {
+        const centro = frontale ? puntoMossa(0.5) : puntoTurno(a);
+        if (e.k === "attacco" && t < 0.4) impatto(centro, "fumo", t / 0.4);
+        else impatto(centro, effetto, t);
+      }
+      cifreTurno(delta, t);
+    });
+    evidenza = null;
+    M.refresh();
+  }
+
+  async function anima(prima, ev) {
+    anim = true; scartato = false; veloce = false;
+    const rinforzi = ev.filter((e) => e.k === "rinforzi");
+    const primoRinforzo = ev.findIndex((e) => e.k === "rinforzi");
+    const primaDeiRinforzi = primoRinforzo < 0 ? [] : ev.slice(0, primoRinforzo);
+    // Il motore prepara alcune carte tattiche prima dei rinforzi. Il replay le mostra dopo la classifica.
+    const anticipate = new Set(primaDeiRinforzi.filter((e) => e.k === "carta" && carteEconomiche.has(e.c)));
+    segnalini = new Map();
+    for (const [id, post] of Object.entries(prima.postazioni)) for (const [c, attiva] of Object.entries(post)) {
+      if (attiva && postazioniTurno.has(c)) aggiungiSegnalino(id, c);
+    }
+    for (const id of Object.keys(prima.condottieri)) aggiungiSegnalino(id, "condottiero");
+    clearInterval(timer);
+    sel = null; carta = null; ordineAttivo = null; apriOrdini(false); cassettoCarte(false); hint("");
+    document.querySelectorAll("dialog[open]").forEach((d) => d.close());
+    document.body.classList.add("turno-in-corso");
+    $("#bVeloce").setAttribute("aria-pressed", "false");
+    replay.hidden = false; quadro.hidden = false;
+    const titolo = prima.supplementare ? L(`Supplementare ${prima.turno - s.turni}`, `Overtime ${prima.turno - s.turni}`) :
+      L(`Turno ${prima.turno}`, `Turn ${prima.turno}`) + (prima.conLimite ? `/${s.turni}` : "");
+    sync(prima.own, prima.tr);
+    M.refresh();
+    try {
+      replay.dataset.tappa = "turno";
+      mostraBanner(titolo);
+      await attendiTurno(1500);
+      replay.dataset.tappa = "produzione";
+      for (const e of anticipate) { if (scartato) break; await animaCarta(e, true); }
+      if (scartato) return;
+      replay.dataset.tappa = "rinforzi";
+      const delta = Object.assign({}, ...rinforzi.map((e) => e.metti));
+      faseTurno("annuncio");
+      mostraBanner(L("Arrivano i rinforzi", "Reinforcements incoming"));
+      await attendiTurno(850);
+      if (scartato) return;
+      for (const [id, n] of Object.entries(delta)) mostra.tr[id] += n;
+      M.refresh();
+      faseTurno("esito");
+      const totale = Object.values(delta).reduce((somma, n) => somma + n, 0);
+      mostraBanner(L(`Rinforzi · +${totale} truppe`, `Reinforcements · +${totale} troops`));
+      await attendiTurno(1700, (t) => cifreTurno(delta, t));
+      if (scartato) return;
+      replay.dataset.tappa = "classifica";
+      mostraBanner("");
+      classificaTurno(prima, rinforzi, titolo);
+      graduatoria.hidden = false;
+      await attendiTurno(2500);
+      graduatoria.hidden = true;
+      if (scartato) return;
+      for (const e of ev) {
+        if (scartato) return;
+        if (anticipate.has(e)) continue;
+        if (e.k === "carta") { replay.dataset.tappa = "tattica"; await animaCarta(e, false); }
+        else if (e.k === "partenze") {
+          for (const o of e.ordini) mostra.tr[o.da] -= o.n;
+        } else if (mosseTurno.has(e.k)) { replay.dataset.tappa = "movimenti"; await animaMossa(e); }
+        else if (e.k === "postazione" || e.k === "intercetta") {
+          replay.dataset.tappa = "tattica";
+          const azione = e.c ? cartaNome(catalogo()[e.c]) : L("Intercettazione", "Interception");
+          const testo = `${nomePotenza(e.p)} · ${azione} · ${NT(e.t)}`;
+          faseTurno("annuncio");
+          mostraBanner(testo, e.p);
+          await inquadraTurno(e.da, e.t);
+          await attendiTurno(850, (t) => { if (!motoRidotto.matches) anello(e.t, colore(e.p), t, true); });
+          if (scartato) return;
+          faseTurno("azione");
+          const effetto = e.k === "intercetta" ? "difesa" : e.convertita ? "rinforzi" : e.c === "lanciarazzi" ? "raffica" : "scoppio";
+          await attendiTurno(800, (t) => { if (!motoRidotto.matches) impatto(puntoTurno(e.t), effetto, t); });
+          if (scartato) return;
+          const delta = {};
+          if (e.n) { mostra.tr[e.t] -= e.n; delta[e.t] = -e.n; }
+          if (e.convertita) { mostra.tr[e.da] += e.n; delta[e.da] = e.n; }
+          if (e.k === "intercetta") segnalini.get(e.t)?.delete("contraerea");
+          faseTurno("esito");
+          const esito = e.k === "intercetta" ? L("Attacco intercettato", "Attack intercepted") : L(`−${e.n} truppe`, `−${e.n} troops`);
+          mostraBanner(`${testo} · ${esito}`, e.p);
+          M.refresh();
+          await attendiTurno(1300, (t) => cifreTurno(delta, t));
+        } else if (e.k === "eliminato") {
+          mostraBanner(L(`${nomePotenza(e.p)} è eliminata`, `${nomePotenza(e.p)} is eliminated`), e.p);
+          await attendiTurno(500);
+        }
+      }
+      if (scartato) return;
+      replay.dataset.tappa = "bilancio";
+      faseTurno("esito");
+      const crediti = ev.find((e) => e.k === "bilancio")?.crediti || [];
+      sync(s.own, s.tr);
+      M.refresh();
+      const righe = crediti.map(({ p, energia, conquista, continenti }) => {
+        const voci = [L(`+${energia} energia`, `+${energia} energy`)];
+        if (conquista) voci.push(L(`+${conquista} per conquiste`, `+${conquista} from captures`));
+        for (const { area, bonus } of continenti) voci.push(`${nomeArea(area)} +${bonus} ${L("rinforzi", "reinforcements")}`);
+        const riga = el("div", "turno-credito", `${nomePotenza(p)} · ${voci.join(" · ")}`);
+        riga.style.setProperty("--pot-colore", colore(p));
+        return riga;
+      });
+      mostraBanner(L("Bilancio del turno", "Turn summary"));
+      banner.append(...righe);
+      await attendiTurno(2400);
+    } finally {
+      evidenza = null; figura.hidden = true; figura.style.transform = ""; graduatoria.hidden = true;
+      replay.hidden = true; quadro.hidden = true; delete replay.dataset.tappa; delete replay.dataset.fase;
+      document.body.classList.remove("turno-in-corso");
+      anim = false;
+      sync(s.own, s.tr);
+      M.rebuild();
+    }
   }
 
   function fine() {
@@ -564,7 +1041,7 @@
     }
     if ($("#obiettivo").open) $("#obiettivo").close();
     $("#fine").classList.remove("hidden");
-    $("#bPronto").hidden = true; hint("");
+    $("#bPronto").hidden = true; $("#bOrdini").hidden = true; apriOrdini(false); hint("");
   }
 
   // ---------- viste, gettoni e bersagli ----------
@@ -649,13 +1126,31 @@
   M.bersaglioGlobo = (x, y) => gettoneIn(gettoniGlobo, x, y) || bandierineGlobo.find((b) => dentro(b.box, x, y))?.id;
   M.bersaglioPiatto = (x, y, T) => gettoneIn(gettoniPiatti, (x - T.x) / T.k, (y - T.y) / T.k);
   M.bandieraGlobo = () => !mostra;
-  M.overlayGlobo = (X, punto, traccia) => {
+  function disegnaForme(X, forma, ids, contorno) {
+    if (!ids.length) return;
+    const insieme = new Path2D();
+    for (const id of ids) {
+      const p = forma(id);
+      if (p) insieme.addPath(p);
+    }
+    if (contorno) X.stroke(insieme); else X.fill(insieme);
+  }
+  M.overlayGlobo = (X, punto, forma, proietta, conGL) => {
+    puntiGlobo = punto; coordinateGlobo = proietta;
     gettoniGlobo = []; bandierineGlobo = [];
-    disegnaMappa(X, 1, punto, (ids, contorno) => {
-      X.beginPath();
-      for (const id of ids) traccia(id);
-      if (contorno) X.stroke(); else X.fill();
-    }, gettoniGlobo, false);
+    disegnaMappa(X, 1, punto, (ids, contorno) => disegnaForme(X, forma, ids, contorno), gettoniGlobo, false, conGL);
+  };
+  M.territoriGlobo = {
+    get versione() { return versioneTerritori; },
+    disegna(X, forme) {
+      const forma = (id) => forme.get(id);
+      const disegna = (ids, contorno) => disegnaForme(X, forma, ids, contorno);
+      if (mostra) disegnaTerritori(X, 1.8, disegna);
+      else {
+        X.lineWidth = 0.8; X.strokeStyle = "rgba(245,236,207,0.6)";
+        disegna(mondo.ids, true);
+      }
+    },
   };
   const OCEANI = [
     [-150, 30, "Pacifico", "Pacific"], [-111, -28, "Pacifico", "Pacific"],
@@ -731,16 +1226,21 @@
       let riga = 0;
       (function pezzo() {
         if (texPiatta !== t) return;
-        const fino = Math.min(OH, riga + 60);
-        for (; riga < fino; riga++) for (let c = 0; c < OW; c++) {
-          const mx = x0 + (c + 0.5) / sc, my = y0 + (riga + 0.5) / sc, ll = proiezione.invert([mx, my]);
-          if (!ll || !isFinite(ll[0]) || !isFinite(ll[1])) continue;
-          const back = proiezione(ll);
-          if (!back || Math.abs(back[0] - mx) > 1 || Math.abs(back[1] - my) > 1) continue; // fuori dalla sfera
-          const u = Math.min(SW - 1, Math.max(0, Math.floor((ll[0] + 180) / 360 * SW)));
+        const fino = Math.min(OH, riga + 180), centro = proiezione.translate()[0];
+        for (; riga < fino; riga++) {
+          // Nelle proiezioni della mappa la latitudine è costante sulla riga e x è lineare in longitudine.
+          const ll = proiezione.invert([centro, y0 + (riga + 0.5) / sc]);
+          if (!ll || !Number.isFinite(ll[1]) || Math.abs(ll[1]) > 90) continue;
+          const sinistra = (proiezione([-180, ll[1]])[0] - x0) * sc;
+          const destra = (proiezione([180, ll[1]])[0] - x0) * sc;
+          const da = Math.max(0, Math.ceil(sinistra - 0.5)), a = Math.min(OW, Math.ceil(destra - 0.5));
+          const passo = SW / (destra - sinistra);
           const v = Math.min(SH - 1, Math.max(0, Math.floor((90 - ll[1]) / 180 * SH)));
-          const i = (riga * OW + c) * 4, j = (v * SW + u) * 4;
-          d[i] = dati[j]; d[i + 1] = dati[j + 1]; d[i + 2] = dati[j + 2]; d[i + 3] = 255;
+          for (let c = da; c < a; c++) {
+            const u = Math.min(SW - 1, Math.floor((c + 0.5 - sinistra) * passo));
+            const i = (riga * OW + c) * 4, j = (v * SW + u) * 4;
+            d[i] = dati[j]; d[i + 1] = dati[j + 1]; d[i + 2] = dati[j + 2]; d[i + 3] = 255;
+          }
         }
         if (riga < OH) return setTimeout(pezzo, 0);
         ox.putImageData(px, 0, 0);
@@ -770,18 +1270,9 @@
     }
   }
 
-  function disegnaMappa(X, k, punto, disegna, gettoni, piatto) {
-    if (!mostra) return;
-    const items = [], territori = s.pl.map(() => []), neutrali = [];
-    for (const id in mostra.own) {
-      const o = mostra.own[id];
-      (o == null ? neutrali : territori[o]).push(id);
-      const p = punto(id);
-      if (!p || (!piatto && (p[0] < 0 || p[0] > innerWidth || p[1] < 0 || p[1] > innerHeight))) continue;
-      const n = mostra.tr[id] + (!anim && o === ME && piano ? extra(id) : 0);
-      items.push({ id, x: p[0], y: p[1], o, n, pri: o === ME ? 3 : o != null ? 2 : 1 });
-    }
-    items.sort((a, b) => Number(b.id === sel) - Number(a.id === sel) || b.pri - a.pri || b.n - a.n);
+  function disegnaTerritori(X, k, disegna) {
+    const territori = s.pl.map(() => []), neutrali = [];
+    for (const [id, o] of Object.entries(mostra.own)) (o == null ? neutrali : territori[o]).push(id);
     X.save();
     X.lineJoin = "round";
     // Cartina fisica sotto, ogni territorio velato nel colore del padrone e confini marcati (Andrea 29/11):
@@ -796,6 +1287,22 @@
       if (!ids.length) continue;
       X.lineWidth = 1.7 / k; X.strokeStyle = colore(o); disegna(ids, true);
     }
+    X.restore();
+  }
+
+  function disegnaMappa(X, k, punto, disegna, gettoni, piatto, conTexture = false) {
+    if (!mostra) return;
+    const items = [];
+    for (const [id, o] of Object.entries(mostra.own)) {
+      const p = punto(id);
+      if (!p || (!piatto && (p[0] < 0 || p[0] > innerWidth || p[1] < 0 || p[1] > innerHeight))) continue;
+      const n = mostra.tr[id] + (!anim && o === ME && piano ? extra(id) : 0);
+      items.push({ id, x: p[0], y: p[1], o, n, pri: o === ME ? 3 : o != null ? 2 : 1 });
+    }
+    items.sort((a, b) => Number(b.id === sel) - Number(a.id === sel) || b.pri - a.pri || b.n - a.n);
+    X.save();
+    X.lineJoin = "round";
+    if (!conTexture) disegnaTerritori(X, k, disegna);
     if (!piatto) {
       if (!anim && mondo === mappa.mondo) {
         X.lineWidth = 1.5; X.setLineDash([4, 5]);
@@ -809,8 +1316,12 @@
         X.setLineDash([]);
       }
     }
+    if (evidenza) {
+      X.globalAlpha = 0.65; X.fillStyle = colore(evidenza.p); disegna([evidenza.id], false);
+      X.globalAlpha = 1; X.lineWidth = 3 / k; X.strokeStyle = "#fff1bd"; disegna([evidenza.id], true);
+    }
     if (sel && !anim) { X.lineWidth = 2.2 / k; X.strokeStyle = "#ffefb7"; disegna([sel], true); }
-    const ord = anim ? frecce : piano ? piano.ordini.map((o) => ({ ...o, p: ME })) : [];
+    const ord = !anim && piano ? piano.ordini.map((o) => ({ ...o, p: ME })) : [];
     for (const o of ord) {
       const a = punto(o.da), b = punto(o.a);
       if (a && b) freccia(X, a, b, colore(o.p), k, o.para);
@@ -833,6 +1344,11 @@
       X.strokeStyle = it.id === sel ? "#fff1ba" : "#120d1c"; X.stroke();
       X.strokeStyle = "#1a1326"; X.lineWidth = 2.6 / k; X.strokeText(t, it.x, it.y + 0.5 / k);
       X.fillStyle = "#fffaf2"; X.fillText(t, it.x, it.y + 0.5 / k);
+      if (!anim && (s.condottieri?.[it.id] || Object.values(s.postazioni?.[it.id] || {}).some(Boolean))) {
+        const d = r * 0.74, lato = 5 / k;
+        X.fillStyle = "#f4ce88";
+        X.fillRect(it.x + d, it.y + d, lato, lato);
+      }
     }
     X.restore();
   }
@@ -847,12 +1363,17 @@
   }
 
   // suggerimento al passaggio
+  let firmaTip = "";
   function tip(id, e) {
     const t = $("#tip");
-    if (!id || !s || !e) { t.hidden = true; return; }
+    if (!id || !s || !e || anim) { t.hidden = true; return; }
     const o = (mostra || s).own[id], n = (mostra || s).tr[id];
-    const a = mondo.meta[id].sub, bonus = POT.continenti(s, mondo, ME).find((c) => c.area === a)?.bonus;
-    t.textContent = `${NT(id)} · ${o == null ? L("neutrale", "neutral") : s.pl[o].nome} · ${n} ${L("truppe", "troops")}${bonus ? ` · ${nomeArea(a)} +${bonus}` : ""}`;
+    const firma = `${versioneTerritori}|${id}|${n}`;
+    if (firmaTip !== firma) {
+      firmaTip = firma;
+      const a = mondo.meta[id].sub, bonus = POT.continenti(s, mondo, ME).find((c) => c.area === a)?.bonus;
+      t.textContent = `${NT(id)} · ${o == null ? L("neutrale", "neutral") : s.pl[o].nome} · ${n} ${L("truppe", "troops")}${bonus ? ` · ${nomeArea(a)} +${bonus}` : ""}`;
+    }
     t.style.left = Math.min(innerWidth - 220, e.clientX + 14) + "px"; t.style.top = e.clientY + 14 + "px"; t.hidden = false;
   }
 
@@ -1005,22 +1526,19 @@
         $("#bPronto").disabled = true;
         messaggioAttesa();
         renderCarte();
+        renderOrdini();
       }
       return;
     }
-    const prima = { own: s.own, tr: s.tr }, potenze = s.pl;
+    const prima = statoPrima(), potenze = s.pl;
     s = dati.partita;
     for (const p of s.pl) {
       p.bandiera ||= potenze[p.i].bandiera;
       p.colore ||= potenze[p.i].colore;
     }
     clearInterval(timer);
-    if (dati.ultimo) {
-      anim = true;
-      try { await anima(prima, dati.ultimo.eventi); } finally { anim = false; }
-    }
-    sync(s.own, s.tr);
-    M.rebuild();
+    if (dati.ultimo) await anima(prima, dati.ultimo.eventi);
+    else { sync(s.own, s.tr); M.rebuild(); }
     if (s.fine) fine();
     else {
       nuovoTurno();
@@ -1044,7 +1562,7 @@
     } finally { richiestaSala = false; }
   }
   async function inviaOrdini() {
-    if (richiestaSala || s.pl[ME].fuori) return;
+    if (richiestaSala || !puoPianificare()) return;
     sel = null;
     carta = null;
     $("#bPronto").disabled = true;
@@ -1062,6 +1580,7 @@
     sala = null;
     s = null;
     mostra = null;
+    versioneTerritori++;
     preparaMondo();
     M.rebuild();
     ME = 0;
@@ -1070,7 +1589,8 @@
     $("#pStanza").classList.add("hidden");
     $("#fine").classList.add("hidden");
     $("#setup").classList.remove("hidden");
-    for (const x of ["#hud", "#bPronto", "#potList", "#listaCapitali", "#carte", "#selBox", "#hPotenze", "#hObiettivo", "#bCarte"]) $(x).hidden = true;
+    apriOrdini(false);
+    for (const x of ["#hud", "#bPronto", "#potList", "#listaCapitali", "#carte", "#selBox", "#hPotenze", "#hObiettivo", "#bCarte", "#bOrdini"]) $(x).hidden = true;
     document.body.classList.remove("in-partita"); cassettoCarte(false);
     $("#bRiprendi").hidden = !codiceValido.test(ultimoCodice());
     hint("");
@@ -1187,10 +1707,15 @@
   };
   $("#stAvvia").onclick = () => aggiornaSala("avvia", { codice: sala.codice });
   $("#stEsci").onclick = lasciaSala;
-  $("#bPronto").onclick = () => { if (anim) { skip = true; return; } pronto(); };
+  $("#bPronto").onclick = pronto;
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") { carta = null; sel = null; if (s) { hint(primoAiuto()); render(); } }
-    if (e.key === "Enter" && !document.querySelector("dialog[open]") && e.target.tagName !== "BUTTON" && s && !s.fine && $("#setup").classList.contains("hidden")) { if (anim) skip = true; else pronto(); }
+    if (anim) {
+      if (e.key === "Enter") { e.preventDefault(); saltaTurno(); }
+      return;
+    }
+    if (e.key === "Escape" && s && piano) { carta = null; sel = null; apriOrdini(false); hint(primoAiuto()); render(); }
+    if (e.key === "Enter" && !document.querySelector("dialog[open]") && !e.target.closest("button, input, select, textarea, a") &&
+      s && !s.fine && $("#setup").classList.contains("hidden")) pronto();
   });
 
   // testi in inglese
@@ -1198,6 +1723,8 @@
     const set = (q, t) => { const e = $(q); if (!e) return; if (e.dataset.ico && window.GD_ICO) window.GD_ICO.label(e, e.dataset.ico, t); else e.textContent = t; };
     document.documentElement.lang = "en";
     set("#hTempoLabel", "Time"); set("#hRinfLabel", "Reinforcements");
+    set("#bVeloce", "Fast 2×"); set("#bSalta", "Skip");
+    replay.setAttribute("aria-label", "Turn resolution");
     set("#hEnLabel", "Energy"); set("#hSaldoLabel", "Balance");
     set("#subT", "YOUR POWER"); set("#sK", "YOUR POWER"); set("#sH", "Found your power and conquer the world");
     set("#sP", "Place reinforcements, issue orders and play cards. All powers plan together.");

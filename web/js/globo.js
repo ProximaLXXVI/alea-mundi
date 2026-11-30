@@ -36,7 +36,7 @@
   }
   let zoomT = 1;
   let rot = [-12, -28, 0], zoom = 1, R0 = 300, raf = 0, lastTouch = 0, anim = null, dragging = false;
-  let feats = null, topoFeats = null, emp = { key: "", list: [] }, stars = null, spot = null, spotTerritorio = null;
+  let feats = null, limitiTerritori = null, topoFeats = null, emp = { key: "", list: [] }, stars = null, spot = null, spotTerritorio = null;
   let onClick = null, onHover = null;
   const reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -267,6 +267,7 @@
     if (topo === topoFeats) return;
     topoFeats = topo;
     feats = {};
+    limitiTerritori = null;
     ordine = null;
     for (const f of topojson.feature(topo, topo.objects.countries).features) feats[f.id] = f;
   }
@@ -306,7 +307,7 @@
   // da vicino il rilievo resta di pochi pixel (Andrea 18/11: "problema nelle ombre, non si capiscono le isole": con
   // l'altezza fissa, a zoom alto l'ombra si staccava di decine di pixel e sotto le isole piccole sembrava un'altra isola)
   const elev = () => Math.min(ELEV, 7 / Math.max(1, R0 * zoom));
-  const alza = () => (gl ? 1 + elev() : 1);
+  const alza = () => (gl && !M.territoriGlobo ? 1 + elev() : 1);
   function proiezione() {
     return d3.geoOrthographic().translate([CX, CY]).scale(R0 * zoom * alza()).rotate(rot).clipAngle(90).precision(0.6);
   }
@@ -456,6 +457,7 @@
 
   // ---------- WebGL: la sfera ----------
   let gl = null, glc = null, prog = null, U = {}, texBase = null, texDet = null, texFis = null, derivate = false;
+  let coloriGlobo = null, versioneColori = -1, dprGL = 1;
   let TW = 4096, TH = 2048, texCv = null, texKey = "", texManca = false, texTimer = 0;
   let det = null, detCv = null, detTimer = 0; // det: { f, key, kScreen } finestra dipinta a piena risoluzione
   const VS = "attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}";
@@ -507,6 +509,37 @@ void main(){
   if(q<.65)cc=mix(cc,vec3(c.a),.10*(1.-q/.65));else cc=mix(cc,vec3(0.,0.,.118)*c.a,.45*(q-.65)/.35);
   gl_FragColor=vec4(cc,c.a);
 }`;
+  // Imperium Mundi usa la cartina fisica e i colori dei territori in due texture.
+  const FS_POTENZA = `precision highp float;
+uniform vec2 res,cen,rot;uniform float R,fis,don;
+uniform vec4 db;
+uniform sampler2D tf,tb,td;
+const float PI=3.14159265359;
+void main(){
+  vec2 p=(vec2(gl_FragCoord.x,res.y-gl_FragCoord.y)-cen)/R;
+  p.y=-p.y;
+  float r2=dot(p,p);
+  if(r2>1.)discard;
+  float z=sqrt(1.-r2), cp=cos(rot.y), sp=sin(rot.y);
+  float lng=atan(p.x,z*cp+p.y*sp)-rot.x;
+  float lat=asin(clamp(p.y*cp-z*sp,-1.,1.));
+  vec2 uv=vec2(fract(lng/(2.*PI)+.5),.5-lat/PI);
+  vec3 terra=fis>.5?texture2D(tf,uv).rgb:vec3(.055,.15,.28);
+  if(don>.5){
+    float dl=lng-db.x;
+    dl-=2.*PI*floor((dl+PI)/(2.*PI));
+    vec2 dettaglio=vec2((dl+db.y)/(2.*db.y),(db.z-lat)/db.w);
+    if(all(greaterThanEqual(dettaglio,vec2(0.)))&&all(lessThanEqual(dettaglio,vec2(1.)))){
+      vec4 rilievo=texture2D(td,dettaglio);
+      terra=rilievo.rgb+terra*(1.-rilievo.a);
+    }
+  }
+  vec4 colore=texture2D(tb,uv);
+  vec3 rgb=colore.rgb+terra*(1.-colore.a);
+  float luce=clamp(1.12-.34*length(p-vec2(-.35,.35)),.64,1.08);
+  float a=clamp((1.-sqrt(r2))*R,0.,1.);
+  gl_FragColor=vec4(rgb*luce*a,a);
+}`;
   function avviaGL() {
     glc = document.createElement("canvas");
     glc.style.cssText = "position:fixed;inset:0;width:100%;height:100%;display:none;pointer-events:none";
@@ -515,8 +548,9 @@ void main(){
     derivate = !!gl.getExtension("OES_standard_derivatives");
     const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); return gl.getShaderParameter(o, gl.COMPILE_STATUS) ? o : null; };
     const vs = sh(gl.VERTEX_SHADER, VS);
-    let fs = sh(gl.FRAGMENT_SHADER, FS(derivate));
-    if (!fs && derivate) { derivate = false; fs = sh(gl.FRAGMENT_SHADER, FS(false)); }
+    const potenza = !!M.territoriGlobo;
+    let fs = sh(gl.FRAGMENT_SHADER, potenza ? FS_POTENZA : FS(derivate));
+    if (!fs && !potenza && derivate) { derivate = false; fs = sh(gl.FRAGMENT_SHADER, FS(false)); }
     if (!vs || !fs) { gl = null; return false; }
     prog = gl.createProgram(); gl.attachShader(prog, vs); gl.attachShader(prog, fs); gl.linkProgram(prog);
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) { gl = null; return false; }
@@ -537,7 +571,9 @@ void main(){
     const ext = gl.getExtension("EXT_texture_filter_anisotropic");
     if (ext) for (const u of [0, 2]) { gl.activeTexture(gl.TEXTURE0 + u); gl.texParameterf(gl.TEXTURE_2D, ext.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(ext.MAX_TEXTURE_MAX_ANISOTROPY_EXT))); }
     glc.addEventListener("webglcontextlost", (e) => { e.preventDefault(); gl = null; glc.style.display = "none"; texKey = ""; render(); });
-    texCv = document.createElement("canvas"); texCv.width = TW; texCv.height = TH;
+    if (!potenza) {
+      texCv = document.createElement("canvas"); texCv.width = TW; texCv.height = TH;
+    }
     return true;
   }
   // planisfero: rifatto quando cambia la partita o arriva una bandiera che mancava (al massimo ogni 400 ms)
@@ -596,7 +632,9 @@ void main(){
       const W = Math.max(2, Math.ceil(2 * f.hw * f.k)), H = Math.max(2, Math.ceil((f.t - f.bot) * f.k));
       if (!detCv) detCv = document.createElement("canvas");
       detCv.width = W; detCv.height = H;
-      dipingi(detCv.getContext("2d"), W, H, f, imperi(), Math.max(1, dpr * 0.9));
+      const ctx = detCv.getContext("2d");
+      if (M.territoriGlobo) tasselli(ctx, W, H, f);
+      else dipingi(ctx, W, H, f, imperi(), Math.max(1, dpr * 0.9));
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, texDet);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, detCv);
       det = { f: { ...f, H }, key: texKey };
@@ -604,12 +642,13 @@ void main(){
     }, 260);
   }
   function disegnaGL() {
-    aggiornaTex();
-    const R = R0 * zoom * dpr;
+    if (M.territoriGlobo) aggiornaColoriGlobo();
+    else aggiornaTex();
+    const R = R0 * zoom * dprGL;
     gl.viewport(0, 0, glc.width, glc.height);
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     gl.uniform2f(U.res, glc.width, glc.height);
-    gl.uniform2f(U.cen, (CX) * dpr, (CY) * dpr);
+    gl.uniform2f(U.cen, CX * dprGL, CY * dprGL);
     gl.uniform1f(U.R, R);
     gl.uniform1f(U.H, elev());
     caricaFondo();
@@ -621,12 +660,38 @@ void main(){
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
+  function aggiornaColoriGlobo() {
+    const { versione, disegna } = M.territoriGlobo;
+    if (versione === versioneColori && coloriGlobo?.topo === topoFeats) return;
+    if (coloriGlobo?.topo !== topoFeats) {
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.min(TW, 2048); canvas.height = canvas.width / 2;
+      const ctx = canvas.getContext("2d");
+      const proietta = d3.geoEquirectangular().scale(canvas.width / (2 * Math.PI))
+        .translate([canvas.width / 2, canvas.height / 2]).precision(0.5);
+      const path = d3.geoPath(proietta);
+      const forme = new Map(Object.values(feats).map((f) => [f.id, new Path2D(path(f))]));
+      coloriGlobo = { topo: topoFeats, canvas, ctx, forme };
+    }
+    const { canvas, ctx, forme } = coloriGlobo;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    disegna(ctx, forme);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, texBase);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    versioneColori = versione;
+  }
+
   // ---------- tele 2D: sfondo (stelle, alone) e sopra (fronte, impero scelto, simboli) ----------
   let bg = null, BX = null, bgR = -1;
   function resize() {
-    dpr = Math.min(2, window.devicePixelRatio || 1);
+    dpr = Math.min(M.territoriGlobo && !gl ? 1.25 : 2, window.devicePixelRatio || 1);
+    dprGL = M.territoriGlobo ? Math.min(dpr, 1.25) : dpr;
     w = innerWidth; h = innerHeight; CY = cyObiettivo(); CX = cxObiettivo();
-    for (const c of [cv, glc, bg]) if (c) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+    for (const c of [cv, glc, bg]) if (c) {
+      const scala = c === glc ? dprGL : dpr;
+      c.width = Math.round(w * scala); c.height = Math.round(h * scala);
+    }
     R0 = Math.min(w, h) * 0.38;
     stars = null; bgR = -1; det = null;
     render();
@@ -820,8 +885,22 @@ void main(){
       bandierine(proj, R, now, !M.bandieraGlobo);
     }
     if (M.overlayGlobo) {
-      geo();
-      M.overlayGlobo(X, (id) => punto(proj, CEN[id]), (id) => { if (feats[id]) path(feats[id]); }, (ll) => punto(proj, ll));
+      const centro = proj.invert([CX, CY]), punti = new Map();
+      const proietta = (ll) => ll && d3.geoDistance(ll, centro) <= Math.PI / 2 - 0.02 ? proj(ll) : null;
+      const puntoId = (id) => {
+        if (!punti.has(id)) punti.set(id, proietta(CEN[id]));
+        return punti.get(id);
+      };
+      const forme = new Map();
+      const forma = (id) => {
+        if (!forme.has(id) && feats[id]) {
+          const poligono = new Path2D();
+          d3.geoPath(proj, poligono)(feats[id]);
+          forme.set(id, poligono);
+        }
+        return forme.get(id);
+      };
+      M.overlayGlobo(X, puntoId, forma, proietta, !!gl);
     }
     // tratte commerciali sul globo (web/js/rotte.js): navi, aerei, convogli; quelli dietro la Terra non si vedono
     if (window.GD_ROTTE && window.GD_ROTTE.drawGlobe) { const c = proj.invert([CX, CY]); if (c) window.GD_ROTTE.drawGlobe(X, { proj, c, R, now, fight: !!fw, livelli, selezionato: spot }); }
@@ -879,7 +958,7 @@ void main(){
     sea.addColorStop(0, "#2f8fe0"); sea.addColorStop(1, "#0b3f8a");
     X.fillStyle = sea; X.beginPath(); X.arc(cx, cy, R, 0, Math.PI * 2); X.fill();
     X.beginPath(); path(d3.geoGraticule10()); X.strokeStyle = "rgba(255,255,255,0.06)"; X.lineWidth = 0.6; X.stroke();
-    for (const e of imperi()) {
+    for (const e of M.territoriGlobo ? [] : imperi()) {
       const src = G.flagSrc(e.o), fe = M.flagEntry(src);
       X.beginPath(); path(e.geo);
       const b = path.bounds(e.geo);
@@ -1095,9 +1174,18 @@ void main(){
     // fuori dal disco del globo non c'è nessun paese (Andrea 17/11: col puntatore nello spazio si apriva l'Australia):
     // lì la proiezione inversa dà coordinate non valide e il controllo sulla distanza non le scartava
     if (Math.hypot(x - CX, y - CY) > R0 * zoom * alza()) return null;
-    const ll = proiezione().invert([x, y]);
+    const proj = proiezione(), ll = proj.invert([x, y]);
     if (!ll || !isFinite(ll[0]) || !isFinite(ll[1])) return null;
-    if (!(d3.geoDistance(ll, proiezione().invert([CX, CY])) <= Math.PI / 2)) return null;
+    if (!(d3.geoDistance(ll, proj.invert([CX, CY])) <= Math.PI / 2)) return null;
+    if (M.territoriGlobo) {
+      limitiTerritori ??= Object.values(feats).map((f) => [f, d3.geoBounds(f)]);
+      const [lon, lat] = ll;
+      for (const [f, [[ovest, sud], [est, nord]]] of limitiTerritori) {
+        const nellaLongitudine = ovest <= est ? lon >= ovest && lon <= est : lon >= ovest || lon <= est;
+        if (G.state.owner[f.id] != null && lat >= sud && lat <= nord && nellaLongitudine && d3.geoContains(f, ll)) return f.id;
+      }
+      return null;
+    }
     for (const id in feats) if (G.state.owner[id] != null && d3.geoContains(feats[id], ll)) return id;
     return null;
   }
@@ -1320,7 +1408,7 @@ void main(){
 
   // gira il globo verso dei territori (battaglie, notizie, scheda dell'impero)
   function verso(ids, dur = 900, z) {
-    versoCoordinate((ids || []).map((id) => CEN[id]).filter(Boolean), dur, z);
+    return versoCoordinate((ids || []).map((id) => CEN[id]).filter(Boolean), dur, z);
   }
   function versoCoordinate(pts, dur, z) {
     if (!pts.length) return;
@@ -1333,8 +1421,10 @@ void main(){
     // giro più corto in longitudine
     let d0 = r1[0] - rot[0]; d0 = ((d0 + 540) % 360) - 180; r1[0] = rot[0] + d0;
     anim = { t0: performance.now(), dur: reduce ? 1 : dur, r0: rot.slice(), r1, z0: zoom, z1 };
+    const rotazione = anim;
     lastTouch = performance.now();
     render();
+    return () => anim !== rotazione;
   }
 
   function set(v) {
@@ -1430,5 +1520,6 @@ void main(){
   // pulsante 🌍 e tasto G tolti con la nuova interfaccia (solo globo); pulsante() resta per un eventuale ritorno della mappa piatta
   void pulsante;
 
-  window.GD_GLOBO = { set, evidenziaNotizia, get on() { return on; }, verso, versoCoordinate, seguiVolo, anteprimaFronti, livello: (k) => livelli[k] !== false, get gl() { return !!gl; } };
+  window.GD_GLOBO = { set, evidenziaNotizia, get on() { return on; }, verso, versoCoordinate,
+    gira: (ids, dur) => verso(ids, dur, zoom), seguiVolo, anteprimaFronti, livello: (k) => livelli[k] !== false, get gl() { return !!gl; } };
 })();
