@@ -335,7 +335,7 @@
           if (!alternative.length) continue;
           a = alternative[Math.floor(R() * alternative.length)];
           q = proprietari[a]; falso.usato = true;
-          ev.push({ k: "deviazione", p, da, prima: ordine.a, a });
+          ev.push({ k: "deviazione", p, da, prima: ordine.a, a, n });
           break;
         }
         if (q !== p) {
@@ -435,7 +435,9 @@
         if (eroe) {
           delete s.condottieri[fonte.da];
           s.condottieri[a] = { livello: eroe.livello + 1, arrivo: s.turno };
-          evento.resta += eroe.livello + 1;
+          evento.condottiero = fonte.da;
+          evento.bonusCondottiero = eroe.livello + 1;
+          evento.resta += evento.bonusCondottiero;
         }
         capitali?.delete(a);
         s.own[a] = p;
@@ -450,14 +452,15 @@
     if (p != null && n > 0) perdite[p][t] = (perdite[p][t] || 0) + n;
   }
 
-  function preparaCarte(s, mondo, P, stato, ev, R) {
+  function preparaCarte(s, mondo, P, stato, ev, R, energiaIniziale) {
     const primo = (s.turno - 1) % s.pl.length;
     const giocate = P.flatMap((pp, p) => (pp?.carte || []).map((c) => ({ k: "carta", ...c, p })))
       .sort((a, b) => (a.p - primo + s.pl.length) % s.pl.length - (b.p - primo + s.pl.length) % s.pl.length);
     const offensive = new Set(["raid", "kamikaze", "gas", "diserzione", "bombardiere", "tempesta", "testata"]);
     for (const e of giocate) {
       const { c, t, p } = e;
-      if (c === "mine") { stato.mine.add(t); continue; }
+      if (c === "centrale") e.energia = Math.min(15, Math.max(0, s.opz.energiaMax - energiaIniziale[p]));
+      if (c === "mine") { stato.mine.add(t); ev.push({ ...e, posata: true }); continue; }
       if (offensive.has(c)) continue;
       if (c === "sabotaggio") {
         if (s.pl[t].sab === s.turno + 1) { ev.push({ ...e, annullata: true }); continue; }
@@ -652,8 +655,8 @@
     for (const o of ordini) {
       const q = s.own[o.a];
       if (q === o.p) { s.tr[o.a] += o.n; ev.push({ k: "sposta", p: o.p, da: o.da, a: o.a, n: o.n }); continue; }
-      if (q != null && inTregua(s, o.p, q)) { s.tr[o.da] += o.n; ev.push({ k: "tregua", p: o.p, da: o.da, a: o.a, q }); continue; }
-      if (scudi.has(o.a)) { s.tr[o.da] += o.n; ev.push({ k: "scudo", p: o.p, da: o.da, a: o.a, q }); continue; }
+      if (q != null && inTregua(s, o.p, q)) { s.tr[o.da] += o.n; ev.push({ k: "tregua", p: o.p, da: o.da, a: o.a, q, n: o.n }); continue; }
+      if (scudi.has(o.a)) { s.tr[o.da] += o.n; ev.push({ k: "scudo", p: o.p, da: o.da, a: o.a, q, n: o.n }); continue; }
       if ((bloccati.has(o.a) || bloccati.has(o.da)) && viaMare(mondo, o.da, o.a)) { s.tr[o.da] += o.n; ev.push({ k: "blocco", p: o.p, da: o.da, a: o.a, q, n: o.n }); continue; }
       const b = battagliaSalvataggio(R, o.n, s.tr[o.a]);
       const e = { k: "attacco", p: o.p, q, da: o.da, a: o.a, n: o.n, difesa: s.tr[o.a], resta: b.att, restaD: b.dif, para: o.para, preso: b.dif <= 0 };
@@ -677,13 +680,14 @@
     const condizioni = { scudi, bloccati, mine: new Set(), fermi: new Set(), falsi: [], conquiste, incursori: new Set(), milizia: new Map(), blitz: new Set(),
       perdite: s.pl.map(() => ({})), presi: s.pl.map(() => new Set()), persi: s.pl.map(() => new Set()) };
     // 1. energia spesa e carte
+    const energiaIniziale = s.pl.map((p) => p.energia);
     P.forEach((pp, i) => {
       if (!pp) return;
       s.pl[i].energia = pp.energia;
       if (nuovo) for (const { c } of pp.carte) s.pl[i].ricariche[c] = s.turno + CARTE[c].ricarica;
     });
     if (!nuovo) carteSalvataggio(s, P, scudi, prossimoSab, bloccati, ev, capitali);
-    const giocate = nuovo ? preparaCarte(s, mondo, P, condizioni, ev, R) : [];
+    const giocate = nuovo ? preparaCarte(s, mondo, P, condizioni, ev, R, energiaIniziale) : [];
     // 2. rinforzi
     P.forEach((pp, i) => {
       if (!pp) return;
@@ -692,7 +696,7 @@
         if (condizioni.incursori.has(id)) registraPerdite(condizioni.perdite, i, id, pp.metti[id]);
         else { s.tr[id] += pp.metti[id]; metti[id] = pp.metti[id]; }
       }
-      ev.push({ k: "rinforzi", p: i, metti });
+      ev.push({ k: "rinforzi", p: i, metti, energia: pp.energia });
     });
     if (nuovo) {
       carteOffensive(s, mondo, giocate, condizioni, ev, capitali, R);
@@ -711,15 +715,21 @@
       ordiniSalvataggio(s, mondo, P, scudi, bloccati, ev, capitali, R);
     }
     // 4. fine turno: energia, sabotaggi, vittoria
+    const crediti = [];
     for (const p of s.pl) if (!p.fuori) {
       const dighe = nuovo ? terrDi(s, p.i).filter((id) => s.postazioni[id]?.diga).length : 0;
-      p.energia = Math.min(s.opz.energiaMax, p.energia + creditoTurno(s, p.i) + 5 * dighe);
+      const credito = creditoTurno(s, p.i);
+      const prima = p.energia;
+      p.energia = Math.min(s.opz.energiaMax, prima + credito + 5 * dighe);
+      crediti.push({ p: p.i, energia: p.energia - prima, conquista: nuovo ? Math.max(0, Math.min(credito, p.energia - prima) - s.opz.energiaTurno) : 0,
+        continenti: aree(s, mondo, p.i).map(({ area, bonus }) => ({ area, bonus })) });
     }
     for (const t of prossimoSab) if (s.pl[t]) s.pl[t].sab = s.turno + 1;
     s.tregue = s.tregue.filter((t) => t.fino > s.turno);
-    s.log.push({ turno: s.turno, ev: ev.length });
+    s.log.push({ turno: s.turno, ev: ev.filter((e) => !e.posata).length });
     s.turno++;
     s.fine = vincitore(s, mondo, capitali);
+    ev.push({ k: "bilancio", crediti });
     if (s.fine) ev.push({ k: "fine", ...s.fine });
     return ev;
   }

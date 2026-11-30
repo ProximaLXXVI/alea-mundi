@@ -34,6 +34,7 @@
     <div class="seg" id="hPortafoglio" hidden><small id="hSaldoLabel">Saldo</small><b id="hSaldo">0</b></div>
   </div>
   <div class="btns risiko-comandi">
+    <button type="button" id="bOrdini" aria-controls="pOrdini" aria-expanded="false" hidden>Ordini</button>
     <button type="button" id="hPotenze" aria-controls="potList" aria-expanded="false" hidden>Potenze</button>
     <button type="button" class="menub" id="bModi" aria-haspopup="dialog" aria-label="Modalità"><i></i><i></i><i></i></button>
   </div>
@@ -47,6 +48,18 @@
 
 <!-- territorio selezionato: rinforzi e ordini -->
 <section class="selbox" id="selBox" aria-labelledby="selTitolo" hidden></section>
+<section class="selbox" id="pOrdini" aria-labelledby="titOrdini" hidden></section>
+
+<canvas id="turnoMappa" aria-hidden="true" hidden></canvas>
+<section id="riproduzioneTurno" aria-label="Risoluzione del turno" hidden>
+  <div id="turnoBanner" role="status" hidden></div>
+  <div id="turnoCarta" hidden></div>
+  <section id="turnoClassifica" aria-labelledby="turnoTitoloClassifica" hidden></section>
+  <div id="turnoComandi">
+    <button type="button" id="bVeloce" aria-pressed="false">Veloce 2×</button>
+    <button type="button" id="bSalta">Salta</button>
+  </div>
+</section>
 
 <!-- carte -->
 <div class="carte" id="carte" hidden></div>

@@ -298,3 +298,86 @@
   .pot .hint { bottom: calc(var(--gut) + 56px + env(safe-area-inset-bottom)); font-size: 12px; padding: 6px 10px;
     display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 }
+
+/* Pianificazione */
+.pot #hTempo {
+  color: #fff1c5; background: #3e2e25; border-radius: 9px;
+  box-shadow: inset 0 0 0 1px #a6854c;
+}
+.pot #hTempo:has(.poco) { color: #fff; background: #721e35; box-shadow: inset 0 0 0 1px #fa8099; }
+.pot #hTempo .tim { color: inherit; font-variant-numeric: tabular-nums; }
+.pot #bOrdini { border-color: var(--line); color: var(--brass); background: var(--glass); }
+.pot #pOrdini {
+  left: auto; right: max(var(--gut), env(safe-area-inset-right)); z-index: 7;
+  width: min(360px, calc(100% - 2 * var(--gut))); max-height: min(60dvh, 430px);
+}
+.pot #pOrdini .srow > span { white-space: normal; overflow-wrap: anywhere; }
+.pot .quantita-ordine { display: flex; flex-wrap: wrap; gap: 5px; padding: 3px 0 8px; }
+.pot .quantita-ordine button { min-height: 36px; padding: 4px 7px; }
+.pot .quantita-ordine button[aria-pressed="true"] { background: var(--brass); color: #241631; border-color: var(--brass); }
+.pot .quantita-ordine input {
+  width: 5ch; min-height: 36px; border: 1px solid var(--line); border-radius: 8px;
+  background: #171024; color: var(--text); font: 600 16px var(--sans); text-align: center;
+}
+
+/* Riproduzione del turno */
+.pot.turno-in-corso :is(.top button, #hTempo, #bPronto, #bCarte, #carte, #potList, #listaCapitali, #selBox, #tip, .zoomb) {
+  visibility: hidden;
+}
+.pot #turnoMappa { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; }
+.pot #riproduzioneTurno { position: fixed; inset: 0; pointer-events: none; z-index: 8; }
+.pot #turnoComandi {
+  position: absolute; left: 50%; bottom: calc(var(--gut) + env(safe-area-inset-bottom)); transform: translateX(-50%);
+  display: flex; gap: 8px; pointer-events: auto; white-space: nowrap;
+}
+.pot #turnoComandi button, .pot #turnoClassifica > button {
+  background: #23182f; border: 1px solid #b88d54; border-radius: 10px; color: #fff3d5;
+  min-height: 44px; padding: 6px 13px; font: 700 14px var(--sans); cursor: pointer;
+}
+.pot #turnoComandi button[aria-pressed="true"], .pot #turnoComandi #bSalta { background: var(--brass); color: #241631; }
+.pot #turnoBanner {
+  position: absolute; left: 50%; top: 11%; transform: translateX(-50%); text-align: center;
+  padding: 9px 16px; width: max-content; max-width: calc(100vw - 2 * var(--gut));
+  border: 1px solid #b88d54; border-radius: 10px; border-inline-start: 5px solid var(--pot-colore, #d6af72);
+  background: #23182ff5; color: #fff3d5; font: 700 clamp(14px, 2vw, 20px)/1.24 var(--sans);
+  box-shadow: 0 8px 24px #0008;
+}
+.pot #riproduzioneTurno[data-tappa="turno"] { backdrop-filter: blur(4px); background: #15102440; }
+.pot #riproduzioneTurno[data-tappa="turno"] #turnoBanner {
+  top: 40%; padding: 15px 30px; font: 800 clamp(26px, 5vw, 48px) var(--serif, Georgia, serif);
+}
+.pot #turnoCarta {
+  position: absolute; right: max(calc(var(--gut) + 8px), env(safe-area-inset-right));
+  bottom: calc(var(--gut) + 58px + env(safe-area-inset-bottom));
+  width: clamp(76px, min(17vw, 23vh), 170px); aspect-ratio: 3 / 4; overflow: hidden;
+  border: 1px solid #e7bb71; border-radius: 9px; background: #201532; box-shadow: 0 8px 24px #000a;
+}
+.pot #turnoCarta strong {
+  position: absolute; inset: auto 0 0; padding: 10px 4px 4px; color: #fff3d5;
+  background: linear-gradient(transparent, #1b112b); font: 700 12px var(--sans); text-align: center;
+}
+.pot #turnoClassifica {
+  position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%); pointer-events: auto;
+  width: min(530px, calc(100% - 2 * var(--gut))); max-height: calc(100dvh - 112px); overflow: auto;
+  padding: 14px; background: #23182f; color: #fff3d5; border: 1px solid #b88d54; border-radius: 12px;
+  box-shadow: 0 10px 40px #000b;
+}
+.pot #turnoClassifica h2 { margin: 0 44px 12px 0; font: 800 20px var(--serif, Georgia, serif); }
+.pot #turnoClassifica > button { position: absolute; top: 6px; right: 8px; min-height: 36px; }
+.pot #turnoClassifica table { width: 100%; border-collapse: collapse; font-size: clamp(11px, 2.9vw, 15px); }
+.pot #turnoClassifica :is(th, td) { padding: 4px; border-bottom: 1px solid #ffffff20; text-align: center; }
+.pot #turnoClassifica th:first-child { text-align: start; }
+.pot #turnoClassifica th[scope="row"] { padding-inline-start: 7px; border-inline-start: 4px solid var(--pot-colore); }
+.pot .turno-credito {
+  border-inline-start: 3px solid var(--pot-colore); padding-inline-start: 7px; margin-top: 5px;
+  text-align: start; font: 500 clamp(12px, 2vw, 15px)/1.2 var(--sans);
+}
+@media (max-width: 760px) and (orientation: portrait) {
+  .pot .top:has(#bOrdini:not([hidden])) .risiko-comandi { gap: 3px; }
+  .pot .top:has(#bOrdini:not([hidden])) .risiko-comandi :is(#bOrdini, #hPotenze) { padding-inline: 5px; }
+  .pot.in-partita .hud .seg { padding-inline: 4px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pot #riproduzioneTurno[data-tappa="turno"] { backdrop-filter: none; }
+  .pot #turnoCarta { display: none; }
+}

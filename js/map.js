@@ -846,7 +846,12 @@
     let mv = 0;
     canvas.addEventListener("pointermove", (e) => {
       if (mv) return;
-      mv = requestAnimationFrame(() => { mv = 0; const id = interacting ? null : M.pick(e.clientX, e.clientY); M.setHover(id); onHover && onHover(id, e); });
+      mv = requestAnimationFrame(() => {
+        mv = 0;
+        const id = interacting ? null : M.pick(e.clientX, e.clientY);
+        if (!M.disegnaPiatto) M.setHover(id);
+        onHover?.(id, e);
+      });
     });
     canvas.addEventListener("pointerleave", () => { M.setHover(null); onHover && onHover(null); });
     setInterval(() => { if (!interacting && lodQueue.size) processLods(); }, 300);

@@ -107,7 +107,8 @@ assert.deepEqual(eventi.filter((e) => e.k === "attacco").map(({ n, difesa, resta
 
 prova = esempio(); prova.pl[1].energia = 60; prova.pl[1].carte = ["mine"];
 eventi = POT.turno(prova, W0, piani([], [[], [{ c: "mine", t: "B" }]]));
-assert.ok(!eventi.some((e) => e.c === "mine"));
+assert.ok(eventi.some((e) => e.c === "mine" && e.posata));
+assert.ok(!eventi.some((e) => e.c === "mine" && e.n));
 assert.equal(POT.ricarica(prova, 1, "mine"), 3);
 for (let i = 2; i >= 0; i--) { POT.turno(prova, W0, piani()); assert.equal(POT.ricarica(prova, 1, "mine"), i); }
 eventi = POT.turno(prova, W0, piani([[ord("A", "B", 8)]], [[], [{ c: "mine", t: "B" }]]));
