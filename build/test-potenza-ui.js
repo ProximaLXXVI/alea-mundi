@@ -52,10 +52,12 @@ const aspetto = (pagina) => pagina.evaluate(() => GD_POTUI.stato().pl.map(({ ban
 const foto = process.env.ALEA_RISIKO_TEST_FOTO;
 if (foto) mkdirSync(foto, { recursive: true });
 const fotoVista = (pagina, nome) => foto && pagina.screenshot({ path: path.join(foto, nome + ".png") });
-const tappa = (pagina, nome) => pagina.waitForSelector(`#riproduzioneTurno[data-tappa="${nome}"]`);
+const tappa = (pagina, nome) => pagina.waitForSelector(`#riproduzioneTurno[data-tappa="${nome}"]`, { timeout: 120_000 });
 
 async function verificaRisoluzione(browser, viewport, globo) {
-  const { pagina, errori } = await apri(browser, "locale", "turno-" + viewport.width, viewport);
+  const vista = globo ? "globo" : "piatta";
+  const prefisso = `turno-${viewport.width}-${vista}`;
+  const { pagina, errori } = await apri(browser, "locale", prefisso, viewport);
   try {
     await pagina.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "no-preference" }]);
     await pagina.select("#fCasa", "AM19");
@@ -95,12 +97,21 @@ async function verificaRisoluzione(browser, viewport, globo) {
     await pagina.$eval("#pOrdini .srow:last-child button", (b) => b.click());
     assert.ok(await pagina.evaluate(() => !GD_POTUI.piano().carte.some((c) => c.c === "gas")));
     await pagina.evaluate((id) => GD_POTUI.piano().carte.push({ c: "gas", t: id }), ordine.a);
-    await fotoVista(pagina, `turno-${viewport.width}-ordini`);
+    await fotoVista(pagina, `${prefisso}-00-ordini`);
     await pronto(pagina);
-    for (const fase of ["turno", "produzione", "rinforzi", "classifica", "tattica", "movimenti", "bilancio"]) {
+    const tappe = ["turno", "produzione", "rinforzi", "classifica", "tattica", "movimenti", "bilancio"];
+    for (const [i, fase] of tappe.entries()) {
       await tappa(pagina, fase);
-      if (foto && ["produzione", "tattica", "movimenti"].includes(fase)) await new Promise((r) => setTimeout(r, 260));
-      await fotoVista(pagina, `turno-${viewport.width}-${fase}`);
+      const nome = `${prefisso}-0${i + 1}-${fase}`;
+      const haAzione = ["produzione", "tattica", "movimenti"].includes(fase);
+      if (haAzione) await pagina.waitForSelector(`#riproduzioneTurno[data-tappa="${fase}"][data-fase="azione"]`);
+      if (foto && haAzione) await new Promise((r) => setTimeout(r, 450));
+      await fotoVista(pagina, nome);
+      if (haAzione) {
+        await pagina.waitForSelector(`#riproduzioneTurno[data-tappa="${fase}"][data-fase="esito"]`);
+        if (foto) await new Promise((r) => setTimeout(r, 550));
+        await fotoVista(pagina, `${nome}-esito`);
+      }
       if (fase === "classifica") {
         assert.equal(await pagina.$$eval("#turnoClassifica tbody tr", (righe) => righe.length), 4);
         assert.equal(await pagina.$$eval("#turnoClassifica tbody td:last-child", (celle) => celle.every((td) => /^\d+$/.test(td.textContent))), true);
@@ -254,6 +265,8 @@ function salvaConFormatoPrecedente(codice) {
     await verificaRisoluzione(browser, { width: 844, height: 390, isMobile: true, hasTouch: true }, false);
     await verificaRisoluzione(browser, { width: 360, height: 800, isMobile: true, hasTouch: true }, true);
     await verificaRisoluzione(browser, { width: 1280, height: 800 }, true);
+    await verificaRisoluzione(browser, { width: 360, height: 800, isMobile: true, hasTouch: true }, false);
+    await verificaRisoluzione(browser, { width: 1280, height: 800 }, false);
     console.log("Chrome a 360, 844 e 1280 px: pianificazione, sequenza completa, movimento ridotto, ripresa e riproduzione in due browser.");
   } finally {
     await browser.close();

@@ -1408,7 +1408,7 @@ void main(){
 
   // gira il globo verso dei territori (battaglie, notizie, scheda dell'impero)
   function verso(ids, dur = 900, z) {
-    versoCoordinate((ids || []).map((id) => CEN[id]).filter(Boolean), dur, z);
+    return versoCoordinate((ids || []).map((id) => CEN[id]).filter(Boolean), dur, z);
   }
   function versoCoordinate(pts, dur, z) {
     if (!pts.length) return;
@@ -1421,8 +1421,10 @@ void main(){
     // giro più corto in longitudine
     let d0 = r1[0] - rot[0]; d0 = ((d0 + 540) % 360) - 180; r1[0] = rot[0] + d0;
     anim = { t0: performance.now(), dur: reduce ? 1 : dur, r0: rot.slice(), r1, z0: zoom, z1 };
+    const rotazione = anim;
     lastTouch = performance.now();
     render();
+    return () => anim !== rotazione;
   }
 
   function set(v) {
