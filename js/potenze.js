@@ -53,8 +53,6 @@
   };
   // regimi nazionalsocialisti (Andrea 14/11, "mondi paralleli, sperando che non succeda mai"): leader quasi sempre aggressivi
   CARP.ns = { conq: 45, para: 40, opp: 15, prud: 0, paci: 0 };
-  // bandiera inventata con l'estetica dei regimi totalitari, senza riprodurre simboli reali vietati
-  const NSFLAG = "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 600"><rect width="900" height="600" fill="#a8172a"/><rect y="58" width="900" height="24" fill="#141414"/><rect y="518" width="900" height="24" fill="#141414"/><circle cx="450" cy="300" r="170" fill="#f2efe8" stroke="#141414" stroke-width="12"/><g fill="#141414"><polygon points="436,180 468,180 476,204 455,218 440,204"/><polygon points="414,194 436,186 436,200"/><polygon points="440,218 470,218 480,330 455,382 430,330"/><polygon points="440,234 326,206 342,236 314,248 336,272 312,290 338,308 432,300"/><polygon points="470,234 584,206 568,236 596,248 574,272 598,290 572,308 478,300"/><polygon points="440,372 470,372 492,424 455,408 418,424"/></g></svg>');
   const CARN = { conq: ["conquistatore", "conquistatrice"], para: ["paranoico", "paranoica"], opp: ["opportunista", "opportunista"], prud: ["prudente", "prudente"], paci: ["pacifista", "pacifista"] };
   const SISTEMA = "Sistema di governo";
   const DRIVE = { conq: 1.6, para: 1.2, opp: 1.1, prud: 0.8, paci: 0.45 }; // voglia di guerra
@@ -417,17 +415,19 @@
         const p = this.pol(o), crisi = p.stab < 30 || p.lost >= 2 || this.activeMods(o).some((x) => x.m < 1);
         if (!crisi || Math.random() > K.NS_P) continue;
         const before = N(o);
-        if (this.isDemGov(this.gov(o))) this.regimeChange(o, "N", null);
+        const govPrima = this.gov(o), insegnaPrima = this.rilevaInsegna(o);
+        if (this.isDemGov(govPrima)) this.regimeChange(o, 'N', null, false);
         const nat = (st.nations[o] = st.nations[o] || { home: this.home(o), born: r });
-        nat.nsPrev = { n0: nat.n0, f0: nat.f0, n: nat.n, flag: nat.flag };
+        nat.nsPrev = { gov: govPrima, n0: nat.n0, f0: nat.f0, n: nat.n, flag: nat.flag };
         const X = this.origName(this.founder(o));
-        nat.ns = 1; nat.gov = "N"; nat.n0 = nat.n = "Stato Nazionalsocialista " + this.di(X); nat.f0 = nat.flag = NSFLAG; nat.tier = 0; delete nat.rule;
+        nat.ns = 1; nat.gov = "N"; nat.n0 = nat.n = "Stato Nazionalsocialista " + this.di(X); nat.tier = 0; delete nat.rule;
+        this.adottaInsegna(o, govPrima, "N", insegnaPrima, "ns");
         p.ideo = "naz"; p.since = r; p.next = 0;
         st.lead = st.lead || {};
         if (st.lead[o]) this.leadRecord(st.lead[o], o, "deposto");
         st.lead[o] = this.newLeader(o);
         this.updateTitle(o, true);
-        const text = `Il Partito Nazionalsocialista prende il potere ${this.prep("in", before)}: nasce ${N(o)}`;
+        const text = `Il movimento radicale prende il potere ${this.prep("in", before)}: nasce ${N(o)}`;
         ev.push({ type: "coup", o, ids: agg[o], minor: false, text });
         this.chron(o, text, "coup");
         used.add(o);
@@ -440,7 +440,7 @@
       if (!nat || !nat.ns) return;
       const pv = nat.nsPrev || {};
       for (const k of ["n0", "f0", "n", "flag"]) { if (pv[k] != null) nat[k] = pv[k]; else delete nat[k]; }
-      delete nat.ns; delete nat.nsPrev;
+      delete nat.ns; delete nat.nsPrev; delete nat.insegna;
     },
 
     // ---------- paura: chi cresce troppo in fretta ----------

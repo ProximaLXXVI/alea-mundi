@@ -1364,7 +1364,7 @@ void main(){
       return true;
     }
 
-    // I due assi usano passi diversi: il telo ? pi? largo che alto.
+    // I due assi usano passi diversi: il telo è più largo che alto.
     const ordina = [...gruppi.entries()].sort(([a, aa], [b, bb]) =>
       Number(bb[0].id === spotTerritorio) - Number(aa[0].id === spotTerritorio) ||
       dimensioni.get(a) - dimensioni.get(b) || aa.length - bb.length);

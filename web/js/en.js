@@ -497,6 +497,9 @@
   rule(`Intervento degli spettatori: blocco totale ${DI}(.+?): chiuse (\\d+) tratte per (\\d+) round`, (m) => `Viewers' intervention: total blockade of ${P(m[1])}: ${m[2]} routes closed for ${m[3]} rounds`);
   rule(`Intervento degli spettatori: scudo antimissile a protezione ${DI}(.+?) per (\\d+) round`, (m) => `Viewers' intervention: a missile shield protects ${P(m[1])} for ${m[2]} rounds`);
   rule(`Intervento degli spettatori: ispettori internazionali ${IN}(.+?): niente testate nucleari per (\\d+) round`, (m) => `Viewers' intervention: international inspectors in ${P(m[1])}: no nuclear warheads for ${m[2]} rounds`);
+  rule(`(.+?): adottata una nuova bandiera`, (m) => P(m[1]) + ": a new flag is adopted");
+  rule(`(.+?): ripristinata la bandiera precedente`, (m) => P(m[1]) + ": the previous flag is restored");
+  rule(`Il movimento radicale prende il potere (?:in|nel|nello|nella|nei|negli|nelle|nell\x27)\\s*(.+?): nasce (.+)`, (m) => "The radical movement takes power in " + P(m[1]) + ": " + P(m[2]) + " is founded");
   rule(`Intervento degli spettatori: (colpo di stato .+|guerra civile .+)`, (m) => { const esito = frase(cap(m[1])); return esito ? `Viewers' intervention: ${esito}` : null; });
   // Andrea 23/11: esiti delle tre mosse sul volo.
   rule(`Volo presidenziale verso (.+?): scorta rinforzata \\((\\d+) ai dadi\\)`, (m) => `Presidential flight to ${P(m[1])}: escort reinforced (${m[2]} from the dice)`);

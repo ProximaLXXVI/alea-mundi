@@ -73,6 +73,8 @@ assert.equal(G.prep("a", "Cuba"), "a Cuba");
 assert.equal(G.prep("in", "Filippine"), "nelle Filippine");
 assert.equal(G.prep("in", "Italia"), "in Italia");
 assert.equal(G.sog("Gran Bretagna"), "la Gran Bretagna");
+assert.equal(G.sog("Regime nazionale della Cina"), "il Regime nazionale della Cina");
+assert.equal(G.prep("di", "Éire"), "dell'Éire");
 for (const [id, name] of [["GBR", "Regno di Gran Bretagna"], ["CHN", "Repubblica di Cina"], ["POL", L.COMNAME.POL]]) {
   G.state.nations[id] = { n: name, home: id, gov: "M" };
   assert.equal(G.name(id), name);

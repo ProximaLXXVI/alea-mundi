@@ -16,7 +16,7 @@
   };
   const perSigla = Object.fromEntries(Object.entries(ARTICOLI).flatMap(([art, ids]) => ids.split(' ').map(id => [id, art])));
   const aliases = { GBR: 'Gran Bretagna', MCO: 'Monaco' };
-  const vocali = /^[AEIOU??????]/i, articoloLo = /^(Z|S[^aeiou]|Gn|Ps|X|Y)/;
+  const vocali = /^[AEIOUÀÈÉÌÒÙ]/i, articoloLo = /^(Z|S[^aeiou]|Gn|Ps|X|Y)/;
   const geoArt = new Map(IDS.flatMap(id => {
     const n = META[id].n, prima = n.split(/[\s-]/)[0];
     const a = (id === 'MCO' ? 'il' : perSigla[id]) ?? (vocali.test(n) ? "l'" :
@@ -157,13 +157,74 @@
       return ending ? title.slice(0, -ending.length) + (legacy ? old : now) : title;
     },
     flagName(id) {
+      const insegna = this.insegnaMovimento(id);
+      if (insegna?.tipo === 'composta') return insegna.nome;
       const title = this.nation(id)?.n || META[id]?.n || id;
       return this.custom[id]?.name || (this.countryTitle(id, title) === title ? this.countryTitle(id, title, true) : title);
     },
     origName(id) { return META[id] ? META[id].n : id; },
+    insegnaMovimento(id) {
+      const n = this.nation(id), FM = GD.flagMovimento;
+      if (!n || !FM) return null;
+      if (n.insegna) return n.insegna;
+      const paese = this.founder(id), governoFondatore = window.GD_POLITICA?.GOV[paese] || 'R';
+      if (n.ns) return { tipo: 'ns', id: paese, prima: { gov: n.nsPrev?.gov || governoFondatore,
+        insegna: { tipo: 'base', id: paese, base: n.nsPrev?.flag || n.nsPrev?.f0 || '=' + paese } } };
+      if (n.gov === 'N' && n.kind === 'coup') return {
+        tipo: paese === 'CHN' ? 'base' : 'naz', id: paese, base: FM.neutra(paese, 'N'),
+        prima: { gov: governoFondatore, insegna: { tipo: 'base', id: paese, base: n.f0 || '=' + paese } },
+      };
+      return null;
+    },
+    rilevaInsegna(id) {
+      const n = this.nation(id), i = this.insegnaMovimento(id);
+      if (i) return i;
+      const paese = this.founder(id), base = n?.flag || '=' + paese;
+      const archivio = this.libFlag(id);
+      if (archivio) return { tipo: 'base', id: paese, base: archivio };
+      return this.composesFlag(id) ? { tipo: 'composta', id: paese, base, nome: this.flagName(id), info: this.compInfo(id) } :
+        { tipo: 'base', id: paese, base };
+    },
+    fonteInsegna(base) {
+      if (!base) return '';
+      if (base[0] === '=') return window.FLAG_DATA?.[META[base.slice(1)]?.f] || '';
+      return window.FLAG_DATA?.[base] || (/^data:image\//i.test(base) ? base : '');
+    },
+    adottaInsegna(o, da, a, precedente, tipoForzato) {
+      const FM = GD.flagMovimento, n = this.nation(o);
+      if (!FM || !n || this.custom[o]?.flag || (da === a && !tipoForzato && precedente?.tipo !== 'ns')) return;
+      const paese = this.founder(o), tipo = tipoForzato || FM.tipo(a), base = FM.neutra(paese, a);
+      const prima = precedente?.prima;
+      const famiglia = FM.famiglia(a), vecchiaFamiglia = FM.famiglia(da);
+      let ripristino = false;
+      if (!tipoForzato && prima && (a === prima.gov ||
+          (!tipo && famiglia === FM.famiglia(prima.gov)))) {
+        n.insegna = prima.insegna;
+        ripristino = true;
+      } else if (['CHN', 'RUS', 'DEU'].includes(paese) && da === 'C' && famiglia === 'laica' && !tipoForzato && tipo !== 'rivoluzione') {
+        n.insegna = { tipo: 'base', id: paese, base, prima: { gov: da, insegna: precedente } };
+      } else if (tipo) {
+        n.insegna = { tipo, id: paese, base, prima: { gov: da, insegna: precedente } };
+      } else if (precedente && (vecchiaFamiglia !== famiglia || FM.tipo(da) || precedente.tipo === 'ns')) {
+        const propria = precedente.tipo === 'base' && precedente.base === base;
+        if (propria) return;
+        n.insegna = { tipo: base ? 'base' : 'civile', id: paese, base };
+      } else return;
+      const nota = this.name(o) + (ripristino ? ': ripristinata la bandiera precedente' : ': adottata una nuova bandiera');
+      this.state.news?.unshift({ r: this.state.round, at: this.state.total, text: nota, o, type: 'bandiera' });
+      this.chron(o, nota, 'bandiera');
+    },
     flagSrc(id) {
       const c = this.custom[id];
       if (c && c.flag) return c.flag;
+      const insegna = this.insegnaMovimento(id);
+      if (insegna) {
+        const { tipo, base } = insegna, fonte = this.fonteInsegna(base);
+        if (tipo === 'composta') return (GD.flagComp && this.compFlag(id)) || fonte || GD.fallbackFlag(id);
+        if (tipo === 'base') return fonte || GD.flagMovimento.disegna(insegna.id, 'civile');
+        const immagine = tipo === 'giunta' || tipo === 'nazionale' ? (window.bandieraMovimentoSrc?.(fonte) || fonte) : '';
+        return GD.flagMovimento.disegna(insegna.id, tipo, immagine);
+      }
       const lf = this.libFlag(id);
       if (lf) return lf;
       const n = this.nation(id);
@@ -260,6 +321,8 @@
       return String(name || "").normalize("NFC").replace(/[’‘`´]/g, "'").replace(/\s+/g, " ").trim().toLowerCase();
     },
     composesFlag(id) {
+      const insegna = this.insegnaMovimento(id);
+      if (insegna) return insegna.tipo === 'composta';
       const n = this.nation(id);
       if (!n || n.ns || this.isOrigName((this.custom[id] && this.custom[id].name) || n.n || META[id]?.n)) return false;
       const f = n.flag || "";
@@ -341,6 +404,8 @@
       return capofila ? [capofila, ...lista.filter((t) => t !== capofila)] : [];
     },
     compInfo(id, legacy = false) {
+      const ripristinata = this.insegnaMovimento(id);
+      if (ripristinata?.tipo === 'composta') return ripristinata.info;
       const n = this.nation(id) || {}, rule = n.rule || "";
       const union = !!(n.fed || n.kind === "merge" || rule.startsWith("u:"));
       const origin = rule.startsWith("t3") ? "world" : union ? "pact" : rule.startsWith("c:") ? "claim" : rule.startsWith("t2") ? "realm" : rule.startsWith("p:") ? "dual" : n.kind || "state";
@@ -1040,7 +1105,7 @@
       const A = legacy ? this.legacyPlace(a) : this.identityPlace(a);
       const B = legacy ? this.legacyPlace(b) : this.identityPlace(b);
       const tail = A.startsWith('di ') && B.startsWith('di ') ? this.stateName(b) : B;
-      return A + (/^[Ee??]/.test(tail) ? ' ed ' : ' e ') + tail;
+      return A + (/^[EeÈè]/.test(tail) ? ' ed ' : ' e ') + tail;
     },
     pairTitle(gv, a, b, pact) {
       return window.GD_POLITICA.title(gv, pact ? 'pact' : 'state', this.pairPlace(a, b), a + '|' + b);
@@ -1164,12 +1229,13 @@
       }
       return null; // resta il nome del paese
     },
-    // cambio di regime: nuovo governo plausibile per quel paese, nome di base coerente (bandiera invariata)
-    regimeChange(o, forced, what0) {
+    // Cambio di regime, nome costituzionale e insegna del movimento.
+    regimeChange(o, forced, what0, issaBandiera = true) {
       const P = window.GD_POLITICA;
       if (!P) return null;
       const st = this.state, key = this.founder(o), cur = this.gov(o);
-      if (this.nsEnd) this.nsEnd(o); // cade un regime nazionalsocialista: torna il nome di prima (js/potenze.js)
+      const precedente = this.rilevaInsegna(o);
+      if (this.nsEnd) this.nsEnd(o);
       const mus = this.muslim(o), chr = this.christian(o), rich = this.rich(o), cnt = this.totals(o).count;
       // transizioni: da quale governo si passa a quale (pesi). Le forme nuove nascono solo dove sono plausibili.
       const T = {
@@ -1211,6 +1277,7 @@
         else delete st.nations[o].prot;
         p.next = this.isDemGov(ng) ? st.round + this.ts(4 + rnd(8)) : 0;
       }
+      if (issaBandiera) this.adottaInsegna(o, cur, ng, precedente);
       this.updateTitle(o, true);
       const now = this.name(o);
       // nome nuovo deciso qui (non da updateTitle): in cronaca anche se il colpo di stato è "minore" (record() toglie il doppione)
@@ -1249,7 +1316,7 @@
       if (vocali.test(x)) return "l'";
       if (w === 'Corona') return 'la';
       if (articoloLo.test(x)) return 'lo';
-      return /(?:a|ione|t?|esi)$/.test(w) ? 'la' : 'il';
+      return /(?:a|ione|tà|esi)$/.test(w) ? 'la' : 'il';
     },
     ar(x) { return unisci(this.art(x), x); },
     sog(x) { return this.ar(x); },
@@ -1651,6 +1718,9 @@
       n = this.uniqueTitle(n, big, new Set(this.owners().map((o) => this.name(o))), kind + "|" + ri, gv);
       const nid = this.newNation(kind, n, flag, big);
       st.nations[nid].gov = gv;
+      const precedente = { tipo: "base", id: big, base: "=" + big };
+      const governoBase = P?.GOV[big] || "R";
+      if (gv) this.adottaInsegna(nid, governoBase, gv, precedente, ri === "com" ? "rivoluzione" : undefined);
       st.pol = st.pol || {};
       st.pol[nid] = { ideo: ri, since: r, next: this.isDemGov(gv) ? r + this.ts(6 + rnd(10)) : 0, stab: 50, won: 0, lost: 0 };
       return nid;
@@ -1707,14 +1777,14 @@
       const t = this.titleFor(o);
       if (t && t.flag && !this.mapOk(t.flag, this.ownedBy(o))) t.flag = null; // bandiera con cartina che non corrisponde
       const base = this.baseOf(o);
-      const keep = nat ? { home: nat.home, born: nat.born, n0: nat.n0, f0: nat.f0, gov: nat.gov, kind: nat.kind, fed: nat.fed, parts: nat.parts, reb: nat.reb, ns: nat.ns, nsPrev: nat.nsPrev } : {};
+      const keep = nat ? { home: nat.home, born: nat.born, n0: nat.n0, f0: nat.f0, gov: nat.gov, kind: nat.kind, fed: nat.fed, parts: nat.parts, reb: nat.reb, ns: nat.ns, nsPrev: nat.nsPrev, insegna: nat.insegna } : {};
       if (t) {
         st.nations[o] = Object.assign({ home: this.home(o), born: st.round }, keep, { n: t.n, flag: t.flag || base.flag, rule: t.rule, tier: t.tier, rgov: this.gov(o), kind: keep.kind === "ascesa" || !keep.kind ? "ascesa" : keep.kind });
       } else if (nat) {
         if (META[o] && !nat.n0 && !nat.gov) delete st.nations[o];
         else st.nations[o] = Object.assign({}, keep, { n: base.n, flag: base.flag, rule: null, tier: 0 });
       }
-      for (const k of ["flag", "n0", "f0", "gov", "fed", "parts", "reb", "ns", "nsPrev"]) if (st.nations[o] && st.nations[o][k] == null) delete st.nations[o][k];
+      for (const k of ["flag", "n0", "f0", "gov", "fed", "parts", "reb", "ns", "nsPrev", "insegna"]) if (st.nations[o] && st.nations[o][k] == null) delete st.nations[o][k];
       const after = this.name(o);
       if (st.nations[o] && this.composesFlag(o)) {
         const same = nat && after === before && nat.rule === st.nations[o].rule;

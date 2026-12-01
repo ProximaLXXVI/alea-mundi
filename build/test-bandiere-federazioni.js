@@ -33,9 +33,9 @@ const esempi = [
 // Somiglianze gi? presenti nel giro 2, fuori dai quattro disegni da rifinire.
 const somiglianzeGiro2 = new Set([
   "Federazione delle Oasi / Bangladesh",
-  "Democrazia digitale dell?Asia orientale / Cipro",
-  "Governo dell?IA del Pacifico / Kosovo",
-  "Governo dell?IA del Pacifico / Alaska",
+  "Democrazia digitale dell’Asia orientale / Cipro",
+  "Governo dell’IA del Pacifico / Kosovo",
+  "Governo dell’IA del Pacifico / Alaska",
   ...["Cina", "Marocco", "Vietnam", "Turchia", "Kirghizistan", "Tunisia", "Svizzera", "Hong Kong", "Isola di Man"].map(
     paese => "Federazione mondiale dei continenti / " + paese),
   "Federazione delle Isole del Pacifico / Sint Maarten",
