@@ -122,6 +122,10 @@ function fromData(data, colors = {}, gameFlag = (id) => {
   const palette = (id) => (colors[id] || []).map(([color]) => color);
   const crest = (id, x, y, w, h) => image(encodeSvg(asset("stemmi", id)), x, y, w, h);
 
+  function insegnaStorica(nome, founder, gov) {
+    return historical.find(([name, founders, governments]) =>
+      name.test(nome) && founders.includes(founder) && governments.includes(gov));
+  }
   function derive({ nome, info }) {
     const members = [...new Set(info.members)];
     const [founder] = members;
@@ -138,8 +142,7 @@ function fromData(data, colors = {}, gameFlag = (id) => {
       const changed = replaceColors(raw(founder), changes);
       return changed !== raw(founder) && result(encodeSvg(changed), note, source);
     };
-    const match = historical.find(([name, founders, governments]) =>
-      name.test(nome) && founders.includes(founder) && governments.includes(gov));
+    const match = insegnaStorica(nome, founder, gov);
     const exact = match && historicalFlag(match[3], match[4]);
     if (exact) return exact;
 
@@ -345,7 +348,10 @@ function fromData(data, colors = {}, gameFlag = (id) => {
       rect(113, 0, 14, 600, "#fff")), "Fascia verticale all’asta ricavata dai colori del fondatore.", "civil");
   }
 
-  return { derive, known: (id) => Object.hasOwn(data.bandiere, id) };
+  return { derive, insegnaStorica: (nome, founder, gov) => {
+    const match = insegnaStorica(nome, founder, gov);
+    return match && asset("flags-storiche", match[3]);
+  }, known: (id) => Object.hasOwn(data.bandiere, id) };
 }
 
 const api = { fromData };

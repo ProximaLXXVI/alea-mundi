@@ -41,17 +41,19 @@ const decode = (uri) => decodeURIComponent(uri.slice(uri.indexOf(",") + 1));
 for (const [name, members, gov, union] of names) {
   const info = { members, gov, union };
   const rec = FC.recipe(name, info);
-  assert.equal(rec.v, 4, name);
+  const storica = name === "Gran Colombia" || name === "Regno di Jugoslavia";
+  assert.equal(rec.v, union && !storica ? 5 : 4, name);
   const rendered = FC.render(rec);
   assert.match(decode(rendered), /^<svg\b/);
   assert.equal(FC.render(JSON.parse(JSON.stringify(rec))), rendered);
   assert.equal(FC.render(FC.recipe(name, { ...info, profile: { area: "other" } })), rendered);
-  const oldRecipe = legacy.recipe(name, info);
+  const oldRecipe = legacy.recipeV1(name, info);
   assert.equal(oldRecipe.v, 1);
   assert.equal(FC.render(JSON.parse(JSON.stringify(oldRecipe))), legacy.render(oldRecipe), name);
-  const previousRecipe = previous.recipe(name, info);
+  const previousRecipe = { v: 3, nome: name, info };
   assert.equal(previousRecipe.v, 3, name);
   assert.equal(FC.render(JSON.parse(JSON.stringify(previousRecipe))), previous.render(previousRecipe), name);
+  if (rec.v === 5) assert.doesNotMatch(decode(rendered), /<image\b/);
   const small = FC.render(rec, { width: 36, height: 24 });
   assert.match(decode(small), /^<svg\b/);
 }
@@ -62,12 +64,31 @@ for (const [name, founder, gov, key] of [
   assert.equal(decode(FC.render(FC.recipe(name, { members: [founder], gov }))),
     appCtx.GD_FLAGDERIVATA_DATI.fonti["flags-storiche/" + key]);
 }
-assert.equal(decode(FC.render(FC.recipe("Unione socialista lituana", { members: ["LTU", "LVA"], gov: "C", union: true }))),
+const lituana = { members: ["LTU", "LVA"], gov: "C", union: true };
+assert.equal(decode(FC.render({ v: 4, nome: "Unione socialista lituana", info: lituana })),
   appCtx.GD_FLAGDERIVATA_DATI.fonti["flags-storiche/LTU-rss"]);
+assert.equal(FC.recipe("Unione socialista lituana", lituana).v, 5);
 assert.notEqual(FC.render(FC.recipe("Dominio della Giamaica", { members: ["JAM"], gov: "P", protector: "GBR" })),
   FC.render(FC.recipe("Dominio della Giamaica", { members: ["JAM"], gov: "P" })));
 
 const game = caricaMotore();
+game.newGame("storia");
+game.state.nations.N99 = { home: "ITA", n: "Federazione dell’Adriatico", gov: "F", fed: true, flag: "=ITA",
+  flagMembers: ["ITA", "USA", "ALB", "SVN"] };
+for (const id of ["ITA", "ALB", "SVN", "HRV", "BIH", "MNE"]) game.state.owner[id] = "N99";
+const adriatico = () => game.compInfo("N99");
+const chiaveAdriatico = () => game.compKey(game.name("N99"), adriatico());
+const bandieraAdriatico = () => FC.render(FC.recipe(game.name("N99"), adriatico()));
+const chiavePrima = chiaveAdriatico(), bandieraPrima = bandieraAdriatico();
+assert.equal(adriatico().members.join(","), "ITA,ALB,BIH,HRV,MNE,SVN");
+assert.ok(game.composesFlag("N99"));
+assert.match(decode(bandieraPrima), /<svg\b/);
+game.state.owner.SVN = "SVN";
+assert.notEqual(chiaveAdriatico(), chiavePrima);
+assert.notEqual(bandieraAdriatico(), bandieraPrima);
+game.state.owner.SVN = "N99";
+assert.equal(chiaveAdriatico(), chiavePrima);
+assert.equal(bandieraAdriatico(), bandieraPrima);
 game.newGame("storia");
 const original = game.flagSrc("ITA");
 game.state.nations.BOL = { home: "BOL", n: "Impero di Bolivia", gov: "M", flagMembers: ["BOL"] };

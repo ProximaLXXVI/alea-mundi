@@ -30,7 +30,7 @@ function generatore() {
   if (CTX) return CTX;
   const ctx = { console, Math, Date, JSON, Object, Array, Set, Map, Number, String, RegExp, encodeURIComponent, decodeURIComponent, parseInt, parseFloat, isFinite };
   ctx.window = ctx;
-  // le bandiere vere dei membri vanno DENTRO l'SVG (un'immagine SVG non può caricare file esterni): dati incorporati
+  // Le ricette araldiche che usano immagini le incorporano nell'SVG.
   ctx.FLAG_DATA = {};
   for (const f of fs.readdirSync(OUTF)) {
     const m = /^(.+)\.(svg|png)$/.exec(f);

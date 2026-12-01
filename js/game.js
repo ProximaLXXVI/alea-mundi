@@ -213,6 +213,7 @@
       const f = n.flag || "";
       if (/^Nuov[oa] /i.test(n.n || "") && /^[hu]-/.test(f)) return true;
       if (f === "=CZE" && n.rule === "u:csk") return false;
+      if (n.fed || n.kind === "merge") return !/^r-/.test(f);
       // Le insegne storiche documentate e compatibili restano disponibili.
       return !/^r-/.test(f) && (!/^[hu]-/.test(f) || /^u-(rau3|gulf|yugo)$/.test(f) ||
         (f === "u-maghreb" && !this.mapOk(f, this.ownedBy(id))));
@@ -226,6 +227,7 @@
       const profile = (p ? [p.area, p.culture, p.terrain, p.climate, p.shore].join(",") : "") + ":" +
         (info.gov === "D" && info.ideo === "naz" ? "naz" : "");
       if (legacy === 4) return previous + "|4:" + profile;
+      if (info.bandieraUnione) return this.identityKey(name) + (legacy === "unione-1" ? "|unione-1|" : "|unione-2|") + info.gov + "|" + info.members.join(",");
       return previous + "|5:" + profile + ":" + (info.protector || "");
     },
     compFlag(id) {
@@ -262,13 +264,39 @@
       for (const t of (union && union.m) || (claim && Array.isArray(claim.m) && claim.m) || []) if (this.state.owner[t] === id) list.push(t);
       return [...new Set(list)].filter((t) => META[t]).slice(0, 4);
     },
-    compInfo(id) {
+    membriBandieraUnione(id, territori) {
+      const n = this.nation(id) || {}, occupati = new Set(territori), fondatore = this.founder(id);
+      const maggiore = (ids) => ids.slice().sort((a, b) => META[b].pop - META[a].pop || a.localeCompare(b))[0];
+      const madre = (t) => occupati.has(META[t].parent) ? META[t].parent : t;
+      const coperti = new Set(), membri = new Set();
+      for (const p of n.parts || []) {
+        const rimasti = (p.ids || []).filter((t) => occupati.has(t));
+        if (!rimasti.length) continue;
+        const f = this.founder(p.o);
+        const sede = rimasti.includes(f) ? f : maggiore(rimasti);
+        membri.add(madre(sede));
+        for (const t of rimasti) coperti.add(t);
+      }
+      for (const t of territori) if (!coperti.has(t) && madre(t) === t) {
+        const m = META[t];
+        // Le suddivisioni conquistate insieme a uno stato non equivalgono a membri costituzionali.
+        if (!m.parent || fondatore === t || !["ind", "dep", "reg"].includes(m.cat)) membri.add(t);
+      }
+      if (!membri.size && territori.length) membri.add(madre(maggiore(territori)));
+      const lista = [...membri].sort();
+      const capofila = membri.has(fondatore) ? fondatore : maggiore(lista);
+      return capofila ? [capofila, ...lista.filter((t) => t !== capofila)] : [];
+    },
+    compInfo(id, legacy = false) {
       const n = this.nation(id) || {}, rule = n.rule || "";
       const union = !!(n.fed || n.kind === "merge" || rule.startsWith("u:"));
       const origin = rule.startsWith("t3") ? "world" : union ? "pact" : rule.startsWith("c:") ? "claim" : rule.startsWith("t2") ? "realm" : rule.startsWith("p:") ? "dual" : n.kind || "state";
-      const members = n.flagMembers || this.foundingMembers(id);
-      const profile = window.GD_POLITICA?.flagProfile(META, members, this.ownedBy(id));
-      return { members, profile, gov: this.gov(id), ideo: this.state.pol?.[id]?.ideo, union, origin,
+      const gov = this.gov(id), territori = this.ownedBy(id);
+      const bandieraUnione = !legacy && (union || origin === "dual" || ["F", "U", "W", "Z"].includes(gov) ||
+        (this.isDemGov(gov) && (["realm", "world"].includes(origin) || rule.startsWith("estensione:"))));
+      const members = bandieraUnione ? this.membriBandieraUnione(id, territori) : n.flagMembers || this.foundingMembers(id);
+      const profile = window.GD_POLITICA?.flagProfile(META, members, territori);
+      return { members, profile, gov, ideo: this.state.pol?.[id]?.ideo, union, origin, bandieraUnione,
         faith: this.religion(id), protector: n.prot ? this.founder(n.prot) : undefined };
     },
     // Le prime edizioni degli episodi usavano una chiave con i territori correnti.

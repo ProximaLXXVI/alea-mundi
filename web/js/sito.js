@@ -110,8 +110,8 @@
   function valid(e) { return e && e.v === 1 && e.inizio && e.inizio.owner && Array.isArray(e.passi); }
 
   // ---------- bandiere composte (Andrea 13/11) ----------
-  // Gli stati nati in partita hanno la bandiera composta dalle bandiere vere dei membri, come nell'app. La disegna il
-  // server a ogni episodio (server/bandiere.js): qui solo la tabella chiave → file, con la stessa chiave dell'app.
+  // Il server disegna le bandiere degli stati nati in partita (server/bandiere.js).
+  // L'episodio contiene la tabella chiave → file, con la stessa chiave dell'app.
   const BAND = {};
   let hasLegacyBand = false;
   function setBandiere(e) {
@@ -131,7 +131,9 @@
     if (!info.members.length) return null;
     const name = nameIt(id), k = G.compKey(name, info);
     if (BAND[k]) return BAND[k];
-    const prior = BAND[G.compKey(name, info, 4)] || BAND[G.compKey(name, info, 3)];
+    const base = info.bandieraUnione ? G.compInfo(id, true) : info;
+    const prior = (info.bandieraUnione && (BAND[G.compKey(name, info, "unione-1")] || BAND[G.compKey(name, base)])) ||
+      BAND[G.compKey(name, base, 4)] || BAND[G.compKey(name, base, 3)];
     if (prior) return prior;
     if (hasLegacyBand) {
       const earliest = BAND[G.compKey(name, G.legacyCompInfo(id), true)];
