@@ -494,3 +494,38 @@ button > .ico, a > .ico, .metoast > .ico, .hint > .ico, b > .ico, span > .ico { 
 .sostieni-pop .ptempo { white-space: nowrap; }
 /* i bottoni in basso a sinistra (sostegno e puntata) si nascondono con l attributo hidden: .punta-btn in tema.css ha display:flex che lo annullava */
 .punta-btn[hidden] { display: none; }
+.blocchi-dialog {
+  color: #eef4ff;
+  background: #152034;
+  border: 1px solid #42536a;
+  border-radius: 14px;
+  padding: 18px;
+  width: min(460px, calc(100vw - 32px));
+  max-height: 80dvh;
+  overflow: auto;
+}
+.blocchi-dialog::backdrop { background: rgba(8, 14, 25, .65); }
+.blocchi-dialog header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.blocchi-dialog h2, .blocco-card h3 { margin: 0; }
+.blocchi-dialog button, .domini-lista button, .scheda-blocco {
+  color: inherit;
+  background: #202e44;
+  border: 1px solid #485b75;
+  border-radius: 8px;
+  padding: 7px 10px;
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.blocco-card { margin-top: 12px; padding: 12px; border-inline-start: 3px solid var(--blocco); background: #101a2b; }
+.blocco-card p { margin: 4px 0 8px; }
+.blocco-card ul, .domini-lista { list-style: none; padding: 0; margin: 0; }
+.blocco-card li { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 8px; padding: 4px 0; }
+.blocco-card li button { display: flex; align-items: center; gap: 8px; }
+.blocco-card li img { width: 22px; height: 15px; object-fit: contain; }
+.scheda-blocco { border-inline-start: 3px solid var(--blocco); align-self: flex-start; }
+.domini-lista { display: grid; gap: 8px; }
+.domini-lista li { display: grid; gap: 4px; padding: 8px; background: rgba(128, 150, 182, .12); border-radius: 8px; }
+.domini-lista button { justify-self: start; }
+.domini-lista meter { width: 100%; }
+.bo-istituzioni { margin: 8px 0 0; padding-inline-start: 18px; text-align: start; }

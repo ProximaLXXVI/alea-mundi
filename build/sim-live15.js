@@ -5,6 +5,81 @@
 const fs = require("fs"), path = require("path");
 const DIR = require("../server/diretta");
 const arg = (n, d) => { const i = process.argv.indexOf("--" + n); return i > 0 ? process.argv[i + 1] : d; };
+if (process.argv.includes("--stagioni")) {
+  const { caricaMotore } = require("../server/motore");
+  const genera = require("../server/genera");
+  const { Worker, isMainThread, parentPort } = require("node:worker_threads");
+  const prove = +arg("prove", 30), offset = +arg("seme", 0), turni = 336;
+  const nomi = { imperi: new Set(), domini: new Set(), blocchi: new Set() }, stagioni = [];
+  function report() {
+    return { stagioni: stagioni.sort((a, b) => a.p - b.p), nomi: Object.fromEntries(Object.entries(nomi).map(([k, v]) => [k, [...v].sort((a, b) => a.localeCompare(b, "it"))])) };
+  }
+  const salva = () => { const out = arg("salva"); if (out) fs.writeFileSync(out, JSON.stringify(report(), null, 2) + "\n"); };
+  const lavoratori = Math.max(1, Math.min(prove, +arg("lavoratori", 1)));
+  if (isMainThread && lavoratori > 1) {
+    const esegui = (i) => new Promise((resolve, reject) => {
+      const da = Math.floor(prove * i / lavoratori), a = Math.floor(prove * (i + 1) / lavoratori);
+      const worker = new Worker(__filename, { argv: ["--stagioni", "--seme", offset + da, "--prove", a - da].map(String) });
+      worker.on("message", (r) => {
+        stagioni.push(...r.stagioni);
+        for (const [k, valori] of Object.entries(r.nomi)) for (const n of valori) nomi[k].add(n);
+      });
+      worker.on("error", reject);
+      worker.on("exit", (code) => code ? reject(new Error("Simulazione interrotta (" + code + ")")) : resolve());
+    });
+    Promise.all(Array.from({ length: lavoratori }, (_, i) => esegui(i))).then(salva).catch((e) => {
+      console.error(e);
+      process.exitCode = 1;
+    });
+    return;
+  }
+  const osserva = (G) => {
+    for (const n of Object.values(G.state.nations)) if (n.tier || n.kind === "dominio") nomi.imperi.add(n.n);
+    for (const d of Object.values(G.state.domini || {}).flat()) nomi.domini.add(d.nome);
+    for (const b of G.state.blocchi || []) nomi.blocchi.add(b.nome);
+  };
+  for (let p = offset; p < offset + prove; p++) {
+    Math.random = DIR.rng("motore-stagione-" + p);
+    const G = caricaMotore();
+    G.newGame("storia");
+    genera.regoleLive15(G);
+    G.state.started = Date.UTC(2026, 11, 1);
+    let k = 0, turniGiocati = 0, meta = 0, secessioni = 0, associati = 0;
+    for (let t = 0; t < turni && !G.state.over; t++) {
+      const mondo = { ...DIR.mondoClassico(G, { passo: DIR.PASSO_LIVE, stagione: "SIM" + p }), mappa: { ...G.state.owner } };
+      let prev = null;
+      const presi = [];
+      let scontri = 0;
+      for (let j = 0; j < 2; j++) {
+        k += DIR.PASSO_LIVE;
+        const r = DIR.risolvi({ turno: "T" + t, prev, k, mondo, segreto: "dadi-stagione-" + p + "-" + k });
+        if (r.sfondamento) presi.push(r.sfondamento);
+        if (!r.vuoto) scontri++;
+        prev = r;
+      }
+      const battaglie = DIR.applicaSfondamenti(G, presi, {});
+      if (!scontri) G.calmRound?.();
+      genera.chiudiLive15(G, G.state.started + (t + 1) * 1800e3);
+      const eventi = [...battaglie.flatMap((b) => b.istituzioni || []), ...(G.state.over ? [] : G.endRound())];
+      for (const e of eventi) {
+        if (e.type === "associato") associati++;
+        if (e.type === "indipendenza") secessioni++;
+      }
+      turniGiocati++;
+      if (turniGiocati === turni / 2) meta = G.state.blocchi?.length || 0;
+      osserva(G);
+    }
+    const totale = Object.keys(G.state.owner).length;
+    const quote = G.ranking("count").map((x) => G.totals(x.o).count / totale).sort((a, b) => b - a);
+    const esito = { p, turni: turniGiocati, esito: G.state.over?.kind || "impero", blocchiMeta: turniGiocati < turni / 2 ? null : meta, blocchiFine: G.state.blocchi?.length || 0,
+      secessioni, associati, potenze10: quote.filter((q) => q > 0.1).length, massimo: +(quote[0] * 100).toFixed(1), imperi: G.owners().length };
+    stagioni.push(esito);
+    console.log(JSON.stringify(esito));
+  }
+  if (parentPort) parentPort.postMessage(report());
+  else salva();
+  return;
+}
 const u = JSON.parse(fs.readFileSync(path.join(arg("dati"), "ultimo.json"), "utf8"));
 const prove = +arg("prove", 20), MAX = +arg("max", 200000);
 const mondo0 = { mappa: u.mappa, adj: u.diretta.adj, cap: u.diretta.cap, classica: { ...u.diretta.classica, passo: 30, stagione: "SIM" } };

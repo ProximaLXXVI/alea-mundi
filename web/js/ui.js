@@ -665,8 +665,8 @@
   const FILTRI = [
     ["tutte", L("Tutte", "All"), null],
     ["guerre", L("Guerre", "Wars"), ["elim", "fall", "rival", "civil", "war", "attacco", "nucleare"]],
-    ["stati", L("Nuovi stati", "New states"), ["rise", "exit", "reborn", "merge", "fed", "nome"]],
-    ["politica", L("Politica", "Politics"), ["coup", "leader", "plan", "coal", "eq", "election", "govcrisis", "viewer"]],
+    ["stati", L("Nuovi stati", "New states"), ["rise", "exit", "reborn", "merge", "fed", "nome", "associato", "indipendenza"]],
+    ["politica", L("Politica", "Politics"), ["coup", "leader", "plan", "coal", "eq", "election", "govcrisis", "viewer", "autonomia", "blocco"]],
     ["epidemie", L("Calamità", "Disasters"), ["epidemia", "crisis"]],
     ["scoperte", L("Scoperte", "Discoveries"), ["scoperta", "scienza"]],
     ["economia", L("Economia", "Economy"), ["stretto", "prezzo"]],

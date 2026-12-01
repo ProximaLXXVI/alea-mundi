@@ -39,6 +39,7 @@
     Levante: "the Levant", "Penisola Arabica": "the Arabian Peninsula", Caucaso: "the Caucasus", Indocina: "Indochina",
     "Arcipelago Malese": "the Malay Archipelago", Ande: "the Andes", "Atlantico Settentrionale": "the North Atlantic",
     continenti: "the Continents", Corone: "the Crowns", lavoratori: "the Workers", emirati: "the Emirates",
+    Atlantico: "the Atlantic", Pacifico: "the Pacific", "Oceano Indiano": "the Indian Ocean", "Due Continenti": "the Two Continents",
   });
   // nomi fissi che le regole renderebbero male
   const FIXED = {
@@ -79,6 +80,7 @@
     Corona: "Crown", Comando: "Command", Amministrazione: "Administration", Emirati: "Emirates",
     Signoria: "Signoria", Signorie: "Signorias", Teocrazia: "Theocracy", Consolato: "Consulate",
     Patto: "Pact", Asse: "Axis", Comitato: "Committee", Protettorati: "Protectorates", Tecnocrazia: "Technocracy",
+    Vicereame: "Viceroyalty", Territori: "Territories", Direttorato: "Directorate",
     Compagnia: "Company", Compagnie: "Companies", Corporazione: "Corporation", "Stato-azienda": "Corporate State",
     Democrazia: "Democracy", Assemblea: "Assembly", Rete: "Network", Consorzio: "Consortium", Regime: "Regime",
   });
@@ -92,6 +94,13 @@
     Corporativo: "Corporatist", Fiduciaria: "Trust", Tecnocratica: "Technocratic", Tecnico: "Technical",
     Algoritmico: "Algorithmic", Algoritmica: "Algorithmic", Automatica: "Automated", Sovrana: "Sovereign",
     Digitale: "Digital", Rivoluzionario: "Revolutionary", Congiunta: "Joint",
+    Atlantico: "Atlantic", Pacifico: "Pacific", Indiano: "Indian Ocean", Indiana: "Indian Ocean", Britannica: "British",
+    Eurasiatico: "Eurasian", "Euro-Americano": "Euro-American", "Euro-Americana": "Euro-American",
+    "Euro-Africano": "Euro-African", "Euro-Africana": "Euro-African", "Afro-Asiatico": "Afro-Asian", "Afro-Asiatica": "Afro-Asian",
+    Panamericano: "Pan-American", Panamericana: "Pan-American",
+    "Afro-Oceaniano": "Afro-Oceanian", "Afro-Oceaniana": "Afro-Oceanian", "Asiatico-Americano": "Asian-American", "Asiatico-Americana": "Asian-American",
+    "Asiatico-Oceaniano": "Asian-Oceanian", "Asiatico-Oceaniana": "Asian-Oceanian", "Euro-Oceaniano": "Euro-Oceanian", "Euro-Oceaniana": "Euro-Oceanian",
+    "Americano-Oceaniano": "American-Oceanian", "Americano-Oceaniana": "American-Oceanian",
   });
   const OFFICE = [
     ["Unione mondiale delle repubbliche islamiche", "World Union of Islamic Republics"],
@@ -534,6 +543,14 @@
   // commercio
   const RK = "(rotta navale|corridoio|tratta aerea)", rk = (x) => ({ "rotta navale": "sea route", corridoio: "corridor", "tratta aerea": "air route" }[x]);
   rule(`Accordo commerciale tra alleati: ${RK} (.+)`, (m) => `Trade agreement between allies: ${rk(m[1])} ${route(m[2])}`);
+  const nomeBlocco = (n) => n.split(" · ").map(P).join(" · ");
+  rule(`(.+?) e (.+?) firmano un patto di difesa`, (m) => `${P(m[1])} and ${P(m[2])} sign a defence pact`);
+  rule(`(.+?) (chiede|chiedono) l'autonomia a (.+)`, (m) => `${P(m[1])} ${m[2] === "chiede" ? "requests" : "request"} autonomy from ${P(m[3])}`);
+  rule(`Nasce (.+?): (.+?) (diventa|diventano) stato associato di (.+)`, (m) => `${P(m[1])} is founded: ${P(m[2])} ${m[3] === "diventa" ? "becomes" : "become"} an associated state of ${P(m[4])}`);
+  rule(`Nasce (.+?): (.+?) (si stacca|si staccano) da (.+)\\. Guerra d'indipendenza`, (m) => `${P(m[1])} is founded: ${P(m[2])} ${m[3] === "si stacca" ? "breaks" : "break"} away from ${P(m[4])}. War of independence`);
+  rule(`Nasce (.+?): (.+?) (si stacca|si staccano) al crollo di (.+)`, (m) => `${P(m[1])} is founded: ${P(m[2])} ${m[3] === "si stacca" ? "breaks" : "break"} away as ${P(m[4])} collapses`);
+  rule(`Nasce (.+?): (.+?) guida il patto di difesa`, (m) => `${nomeBlocco(m[1])} is founded: ${P(m[2])} leads the defence pact`);
+  rule(`Si scioglie (.+)`, (m) => `${nomeBlocco(m[1])} dissolves`);
   rule(`L'alleanza si estende ai commerci: ${RK} (.+)`, (m) => `The alliance extends to trade: ${rk(m[1])} ${route(m[2])}`);
   rule(`Riapertura dei commerci dopo la pace: ${RK} (.+)`, (m) => `Trade resumes after the peace: ${rk(m[1])} ${route(m[2])}`);
   rule(`Normalizzazione dei rapporti: ${RK} (.+)`, (m) => `Relations normalised: ${rk(m[1])} ${route(m[2])}`);

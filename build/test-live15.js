@@ -191,7 +191,7 @@ if (iDati > 0) {
   const ep = path.join(__dirname, "..", "server", "episodio.js");
   const vuota = path.join(tmp, "diretta-vuota.json");
   fs.writeFileSync(vuota, JSON.stringify({ fino: 0, completo: true, presi: [], press: {}, scontri: 1, finestre: 1 }));
-  const gioca = (f) => execFileSync(process.execPath, [ep, "--dati", tmp, "--live15", "--diretta-file", f], { encoding: "utf8" }).trim();
+  const gioca = (f) => execFileSync(process.execPath, [ep, "--dati", tmp, "--live15", "--round", "1", "--diretta-file", f], { encoding: "utf8" }).trim();
   console.log("turno 1:", gioca(vuota).split("\n").pop());
   let u = JSON.parse(fs.readFileSync(path.join(tmp, "ultimo.json"), "utf8"));
   assert.equal(u.diretta.cadenza, DIR.CADENZA_LIVE);

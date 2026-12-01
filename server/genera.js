@@ -87,7 +87,7 @@
     if (passi.length && Object.keys(P.diff(base, G.state)).length) passi[passi.length - 1].patch = P.diff(base0, G.state);
     const ov = G.state.over;
     // tipo di finale (js/potenze.js): impero universale, pace universale, equilibrio delle potenze (podio)
-    const fine = ov ? { vincitore: ov.winner, nome: G.name(ov.winner), round: ov.round, tipo: ov.kind || "impero", podio: ov.podio ? ov.podio.map((o) => ({ o, nome: G.name(o) })) : undefined } : null;
+    const fine = ov ? { vincitore: ov.winner, nome: G.name(ov.winner), blocco: G.bloccoDi?.(ov.winner)?.nome, round: ov.round, tipo: ov.kind || "impero", podio: ov.podio ? ov.podio.map((o) => ({ o, nome: G.name(o) })) : undefined } : null;
     const ultimo = passi[passi.length - 1];
     const r1 = G.state.over && ultimo?.k !== "fineRound" ? G.state.round : G.state.round - 1;
     return { inizio, passi, round: [r0, r1], fine };
@@ -161,6 +161,7 @@
   // regole della partita pubblica (server) e della modalità libera (sito), uguali
   genera.regole = function (G) {
     const s = G.settings;
+    s.imperiLive = false;
     s.events.economy = true; // tratte commerciali e loro eventi
     s.diceMode = "sum"; // punti = somma dei dadi × forza: la forza conta davvero
     s.defTake = "one"; // il difensore che vince prende solo il territorio da cui parte l'attacco
@@ -194,6 +195,7 @@
   genera.regoleLive15 = function (G) {
     genera.regoleLive(G);
     genera.regoleDirettaClassica(G);
+    G.settings.imperiLive = true;
     // Andrea 01/12: la pace generale dura 10 turni (prima ~35: il Live restava fermo per 17 ore)
     if (G.POT) Object.assign(G.POT, { FINE_MAX: Infinity, PACE_N: Infinity, EQ_MIN: 2, PACE_GEN: genera.LIVE15.PACE_GEN });
   };

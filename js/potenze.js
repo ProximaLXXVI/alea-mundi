@@ -634,7 +634,10 @@
         const big = owners.sort((a, b) => agg[b].length - agg[a].length)[0], l = big && this.lead(big);
         if (l && l.plan && l.plan.k === "mondo" && agg[big].length >= 0.5 * T) {
           st.finale = r; st.finaleBy = big;
-          for (const k of Object.keys(d)) if (d[k].t !== "war") delete d[k];
+          for (const k of Object.keys(d)) {
+            const [a, b] = k.split("|");
+            if (d[k].t !== "war" && st.associati?.[a] !== b && st.associati?.[b] !== a) delete d[k];
+          }
           const t = `Guerra totale: ${N(big)} punta al mondo, decaduti tutti i trattati`;
           ev.push({ type: "war", o: big, ids: Object.values(agg).flat(), minor: false, text: t });
           this.chron(big, t, "war");
@@ -653,7 +656,7 @@
       for (const a of owners) for (const b of this.neighbors(a, agg)) {
         if (a >= b || !agg[b]) continue;
         const x = this.rel(a, b);
-        if (x && x.t === "ally") continue;
+        if (x && (x.t === "ally" || x.indipendenza >= r)) continue;
         this.setRel(a, b, { t: "peace", until: r + (K.PACE_GEN || this.ts(100)) });
         n++;
       }

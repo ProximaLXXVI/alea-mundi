@@ -863,6 +863,18 @@ void main(){
       disegnaGL();
       X.setTransform(1, 0, 0, 1, 0, 0); X.clearRect(0, 0, cv.width, cv.height);
       X.setTransform(dpr, 0, 0, dpr, 0, 0);
+      // I membri dello stesso patto condividono il colore del bordo.
+      if (G.state?.blocchi?.length) {
+        const colori = new Map(G.state.blocchi.flatMap((b) => b.membri.map((o) => [o, b.colore])));
+        X.lineWidth = 1.65;
+        X.lineJoin = "round";
+        for (const e of imperi()) if (colori.has(e.o)) {
+          X.beginPath();
+          path(e.geo);
+          X.strokeStyle = colori.get(e.o);
+          X.stroke();
+        }
+      }
       // sopra la sfera: bordo dell'impero scelto e del fronte
       const bordo = (o, col, lw) => { for (const e of imperi()) if (e.o === o) { X.beginPath(); path(e.geo); X.strokeStyle = col; X.lineWidth = lw; X.lineJoin = "round"; X.stroke(); } };
       // impero sotto il mouse (bianco) e impero scelto col clic (giallo): velo leggero + bordo con alone (Andrea 22/11)
@@ -951,6 +963,7 @@ void main(){
     X.restore();
   }
   function disegna2d(now, R, proj, path, fw) {
+    const colori = new Map((G.state?.blocchi || []).flatMap((b) => b.membri.map((o) => [o, b.colore])));
     const fermo = now - lastTouch > 160;
     sfondo(X, R);
     const cx = CX, cy = CY;
@@ -967,7 +980,7 @@ void main(){
       else { X.fillStyle = fe.dom || fe.avg || "#6a8a5a"; X.fill(); }
       X.beginPath(); path(e.geo);
       const inF = fw && (e.o === fw[0] || e.o === fw[1]);
-      X.strokeStyle = inF ? (e.o === fw[0] ? "#ff9466" : "#62d9e0") : e.o === spot && !spotTerritorio ? "#ffd36b" : "rgba(10,20,30,0.75)";
+      X.strokeStyle = inF ? (e.o === fw[0] ? "#ff9466" : "#62d9e0") : e.o === spot && !spotTerritorio ? "#ffd36b" : colori.get(e.o) || "rgba(10,20,30,0.75)";
       X.lineWidth = inF || (e.o === spot && !spotTerritorio) ? 2.4 : 0.7; X.lineJoin = "round"; X.stroke();
     }
     const sh = X.createRadialGradient(cx - R * 0.4, cy - R * 0.4, R * 0.2, cx, cy, R * 1.02);

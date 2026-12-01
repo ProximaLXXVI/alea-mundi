@@ -183,6 +183,9 @@
         aggiungi(scelta, a, d, ta, td);
       }
     }
+    for (const { a, d, ta, td } of mondo.classica.indipendenza || []) {
+      if (own[ta] === a && own[td] === d && !vietati.has(coppiaClassica(a, d))) aggiungi(scelta, a, d, ta, td);
+    }
     return { own, scelta };
   }
 
@@ -251,18 +254,23 @@
     }
     const [ta, td] = scegli(scelta.get(a).get(d));
     const fa = potenze[a], fd = potenze[d];
-    const fronte = { k: a + "|" + d, a, d, ta, td, na: fa.n, nd: fd.n, fa: fa.f, fd: fd.f };
+    const fronte = { k: a + "|" + d, a, d, ta, td, na: fa.n, nd: fd.n, fa: fa.f, fd: fd.f,
+      spedizione: mondo.adj[ta]?.includes(td) ? undefined : true };
     return { fronte, own, R, pressioni: pesi?.utili };
   }
 
   // forze effettive dei due lati prima dei sostegni: moltiplicatore dell'impero × coalizione (+8%) × colpi subiti
-  function forze(mondo, a, d, effetti) {
+  function forze(mondo, a, d, effetti, ta, td) {
     const potenze = mondo.classica.potenze, coalizioni = mondo.classica.coalizioni || {};
     const aiuto = (o, contro) => coalizioni[contro]?.includes(o) ? 1.08 : 1;
-    const fattori = (o, contro, base) => ({ base: +base.toFixed(2), coalizione: aiuto(o, contro) !== 1 || undefined, colpi: effetti?.m?.[o] && effetti.m[o] !== 1 ? effetti.m[o] : undefined });
-    const ma = +(potenze[a].ma * aiuto(a, d) * (effetti?.m?.[a] || 1)).toFixed(2);
-    const md = +(potenze[d].md * aiuto(d, a) * (effetti?.m?.[d] || 1)).toFixed(2);
-    return { ma, md, fattori: { a: fattori(a, d, potenze[a].ma), d: fattori(d, a, potenze[d].md) } };
+    const remoto = (o, id) => mondo.classica.lontani?.[id]?.o === o ? mondo.classica.lontani[id].m : 1;
+    const blocco = (o, contro) => (mondo.classica.difesaBlocchi?.[o] || []).some((x) => x !== contro && potenze[x]) ? 1.06 : 1;
+    const fattori = (o, contro, base, id, comune) => ({ base: +base.toFixed(2), coalizione: aiuto(o, contro) !== 1 || undefined, colpi: effetti?.m?.[o] && effetti.m[o] !== 1 ? effetti.m[o] : undefined,
+      lontano: remoto(o, id) !== 1 ? remoto(o, id) : undefined, blocco: comune !== 1 || undefined });
+    const difesa = blocco(d, a);
+    const ma = +(potenze[a].ma * aiuto(a, d) * (effetti?.m?.[a] || 1) * remoto(a, ta)).toFixed(2);
+    const md = +(potenze[d].md * aiuto(d, a) * (effetti?.m?.[d] || 1) * remoto(d, td) * difesa).toFixed(2);
+    return { ma, md, fattori: { a: fattori(a, d, potenze[a].ma, ta, 1), d: fattori(d, a, potenze[d].md, td, difesa) } };
   }
   // impronta del quadro (fronte + forze): se cambia tra l'anteprima e lo scontro, le puntate vanno annullate
   const firma = (q) => seme([q.a, q.d, q.ta, q.td, q.ma, q.md].join("|")).toString(36);
@@ -277,7 +285,7 @@
     if (!sorteggio) return null;
     const out = { k, at: inizio(k), fronte: sorteggio.fronte, chiave: chiaveClassica(sorteggio.fronte) };
     if (!nuovoLive(mondo)) return out;
-    const { a, d, ta, td } = sorteggio.fronte, fz = forze(mondo, a, d, effetti);
+    const { a, d, ta, td } = sorteggio.fronte, fz = forze(mondo, a, d, effetti, ta, td);
     return { ...out, id: idScontro(mondo, turno, k), cadenza: passoDi(mondo) * SLOT, ma: fz.ma, md: fz.md, fattori: fz.fattori, firma: firma({ a, d, ta, td, ma: fz.ma, md: fz.md }) };
   }
 
@@ -297,7 +305,7 @@
     const potenze = mondo.classica.potenze;
     const A = Array.from({ length: 3 }, () => dado(R)).sort((x, y) => y - x);
     const D = Array.from({ length: 3 }, () => dado(R)).sort((x, y) => y - x);
-    const { ma, md } = forze(mondo, a, d, effetti);
+    const { ma, md } = forze(mondo, a, d, effetti, ta, td);
     const pa = A.reduce((n, x) => n + x, 0);
     const pd = D.reduce((n, x) => n + x, 0);
     // Live: il sostegno vale per lo scontro k (id stabile), anche se nel frattempo il motore ha pubblicato un turno
@@ -328,11 +336,11 @@
         inciso: vincitore(baseA, baseD) !== vince,
       };
     }
-    if (!vince || fortuna) return riga; // chi vince per sorpresa resiste: nessun territorio cambia
+    if (!vince || fortuna || (fronte.spedizione && vince === "d")) return riga;
     const contro = vince === "d", da = contro ? a : d, o = contro ? d : a, t = contro ? ta : td;
     const terre = Object.keys(own).filter((id) => own[id] === da);
     const resa = terre.length > 1 && potenze[da].stab <= 35 && Math.abs(pa - pd) >= 10 && R() < 0.02;
-    const ids = resa ? terre : [t];
+    const ids = resa ? terre.filter((id) => id === t || mondo.classica.lontani?.[id]?.o !== da) : [t];
     for (const id of ids) presi[id] = o;
     riga.sfondamento = { t, o, da, contro, ids, resa: resa || undefined, a: ta, d: td, tiro: riga.tiro, classica: true };
     // Live: chi prende l'ultimo territorio giocabile unisce il mondo; il motore chiude la stagione al turno (genera.chiudiSeUnico)
@@ -407,8 +415,9 @@
         if (x.classica) {
           const territori = (x.ids || [x.t]).filter((id) => st.owner[id] === x.da);
           if (!territori.includes(x.t)) continue;
-          const cap = G.capital(x.da), v = x.tiro, n = G.name(x.da);
-          const f = { a: x.a, d: x.d, ao: x.contro ? x.da : x.o, do: x.contro ? x.o : x.da, locale: true, posta: { attacco: territori, difesa: territori } };
+          const cap = s.imperiLive ? G.home(x.da) : G.capital(x.da);
+          const v = x.tiro, n = G.name(x.da);
+          const f = { a: x.a, d: x.d, ao: x.contro ? x.da : x.o, do: x.contro ? x.o : x.da, locale: true, resa: x.resa, obiettivo: x.t, posta: { attacco: territori, difesa: territori } };
           const i = G.apply(f, { winner: x.contro ? "d" : "a", apts: v.ta, dpts: v.td, A: v.A, D: v.D });
           const sede = territori.includes(cap) ? G.trasferisciSede(x.da, cap) : null;
           const trasferimento = sede ? { text: `${n} trasferisce la sede del governo ${G.prep("in", G.origName(sede))}`, o: x.da, type: "fall", ids: [sede] } : null;
@@ -418,7 +427,7 @@
             st.news.unshift({ ...trasferimento, r: st.round, at: st.total });
             G.chron(trasferimento.o, trasferimento.text, trasferimento.type);
           }
-          fatti.push({ ...x, ids: i.taken, testo, trasferimento });
+          fatti.push({ ...x, ids: i.taken, testo, trasferimento, istituzioni: i.istituzioni });
           continue;
         }
         const a = (G.adj[x.t] ? [...G.adj[x.t]] : []).find((y) => st.owner[y] === x.o);
@@ -430,6 +439,17 @@
         fatti.push({ ...x, testo });
       }
     } finally { s.stallo = stallo; st.fight = fight; }
+    if (s.imperiLive && fatti.length && st.blocchi?.length) {
+      const agg = {};
+      for (const [id, o] of Object.entries(st.owner)) (agg[o] ||= []).push(id);
+      const ev = [];
+      G.aggiornaBlocchi(ev, agg, false);
+      for (const e of ev) {
+        st.news.unshift({ r: st.round, at: st.total, ...e });
+        G.chron(e.o, e.text, e.type);
+      }
+      if (ev.length) (fatti.at(-1).istituzioni ||= []).push(...ev);
+    }
     // pressione corrente dei fronti (la usa il motore nelle battaglie decisive: compito di Codex)
     st.pressione = {};
     for (const k in press || {}) {
@@ -478,6 +498,12 @@
     const classica = { potenze, patti, coalizioni };
     if (opt.passo) {
       Object.assign(classica, { passo: opt.passo, stagione: opt.stagione });
+      if (G.settings.imperiLive) {
+        classica.lontani = G.forzaLontana();
+        classica.indipendenza = G.frontiIndipendenza();
+        classica.difesaBlocchi = {};
+        for (const b of G.state.blocchi || []) for (const o of b.membri) classica.difesaBlocchi[o] = b.membri.filter((x) => x !== o);
+      }
       const ostilita = G.ostilitaAttiva?.();
       if (ostilita && Object.keys(ostilita).length) classica.ostilita = ostilita;
       classica.lanciApplicati = Object.entries(G.state.lanciBreviApplicati || {}).filter(([, r]) => r >= G.state.round - 3)
