@@ -115,6 +115,18 @@ eventi = POT.turno(prova, W0, piani([[ord("A", "B", 8)]], [[], [{ c: "mine", t: 
 assert.ok(eventi.some((e) => e.k === "carta" && e.c === "mine" && e.n === 3));
 assert.equal(prova.tr.B, 4);
 
+prova = esempio();
+Object.assign(prova.tr, { A: 17, B: 5, F: 3 });
+Object.assign(prova.pl[0], { energia: 60, carte: ["paracadutisti"] });
+eventi = POT.turno(prova, W0, piani([[ord("A", "B", 6), ord("A", "F", 8, { para: true })], [ord("B", "F", 2)]]));
+const attacchiAriaTerra = eventi.filter(e => e.k === "attacco");
+assert.deepEqual(attacchiAriaTerra.map(e => [e.a, e.para]), [["F", true], ["B", false]]);
+assert.ok(eventi.findIndex(e => e.k === "carta" && e.c === "paracadutisti") < eventi.indexOf(attacchiAriaTerra[0]));
+const bloccoRinforzi = eventi.find(e => e.k === "blocco" && e.da === "B");
+assert.deepEqual(bloccoRinforzi.rientri, [{ da: "B", n: 2 }]);
+assert.equal(prova.tr.F, attacchiAriaTerra[0].resta);
+assert.equal(attacchiAriaTerra[1].difesa, 5);
+
 for (const [c, carta] of Object.entries(POT.CARTE)) {
   prova = esempio(); prova.pl[0].energia = 60; prova.pl[0].carte = [c];
   const t = { mio: "A", nemico: "B", nemicoVicino: "B", ostile: "B", potenza: 1, nessuno: null }[carta.bersaglio];

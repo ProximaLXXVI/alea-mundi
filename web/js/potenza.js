@@ -3,7 +3,7 @@
 (function () {
   "use strict";
   const ICO = (n) => (window.GD_ICO ? window.GD_ICO.el(n) : document.createTextNode(""));
-  const GD = window.GD, G = GD.game, M = GD.map, META = GD.META, POT = window.GD_POT, STILE = window.GD_POT_STILE;
+  const GD = window.GD, G = GD.game, M = GD.map, META = GD.META, POT = window.GD_POT, STILE = window.GD_POT_STILE, TRUPPE = window.GD_POT_TRUPPE;
   const $ = (s) => document.querySelector(s);
   let LANG = "";
   try { LANG = localStorage.getItem("alea.lang") || ""; } catch (e) { /* niente */ }
@@ -690,8 +690,8 @@
     insurrezione: "conquista", rinforzi: "rinforzi", riservisti: "rinforzi", scudo: "difesa", blocco: "difesa",
   };
   const mosseTurno = new Set(["attacco", "sposta", "frontale", "tregua", "scudo", "blocco", "deviazione"]);
-  let puntiGlobo, coordinateGlobo, scartato = false, veloce = false, passo = null;
-  let segnalini, evidenza;
+  let puntiGlobo, coordinateGlobo, formaGlobo, scartato = false, veloce = false, passo = null;
+  let segnalini, evidenza, territorioConteso;
 
   const statoPrima = () => ({
     turno: s.turno, own: { ...s.own }, tr: { ...s.tr }, energia: s.pl.map((p) => p.energia),
@@ -938,91 +938,235 @@
     tavola.append(thead, tbody);
     graduatoria.replaceChildren(h, chiudi, tavola);
   }
+  function viaTurno(da, a) {
+    const centri = window.GD_CENTRI;
+    const arco = centri[da] && centri[a] && d3.geoInterpolate(centri[da], centri[a]);
+    return (t) => {
+      if (window.GD_GLOBO.on && arco) return coordinateGlobo?.(arco(t));
+      const A = puntoTurno(da), B = puntoTurno(a);
+      return A && B ? [fra(A[0], B[0], t), fra(A[1], B[1], t)] : null;
+    };
+  }
+
+  function formaTurno(id) {
+    if (window.GD_GLOBO.on) return formaGlobo?.(id);
+    const T = cameraPiatta, p = M.contornoVisibile(id);
+    if (!T || !p) return null;
+    const area = new Path2D();
+    area.addPath(p, new DOMMatrix([T.k, 0, 0, T.k, -T.x * T.k, -T.y * T.k]));
+    return area;
+  }
+
+  function confineTurno(via, a) {
+    const area = formaTurno(a), arrivo = via(1);
+    if (!area || !arrivo) return 0.55;
+    penna.save();
+    penna.setTransform(1, 0, 0, 1, 0, 0);
+    const dentro = (p) => p && penna.isPointInPath(area, p[0], p[1]);
+    let fuori = 0, interno = 1;
+    if (dentro(arrivo) && !dentro(via(0))) {
+      for (let i = 0; i < 10; i++) {
+        const centro = (fuori + interno) / 2;
+        if (dentro(via(centro))) interno = centro; else fuori = centro;
+      }
+    } else interno = 0.55;
+    penna.restore();
+    return interno;
+  }
+
+  function frecciaTurno(via, da, a, tinta, tratteggio) {
+    let prima = null, ultima = null, direzione = null;
+    penna.save();
+    penna.strokeStyle = tinta;
+    penna.lineWidth = 2.4;
+    penna.lineCap = "round";
+    if (tratteggio) penna.setLineDash([6, 5]);
+    penna.beginPath();
+    for (let i = 0; i <= 12; i++) {
+      const p = via(fra(da, a, i / 12));
+      if (p) {
+        if (prima && Math.hypot(p[0] - prima[0], p[1] - prima[1]) < innerWidth * 0.5) {
+          penna.lineTo(...p);
+          direzione = Math.atan2(p[1] - prima[1], p[0] - prima[0]);
+          ultima = p;
+        } else penna.moveTo(...p);
+      }
+      prima = p;
+    }
+    penna.stroke();
+    if (ultima && direzione != null) {
+      penna.translate(...ultima);
+      penna.rotate(direzione);
+      penna.fillStyle = tinta;
+      penna.beginPath(); penna.moveTo(2, 0); penna.lineTo(-8, -4.5); penna.lineTo(-8, 4.5); penna.closePath(); penna.fill();
+    }
+    penna.restore();
+  }
+
+  const fra = (a, b, t) => a + (b - a) * t;
+  function truppeTurno(p, n, tinta) {
+    if (p && n > 0) TRUPPE.disegna(penna, p[0], p[1], n, tinta, 0.88, innerWidth <= 480, true);
+  }
+  function sulFronte(via, confine, avanzata, difensore = false) {
+    const arrivo = via(confine), partenza = via(difensore ? 1 : 0);
+    if (!arrivo) return via(difensore ? 1 - avanzata : avanzata);
+    const vicino = partenza && Math.hypot(partenza[0] - arrivo[0], partenza[1] - arrivo[1]) > 1 ? partenza : via(0);
+    const punto = via(fra(difensore ? 1 : 0, confine, avanzata));
+    if (!punto || !vicino) return punto;
+    const x = vicino[0] - arrivo[0], y = vicino[1] - arrivo[1], d = Math.hypot(x, y);
+    if (d < 1) return punto;
+    const lato = difensore && vicino !== partenza ? -1 : 1;
+    const spazio = 16 * lato * Math.max(0, (avanzata - 0.55) / 0.45);
+    return [punto[0] + x / d * spazio, punto[1] + y / d * spazio];
+  }
+  function ripartisci(n, fonti) {
+    const restanti = [];
+    for (let i = fonti.length - 1; i >= 0; i--) {
+      restanti[i] = Math.min(fonti[i].n, n);
+      n -= restanti[i];
+    }
+    return restanti;
+  }
+  function coloreConquista(id, p, contatto, t) {
+    const area = formaTurno(id);
+    if (!area || !contatto) return;
+    const [x, y] = contatto;
+    const centro = puntoTurno(id);
+    const estensione = centro ? Math.hypot(centro[0] - x, centro[1] - y) * 2.8 : 0;
+    const r = 8 + Math.max(22, estensione) * t + Math.hypot(innerWidth, innerHeight) * t ** 7;
+    const fronte = penna.createRadialGradient(x, y, r * 0.72, x, y, r);
+    fronte.addColorStop(0, colore(p));
+    fronte.addColorStop(1, "transparent");
+    penna.save();
+    penna.globalAlpha = 0.68;
+    penna.fillStyle = fronte;
+    penna.fill(area);
+    penna.restore();
+  }
+
   async function animaMossa(e) {
     const { da, a, p, q, n } = e;
-    const frontale = e.k === "frontale", scontro = e.k === "attacco" || frontale;
+    const frontale = e.k === "frontale", attacco = e.k === "attacco";
     const ritirata = ["tregua", "scudo", "blocco"].includes(e.k);
+    const sposta = e.k === "sposta", volo = !!(e.para || e.ponte);
+    const fonti = e.fonti?.length ? e.fonti : [{ da, n: n || 0 }];
     const nome = ({
-      frontale: L("Scontro frontale", "Head-on clash"), attacco: L("Attacco", "Attack"), sposta: L("Spostamento", "Move"),
+      frontale: L("Scontro frontale", "Head-on clash"),
+      attacco: fonti.length > 1 ? L("Attacco sommato", "Combined attack") : volo ? L("Attacco aereo", "Air attack") : L("Attacco", "Attack"),
+      sposta: volo ? L("Spostamento aereo", "Air movement") : L("Spostamento", "Move"),
       tregua: L("Tregua", "Truce"), scudo: L("Attacco respinto dallo scudo", "Shield repels attack"),
-      blocco: L("Attacco bloccato", "Attack blocked"), deviazione: L("Ordine deviato", "Order redirected"),
+      blocco: L("Ordine bloccato", "Order blocked"), deviazione: L("Ordine deviato", "Order redirected"),
     })[e.k];
-    const centri = window.GD_CENTRI;
-    const percorso = centri[da] && centri[a] && d3.geoInterpolate(centri[da], centri[a]);
-    const puntoMossa = (r) => {
-      if (window.GD_GLOBO.on && percorso) return coordinateGlobo?.(percorso(r));
-      const A = puntoTurno(da), B = puntoTurno(a);
-      return A && B ? [A[0] + (B[0] - A[0]) * r, A[1] + (B[1] - A[1]) * r] : null;
-    };
-    const testo = `${nomePotenza(p)} · ${nome} · ${NT(da)} → ${NT(a)}${n ? ` · ${n}${frontale ? ` / ${e.m}` : ""}` : ""}`;
+    const origine = fonti.map(f => NT(f.da)).join(" + ");
+    const testo = [nomePotenza(p), nome, origine + " → " + NT(a), n && (frontale ? n + " / " + e.m : n)].filter(Boolean).join(" · ");
+    const tinta = colore(p), contro = colore(q);
     faseTurno("annuncio");
     mostraBanner(testo, p);
-    await inquadraTurno(...(scontro || e.k === "sposta" ? [da, a] : [a]));
+    await inquadraTurno(...fonti.map(f => f.da), a);
     if (scartato) return;
-    await attendiTurno(1050, (t) => {
+    await attendiTurno(650, (t) => {
       if (motoRidotto.matches) return;
-      anello(da, colore(p), t);
-      anello(a, q != null ? colore(q) : "#fff1ba", t, true);
+      for (const f of fonti) anello(f.da, tinta, t);
+      anello(a, contro, t, true);
     });
     if (scartato) return;
     faseTurno("azione");
     if (s.v < 2 && !ritirata && e.k !== "deviazione") mostra.tr[da] -= n || 0;
+    const rotte = fonti.map(f => {
+      const via = viaTurno(f.da, a), confine = sposta || volo && !frontale ? 1 : confineTurno(via, a);
+      return { via, confine };
+    });
+    const prima = rotte[0];
+    const difesa = frontale ? e.m : mostra.tr[a];
+    const restantiA = attacco ? ripartisci(Math.max(0, e.resta - (e.bonusCondottiero || 0)), fonti) : [n - (e.perseA || 0)];
+    const restantiD = frontale ? difesa - e.perseB : e.restaD;
+    if (attacco && !motoRidotto.matches) territorioConteso = a;
     M.refresh();
-    await attendiTurno(1250, (t) => {
+    await attendiTurno(2000, (t) => {
       if (motoRidotto.matches) return;
-      if (ritirata) { impatto(puntoTurno(a), "difesa", t); return; }
       if (e.k === "deviazione") {
-        anello(e.prima, "#df9a9e", t); anello(a, colore(p), t, true);
+        anello(e.prima, "#df9a9e", t); anello(a, tinta, t, true);
         return;
       }
-      const A = puntoMossa(0), B = puntoMossa(1);
-      if (A && B) {
-        const mezzo = frontale && puntoMossa(0.5);
-        freccia(penna, A, mezzo || B, colore(p), 1, e.k === "sposta" || e.para);
-        if (mezzo) freccia(penna, B, mezzo, colore(q), 1);
+      const avanzata = Math.min(1, t / 0.54), scontro = Math.max(0, (t - 0.54) / 0.46);
+      const momento = scontro ? "contatto" : "avanzata";
+      if (replay.dataset.momento !== momento) replay.dataset.momento = momento;
+      for (const { via, confine } of rotte) frecciaTurno(via, 0, confine, tinta, volo || sposta);
+      if (frontale) frecciaTurno(prima.via, 1, prima.confine, contro, volo);
+      if (scontro) {
+        for (const { via, confine } of rotte) {
+          const contatto = via(confine);
+          if (ritirata) impatto(contatto, "difesa", scontro);
+          else if (attacco || frontale) {
+            impatto(contatto, "fumo", scontro);
+            const lampo = scontro * 3 % 1;
+            if (lampo < 0.82) impatto(contatto, "scoppio", lampo * 0.85);
+            if (contatto && lampo < 0.55) {
+              penna.save(); penna.globalAlpha = 1 - lampo / 0.55;
+              penna.fillStyle = "#fff2bc"; penna.beginPath();
+              penna.arc(contatto[0], contatto[1], 4 + lampo * 7, 0, Math.PI * 2); penna.fill(); penna.restore();
+            }
+          }
+        }
       }
-      const andata = puntoMossa(t * (frontale ? 0.5 : 1)), ritorno = frontale && puntoMossa(1 - t * 0.5);
-      if (andata) gettoneTurno(andata, e.k === "sposta" ? `+${n}` : n, colore(p), e.k === "sposta" ? 11 : 14);
-      if (ritorno) gettoneTurno(ritorno, e.m, colore(q));
+      for (const [i, { via, confine }] of rotte.entries()) {
+        const count = attacco || frontale ? Math.round(fra(fonti[i].n, restantiA[i], scontro)) : fonti[i].n;
+        truppeTurno(attacco || frontale ? sulFronte(via, confine, avanzata) : via(confine * avanzata), count, tinta);
+      }
+      if (frontale || attacco) {
+        const pos = frontale ? avanzata : Math.min(1, avanzata * 0.85 + scontro * 0.15);
+        truppeTurno(sulFronte(prima.via, prima.confine, pos, true), Math.round(fra(difesa, restantiD, scontro)), contro);
+      }
     });
     if (scartato) return;
     faseTurno("esito");
+    replay.dataset.momento = e.preso ? "conquista" : ritirata || attacco ? "rientro" : "esito";
     const delta = {};
     for (const o of e.rientri || []) mostra.tr[o.da] += o.n;
     if (frontale) {
       delta[da] = -e.perseA; delta[a] = -e.perseB;
-      mostraBanner(`${testo} · −${e.perseA} / −${e.perseB}`, p);
+      mostraBanner(testo + " · −" + e.perseA + " / −" + e.perseB, p);
     }
-    if (e.k === "sposta") {
+    if (sposta) {
       mostra.tr[a] += n - (e.perdute || 0);
       delta[a] = n - (e.perdute || 0);
-      mostraBanner(`${testo} · ${L(`${delta[a]} truppe arrivate`, `${delta[a]} troops arrived`)}`, p);
+      mostraBanner(testo + " · " + delta[a] + L(" truppe arrivate", " troops arrived"), p);
     }
-    if (e.k === "attacco") {
+    if (attacco) {
       delta[da] = -Math.max(0, n - e.resta + (e.bonusCondottiero || 0));
-      delta[a] = e.restaD - mostra.tr[a];
-      mostra.tr[a] = e.preso ? e.resta : e.restaD;
-      if (e.preso) {
-        const ereditate = [...segnalini.get(a) || []].filter((c) => c === "diga" || c === "lanciarazzi");
-        cambiaPadrone(a, p);
-        for (const c of ereditate) aggiungiSegnalino(a, c);
-        if (e.condottiero) { segnalini.get(e.condottiero)?.delete("condottiero"); aggiungiSegnalino(a, "condottiero"); }
-        mostraBanner(L(`${nomePotenza(p)} conquista ${NT(a)}`, `${nomePotenza(p)} captures ${NT(a)}`), p);
-      } else {
-        mostraBanner(L(`${NT(a)} resiste · ${e.restaD} difensori`, `${NT(a)} holds · ${e.restaD} defenders`), q);
-      }
+      delta[a] = e.restaD - difesa;
+      if (e.preso) mostraBanner(nomePotenza(p) + L(" conquista ", " captures ") + NT(a), p);
+      else mostraBanner(NT(a) + L(" resiste · ", " holds · ") + e.restaD + L(" difensori", " defenders"), q);
     }
+    const rientri = ritirata ? (e.rientri || fonti) : attacco && !e.preso && e.resta > 0 ? [{ da, n: e.resta }] : [];
+    const ritorni = rientri.map(f => rotte[fonti.findIndex(o => o.da === f.da)] || { via: viaTurno(f.da, a), confine: prima.confine });
     M.refresh();
-    const effetto = frontale ? "scoppio" : e.preso ? "conquista" : e.k === "sposta" ? "rinforzi" : e.k === "deviazione" ? null : "difesa";
-    await attendiTurno(1600, (t) => {
+    await attendiTurno(1250, (t) => {
       if (!motoRidotto.matches) {
-        const centro = frontale ? puntoMossa(0.5) : puntoTurno(a);
-        if (e.k === "attacco" && t < 0.4) impatto(centro, "fumo", t / 0.4);
-        else impatto(centro, effetto, t);
+        const centro = prima.via(prima.confine);
+        if (e.preso) {
+          coloreConquista(a, p, centro, t);
+          truppeTurno(prima.via(fra(prima.confine, 1, t)), e.resta, tinta);
+        } else if (attacco) {
+          truppeTurno(sulFronte(prima.via, prima.confine, 1 - t, true), e.restaD, contro);
+        } else if (sposta) impatto(puntoTurno(a), "rinforzi", t);
+        for (const [i, { via, confine }] of ritorni.entries()) truppeTurno(via(confine * (1 - t)), rientri[i].n, tinta);
       }
       cifreTurno(delta, t);
     });
+    if (scartato) return;
+    if (attacco) {
+      mostra.tr[a] = e.preso ? e.resta : e.restaD;
+      if (e.preso) {
+        const ereditate = [...segnalini.get(a) || []].filter(c => c === "diga" || c === "lanciarazzi");
+        cambiaPadrone(a, p);
+        for (const c of ereditate) aggiungiSegnalino(a, c);
+        if (e.condottiero) { segnalini.get(e.condottiero)?.delete("condottiero"); aggiungiSegnalino(a, "condottiero"); }
+      }
+    }
+    territorioConteso = null;
     evidenza = null;
+    delete replay.dataset.momento;
     M.refresh();
   }
 
@@ -1127,8 +1271,8 @@
       banner.append(...righe);
       await attendiTurno(2400);
     } finally {
-      evidenza = null; figura.hidden = true; figura.style.transform = ""; graduatoria.hidden = true;
-      replay.hidden = true; quadro.hidden = true; delete replay.dataset.tappa; delete replay.dataset.fase;
+      evidenza = null; territorioConteso = null; figura.hidden = true; figura.style.transform = ""; graduatoria.hidden = true;
+      replay.hidden = true; quadro.hidden = true; delete replay.dataset.tappa; delete replay.dataset.fase; delete replay.dataset.momento;
       document.body.classList.remove("turno-in-corso");
       anim = false;
       sync(s.own, s.tr);
@@ -1237,6 +1381,8 @@
   D.addEventListener("webkitfullscreenchange", aggiornaSchermo);
 
   let gettoniGlobo = [], gettoniPiatti = [], bandierineGlobo = [], cameraPiatta;
+  const spostamentiTruppe = [[0, 0], [0, -10], [-12, 0], [12, 0], [0, 13], [-14, -11], [14, -11], [-14, 14], [14, 14],
+    [0, -23], [-23, 0], [23, 0], [0, 25]];
   const dentro = (r, x, y) => x >= r[0] && x <= r[2] && y >= r[1] && y <= r[3];
   const sovrapposti = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
   const gettoneIn = (gettoni, x, y) => gettoni.reduce((vicino, g) => {
@@ -1257,7 +1403,7 @@
     if (contorno) X.stroke(insieme); else X.fill(insieme);
   }
   M.overlayGlobo = (X, punto, forma, proietta, conGL) => {
-    puntiGlobo = punto; coordinateGlobo = proietta;
+    puntiGlobo = punto; coordinateGlobo = proietta; formaGlobo = forma;
     gettoniGlobo = []; bandierineGlobo = [];
     disegnaMappa(X, 1, punto, (ids, contorno) => disegnaForme(X, forma, ids, contorno), gettoniGlobo, false, conGL);
   };
@@ -1415,7 +1561,7 @@
     if (!mostra) return;
     const items = [];
     for (const [id, o] of Object.entries(mostra.own)) {
-      if (M.idVisibile(id) !== id) continue;
+      if (M.idVisibile(id) !== id || id === territorioConteso) continue;
       const p = punto(id);
       if (!p || (!piatto && (p[0] < 0 || p[0] > innerWidth || p[1] < 0 || p[1] > innerHeight))) continue;
       const n = mostra.tr[id] + (!anim && o === ME && piano ? extra(id) : 0);
@@ -1453,28 +1599,34 @@
       const a = punto(gesto.da), b = punto(gesto.a);
       if (a && b) { X.save(); X.setLineDash([7 / k, 5 / k]); freccia(X, a, b, "#fff1ba", k); X.restore(); etichettaFreccia(X, a, b, Math.max(0, disp(gesto.da)), k); }
     }
-    const fine = piatto && innerWidth <= 480;
-    X.font = `800 ${(fine ? 10 : 12) / k}px ui-monospace, Consolas, monospace`;
-    X.textAlign = "center"; X.textBaseline = "middle";
-    // Il selezionato ha precedenza anche quando due gettoni della vista piatta si incrociano.
-    const pila = piatto ? items.slice().reverse() : items;
-    for (const it of pila) {
-      const t = String(it.n);
-      const r = Math.max(fine ? 8 : 11, t.length * (fine ? 3 : 3.7) + 3.5) / k;
-      const hw = r, hh = r;
-      const box = [it.x - hw, it.y - hh, it.x + hw, it.y + hh];
-      if (!piatto && gettoni.some((g) => sovrapposti(box, g.box))) continue;
-      gettoni.push({ ...it, box });
-      X.beginPath(); X.arc(it.x, it.y, r, 0, Math.PI * 2);
-      X.fillStyle = it.o == null ? "#3a4256" : colore(it.o); X.fill();
-      X.lineWidth = (it.id === sel ? 2.6 : 1.6) / k;
-      X.strokeStyle = it.id === sel ? "#fff1ba" : "#120d1c"; X.stroke();
-      X.strokeStyle = "#1a1326"; X.lineWidth = 2.6 / k; X.strokeText(t, it.x, it.y + 0.5 / k);
-      X.fillStyle = "#fffaf2"; X.fillText(t, it.x, it.y + 0.5 / k);
-      if (!anim && (s.condottieri?.[it.id] || Object.values(s.postazioni?.[it.id] || {}).some(Boolean))) {
-        const d = r * 0.74, lato = 5 / k;
+    const piccolo = innerWidth <= 480;
+    for (const it of items) {
+      const misure = TRUPPE.misure(it.n, piccolo);
+      const posizione = (dx, dy) => {
+        const x = it.x + dx / k, y = it.y + dy / k;
+        return { x, y, box: [x - misure.meta / k, y - misure.sopra / k, x + misure.meta / k, y + misure.sotto / k] };
+      };
+      let libera;
+      for (const [dx, dy] of spostamentiTruppe) {
+        const tentativo = posizione(dx, dy);
+        if (!gettoni.some(g => sovrapposti(tentativo.box, g.box))) { libera = tentativo; break; }
+      }
+      if (!libera && !piatto) continue;
+      gettoni.push({ ...it, ...(libera || posizione(0, 0)), origine: [it.x, it.y], fascia: TRUPPE.fascia(it.n) });
+    }
+    for (let i = gettoni.length - 1; i >= 0; i--) {
+      const g = gettoni[i], origin = g.origine;
+      if (Math.hypot(g.x - origin[0], g.y - origin[1]) * k > 8) {
+        X.beginPath(); X.moveTo(origin[0], origin[1]); X.lineTo(g.x, g.y);
+        X.strokeStyle = "#e7e4d8b0"; X.lineWidth = 0.9 / k; X.stroke();
+      }
+    }
+    for (let i = gettoni.length - 1; i >= 0; i--) {
+      const g = gettoni[i];
+      TRUPPE.disegna(X, g.x, g.y, g.n, colore(g.o), k, piccolo, g.id === sel);
+      if (!anim && (s.condottieri?.[g.id] || Object.values(s.postazioni?.[g.id] || {}).some(Boolean))) {
         X.fillStyle = "#f4ce88";
-        X.fillRect(it.x + d, it.y + d, lato, lato);
+        X.fillRect(g.box[2] - 2 / k, g.y + 6 / k, 5 / k, 5 / k);
       }
     }
     X.restore();

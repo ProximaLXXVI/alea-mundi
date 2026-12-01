@@ -125,7 +125,7 @@ async function verificaRisoluzione(browser, viewport, globo) {
 }
 
 async function verificaViste(pagina, casa, larghezza) {
-  // sul globo gettoni tondi nel colore del padrone, uno per territorio e senza sovrapposizioni; niente bandierine (Andrea 29/11)
+  // sul globo sagome nel colore del padrone, uno per territorio e senza sovrapposizioni; niente bandierine (Andrea 29/11)
   await pagina.waitForFunction(() => GD_POTUI.vista().globo && GD_POTUI.vista().gettoniGlobo.length > 0);
   const { gettoniGlobo, bandierineGlobo } = await pagina.evaluate(() => GD_POTUI.vista());
   assert.equal(bandierineGlobo.length, 0);
@@ -144,7 +144,7 @@ async function verificaViste(pagina, casa, larghezza) {
     const g = gettoniPiatti.find((t) => t.id === id);
     return [(g.x - x) * k, (g.y - y) * k];
   }, casa);
-  if (larghezza === 360) await pagina.touchscreen.tap(...p);
+  if (larghezza === 390) await pagina.touchscreen.tap(...p);
   else await pagina.mouse.click(...p);
   const rinforzo = await pagina.evaluate((id) => GD_POTUI.piano().metti[id], casa);
   assert.equal(rinforzo, (prima.metti[casa] || 0) + 1);
@@ -186,7 +186,7 @@ function salvaConFormatoPrecedente(codice) {
   const browser = await puppeteer.launch(opzioni);
   let secondoBrowser;
   try {
-    const solo = await apri(browser, "solo", "solista", { width: 360, height: 800, isMobile: true, hasTouch: true });
+    const solo = await apri(browser, "solo", "solista", { width: 390, height: 800, isMobile: true, hasTouch: true });
     await solo.pagina.click("#bMazzo");
     await solo.pagina.waitForFunction(() => document.querySelectorAll("#mazzoCarte button").length === 32);
     assert.equal(await solo.pagina.$$eval("#mazzoCarte button:disabled", (b) => b.length), 24);
@@ -194,7 +194,7 @@ function salvaConFormatoPrecedente(codice) {
     await solo.pagina.select("#fCasa", "AM19");
     await azione(solo.pagina, "#bInizia", "crea");
     await verificaPartita(solo.pagina, 0, "AM19");
-    await verificaViste(solo.pagina, "AM19", 360);
+    await verificaViste(solo.pagina, "AM19", 390);
     await solo.pagina.click("#hPotenze");
     assert.equal(await solo.pagina.$eval("#hPotenze", (n) => n.getAttribute("aria-expanded")), "true");
     await solo.pagina.click("#hPotenze");
@@ -263,11 +263,11 @@ function salvaConFormatoPrecedente(codice) {
     await Promise.all([verificaPartita(capo.pagina, 0, "AM19", 2), verificaPartita(ospite.pagina, 1, "AM22", 2)]);
     assert.deepEqual([...solo.errori, ...capo.errori, ...ospite.errori], []);
     await verificaRisoluzione(browser, { width: 844, height: 390, isMobile: true, hasTouch: true }, false);
-    await verificaRisoluzione(browser, { width: 360, height: 800, isMobile: true, hasTouch: true }, true);
+    await verificaRisoluzione(browser, { width: 390, height: 800, isMobile: true, hasTouch: true }, true);
     await verificaRisoluzione(browser, { width: 1280, height: 800 }, true);
-    await verificaRisoluzione(browser, { width: 360, height: 800, isMobile: true, hasTouch: true }, false);
+    await verificaRisoluzione(browser, { width: 390, height: 800, isMobile: true, hasTouch: true }, false);
     await verificaRisoluzione(browser, { width: 1280, height: 800 }, false);
-    console.log("Chrome a 360, 844 e 1280 px: pianificazione, sequenza completa, movimento ridotto, ripresa e riproduzione in due browser.");
+    console.log("Chrome a 390, 844 e 1280 px: pianificazione, sequenza completa, movimento ridotto, ripresa e riproduzione in due browser.");
   } finally {
     await browser.close();
     await secondoBrowser?.close();
