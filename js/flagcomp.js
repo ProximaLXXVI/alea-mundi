@@ -1,7 +1,5 @@
 // Alea Mundi — generatore di bandiere composte per gli stati nati in partita.
-// Compone le bandiere VERE dei paesi che formano lo stato (scudi partiti, cantoni, quarti, triangoli) con ornamenti
-// araldici che dipendono da chi governa (corona, alloro, ingranaggio e spighe, mezzaluna, spade). Niente stelle aggiunte.
-// Lo stesso nome dà sempre la stessa "ricetta" (seme = nome), e la ricetta viene salvata nel database delle bandiere.
+// Le unioni usano colori e figure comuni. Le ricette precedenti restano leggibili negli archivi.
 (function () {
   const GD = (window.GD = window.GD || {});
   const W = 900, H = 600;
@@ -80,6 +78,112 @@
     return { v: 1, comp, t, m: m.slice(0, 4), cols: cols.slice(0, 5), r: Math.floor(R() * 1e9) };
   }
 
+  const NORDICI = new Set("DNK FIN ISL NOR SWE".split(" "));
+  const ADRIATICO = new Set("ITA SVN HRV BIH MNE ALB".split(" "));
+  const BOLIVARIANI = new Set("COL ECU VEN PAN".split(" "));
+  const SLAVI = new Set("BLR BIH BGR CZE HRV MKD MNE POL RUS SRB SVK SVN UKR".split(" "));
+  const arabi = (id) => ["ar", "mg"].includes(window.GD_POLITICA?.CULT[id]);
+  function ricettaUnione(name, info) {
+    const m = [...new Set(info.members || [])];
+    const area = (id) => GD.META?.[id]?.sub;
+    const cont = (id) => GD.META?.[id]?.cont;
+    const tutti = (cond) => m.length > 1 && m.every(cond);
+    const fra = (cond) => m.filter(cond).length;
+    const r = hash(String(name || "").normalize("NFC").replace(/[’‘`´]/g, "'").replace(/\s+/g, " ").trim().toLowerCase() + "|" + m.join(","));
+    const colori = [];
+    for (const id of m) for (const c of palette(id).slice(0, 3)) {
+      if (colori.every((x) => dist(x, c) > 65)) colori.push(c);
+    }
+    const tinta = (i, fallback) => colori[i] || fallback;
+    const scuro = colori.find((c) => lum(c) < 0.48) || "#173c59";
+    const chiaro = "#f8f2de";
+    const colore = colori.find((c) => dist(c, scuro) > 80 && lum(c) < 0.71) || "#c08b31";
+    const disegno = (modello, forma, cols) => ({ v: 5, m, modello, forma, cols, r });
+    if (["W", "Z", "U"].includes(info.gov)) return disegno("Campo unito con emblema geometrico", "geometrico", [scuro, chiaro]);
+    if (tutti((id) => area(id) === "Northern Europe") && fra((id) => NORDICI.has(id))) {
+      return disegno("Croce nordica", "croce", [scuro, chiaro, "#c78b38"]);
+    }
+    if (m.length <= 18) {
+      if (tutti(arabi)) return disegno("Colori panarabi e una stella per membro", "fasce", ["#a8272b", "#145539", "#202126", chiaro]);
+      if (tutti((id) => ADRIATICO.has(id)) || (/adriatic/i.test(name) && fra((id) => ADRIATICO.has(id)) >= 3))
+        return disegno("Colori adriatici e una stella per membro", "fasce", ["#a8343a", "#234b7a", chiaro, "#f5d276"]);
+      if (tutti((id) => SLAVI.has(id))) return disegno("Colori panslavi e una stella per membro", "fasce", [chiaro, "#224773", "#a42c36", chiaro]);
+      if (tutti((id) => cont(id) === "Africa")) {
+        return disegno("Colori panafricani e una stella per membro", "fasce", ["#d9aa36", "#14583f", "#ac333e", chiaro]);
+      }
+      if (tutti((id) => area(id) === "Central America")) return disegno("Azzurro centroamericano e una stella per membro", "fasce", ["#3786ad", chiaro, "#1c537c", "#1c537c"]);
+      if (tutti((id) => BOLIVARIANI.has(id))) return disegno("Colori grancolombiani e una stella per membro", "fasce", ["#e6b23b", "#244879", "#a63439", chiaro]);
+      if (m.length === 2 && r % 3 === 0) {
+        const partner = palette(m[1]).find((c) => dist(c, tinta(0, chiaro)) > 75 && dist(c, tinta(1, scuro)) > 75) || colore;
+        return disegno("Triangolo del partner sulle fasce del fondatore", "triangolo", [tinta(0, chiaro), tinta(1, scuro), partner]);
+      }
+      if (m.length === 2 && r % 3 === 1) return disegno("Fusione dei colori dei membri", "diagonale", [scuro, chiaro, colore]);
+      const scelte = r % 3;
+      if (scelte === 0) return disegno("Una stella per membro nel cantone", "cantone", [colore, chiaro, scuro]);
+      if (scelte === 1) return disegno("Una stella per membro su una fascia comune", "fasce", [colore, scuro, chiaro, chiaro]);
+      return disegno("Una stella per membro in campo libero", "stelle", [scuro, chiaro, colore]);
+    }
+    return disegno("Fusione dei colori dei membri", "diagonale", [scuro, chiaro, colore]);
+  }
+
+  function disegnaUnione(rec, options) {
+    const [a, b, c, d] = rec.cols;
+    const rect = (x, y, w, h, fill) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}"/>`;
+    const path = (p, fill) => `<path d="${p}" fill="${fill}"/>`;
+    const star = (x, y, radius, fill) => path(Array.from({ length: 10 }, (_, i) => {
+      const ang = Math.PI * i / 5 - Math.PI / 2, r = radius * (i % 2 ? 0.42 : 1);
+      return `${i ? "L" : "M"}${f1(x + r * Math.cos(ang))} ${f1(y + r * Math.sin(ang))}`;
+    }).join("") + "Z", fill);
+    const stelle = (x, y, lar, alt, col) => {
+      const n = Math.max(1, rec.m.length), righe = Math.ceil(n / (alt < 265 ? 7 : 6));
+      const dx = lar / Math.ceil(n / righe), dy = alt / righe, r = Math.min(60, dx * 0.38, dy * 0.38);
+      const base = Math.floor(n / righe);
+      return Array.from({ length: righe }, (_, row) => {
+        const count = base + (row < n % righe ? 1 : 0);
+        return Array.from({ length: count }, (_, i) => star(x + (lar - count * dx) / 2 + (i + 0.5) * dx, y + (row + 0.5) * dy, r, col)).join("");
+      }).join("");
+    };
+    const variazione = rec.r % 7, membri = rec.m.length % 13;
+    let body;
+    switch (rec.forma) {
+      case "geometrico": {
+        const r = 108 + membri * 6, ang = 15 * (rec.r % 6), centro = W / 2;
+        const simbolo = path(`M${centro} ${300-r}L${centro+r} 300 ${centro} ${300+r} ${centro-r} 300Z M${centro} ${300-r*.44}L${centro-r*.44} 300 ${centro} ${300+r*.44} ${centro+r*.44} 300Z`, b);
+        body = rect(0, 0, W, H, a) + `<g transform="rotate(${ang} ${centro} 300)">${simbolo}</g>`;
+        break;
+      }
+      case "croce": {
+        const x = 306 + variazione * 5, largo = 96 + membri * 4, interno = 42 + membri * 2;
+        body = rect(0, 0, W, H, a) + rect(0, 300-largo/2, W, largo, b) + rect(x-largo/2, 0, largo, H, b)
+          + rect(0, 300-interno/2, W, interno, c) + rect(x-interno/2, 0, interno, H, c);
+        break;
+      }
+      case "fasce": {
+        const alta = 150 + variazione * 5, media = H - alta * 2;
+        body = rect(0, 0, W, H, c) + rect(0, 0, W, alta, a) + rect(0, alta, W, media, b) + stelle(82, alta, 736, media, d);
+        break;
+      }
+      case "triangolo":
+        body = rect(0, 0, W, H, a) + rect(0, 300, W, 300, b) + path(`M0 0L${313 + variazione * 8} 300 0 600Z`, c);
+        break;
+      case "diagonale": {
+        const corda = 148 + membri * 7;
+        body = rect(0, 0, W, H, a) + path("M900 0V600H0Z", c) +
+          path(`M0 ${H-corda}L${W-corda} 0H900V${corda}L${corda} 600H0Z`, b);
+        break;
+      }
+      case "cantone":
+        body = rect(0, 0, W, H, a) + rect(0, 240, W, 120, b) + rect(0, 0, 550 + variazione * 8, 360, c) +
+          stelle(45, 28, 460 + variazione * 8, 304, b);
+        break;
+      default:
+        body = rect(0, 0, W, H, a) + rect(0, H - 164 - variazione * 8, W, 34, b) +
+          rect(0, H - 130 - variazione * 8, W, 130 + variazione * 8, c) + stelle(80, 48, 740, 330, b);
+    }
+    const w = options?.width || W, h = options?.height || H;
+    return "data:image/svg+xml;utf8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${W} ${H}">${body}</svg>`);
+  }
+
   // ---------- disegno ----------
   let derived, revised;
   function derivation() {
@@ -90,6 +194,10 @@
   }
   function recipe(name, info) {
     const updated = revision();
+    const storico = updated?.insegnaStorica(name, info.members?.[0], info.gov);
+    const personale = info.personale && ["M", "A", "V", "K"].includes(info.gov);
+    if (!storico && !personale && (info.bandieraUnione || info.union || ["pact", "dual"].includes(info.origin) ||
+      ["F", "U", "W", "Z"].includes(info.gov))) return ricettaUnione(name, info);
     const deriver = updated || derivation();
     const members = info.members?.slice(0, 4);
     if (!members?.length || !deriver || !members.every(deriver.known)) return recipeV1(name, info);
@@ -106,6 +214,7 @@
     return revised;
   }
   function render(rec, options) {
+    if (rec.v === 5) return disegnaUnione(rec, options);
     if (rec.v === 3 || rec.v === 4) {
       const deriver = rec.v === 4 ? revision() : derivation();
       if (deriver && rec.info.members.every(deriver.known)) return deriver.derive(rec, options).uri;
