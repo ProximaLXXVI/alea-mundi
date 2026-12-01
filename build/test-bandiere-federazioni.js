@@ -73,6 +73,15 @@ async function verificaMiniature(chrome) {
   assert.equal(adriatico.stelle, "cerchio");
   assert.equal(adriatico.m.length, 11);
   assert.equal(nord.forma, "nord");
+  const nomeNord = stagione.at(-1)[1];
+  const dopoUscita = { members: ["GBR","EST","FIN","IRL","LTU"], gov: "F", bandieraUnione: true };
+  const nordSenzaLettonia = FC.recipe(nomeNord, dopoUscita);
+  assert.equal(nordSenzaLettonia.forma, "nord");
+  assert.ok(nordSenzaLettonia.cols.includes("#18417d"));
+  assert.equal(nordSenzaLettonia.m.length, 5);
+  assert.notEqual(FC.render(nordSenzaLettonia), FC.render(nord));
+  assert.equal(FC.versioneUnione(nomeNord, dopoUscita), "|ritocchi");
+  assert.equal(FC.versioneUnione(nomeNord, { ...dopoUscita, members: dopoUscita.members.slice(1) }), "");
   const ritocchi = new Set(["fiumi", "mekong", "panslavo", "nord"]);
   assert.equal(bandiere.filter(b => ritocchi.has(b.recipe.forma)).length, 4);
   const vere = Object.entries(ctx.GD.META).map(([id, meta]) => {

@@ -71,7 +71,7 @@ function bandiereEpisodio(G, P, ep, DATI, statoCorrente) {
   const C = generatore(), dir = path.join(DATI, "bandiere");
   fs.mkdirSync(dir, { recursive: true });
   for (const [k, c] of todo) {
-    const file = crypto.createHash("sha1").update(C.GD.flagComp.version + C.GD.flagComp.versioneUnione(c.info) + "|" + k).digest("hex").slice(0, 16) + ".svg";
+    const file = crypto.createHash("sha1").update(C.GD.flagComp.version + C.GD.flagComp.versioneUnione(c.name, c.info) + "|" + k).digest("hex").slice(0, 16) + ".svg";
     const p = path.join(dir, file);
     if (!fs.existsSync(p)) {
       let uri;
