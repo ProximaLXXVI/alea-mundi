@@ -188,14 +188,40 @@
     G.settings.ricercaLenta = true;
     G.settings.finaleRegionale = false;
   };
-  // Live a 15 minuti (Andrea 24/11): uno scontro ogni 15 minuti in diretta e la stagione finisce solo quando un impero
-  // possiede tutti i territori. Spenti gli altri finali (pace, equilibrio, controllo regionale, limite di turni) e la
+  // Live a 15 minuti (Andrea 24/11): uno scontro ogni 15 minuti in diretta; la stagione finisce con genera.chiudiLive15. Spenti gli altri finali (pace, equilibrio, controllo regionale, limite di turni) e la
   // guerra fredda, che firmerebbe patti di non aggressione permanenti tra le superpotenze (stallo).
   // Il resto dello stallo è coperto dalla diretta: se i patti bloccano tutti i confini, il sorteggio li rompe.
   genera.regoleLive15 = function (G) {
     genera.regoleLive(G);
     genera.regoleDirettaClassica(G);
-    if (G.POT) Object.assign(G.POT, { FINE_MAX: Infinity, PACE_N: Infinity, EQ_MIN: 2 });
+    // Andrea 01/12: la pace generale dura 10 turni (prima ~35: il Live restava fermo per 17 ore)
+    if (G.POT) Object.assign(G.POT, { FINE_MAX: Infinity, PACE_N: Infinity, EQ_MIN: 2, PACE_GEN: genera.LIVE15.PACE_GEN });
+  };
+  // fine della stagione Live (Andrea 01/12): vince subito chi tiene il 60% dei territori; altrimenti dopo 7 giorni
+  // vince chi ne ha di più, con il podio dei primi tre. Resta la vittoria con tutto il mondo (chiudiSeUnico).
+  genera.LIVE15 = { GIORNI: 7, DOMINIO: 0.6, PACE_GEN: 10 };
+  genera.chiudiLive15 = function (G, ora = Date.now()) {
+    const unito = genera.chiudiSeUnico(G);
+    if (unito) return unito;
+    const st = G.state, L = genera.LIVE15;
+    if (st.over) return null;
+    const cnt = {};
+    for (const id in st.owner) cnt[st.owner[id]] = (cnt[st.owner[id]] || 0) + 1;
+    const T = Object.keys(st.owner).length;
+    const rank = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a] || (st.stats?.[b]?.w || 0) - (st.stats?.[a]?.w || 0));
+    const primo = rank[0], podio = rank.slice(0, 3), N = (o) => G.name(o);
+    let kind, text;
+    if (cnt[primo] >= L.DOMINIO * T) {
+      kind = "dominio";
+      text = `${N(primo)} domina il mondo con ${cnt[primo]} territori su ${T}: la stagione è finita`;
+    } else if (st.started && ora - st.started >= L.GIORNI * 864e5) {
+      kind = "scadenza";
+      text = `Fine della stagione: vince ${N(primo)} con ${cnt[primo]} territori, davanti a ${podio.slice(1).map((o) => `${N(o)} (${cnt[o]})`).join(" e ")}`;
+    } else return null;
+    st.over = { winner: primo, round: st.round, total: st.total, kind, podio };
+    st.news.unshift({ r: st.round, at: st.total, text, o: primo, type: "end" });
+    G.chron(primo, text, "end");
+    return { type: "end", o: primo, ids: Object.keys(st.owner), minor: false, text };
   };
   // chi possiede tutti i territori giocabili vince subito: prima degli eventi del turno (una secessione non lo salva)
   genera.chiudiSeUnico = function (G) {

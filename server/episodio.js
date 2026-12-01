@@ -189,7 +189,7 @@ async function main() {
     G.buildAdj();
   }
   if (!G.storia()) throw new Error("La partita pubblica deve essere in modalità Storia");
-  // --live15: Live a 15 minuti (uno scontro ogni 15 minuti, fine solo con un impero padrone del mondo). Implica --live.
+  // --live15: Live a 15 minuti (uno scontro ogni 15 minuti, fine con il 60% dei territori o dopo 7 giorni). Implica --live.
   const LIVE15 = process.argv.includes("--live15");
   const LIVE = LIVE15 || process.argv.includes("--live");
   if (LIVE15) genera.regoleLive15(G);
@@ -224,7 +224,7 @@ async function main() {
       sfondamenti = DIR.applicaSfondamenti(G, diretta.presi, diretta.press);
       if (diretta.completo && diretta.finestre > 0 && diretta.scontri === 0) G.calmRound?.();
     }
-    const unito = LIVE15 ? genera.chiudiSeUnico(G) : null;
+    const unito = LIVE15 ? genera.chiudiLive15(G) : null;
     if (unito) return sfondamenti.map((x) => ({ text: x.testo, o: x.o, type: "war", ids: x.ids || [x.t] })).concat(unito);
     eventiLanci = [];
     for (const { lancio, negoziato } of eventiOstilita) {

@@ -862,7 +862,7 @@
     $("#boSale").replaceChildren(...pod.slice(0, 3).map((p) => li(nm(p.nome))));
     $("#boCrolla").replaceChildren(li("…"));
     const lista = (await leggiAlbo()).slice(-5).reverse();
-    $("#boLead").replaceChildren(...(lista.length ? lista.map((a) => li(L(`Stagione ${a.stagione}`, `Season ${a.stagione}`), nm(a.vincitore) + (a.tipo === "pace" ? L(" · pace", " · peace") : a.tipo === "equilibrio" ? L(" · equilibrio", " · balance") : ""))) : [li("—")]));
+    $("#boLead").replaceChildren(...(lista.length ? lista.map((a) => li(L(`Stagione ${a.stagione}`, `Season ${a.stagione}`), nm(a.vincitore) + (a.tipo === "pace" ? L(" · pace", " · peace") : a.tipo === "equilibrio" ? L(" · equilibrio", " · balance") : a.tipo === "scadenza" ? L(" · ai punti", " · on points") : ""))) : [li("—")]));
     $("#boNum").textContent = L("Le scommesse sul vincitore sono pagate. Il mondo riparte da capo con la stagione nuova.", "Bets on the winner are paid out. The world starts over with the new season.");
     api("classifica").then((cl) => { const c = (cl && cl.classifica) || []; $("#boCrolla").replaceChildren(...(c.length ? c.slice(0, 3).map((r) => li(r.nome, `${r.influenza || 0} ✦`)) : [li("—")])); });
     return mostraBo(L(`Alea Mundi, fine della stagione ${x.stagione}: ${fineTitolo(fi)}.`, `Alea Mundi, end of season ${x.stagione}: ${fineTitolo(fi)}.`));
@@ -922,6 +922,8 @@
     const lst = (a) => (a.length > 1 ? a.slice(0, -1).join(", ") + L(" e ", " and ") + a[a.length - 1] : a[0] || "");
     if (fi.tipo === "pace") return L(`Pace universale: ${lst(podio)} depongono le armi`, `Universal peace: ${lst(podio)} lay down their arms`);
     if (fi.tipo === "equilibrio") return L(`Equilibrio delle potenze: ${lst(podio)} si spartiscono il mondo`, `Balance of power: ${lst(podio)} divide the world`);
+    if (fi.tipo === "dominio") return L(`${fi.nome} domina il mondo`, `${cap(nm(fi.nome))} dominates the world`);
+    if (fi.tipo === "scadenza") return L(`Fine della stagione: vince ${podio[0] || fi.nome}, poi ${lst(podio.slice(1))}`, `End of season: ${podio[0] || nm(fi.nome)} wins, followed by ${lst(podio.slice(1))}`);
     return L(`${fi.nome} conquista il mondo`, `${cap(nm(fi.nome))} conquers the world`);
   }
   function showSummary() {

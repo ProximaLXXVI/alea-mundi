@@ -427,6 +427,8 @@
   rule(`Congresso di pace: (\\d+) potenze firmano la pace generale`, (m) => `Peace congress: ${m[1]} powers sign a general peace`);
   rule(`Il mondo in pace: (\\d+) round senza battaglie`, (m) => `The world at peace: ${m[1]} rounds without battles`);
   rule(`Pace universale: dopo (\\d+) round senza battaglie le potenze depongono le armi`, (m) => `Universal peace: after ${m[1]} rounds without battles the powers lay down their arms`);
+  rule(`(.+) domina il mondo con (\\d+) territori su (\\d+): la stagione è finita`, (m) => `${cap(P(m[1]))} dominates the world with ${m[2]} of ${m[3]} territories: the season is over`);
+  rule(`Fine della stagione: vince (.+?) con (\\d+) territori, davanti a (.+)`, (m) => `End of season: ${P(m[1])} wins with ${m[2]} territories, ahead of ${m[3].split(" e ").map((x) => x.replace(/^(.+) \((\d+)\)$/, (_, n, c) => `${P(n)} (${c})`)).join(" and ")}`);
   rule(`(.+) domina il mondo: le ultime terre libere si sottomettono`, (m) => `${cap(P(m[1]))} rules the world: the last free lands submit`);
   rule(`Equilibrio delle potenze: (.+) si spartiscono il mondo`, (m) => `Balance of power: ${list(m[1])} divide the world`);
   rule(`Guerra fredda: (.+) si spartiscono le sfere d'influenza`, (m) => `Cold war: ${list(m[1])} divide the spheres of influence`);
