@@ -16,7 +16,7 @@
   const ICO = (n) => (window.GD_ICO ? window.GD_ICO.el(n) : document.createTextNode(""));
   const el = (t, c, txt) => { const e = document.createElement(t); if (c) e.className = c; if (txt != null) e.textContent = txt; return e; };
   const SITO = () => window.GD_SITO;
-  const T = (s) => { const x = SITO(); return x && x.T ? x.T(s) : s; };
+  const T = (s, e) => { const x = SITO(); return x && x.T ? x.T(s, e) : s; };
   const nomeO = (o) => { const n = G.name(o); return EN && window.GD_EN ? window.GD_EN.t(n) || n : n; };
   const nomeT = (id) => { const n = G.origName ? G.origName(id) : id; return EN && window.GD_EN ? window.GD_EN.nome(n) || n : n; };
   const MESI = EN ? ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"] : ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"];
@@ -144,7 +144,7 @@
       const chiave = c.k + "|" + c.o, simile = c.k + "|" + String(c.t || "").slice(0, 40);
       if (visti.has(chiave) || visti.has("o|" + c.o) || visti.has(simile)) continue;
       visti.add(simile);
-      const n = { k: c.k, o: c.o, t: T(c.t), r: c.r };
+      const n = { k: c.k, o: c.o, t: T(c.t, c), r: c.r };
       if (DURE.has(c.k)) { if (dure.length < 3) { dure.push(n); visti.add(chiave); visti.add("o|" + c.o); } }
       else if (buone.length < 2) { buone.push(n); visti.add(chiave); }
     }
@@ -305,7 +305,7 @@
     for (const n of s) v.push({ tipo: "servizio", o: n.o, id: n.id, cat: CAT[n.k] || L("DAL MONDO", "WORLD"), rosso: ["attentato", "leak", "nucleare", "attacco", "war", "elim", "coup", "civil"].includes(n.k), titolo: n.t, voce: pulisci(n.t) });
     const ch = L("È tutto. Grazie per averci seguito, alla prossima edizione.", "That's all. Thank you for watching, see you at the next edition.");
     v.push({ tipo: "chiusura", cat: L("IN STUDIO", "IN THE STUDIO"), titolo: ch, voce: ch });
-    const r = (G.state && G.state.round) || 0, altre = (G.state.chron || []).filter((c) => c.r >= r - 6).slice(-14).reverse().map((c) => T(c.t));
+    const r = (G.state && G.state.round) || 0, altre = (G.state.chron || []).filter((c) => c.r >= r - 6).slice(-14).reverse().map((c) => T(c.t, c));
     return { round: r, lang: LANG, genere: k === "tg-1" ? "m" : "f", voci: v, tick: altre };
   }
   // edizione con le voci neurali (Andrea 23/11: "voce più realistica"): preparata dal server dopo ogni turno

@@ -757,6 +757,8 @@
       const st = this.state;
       st.chron = st.chron || [];
       const c = { r: rr == null ? st.round : rr, o, t: text, k: type };
+      const pubblico = window.GD_REGIONI_VISIBILI?.testo(META, st.owner, text, true);
+      if (pubblico !== undefined) c.pubblico = pubblico;
       if (nome) c.n = nome; // cambio di nome: il nome nuovo, per non ripeterlo se un evento lo racconta già
       st.chron.push(c);
       if (st.chron.length > 400) st.chron.splice(0, st.chron.length - 400);
@@ -775,7 +777,9 @@
       if (r % (this.settings.takes === "empire" ? 1 : 5) === 0 || st.over) {
         const snap = {};
         for (const o in cnt) if (cnt[o] >= 3) snap[o] = cnt[o];
-        st.hist.push([r, snap]);
+        const conta = window.GD_REGIONI_VISIBILI?.conteggi(META, st.owner);
+        const visibili = conta && Object.fromEntries(Object.entries(conta).filter(([, n]) => n >= 3));
+        st.hist.push(visibili ? [r, snap, visibili] : [r, snap]);
         if (st.hist.length > 600) st.hist = st.hist.filter((_, i) => i % 2 === 0 || i === st.hist.length - 1); // si dimezza, resta tutta la partita
       }
     },
