@@ -1335,6 +1335,7 @@ void main(){
     }
     return anello.sort(([x, y], [a, b]) => (x * x + y * y) - (a * a + b * b));
   });
+  const SPOSTAMENTO_MAX = 2;
   function bandierine(proj, R, now, soloIsole) {
     geo();
     if (!ordine) ordine = Object.keys(feats).filter((id) => CEN[id]).sort((a, b) => d3.geoArea(feats[b]) - d3.geoArea(feats[a]));
@@ -1389,7 +1390,9 @@ void main(){
       const prima = gruppo[0];
       if (prova(prima, 0, 0)) continue;
       let inserita = false;
-      for (let distanza = 1; distanza <= 8 && !inserita; distanza++) {
+      // Andrea 01/12: spostamento corto (al massimo due bandierine di distanza), sennò aste lunghissime che
+      // attraversano il globo e non si capisce più di chi è la bandiera. Senza posto vicino compare zoomando.
+      for (let distanza = 1; distanza <= SPOSTAMENTO_MAX && !inserita; distanza++) {
         if (distanza === 2 && prima.id !== spotTerritorio) {
           inserita = gruppo.slice(1).some(d => prova(d, 0, 0));
           if (inserita) break;
@@ -1399,7 +1402,7 @@ void main(){
       }
       if (!inserita) senza.push(prima);
     }
-    if (senza.length) {
+    if (false && senza.length) { // niente più "primo posto libero del globo" (Andrea 01/12)
       // Sul telefono a zoom minimo restano piccoli spazi tra i teli gi? disegnati.
       const posti = [], lato = R - fasciaBordo * 0.35;
       for (let y = Math.max(0, CY - lato); y <= Math.min(h, CY + lato); y += 5) {
