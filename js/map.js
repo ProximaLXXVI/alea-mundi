@@ -747,10 +747,11 @@
   // ---------------- camera ----------------
   function setExtents() {
     const alto = M.spazioAlto?.() || 0; // spazio occupato in alto da barre fisse (Risiko, Andrea 29/11)
-    baseK = Math.min(sw / W0, (sh - alto) / H0) * 0.96;
+    const destra = M.spazioDestro?.() || 0; // colonna fissa a destra (Imperium, Andrea 01/12: potenze fuori dalla mappa)
+    baseK = Math.min((sw - destra) / W0, (sh - alto) / H0) * 0.96;
     zoom.scaleExtent([baseK * 0.8, baseK * 90]).translateExtent([[-W0 * 0.15, -H0 * 0.2], [W0 * 1.15, H0 * 1.2]]);
   }
-  const homeT = () => { const alto = M.spazioAlto?.() || 0; return d3.zoomIdentity.translate((sw - W0 * baseK) / 2, alto + (sh - alto - H0 * baseK) / 2 + (alto ? 0 : 10)).scale(baseK); };
+  const homeT = () => { const alto = M.spazioAlto?.() || 0, destra = M.spazioDestro?.() || 0; return d3.zoomIdentity.translate((sw - destra - W0 * baseK) / 2, alto + (sh - alto - H0 * baseK) / 2 + (alto ? 0 : 10)).scale(baseK); };
   function go(t, dur) {
     if (!dur) { sel.interrupt(); sel.call(zoom.transform, t); return Promise.resolve(); }
     return sel.transition().duration(dur).ease(d3.easeCubicInOut).call(zoom.transform, t).end().catch(() => {});

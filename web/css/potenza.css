@@ -400,3 +400,78 @@
 .pot .previsione.ok { color: #9fe3a8; }
 .pot .previsione.ko { color: #ff9e8f; }
 #map, #globo { touch-action: none; }
+
+/* Andrea 01/12, come Wartime Glory: potenze in colonna in basso a destra con la sola bandiera, fuori dalla mappa
+   (la vista piatta lascia lo spazio con M.spazioDestro); carte in un cassetto che esce da sinistra con la linguetta "Carte". */
+.pot { --cw: 78px; }
+@media (max-width: 760px) and (orientation: portrait) { .pot { --cw: clamp(62px, 20vw, 80px); } }
+@media (orientation: landscape) and (max-height: 500px) { .pot { --cw: min(60px, calc((100dvh - var(--pot-top) - 40px) / 4 * 0.75)); } }
+.pot { --cassetto: calc(2 * var(--cw) + 20px); }
+
+.pot.in-partita #potList { display: flex; flex-direction: column; gap: 5px; left: auto; right: var(--gut); top: auto; bottom: var(--gut);
+  width: auto; max-height: calc(100dvh - var(--pot-top, 80px) - 70px); overflow: auto; padding: 0; z-index: 5;
+  background: none; border: 0; box-shadow: none; }
+.pot.in-partita #potList .prow { display: block; padding: 0; border-radius: 6px; outline: 0; background: none; cursor: pointer; }
+.pot.in-partita #potList :is(.psw, .parita, .pn, .pt) { display: none; }
+.pot.in-partita #potList .pflag { display: block; width: 40px; height: 27px; object-fit: cover; box-sizing: border-box;
+  border: 2px solid var(--pc); border-radius: 5px; background: #120d1c; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6); }
+.pot.in-partita #potList .p-mio .pflag { outline: 2px solid var(--brass); outline-offset: 1px; }
+.pot.in-partita #potList .primo .pflag { box-shadow: 0 0 10px rgba(240, 181, 74, 0.85); }
+.pot.in-partita #potList .out .pflag { filter: grayscale(1) brightness(0.45); }
+@media (max-width: 760px) and (orientation: portrait) {
+  .pot.in-partita #potList { bottom: calc(var(--gut) + 56px + env(safe-area-inset-bottom)); }
+  .pot.in-partita #potList .pflag { width: 34px; height: 23px; }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .pot.in-partita #potList { gap: 3px; }
+  .pot.in-partita #potList .pflag { width: 30px; height: 20px; }
+}
+
+.pot.in-partita .carte { display: grid; grid-template-columns: repeat(2, var(--cw)); align-content: start; gap: 6px; padding: 6px;
+  position: fixed; left: 0; right: auto; top: var(--pot-top, 80px); bottom: calc(var(--gut) + 58px + env(safe-area-inset-bottom));
+  width: auto; max-width: none; max-height: none; overflow: auto; z-index: 7; border-left: 0; border-radius: 0 var(--r) var(--r) 0;
+  transform: translateX(calc(-100% - 4px)); visibility: hidden; transition: transform 0.22s ease, visibility 0.22s; }
+.pot.in-partita.carte-aperte .carte { transform: none; visibility: visible; --cw: inherit; }
+.pot.in-partita .carte .carta { width: var(--cw); min-width: 0; border-radius: 8px; }
+.pot.in-partita .carte .carta .carta-nome { font-size: 10px; }
+.pot.in-partita #bCarte:not([hidden]) { display: flex; align-items: center; justify-content: center; position: fixed; z-index: 7;
+  left: 0; right: auto; bottom: auto; top: 50%; transform: translateY(-50%);
+  writing-mode: vertical-rl; width: 34px; min-width: 0; min-height: 0; padding: 14px 6px; gap: 0;
+  border: 1px solid var(--brass); border-left: 0; border-radius: 0 10px 10px 0; background: var(--glass); box-shadow: var(--glass-shadow);
+  color: var(--brass); font: 800 13px var(--sans); letter-spacing: 0.14em; text-transform: uppercase; cursor: pointer; transition: left 0.22s ease; }
+.pot.in-partita.carte-aperte #bCarte { left: var(--cassetto); background: rgba(240, 181, 74, 0.16); }
+.pot.in-partita .selbox:not(#pOrdini) { left: calc(var(--gut) + 40px); }
+.pot.in-partita .hint { bottom: calc(var(--gut) + 58px + env(safe-area-inset-bottom)); }
+@media (orientation: landscape) and (max-height: 500px) {
+  .pot.in-partita .carte { bottom: var(--gut); }
+  .pot.in-partita .selbox:not(#pOrdini) { left: calc(var(--gut) + 40px); }
+  .pot.in-partita .hint { bottom: calc(var(--gut) + 44px); }
+}
+@media (prefers-reduced-motion: reduce) { .pot.in-partita .carte, .pot.in-partita #bCarte { transition: none; } }
+
+/* effetti sui territori, esito previsto con rischio e rapporto dell'ultimo turno (Andrea 01/12) */
+.pot .smsg.effetto b { color: var(--brass); font-weight: 700; }
+.pot .previsione.rischio { color: #ffd27a; }
+.pot .rapporto-t { margin: 12px 0 4px; font: 700 14px var(--sans); color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+.pot .smsg.rapporto { margin: 4px 0 0; }
+.pot .smsg.rapporto.ok { color: #9fe3a8; }
+.pot .smsg.rapporto.ko { color: #ffb3a6; }
+.pot.in-partita .hint { max-width: min(640px, calc(100% - 2 * var(--gut) - 100px)); }
+/* energia e truppe con l'icona (Andrea 01/12) */
+.pot .hud .seg small .ico { width: 12px; height: 12px; vertical-align: -2px; margin-right: 3px; }
+.pot #turnoBanner .banner-desc { display: block; margin-top: 4px; font: 500 clamp(12px, 1.6vw, 15px)/1.3 var(--sans); color: #e9dcc0; max-width: 46ch; margin-inline: auto; }
+/* pannello del territorio, più visivo (Andrea 01/12) */
+.pot .sel-truppe { display: flex; align-items: center; gap: 6px; margin: 2px 0 8px; }
+.pot .sel-n { display: inline-flex; align-items: baseline; gap: 6px; margin-right: auto; color: var(--text); }
+.pot .sel-n .ico { width: 22px; height: 22px; align-self: center; color: var(--brass); }
+.pot .sel-n b { font-size: 32px; line-height: 1; }
+.pot .sel-piu { color: #9fe3a8; font-size: 20px; font-weight: 800; }
+.pot .sel-meno { color: #ffb3a6; font-size: 16px; font-weight: 700; }
+.pot .sel-truppe button { min-width: 40px; min-height: 40px; font-size: 18px; }
+.pot .sel-chip { display: flex; flex-wrap: wrap; gap: 5px; margin: 0 0 6px; }
+.pot .chip { padding: 3px 8px; border-radius: 999px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.05); font-size: 12px; color: var(--brass); }
+.pot .srow.ord.ok { box-shadow: inset 3px 0 0 #9fe3a8; padding-left: 8px; }
+.pot .srow.ord.ko { box-shadow: inset 3px 0 0 #ff9e8f; padding-left: 8px; }
+.pot .srow.ord.rischio { box-shadow: inset 3px 0 0 #ffd27a; padding-left: 8px; }
+.pot .sel-aiuto { font-size: 13px; }
+.pot #pOrdini .abbandona { display: block; width: 100%; margin-top: 14px; color: #ffb3a6; border-color: #ff9e8f66; }

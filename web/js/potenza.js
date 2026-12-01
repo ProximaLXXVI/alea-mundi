@@ -125,9 +125,80 @@
   function inizia(cfg) {
     preparaMondo();
     giocatori = cfg.giocatori;
-    return caricaPartita(POT.nuova(mondo, giocatori, { modo: cfg.modo, seed: cfg.seed, risiko: cfg.modo !== "capitali", truppeIniz: cfg.modo === "capitali" ? 8 : 1 }));
+    // bot al livello del giocatore (Andrea 01/12)
+    return caricaPartita(POT.nuova(mondo, giocatori, { modo: cfg.modo, seed: cfg.seed, risiko: cfg.modo !== "capitali", truppeIniz: cfg.modo === "capitali" ? 8 : 1,
+      carteBot: LV.carteMazzo(mioLivello ?? 0) }));
+  }
+  // Nomi in partita (Andrea 01/12): i bot e chi lascia il nome predefinito o ne ha uno già preso prendono un titolo
+  // dal paese di partenza ("Regno del Brasile"). Stesso calcolo su ogni dispositivo, quindi stessi nomi per tutti.
+  const BOTN = [["Impero", "Empire"], ["Regno", "Kingdom"], ["Repubblica", "Republic"], ["Confederazione", "Confederation"], ["Dominio", "Dominion"], ["Unione", "Union"]];
+  const NOMI_PREDEFINITI = new Set(["", "impero di atlantide", "empire of atlantis", "alea mundi"]);
+  function nomiPartita(stato) {
+    const presi = new Set();
+    stato.pl.forEach((p, i) => {
+      const nome = (p.nome || "").trim();
+      const generico = p.bot && (!nome || /^Bot \d+$/.test(nome));
+      if (!generico && !NOMI_PREDEFINITI.has(nome.toLowerCase()) && !presi.has(nome.toLowerCase())) { presi.add(nome.toLowerCase()); return; }
+      const m = META[M.idVisibile(p.casa)] || META[p.casa];
+      for (let k = 0; k < BOTN.length; k++) {
+        const t = BOTN[(i * 7 + (stato.seed ?? i) + k) % BOTN.length];
+        const proposto = !m ? `${EN ? t[1] : t[0]} ${i + 1}` : EN ? `${t[1]} of ${m.en || m.n}` : `${t[0]} ${G.pa("di", m.n)}`;
+        if (!presi.has(proposto.toLowerCase())) { p.nome = proposto; break; }
+      }
+      presi.add(p.nome.toLowerCase());
+    });
+  }
+  // Bandiere doppie (Andrea 01/12): chi sceglie la stessa bandiera di un altro giocatore la tiene uguale ma con i
+  // colori ruotati sul cerchio cromatico. I grigi, il bianco e il nero restano com'erano.
+  const ROTAZIONI = [150, 210, 90, 270, 45];
+  function ruotaColore(hex, gradi) {
+    const [r, g, b] = [1, 3, 5].map((n) => parseInt(hex.slice(n, n + 2), 16));
+    const [r2, g2, b2] = ruotaRGB(r, g, b, gradi);
+    return "#" + [r2, g2, b2].map((n) => n.toString(16).padStart(2, "0")).join("");
+  }
+  function ruotaRGB(r, g, b, gradi) {
+    const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+    if (d < 24) return [r, g, b];
+    let h = max === r ? (g - b) / d : max === g ? 2 + (b - r) / d : 4 + (r - g) / d;
+    h = ((h * 60 + gradi) % 360 + 360) % 360;
+    const v = max / 255, sat = d / max;
+    const f = (n) => { const k = (n + h / 60) % 6; return Math.round(255 * (v - v * sat * Math.max(0, Math.min(k, 4 - k, 1)))); };
+    return [f(5), f(3), f(1)];
+  }
+  async function ricolora(src, gradi) {
+    const svgTesto = "data:image/svg+xml;utf8,";
+    if (src.startsWith(svgTesto)) {
+      const corpo = decodeURIComponent(src.slice(svgTesto.length)).replace(/#[0-9a-f]{6}\b/gi, (c) => ruotaColore(c, gradi));
+      return svgTesto + encodeURIComponent(corpo);
+    }
+    try {
+      const img = new Image();
+      img.src = src;
+      await img.decode();
+      const cv = document.createElement("canvas");
+      cv.width = img.naturalWidth || 300; cv.height = img.naturalHeight || 200;
+      const x = cv.getContext("2d", { willReadFrequently: true });
+      x.drawImage(img, 0, 0, cv.width, cv.height);
+      const dati = x.getImageData(0, 0, cv.width, cv.height), px = dati.data;
+      for (let i = 0; i < px.length; i += 4) [px[i], px[i + 1], px[i + 2]] = ruotaRGB(px[i], px[i + 1], px[i + 2], gradi);
+      x.putImageData(dati, 0, 0);
+      return cv.toDataURL("image/png");
+    } catch { return src; }
+  }
+  async function bandiereDistinte(stato) {
+    const viste = new Map();
+    for (const p of stato.pl) {
+      if (p.bot) continue;
+      const src = sorgenteBandiera(p);
+      const k = viste.get(src) || 0;
+      viste.set(src, k + 1);
+      if (k) p.bandiera = await ricolora(src, ROTAZIONI[(k - 1) % ROTAZIONI.length]);
+    }
   }
   async function caricaPartita(stato) {
+    rapporto = [];
+    nomiPartita(stato);
+    await bandiereDistinte(stato);
     await preparaAspetto(stato);
     s = stato;
     G.state.nations = {};
@@ -140,7 +211,7 @@
     preload().then(() => M.rebuild());
     $("#setup").classList.add("hidden"); $("#fine").classList.add("hidden");
     $("#pStanza").classList.add("hidden");
-    for (const x of ["#hud", "#bPronto", "#potList", "#carte", "#hPotenze", "#bCarte", "#bOrdini"]) $(x).hidden = false;
+    for (const x of ["#hud", "#bPronto", "#potList", "#carte", "#bCarte", "#bOrdini"]) $(x).hidden = false;
     document.body.classList.add("in-partita");
     listaCapitali.hidden = true; hCapitali.setAttribute("aria-expanded", "false");
     if (s.fine) fine();
@@ -186,8 +257,14 @@
       if (!sala) setTimeout(pronto, 600);
     }
     else if (manoInviata) messaggioAttesa();
-    else hint(primoAiuto());
+    else hint(riassuntoRapporto() || primoAiuto());
     render();
+  }
+  function riassuntoRapporto() {
+    if (!rapporto.length) return "";
+    const ok = rapporto.filter((r) => r.ok).length, ko = rapporto.length - ok;
+    return L(`Ultimo turno: ${ok} ${ok === 1 ? "scontro andato bene" : "scontri andati bene"}, ${ko} male. Dettagli in Ordini.`,
+      `Last turn: ${ok} went well, ${ko} went badly. Details in Orders.`);
   }
   const primoAiuto = () => {
     if (s.turno === 1) return L("Ogni tocco su un tuo territorio aggiunge 1 truppa. Finiti i rinforzi, tocca un territorio confinante per attaccarlo. Poi Pronto.", "Each tap on one of your territories adds 1 troop. Once reinforcements are placed, tap a bordering territory to attack it. Then Ready.");
@@ -218,7 +295,10 @@
     $("#hRinf").classList.toggle("todo", rinfTot() - rinfUsati() > 0);
     $("#hEnN").textContent = String(enLibera());
     $("#hPortafoglio").hidden = !sala || s.v >= 2;
-    $("#hEnLabel").textContent = sala && s.v < 2 ? L("Carte", "Cards") : L("Energia", "Energy");
+    // "Energia" e "Truppe" (da piazzare) con l'icona (Andrea 01/12)
+    const testoEn = sala && s.v < 2 ? L("Carte", "Cards") : L("Energia", "Energy");
+    if ($("#hEnLabel").textContent !== testoEn) $("#hEnLabel").replaceChildren(ICO("fulmine"), testoEn);
+    if ($("#hRinfLabel").textContent !== L("Truppe", "Troops")) $("#hRinfLabel").replaceChildren(ICO("elmo"), L("Truppe", "Troops"));
     if (sala) $("#hSaldo").textContent = String(sala.punti);
     renderLista(); renderCarte(); renderSel(); renderOrdini();
     M.refresh();
@@ -230,17 +310,21 @@
     for (const r of c) {
       const p = s.pl[r.p], primo = primi.includes(r);
       const row = el("div", "prow" + (r.p === ME ? " p-mio" : "") + (p.fuori ? " out" : "") + (primo ? " primo" : ""));
-      const f = el("img", "pflag"); f.src = p.bandiera; f.alt = "";
+      row.style.setProperty("--pc", colore(r.p));
+      const f = el("img", "pflag"); f.src = p.bandiera; f.alt = p.nome;
       const sw = el("i", "psw"); sw.style.background = colore(r.p);
       row.append(sw, f, el("span", "pn", p.nome), (() => { const t = el("span", "pt mono"); if (p.fuori) t.append(ICO("teschio")); else t.textContent = s.modo === "capitali" ? contiCapitali(r.p) : String(numTerr(r.p)); return t; })());
       if (primo && primi.length > 1) row.append(el("small", "parita", L("Parità", "Tied")));
-      row.title = L(`${numTerr(r.p)} territori su ${tot}, ${r.truppe} truppe`, `${numTerr(r.p)} of ${tot} territories, ${r.truppe} troops`);
+      row.title = `${p.nome}${p.abbandono ? " (bot)" : ""} · ` + L(`${numTerr(r.p)} territori su ${tot}, ${r.truppe} truppe`, `${numTerr(r.p)} of ${tot} territories, ${r.truppe} troops`);
       box.append(row);
     }
   }
-  $("#hPotenze").onclick = () => {
-    const aperto = $("#potList").classList.toggle("aperto");
-    $("#hPotenze").setAttribute("aria-expanded", String(aperto));
+  // partecipanti: solo la bandiera, in colonna in basso a destra fuori dalla mappa (Andrea 01/12, come Wartime Glory).
+  // Il nome resta nel suggerimento al passaggio e, con un tocco, nel messaggio in basso.
+  $("#potList").setAttribute("aria-label", L("Potenze in gioco", "Powers in play"));
+  $("#potList").onclick = (e) => {
+    const r = e.target.closest(".prow");
+    if (r?.title) hint(r.title);
   };
   const areaEN = { "Nord America": "North America", "Sud America": "South America", Europa: "Europe", Asia: "Asia", Africa: "Africa", Oceania: "Oceania" };
   const nomeArea = (a) => L(a, areaEN[a] || a);
@@ -357,10 +441,15 @@
     document.body.classList.toggle("carte-aperte", v);
     $("#bCarte").setAttribute("aria-expanded", String(v));
   }
+  // Andrea 01/12: su tutti gli schermi le carte stanno in un cassetto che esce da sinistra con la linguetta "Carte";
+  // si chiude dopo la scelta o toccando fuori, così la mappa resta libera
   $("#bCarte").onclick = () => cassettoCarte(!document.body.classList.contains("carte-aperte"));
   $("#carte").addEventListener("click", (e) => {
-    if (verticale.matches && e.target.closest(".carta:not(:disabled)")) setTimeout(() => cassettoCarte(false), 180);
+    if (e.target.closest(".carta:not(:disabled)")) setTimeout(() => cassettoCarte(false), 180);
   });
+  document.addEventListener("pointerdown", (e) => {
+    if (document.body.classList.contains("carte-aperte") && !e.target.closest("#carte, #bCarte")) cassettoCarte(false);
+  }, true);
   let hintTimer;
   function hint(t, ico, potenza) {
     const h = $("#hint"); h.replaceChildren();
@@ -373,6 +462,33 @@
     else h.style.removeProperty("--pot-colore");
   }
 
+  // effetti attivi su un territorio (Andrea 01/12: dighe, fortini e simili non si capivano). Simbolo, nome e cosa fa.
+  const SIMBOLI = { diga: "💧", scudo: "🛡️", contraerea: "🎯", artiglieria: "💥", lanciarazzi: "🚀", predicatore: "📣", condottiero: "⭐" };
+  function effetti(id, stato = s) {
+    const out = [], post = stato?.postazioni?.[id] || {};
+    for (const k of Object.keys(SIMBOLI)) {
+      if (k === "condottiero") continue;
+      const v = post[k];
+      if (!v) continue;
+      const C = catalogo()[k];
+      let dettaglio = "";
+      if (k === "scudo") dettaglio = L(`assorbe ancora ${v}`, `${v} left`);
+      if (k === "lanciarazzi") dettaglio = L(`${v} colpi`, `${v} strikes`);
+      if (k === "artiglieria" && typeof v === "number") dettaglio = L(`fino al turno ${v}`, `until turn ${v}`);
+      out.push({ k, simbolo: SIMBOLI[k], nome: C ? cartaNome(C) : k, dettaglio, testo: C ? cartaTesto(C) : "" });
+    }
+    const eroe = stato?.condottieri?.[id];
+    if (eroe) {
+      const C = catalogo().condottiero;
+      out.push({ k: "condottiero", simbolo: SIMBOLI.condottiero, nome: C ? cartaNome(C) : "Condottiero", dettaglio: L(`livello ${eroe.livello}`, `level ${eroe.livello}`), testo: C ? cartaTesto(C) : "" });
+    }
+    return out;
+  }
+  const testoEffetti = (id) => effetti(id).map((e) => `${e.simbolo} ${e.nome}${e.dettaglio ? ` (${e.dettaglio})` : ""}`).join(" · ");
+  function schedaTerritorio(id) {
+    const o = s.own[id], fx = testoEffetti(id);
+    return `${NT(id)} · ${o == null ? L("neutrale", "neutral") : nomePotenza(o)} · ${s.tr[id]} ${L("truppe", "troops")}${fx ? ` · ${fx}` : ""}`;
+  }
   const nomePotenza = (i) => s.pl[i]?.nome || L("Neutrale", "Neutral");
   const bersaglioCarta = (t) => typeof t === "string" ? NT(t) : t == null ? "" : nomePotenza(t);
   const puoPianificare = () => !anim && !manoInviata && !s.fine && !s.pl[ME].fuori &&
@@ -425,6 +541,23 @@
       r.append(el("span", "", testo), b);
       box.append(r);
     }
+    if (rapporto.length) {
+      box.append(el("h3", "rapporto-t", L("Ultimo turno", "Last turn")));
+      for (const r of rapporto) box.append(el("p", "smsg rapporto " + (r.ok ? "ok" : "ko"), (r.ok ? "✓ " : "✗ ") + r.testo));
+    }
+    // abbandono (Andrea 01/12): un bot prende il comando della tua potenza, gli altri continuano
+    if (sala && !s.fine && !s.pl[ME].fuori) {
+      const esci = bottone(L("Abbandona la partita", "Leave the game"), abbandona);
+      esci.className = "abbandona";
+      box.append(esci);
+    }
+  }
+  async function abbandona() {
+    if (!sala || !confirm(L("Vuoi abbandonare la partita? Un bot prenderà il comando della tua potenza.", "Leave the game? A bot will take command of your power."))) return;
+    const r = await apiStanza("esci", { codice: sala.codice });
+    if (r.errore) { hint(erroreStanza(r.errore)); return; }
+    try { localStorage.removeItem(chiaveSala); } catch { /* memoria non disponibile */ }
+    lasciaSala();
   }
   $("#bOrdini").onclick = () => apriOrdini($("#pOrdini").hidden);
 
@@ -520,6 +653,12 @@
     if (s.v < 2) return { classe: "", testo: L(`Attacco con ${att} truppe contro ${s.tr[o.a]}: decidono i dadi.`, `Attack with ${att} troops against ${s.tr[o.a]}: the dice decide.`) };
     const dif = (s.tr[o.a] || 0) + (s.postazioni?.[o.a]?.scudo || 0);
     const somma = att > o.n ? L(" (sommando gli attacchi)", " (combined attacks)") : "";
+    // i rinforzi del difensore arrivano prima degli attacchi (Andrea 01/12: attacchi "vinti" sulla carta e poi respinti)
+    if (q != null && att > dif) {
+      const rq = POT.rinforzi(s, mondo, q);
+      if (rq > 0 && att <= dif + rq) return { classe: "rischio", testo: L(`Previsto: ${att} contro ${dif}${somma}, ma ${nomePotenza(q)} ha ${rq} rinforzi da piazzare prima degli attacchi. Al sicuro con ${dif + rq + 1}.`,
+        `Expected: ${att} against ${dif}${somma}, but ${nomePotenza(q)} has ${rq} reinforcements to place before attacks. Safe with ${dif + rq + 1}.`) };
+    }
     return att > dif
       ? { classe: "ok", testo: L(`Previsto: conquisti ${NT(o.a)}, ${att} contro ${dif}${somma}. Restano ${att - dif} truppe.`, `Expected: you take ${NT(o.a)}, ${att} against ${dif}${somma}. ${att - dif} troops remain.`) }
       : { classe: "ko", testo: L(`Previsto: respinto, ${att} contro ${dif}${somma}. Ne servono almeno ${dif + 1}.`, `Expected: repelled, ${att} against ${dif}${somma}. You need at least ${dif + 1}.`) };
@@ -561,7 +700,9 @@
   document.addEventListener("pointerdown", (e) => { const r = $("#rotella"); if (r && !r.contains(e.target)) chiudiRotella(); }, true);
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") chiudiRotella(); });
 
-  // pannello del territorio selezionato: rinforzi e ordini che partono da lì
+  // pannello del territorio selezionato (Andrea 01/12: "dev'essere molto più semplice, visivo e chiaro").
+  // In alto il nome e un grande numero di truppe (con i rinforzi messi qui in verde), poi − / + / Tutte,
+  // gli effetti come etichette, gli ordini in partenza con l'esito previsto a colori e una riga d'aiuto corta.
   function renderSel() {
     const box = $("#selBox");
     if (!sel || s.own[sel] !== ME || !puoPianificare()) { box.hidden = true; return; }
@@ -569,44 +710,50 @@
     const head = el("div", "sh");
     const titolo = el("h2", null, NT(sel));
     titolo.id = "selTitolo";
-    head.append(titolo, el("span", "mono", `${s.tr[sel] + extra(sel)} ${L("truppe", "troops")}${usciti(sel) ? ` (${usciti(sel)} ${L("in uscita", "leaving")})` : ""}`));
-    const x = el("button", "sx"); x.append(ICO("chiudi")); x.setAttribute("aria-label", L("Chiudi", "Close")); x.type = "button"; x.onclick = () => { sel = null; render(); }; head.append(x);
+    const x = el("button", "sx"); x.append(ICO("chiudi")); x.setAttribute("aria-label", L("Chiudi", "Close")); x.type = "button"; x.onclick = () => { sel = null; render(); }; head.append(titolo, x);
     box.append(head);
+    const libere = rinfTot() - rinfUsati(), messi = piano.metti[sel] || 0;
+    const truppe = el("div", "sel-truppe");
+    const numero = el("span", "sel-n");
+    numero.append(ICO("elmo"), el("b", "mono", String(s.tr[sel])));
+    if (extra(sel)) numero.append(el("span", "sel-piu mono", `+${extra(sel)}`));
+    if (usciti(sel)) numero.append(el("span", "sel-meno mono", `−${usciti(sel)}`));
+    truppe.append(numero);
+    if (libere > 0 || messi > 0) {
+      const meno = bottone("−", () => { piano.metti[sel] = messi - 1; if (!piano.metti[sel]) delete piano.metti[sel]; render(); });
+      meno.disabled = !messi; meno.setAttribute("aria-label", L("Togli una truppa", "Remove one troop"));
+      const piu = bottone("+", () => { piano.metti[sel] = messi + 1; render(); });
+      piu.disabled = !libere; piu.setAttribute("aria-label", L("Aggiungi una truppa", "Add one troop"));
+      const tutte = bottone(L(`Tutte (${libere})`, `All (${libere})`), () => { piano.metti[sel] = messi + libere; render(); });
+      tutte.disabled = !libere;
+      truppe.append(meno, piu, tutte);
+    }
+    box.append(truppe);
+    const etichette = el("div", "sel-chip");
     const area = mondo.meta[sel].sub;
     const bonus = POT.continenti(s, mondo, ME).find((c) => c.area === area)?.bonus;
-    if (bonus) box.append(el("p", "smsg", `${nomeArea(area)} · +${bonus} ${L("rinforzi con il continente completo", "reinforcements for holding the continent")}`));
-    const libere = rinfTot() - rinfUsati();
-    // Andrea 01/12, come Wartime Glory: niente pulsanti +1/+5. Un tocco sul territorio = +1 truppa, tenendo premuto si
-    // sceglie quante con la rotella. Qui restano solo il conto, il "−" per togliere e la rotella per chi non tiene premuto.
-    const messi = piano.metti[sel] || 0;
-    if (libere > 0 || messi > 0) {
-      const rb = el("div", "srow");
-      rb.append(el("span", null, L(`Rinforzi qui: ${messi}`, `Reinforcements here: ${messi}`)));
-      const meno = bottone("−", () => { piano.metti[sel] = messi - 1; if (!piano.metti[sel]) delete piano.metti[sel]; render(); });
-      meno.disabled = !messi; meno.setAttribute("aria-label", L("Togli un rinforzo", "Remove one reinforcement"));
-      const quanti = bottone(L("Quanti…", "How many…"), () => apriRotella(sel));
-      quanti.disabled = !(libere + messi);
-      rb.append(meno, quanti);
-      box.append(rb);
-    }
+    if (bonus) { const c = el("span", "chip", `${nomeArea(area)} +${bonus}`); c.title = L("Rinforzi in più per il continente completo", "Extra reinforcements for holding the continent"); etichette.append(c); }
+    for (const e of effetti(sel)) { const c = el("span", "chip", `${e.simbolo} ${e.nome}${e.dettaglio ? ` · ${e.dettaglio}` : ""}`); c.title = e.testo; etichette.append(c); }
+    if (etichette.children.length) box.append(etichette);
     const ord = piano.ordini.filter((o) => o.da === sel);
     for (const o of ord) {
-      const r = el("div", "srow ord");
-      const q = s.own[o.a];
-      r.append((() => { const t = el("span"); t.append(ICO(o.para ? "paracadute" : q === ME ? "freccia" : "spade"), (o.ponte ? L("Ponte aereo → ", "Airlift → ") : "") + NT(o.a)); return t; })());
+      const q = s.own[o.a], prev = previsione(o);
+      const r = el("div", "srow ord " + (prev?.classe || ""));
+      r.append((() => { const t = el("span"); t.append(ICO(o.para ? "paracadute" : q === ME ? "freccia" : "spade"), " " + (o.ponte ? L("Ponte aereo → ", "Airlift → ") : "") + NT(o.a)); return t; })());
       const n = bottone(String(o.n), () => { ordineAttivo = ordineAttivo === o ? null : o; renderSel(); });
+      n.classList.add("mono");
       n.setAttribute("aria-label", L(`Truppe verso ${NT(o.a)}: ${o.n}`, `Troops to ${NT(o.a)}: ${o.n}`));
       n.setAttribute("aria-expanded", String(ordineAttivo === o));
       const del = bottone("×", () => togliOrdine(o));
       del.setAttribute("aria-label", L("Togli", "Remove"));
       r.append(n, del);
       box.append(r);
-      const prev = previsione(o);
-      if (prev) box.append(el("p", "smsg previsione " + prev.classe, prev.testo));
+      if (prev) box.append(el("p", "smsg previsione " + prev.classe, ({ ok: "✓ ", ko: "✗ ", rischio: "⚠ " }[prev.classe] || "") + prev.testo));
       if (ordineAttivo === o) box.append(selettoreTruppe(o));
     }
-    if (!ord.length) box.append(el("p", "smsg", TOUCH ? L("Trascina il dito fino a un territorio confinante per attaccarlo o spostarci truppe (oppure toccalo).", "Drag your finger to a bordering territory to attack it or move troops there (or tap it).")
-      : L("Trascina fino a un territorio confinante per attaccarlo o spostarci truppe (oppure cliccalo).", "Drag to a bordering territory to attack it or move troops there (or click it).")));
+    if (!ord.length) box.append(el("p", "smsg sel-aiuto", libere > 0
+      ? L(`Tocca per aggiungere truppe (${libere} da piazzare). Poi trascina verso un vicino per attaccare.`, `Tap to add troops (${libere} to place). Then drag to a neighbour to attack.`)
+      : L("Trascina verso un vicino per attaccarlo o spostarci truppe.", "Drag to a neighbour to attack it or move troops there.")));
     box.hidden = false;
   }
 
@@ -659,8 +806,8 @@
       sel = id; render(); return;
     }
     if (mio) { sel = null; render(); return; }
-    if (!sel) { hint(L("Prima tocca un tuo territorio che confina con questo.", "First tap one of your territories bordering this one.")); return; }
-    if (!mondo.adj[sel].includes(id)) { hint(L(`${NT(id)} non confina con ${NT(sel)}. Per saltare un territorio usa i Paracadutisti.`, `${NT(id)} does not border ${NT(sel)}. Use Paratroopers to skip one.`)); return; }
+    if (!sel) { hint(`${schedaTerritorio(id)}. ${L("Per attaccarlo parti da un tuo territorio confinante.", "To attack it, start from one of your bordering territories.")}`); return; }
+    if (!mondo.adj[sel].includes(id)) { hint(`${schedaTerritorio(id)}. ${L(`Non confina con ${NT(sel)}: per saltare un territorio usa i Paracadutisti.`, `It does not border ${NT(sel)}: use Paratroopers to skip one.`)}`); return; }
     const gia = piano.ordini.find((o) => o.da === sel && o.a === id);
     if (gia) { ordineAttivo = gia; render(); return; }
     const n = disp(sel);
@@ -736,7 +883,8 @@
     if (!motoRidotto.matches) {
       for (const [id, carte] of segnalini) {
         const p = puntoTurno(id);
-        if (p && carte.size) gettoneTurno([p[0] + 13, p[1] + 10], carte.size > 1 ? carte.size : "◆", "#3c3155", 7);
+        const simboli = [...carte].map((c) => SIMBOLI[c]).filter(Boolean);
+        if (p && simboli.length) gettoneTurno([p[0] + 15, p[1] + 12], simboli.length > 1 ? `${simboli[0]}+` : simboli[0], "#3c3155", 9);
       }
     }
     disegna?.(progresso);
@@ -882,15 +1030,17 @@
     const dove = bersaglioCarta(e.t);
     const annuncio = [`${nomePotenza(e.p)} · ${cartaNome(C)}`, dove].filter(Boolean).join(" · ");
     faseTurno("annuncio");
+    // carta descritta in breve sotto il nome (Andrea 01/12: almeno 5 secondi, semplice da seguire)
     mostraBanner(annuncio, e.p);
+    banner.append(el("small", "banner-desc", cartaTesto(C)));
     await inquadraTurno(bersaglio);
-    await attendiTurno(1000, (t) => { if (!motoRidotto.matches && bersaglio) anello(bersaglio, colore(e.p), t, true); });
+    await attendiTurno(1500, (t) => { if (!motoRidotto.matches && bersaglio) anello(bersaglio, colore(e.p), t, true); });
     if (scartato) return;
     faseTurno("azione");
     if (!motoRidotto.matches) {
       figura.hidden = false;
       const base = figura.getBoundingClientRect();
-      await attendiTurno(1100, (t) => {
+      await attendiTurno(1500, (t) => {
         const entrata = Math.max(0, 1 - t * 3);
         const destinazione = !economica && bersaglio && puntoTurno(bersaglio);
         const volo = destinazione ? Math.max(0, (t - 0.35) / 0.65) : 0;
@@ -898,7 +1048,7 @@
         const dy = destinazione ? destinazione[1] - (base.top + base.height / 2) : 0;
         figura.style.transform = `translate(${dx * volo + 90 * entrata}px,${dy * volo + 40 * entrata}px) scale(${1 - 0.86 * volo})`;
       });
-    } else await attendiTurno(1100);
+    } else await attendiTurno(1500);
     figura.style.transform = "";
     if (!economica) figura.hidden = true;
     if (scartato) return;
@@ -910,8 +1060,9 @@
     M.refresh();
     faseTurno("esito");
     mostraBanner(`${annuncio} · ${effettoCarta(e, C, delta)}`, e.p);
+    if (effettoCarta(e, C, delta) !== cartaTesto(C)) banner.append(el("small", "banner-desc", cartaTesto(C)));
     const effetto = minaScattata ? "scoppio" : impattiCarta[e.c] || (postazioniTurno.has(e.c) ? "postazione" : economica ? "energia" : null);
-    await attendiTurno(1500, (t) => {
+    await attendiTurno(2400, (t) => {
       if (!motoRidotto.matches && !e.annullata) impatto(puntoTurno(bersaglio), effetto, t);
       cifreTurno(delta, t);
     });
@@ -1044,10 +1195,47 @@
     penna.restore();
   }
 
+  // " (5 truppe + fortino 3 + milizia 4) · mine −3": da cosa è fatta la difesa di un attacco
+  function dettaglioDifesa(e) {
+    const extra = [];
+    if (e.fortino) extra.push(`${cartaNome(catalogo().scudo)} ${e.fortino}`);
+    if (e.milizia) extra.push(`${cartaNome(catalogo().milizia)} ${e.milizia}`);
+    let t = extra.length ? ` (${e.difesa - (e.fortino || 0) - (e.milizia || 0)} ${L("truppe", "troops")} + ${extra.join(" + ")})` : "";
+    if (e.mine) t += ` · ${cartaNome(catalogo().mine)} −${e.mine}`;
+    return t;
+  }
+  // rapporto dei tuoi scontri nell'ultimo turno (Andrea 01/12: non si capiva perché un attacco non riusciva)
+  let rapporto = [];
+  function rapportoTurno(ev) {
+    const righe = [];
+    for (const e of ev) {
+      if (e.k === "attacco" && e.p === ME) {
+        righe.push(e.preso
+          ? { ok: true, testo: L(`Conquistato ${NT(e.a)}: ${e.n} contro ${e.difesa}${dettaglioDifesa(e)}`, `Captured ${NT(e.a)}: ${e.n} against ${e.difesa}${dettaglioDifesa(e)}`) }
+          : { ok: false, testo: L(`Respinto a ${NT(e.a)}: ${e.n} contro ${e.difesa}${dettaglioDifesa(e)}`, `Repelled at ${NT(e.a)}: ${e.n} against ${e.difesa}${dettaglioDifesa(e)}`) });
+      } else if (e.k === "attacco" && e.q === ME) {
+        righe.push(e.preso
+          ? { ok: false, testo: L(`${nomePotenza(e.p)} ti ha preso ${NT(e.a)}: ${e.n} contro ${e.difesa}`, `${nomePotenza(e.p)} took ${NT(e.a)}: ${e.n} against ${e.difesa}`) }
+          : { ok: true, testo: L(`Hai difeso ${NT(e.a)} da ${nomePotenza(e.p)}: ${e.difesa} contro ${e.n}`, `You held ${NT(e.a)} against ${nomePotenza(e.p)}: ${e.difesa} against ${e.n}`) });
+      } else if (e.k === "frontale" && (e.p === ME || e.q === ME)) {
+        const [mie, sue, nemico] = e.p === ME ? [e.perseA, e.perseB, e.q] : [e.perseB, e.perseA, e.p];
+        righe.push({ ok: false, testo: L(`Scontro frontale con ${nomePotenza(nemico)} fra ${NT(e.da)} e ${NT(e.a)}: vi siete attaccati a vicenda, tu −${mie}, loro −${sue}. Chi resta prosegue l'attacco.`,
+          `Head-on clash with ${nomePotenza(nemico)} between ${NT(e.da)} and ${NT(e.a)}: you attacked each other, you −${mie}, them −${sue}. Survivors keep attacking.`) });
+      } else if (["blocco", "scudo", "tregua", "fermo", "deviazione"].includes(e.k) && e.p === ME) {
+        const perche = { blocco: L("bloccato da uno Sbarramento", "blocked by a Barricade"), scudo: L("respinto da uno scudo", "repelled by a shield"),
+          tregua: L("fermato dalla tregua", "stopped by the truce"), fermo: L("fermato da un Tiratore scelto: le truppe sono rimaste a casa", "stopped by a Sharpshooter: the troops stayed home"),
+          deviazione: L(`deviato su ${NT(e.a)} da un Ordine falso`, `redirected to ${NT(e.a)} by False orders`) }[e.k];
+        righe.push({ ok: false, testo: L(`Ordine da ${NT(e.da)} verso ${NT(e.prima || e.a)} ${perche}`, `Order from ${NT(e.da)} to ${NT(e.prima || e.a)} ${perche}`) });
+      } else if (e.k === "intercetta" && s.own[e.t] !== ME && e.da && s.own[e.da] === ME) {
+        righe.push({ ok: false, testo: L(`Lancio su ${NT(e.t)} abbattuto dalla Contraerea`, `Drop on ${NT(e.t)} shot down by Anti-air`) });
+      }
+    }
+    return righe;
+  }
   async function animaMossa(e) {
     const { da, a, p, q, n } = e;
     const frontale = e.k === "frontale", attacco = e.k === "attacco";
-    const ritirata = ["tregua", "scudo", "blocco"].includes(e.k);
+    const ritirata = ["tregua", "scudo", "blocco", "fermo"].includes(e.k);
     const sposta = e.k === "sposta", volo = !!(e.para || e.ponte);
     const fonti = e.fonti?.length ? e.fonti : [{ da, n: n || 0 }];
     const nome = ({
@@ -1056,6 +1244,7 @@
       sposta: volo ? L("Spostamento aereo", "Air movement") : L("Spostamento", "Move"),
       tregua: L("Tregua", "Truce"), scudo: L("Attacco respinto dallo scudo", "Shield repels attack"),
       blocco: L("Ordine bloccato", "Order blocked"), deviazione: L("Ordine deviato", "Order redirected"),
+      fermo: L("Attacco fermato dal Tiratore scelto", "Attack stopped by the Sharpshooter"),
     })[e.k];
     const origine = fonti.map(f => NT(f.da)).join(" + ");
     const testo = [nomePotenza(p), nome, origine + " → " + NT(a), n && (frontale ? n + " / " + e.m : n)].filter(Boolean).join(" · ");
@@ -1064,7 +1253,7 @@
     mostraBanner(testo, p);
     await inquadraTurno(...fonti.map(f => f.da), a);
     if (scartato) return;
-    await attendiTurno(650, (t) => {
+    await attendiTurno(1100, (t) => {
       if (motoRidotto.matches) return;
       for (const f of fonti) anello(f.da, tinta, t);
       anello(a, contro, t, true);
@@ -1082,7 +1271,7 @@
     const restantiD = frontale ? difesa - e.perseB : e.restaD;
     if (attacco && !motoRidotto.matches) territorioConteso = a;
     M.refresh();
-    await attendiTurno(2000, (t) => {
+    await attendiTurno(2600, (t) => {
       if (motoRidotto.matches) return;
       if (e.k === "deviazione") {
         anello(e.prima, "#df9a9e", t); anello(a, tinta, t, true);
@@ -1135,13 +1324,15 @@
     if (attacco) {
       delta[da] = -Math.max(0, n - e.resta + (e.bonusCondottiero || 0));
       delta[a] = e.restaD - difesa;
-      if (e.preso) mostraBanner(nomePotenza(p) + L(" conquista ", " captures ") + NT(a), p);
-      else mostraBanner(NT(a) + L(" resiste · ", " holds · ") + e.restaD + L(" difensori", " defenders"), q);
+      // esito spiegato (Andrea 01/12): attaccanti contro difesa, e da cosa è fatta la difesa
+      const conto = ` · ${e.n} ${L("contro", "against")} ${e.difesa}${dettaglioDifesa(e)}`;
+      if (e.preso) mostraBanner(nomePotenza(p) + L(" conquista ", " captures ") + NT(a) + conto, p);
+      else mostraBanner(NT(a) + L(" resiste", " holds") + conto + (e.resta ? "" : L(" · gli attaccanti sono persi", " · the attackers are lost")), q);
     }
     const rientri = ritirata ? (e.rientri || fonti) : attacco && !e.preso && e.resta > 0 ? [{ da, n: e.resta }] : [];
     const ritorni = rientri.map(f => rotte[fonti.findIndex(o => o.da === f.da)] || { via: viaTurno(f.da, a), confine: prima.confine });
     M.refresh();
-    await attendiTurno(1250, (t) => {
+    await attendiTurno(1800, (t) => {
       if (!motoRidotto.matches) {
         const centro = prima.via(prima.confine);
         if (e.preso) {
@@ -1171,6 +1362,7 @@
   }
 
   async function anima(prima, ev) {
+    rapporto = rapportoTurno(ev);
     anim = true; scartato = false; veloce = false;
     const rinforzi = ev.filter((e) => e.k === "rinforzi");
     const primoRinforzo = ev.findIndex((e) => e.k === "rinforzi");
@@ -1195,7 +1387,7 @@
     try {
       replay.dataset.tappa = "turno";
       mostraBanner(titolo);
-      await attendiTurno(1500);
+      await attendiTurno(2000);
       replay.dataset.tappa = "produzione";
       for (const e of anticipate) { if (scartato) break; await animaCarta(e, true); }
       if (scartato) return;
@@ -1203,20 +1395,20 @@
       const delta = Object.assign({}, ...rinforzi.map((e) => e.metti));
       faseTurno("annuncio");
       mostraBanner(L("Arrivano i rinforzi", "Reinforcements incoming"));
-      await attendiTurno(850);
+      await attendiTurno(1200);
       if (scartato) return;
       for (const [id, n] of Object.entries(delta)) mostra.tr[id] += n;
       M.refresh();
       faseTurno("esito");
       const totale = Object.values(delta).reduce((somma, n) => somma + n, 0);
       mostraBanner(L(`Rinforzi · +${totale} truppe`, `Reinforcements · +${totale} troops`));
-      await attendiTurno(1700, (t) => cifreTurno(delta, t));
+      await attendiTurno(2400, (t) => cifreTurno(delta, t));
       if (scartato) return;
       replay.dataset.tappa = "classifica";
       mostraBanner("");
       classificaTurno(prima, rinforzi, titolo);
       graduatoria.hidden = false;
-      await attendiTurno(2500);
+      await attendiTurno(3500);
       graduatoria.hidden = true;
       if (scartato) return;
       for (const e of ev) {
@@ -1233,11 +1425,11 @@
           faseTurno("annuncio");
           mostraBanner(testo, e.p);
           await inquadraTurno(e.da, e.t);
-          await attendiTurno(850, (t) => { if (!motoRidotto.matches) anello(e.t, colore(e.p), t, true); });
+          await attendiTurno(1300, (t) => { if (!motoRidotto.matches) anello(e.t, colore(e.p), t, true); });
           if (scartato) return;
           faseTurno("azione");
           const effetto = e.k === "intercetta" ? "difesa" : e.convertita ? "rinforzi" : e.c === "lanciarazzi" ? "raffica" : "scoppio";
-          await attendiTurno(800, (t) => { if (!motoRidotto.matches) impatto(puntoTurno(e.t), effetto, t); });
+          await attendiTurno(1300, (t) => { if (!motoRidotto.matches) impatto(puntoTurno(e.t), effetto, t); });
           if (scartato) return;
           const delta = {};
           if (e.n) { mostra.tr[e.t] -= e.n; delta[e.t] = -e.n; }
@@ -1247,10 +1439,10 @@
           const esito = e.k === "intercetta" ? L("Attacco intercettato", "Attack intercepted") : L(`−${e.n} truppe`, `−${e.n} troops`);
           mostraBanner(`${testo} · ${esito}`, e.p);
           M.refresh();
-          await attendiTurno(1300, (t) => cifreTurno(delta, t));
+          await attendiTurno(1800, (t) => cifreTurno(delta, t));
         } else if (e.k === "eliminato") {
           mostraBanner(L(`${nomePotenza(e.p)} è eliminata`, `${nomePotenza(e.p)} is eliminated`), e.p);
-          await attendiTurno(500);
+          await attendiTurno(2000);
         }
       }
       if (scartato) return;
@@ -1259,9 +1451,10 @@
       const crediti = ev.find((e) => e.k === "bilancio")?.crediti || [];
       sync(s.own, s.tr);
       M.refresh();
-      const righe = crediti.map(({ p, energia, conquista, continenti }) => {
+      const righe = crediti.map(({ p, energia, conquista, continenti, dighe }) => {
         const voci = [L(`+${energia} energia`, `+${energia} energy`)];
         if (conquista) voci.push(L(`+${conquista} per conquiste`, `+${conquista} from captures`));
+        if (dighe) voci.push(`${SIMBOLI.diga} ${L(dighe > 1 ? `${dighe} dighe` : "1 diga", dighe > 1 ? `${dighe} dams` : "1 dam")} +${5 * dighe}`);
         for (const { area, bonus } of continenti) voci.push(`${nomeArea(area)} +${bonus} ${L("rinforzi", "reinforcements")}`);
         const riga = el("div", "turno-credito", `${nomePotenza(p)} · ${voci.join(" · ")}`);
         riga.style.setProperty("--pot-colore", colore(p));
@@ -1269,7 +1462,7 @@
       });
       mostraBanner(L("Bilancio del turno", "Turn summary"));
       banner.append(...righe);
-      await attendiTurno(2400);
+      await attendiTurno(4500);
     } finally {
       evidenza = null; territorioConteso = null; figura.hidden = true; figura.style.transform = ""; graduatoria.hidden = true;
       replay.hidden = true; quadro.hidden = true; delete replay.dataset.tappa; delete replay.dataset.fase; delete replay.dataset.momento;
@@ -1323,6 +1516,8 @@
   // la vista piatta si inquadra sotto la barra in alto, così non copre la Russia (Andrea 29/11)
   M.zoomBloccato = () => !window.GD_GLOBO?.on;
   M.spazioAlto = () => { const t = $(".top"); return t ? Math.ceil(t.getBoundingClientRect().bottom) : 0; };
+  // colonna delle potenze in basso a destra, fuori dalla cartina (Andrea 01/12)
+  M.spazioDestro = () => { const p = $("#potList"); return p && !p.hidden && p.offsetWidth ? Math.ceil(innerWidth - p.getBoundingClientRect().left) + 4 : 0; };
 
   // ---------- schermo intero (Andrea 29/11) ----------
   // Android e PC: Fullscreen API, e sul telefono orizzontale bloccato con la vista piatta.
@@ -1624,11 +1819,29 @@
     for (let i = gettoni.length - 1; i >= 0; i--) {
       const g = gettoni[i];
       TRUPPE.disegna(X, g.x, g.y, g.n, colore(g.o), k, piccolo, g.id === sel);
-      if (!anim && (s.condottieri?.[g.id] || Object.values(s.postazioni?.[g.id] || {}).some(Boolean))) {
-        X.fillStyle = "#f4ce88";
-        X.fillRect(g.box[2] - 2 / k, g.y + 6 / k, 5 / k, 5 / k);
-      }
+      if (!anim) disegnaEffetti(X, g, k);
     }
+    X.restore();
+  }
+  // simboli degli effetti sotto il gettone (diga, fortino, artiglieria…): fino a 3, poi "+n"
+  function disegnaEffetti(X, g, k) {
+    const fx = effetti(g.id);
+    if (!fx.length) return;
+    const r = 8 / k, passo = 17 / k, mostrati = fx.slice(0, fx.length > 3 ? 2 : 3);
+    const etichette = mostrati.map((e) => e.simbolo);
+    if (fx.length > mostrati.length) etichette.push(`+${fx.length - mostrati.length}`);
+    const x0 = g.x - (etichette.length - 1) * passo / 2, y = g.box[3] + r + 2 / k;
+    X.save();
+    X.textAlign = "center"; X.textBaseline = "middle";
+    etichette.forEach((t, i) => {
+      const x = x0 + i * passo;
+      X.beginPath(); X.arc(x, y, r, 0, Math.PI * 2);
+      X.fillStyle = "rgba(20,14,34,0.92)"; X.fill();
+      X.lineWidth = 1.2 / k; X.strokeStyle = "#f4ce88"; X.stroke();
+      X.font = `${t.startsWith("+") ? "800 " : ""}${10 / k}px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",system-ui,sans-serif`;
+      X.fillStyle = "#fff1ba";
+      X.fillText(t, x, y + 0.5 / k);
+    });
     X.restore();
   }
   // numero di truppe a metà freccia
@@ -1657,11 +1870,12 @@
     const t = $("#tip");
     if (!id || !s || !e || anim) { t.hidden = true; return; }
     const o = (mostra || s).own[id], n = (mostra || s).tr[id];
-    const firma = `${versioneTerritori}|${id}|${n}`;
+    const firma = `${versioneTerritori}|${id}|${n}|${s.turno}`;
     if (firmaTip !== firma) {
       firmaTip = firma;
       const a = mondo.meta[id].sub, bonus = POT.continenti(s, mondo, ME).find((c) => c.area === a)?.bonus;
-      t.textContent = `${NT(id)} · ${o == null ? L("neutrale", "neutral") : s.pl[o].nome} · ${n} ${L("truppe", "troops")}${bonus ? ` · ${nomeArea(a)} +${bonus}` : ""}`;
+      const fx = testoEffetti(id);
+      t.textContent = `${NT(id)} · ${o == null ? L("neutrale", "neutral") : s.pl[o].nome} · ${n} ${L("truppe", "troops")}${bonus ? ` · ${nomeArea(a)} +${bonus}` : ""}${fx ? ` · ${fx}` : ""}`;
     }
     t.style.left = Math.min(innerWidth - 220, e.clientX + 14) + "px"; t.style.top = e.clientY + 14 + "px"; t.hidden = false;
   }
@@ -1779,7 +1993,7 @@
     }[codice] || L("Servizio temporaneamente non disponibile. Riprova.", "Service temporarily unavailable. Try again.");
   }
   function messaggioAttesa() {
-    const attivi = sala.membri.filter((m) => !s.pl[m.posto].fuori);
+    const attivi = sala.membri.filter((m) => !s.pl[m.posto].fuori && !s.pl[m.posto].abbandono);
     const pronti = attivi.filter((m) => m.pronto).length;
     hint(L(`Ordini confermati · ${pronti}/${attivi.length} pronti`, `Orders submitted · ${pronti}/${attivi.length} ready`));
   }
@@ -1823,7 +2037,9 @@
     const prima = statoPrima(), potenze = s.pl;
     s = dati.partita;
     for (const p of s.pl) {
-      p.bandiera ||= potenze[p.i].bandiera;
+      // nomi e bandiere li sistema questo browser (nomiPartita, bandiereDistinte): restano quelli già calcolati
+      p.bandiera = potenze[p.i].bandiera || p.bandiera;
+      p.nome = potenze[p.i].nome || p.nome;
       p.colore ||= potenze[p.i].colore;
     }
     clearInterval(timer);
@@ -1866,6 +2082,8 @@
       casa, casaPaese: mappa.centri[casa] || null, preset: presetSel, bandiera: presetSel < 0 ? bandiera : null };
   }
   function lasciaSala() {
+    // dalla stanza in attesa si esce davvero: gli altri non ti vedono più nell'elenco (Andrea 01/12)
+    if (sala?.fase === "attesa") apiStanza("esci", { codice: sala.codice });
     clearInterval(timer);
     sala = null;
     s = null;
@@ -1961,7 +2179,6 @@
       }
     }
   });
-  const BOTN = [["Impero", "Empire"], ["Regno", "Kingdom"], ["Repubblica", "Republic"], ["Confederazione", "Confederation"], ["Dominio", "Dominion"], ["Unione", "Union"]];
   $("#bInizia").onclick = () => {
     if (caricamentoBandiera) return;
     if (tipoOnline) return aggiornaSala("crea", { ...impostazioniOnline(), tipo: tipoOnline,
@@ -1976,14 +2193,8 @@
     avvia(ultimaCfg);
   };
   async function avvia(cfg) {
+    // nomi dei bot dal paese di partenza ("Impero del Brasile"): li dà nomiPartita
     await inizia({ ...cfg, giocatori: cfg.giocatori.map((x) => ({ ...x })) });
-    // nomi dei bot: dal paese di partenza ("Impero del Brasile")
-    s.pl.forEach((p, i) => {
-      if (!p.bot) return;
-      const t = BOTN[(i * 7 + s.seed) % BOTN.length];
-      p.nome = EN ? `${t[1]} of ${NT(p.casa)}` : `${t[0]} ${G.pa("di", META[p.casa].n)}`;
-      G.state.nations[oid(i)].n = p.nome;
-    });
     render();
   }
   $("#bRivincita").onclick = () => { if (tipoOnline) { lasciaSala(); $("#bInizia").click(); } else if (ultimaCfg) avvia({ ...ultimaCfg, seed: Math.floor(Math.random() * 2 ** 31) }); };
@@ -2012,10 +2223,10 @@
   if (EN) {
     const set = (q, t) => { const e = $(q); if (!e) return; if (e.dataset.ico && window.GD_ICO) window.GD_ICO.label(e, e.dataset.ico, t); else e.textContent = t; };
     document.documentElement.lang = "en";
-    set("#hTempoLabel", "Time"); set("#hRinfLabel", "Reinforcements");
+    set("#hTempoLabel", "Time");
     set("#bVeloce", "Fast 2×"); set("#bSalta", "Skip");
     replay.setAttribute("aria-label", "Turn resolution");
-    set("#hEnLabel", "Energy"); set("#hSaldoLabel", "Balance");
+    set("#hSaldoLabel", "Balance");
     set("#subT", "YOUR POWER"); set("#sK", "YOUR POWER"); set("#sH", "Found your power and conquer the world");
     set("#sP", "Place reinforcements, issue orders and play cards. All powers plan together.");
     set("#lNome", "Name of your power"); set("#lBand", "Flag"); set("#lUpl", "Upload your flag"); set("#lCasa", "Starting country"); set("#lBot", "Opponents (bots)");
@@ -2024,7 +2235,7 @@
     set("#sNote", "For now against bots, on your device. Coming soon: rooms with friends."); set("#bRivincita", "Rematch"); set("#bNuova", "New power"); set("#bPronto", "Ready ▶");
     $("#fModo").options[2].text = "Capitals: capture two and hold them for a turn";
     $("#fModo").options[0].text = "Quick: most territories after 10 turns, tiebreak if tied"; $("#fModo").options[1].text = "Classic: secret objective or most territories after 10 turns";
-    $("#fTempo").options[0].text = "60 seconds"; $("#fTempo").options[1].text = "90 seconds"; $("#fTempo").options[2].text = "No limit";
+    $("#fTempo").options[0].text = "2 minutes"; $("#fTempo").options[1].text = "60 seconds"; $("#fTempo").options[2].text = "90 seconds"; $("#fTempo").options[3].text = "No limit";
     $("#fNome").placeholder = "Empire of Atlantis";
     for (const q of ["#bMazzo", "#stMazzo", "#mazzoTitolo"]) set(q, "Your deck");
     set("#mazzoSalva", "Save deck"); set("#mazzoChiudi", "Close");
@@ -2072,11 +2283,11 @@
     $("#bRiprendi").hidden = !codiceValido.test(ultimoCodice());
     $("#bRiprendi").textContent = L("Riprendi ultima partita", "Resume last game");
     $("#bRivincita").hidden = multi;
-    if (!multi) $("#fTempo").value = "0";
+    $("#fTempo").value = "120"; // 2 minuti per preparare il turno (Andrea 01/12)
     if (multi) {
       $("#lBot").textContent = L("Posti in stanza", "Seats in room");
       for (const o of $("#fBot").options) { const n = Number(o.value); o.value = n; o.text = String(n + 1); }
-      $("#fTempo").options[2].remove();
+      $("#fTempo").options[3].remove();
       $("#bInizia").textContent = L("Crea stanza", "Create room");
       $("#pCodice").hidden = false;
       $("#lCodice").textContent = L("Codice stanza", "Room code");
