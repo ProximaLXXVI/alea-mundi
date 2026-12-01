@@ -105,15 +105,20 @@
     'GMB SEN': ['fiumi', 'Fascia fluviale con filetti bianchi', ['#ce1126', '#0c1c8c', '#178a48']],
     'KHM LAO THA VNM': ['mekong', 'Campo blu e fasce rosse con emblema dorato', ['#1a3270', '#ce1126', '#ffd447']],
     'CZE POL SVK': ['panslavo', 'Tricolore panslavo e triangolo all’asta', ['#ffffff', '#14529c', '#d21e35']],
-    'EST FIN GBR IRL LTU LVA': ['nord', 'Insegna blu con cantone d’unione', ['#18417d', '#17734b', '#a62438']],
   };
 
-  const disegnoUnione = (membri) => DISEGNI_UNIONE[[...new Set(membri)].sort().join(' ')];
+  const DISEGNO_NORD_EUROPA = ['nord', 'Insegna blu con cantone d’unione', ['#18417d', '#17734b', '#a62438']];
+  function disegnoUnione(nome, membri) {
+    if (String(nome).trim().toLowerCase() === 'federazione del nord europa' && membri.includes('GBR')) {
+      return DISEGNO_NORD_EUROPA;
+    }
+    return DISEGNI_UNIONE[[...new Set(membri)].sort().join(' ')];
+  }
 
   function ricettaUnione(name, info) {
     const m = [...new Set(info.members || [])], fondatore = m[0];
     const r = hash(String(name || "").normalize("NFC").replace(/[’‘`´]/g, "'").replace(/\s+/g, " ").trim().toLowerCase() + "|" + fondatore);
-    const disegno = disegnoUnione(m);
+    const disegno = disegnoUnione(name, m);
     if (disegno) {
       const [forma, modello, cols] = disegno;
       return { v: 5, m, modello, forma, stelle: 'griglia', cols: [...cols], r };
@@ -800,5 +805,5 @@
   }
 
   GD.flagComp = { recipe, recipeV1, render, typeOf, version: "derivate-2",
-    versioneUnione: (info) => info.bandieraUnione && disegnoUnione(info.members) ? "|ritocchi" : "" };
+    versioneUnione: (nome, info) => info.bandieraUnione && disegnoUnione(nome, info.members) ? "|ritocchi" : "" };
 })();
