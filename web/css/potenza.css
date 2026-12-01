@@ -386,3 +386,17 @@
   .pot #riproduzioneTurno[data-tappa="turno"] { backdrop-filter: none; }
   .pot #turnoCarta { display: none; }
 }
+
+/* comandi alla Wartime Glory (Andrea 01/12): rotella dei rinforzi ed esito previsto degli ordini */
+.pot .rotella { position: fixed; z-index: 60; width: min(260px, calc(100vw - 16px)); padding: 12px 14px; display: grid; gap: 8px; justify-items: center;
+  background: var(--glass); border: 1px solid var(--line); box-shadow: var(--glass-shadow); border-radius: var(--r); backdrop-filter: blur(10px); }
+.pot .rotella-t { color: var(--muted); font-size: 13px; text-align: center; }
+.pot .rotella-n { font-size: 34px; line-height: 1; color: var(--brass); }
+.pot .rotella input[type=range] { width: 100%; accent-color: var(--brass); height: 32px; touch-action: none; }
+.pot .rotella-b { display: flex; gap: 6px; width: 100%; }
+.pot .rotella-b button { flex: 1; min-height: 40px; }
+.pot .rotella-b button.primario { background: var(--brass); color: #241631; border-color: var(--brass); font-weight: 800; }
+.pot .previsione { margin: 0 0 4px; font-size: 12.5px; }
+.pot .previsione.ok { color: #9fe3a8; }
+.pot .previsione.ko { color: #ff9e8f; }
+#map, #globo { touch-action: none; }
