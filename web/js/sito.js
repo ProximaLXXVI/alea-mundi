@@ -863,9 +863,17 @@
     $("#boCrolla").replaceChildren(li("…"));
     const lista = (await leggiAlbo()).slice(-5).reverse();
     $("#boLead").replaceChildren(...(lista.length ? lista.map((a) => li(L(`Stagione ${a.stagione}`, `Season ${a.stagione}`), nm(a.vincitore) + (a.tipo === "pace" ? L(" · pace", " · peace") : a.tipo === "equilibrio" ? L(" · equilibrio", " · balance") : a.tipo === "scadenza" ? L(" · ai punti", " · on points") : ""))) : [li("—")]));
-    $("#boNum").textContent = L("Le scommesse sul vincitore sono pagate. Il mondo riparte da capo con la stagione nuova.", "Bets on the winner are paid out. The world starts over with the new season.");
+    $("#boNum").textContent = L("Le scommesse sul vincitore sono pagate. Il mondo riparte da capo con la stagione nuova.", "Bets on the winner are paid out. The world starts over with the new season.") + partenzaStagione(x.stagione);
     api("classifica").then((cl) => { const c = (cl && cl.classifica) || []; $("#boCrolla").replaceChildren(...(c.length ? c.slice(0, 3).map((r) => li(r.nome, `${r.influenza || 0} ✦`)) : [li("—")])); });
     return mostraBo(L(`Alea Mundi, fine della stagione ${x.stagione}: ${fineTitolo(fi)}.`, `Alea Mundi, end of season ${x.stagione}: ${fineTitolo(fi)}.`));
+  }
+  // "La stagione 3 parte alle 12:07 (ora italiana)": solo mentre si aspetta la stagione dopo quella appena finita
+  function partenzaStagione(n) {
+    if (!ultimo?.stagioneFinita || ultimo.stagione !== n || !ultimo.prossimo) return "";
+    const d = new Date(ultimo.prossimo);
+    if (d.getTime() < Date.now() - 15 * 60000) return "";
+    const ora = d.toLocaleTimeString(LOC, { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Rome" });
+    return " " + L(`La stagione ${n + 1} parte alle ${ora} (ora italiana).`, `Season ${n + 1} starts at ${ora} (Italian time).`);
   }
   let boOcc = false;
   setInterval(async () => {
@@ -2242,6 +2250,12 @@
         const ritmo = LP.dati.ritmo, ms = ritmo - oraS() % ritmo, s = Math.ceil(ms / 1000);
         n.classList.remove("hidden");
         n.replaceChildren(seg(L("Prossimo sorteggio", "Next draw"), `${Math.floor(s / 60)}:${pad2(s % 60)}`));
+      } else if (ep?.fine && ultimo?.stagioneFinita && ultimo.prossimo) {
+        // stagione finita (Andrea 01/12): conto alla rovescia alla stagione nuova, che parte al turno successivo
+        const ms = new Date(ultimo.prossimo).getTime() - Date.now(), s = Math.max(0, Math.ceil(ms / 1000)), prox = ultimo.stagione + 1;
+        n.classList.remove("hidden");
+        if (ms > 0) n.replaceChildren(seg(L(`Stagione ${prox} tra`, `Season ${prox} in`), `${Math.floor(s / 60)}:${pad2(s % 60)}`));
+        else n.textContent = L(`Stagione ${prox} in arrivo…`, `Season ${prox} coming…`);
       } else n.classList.add("hidden");
       setMeta();
       if (Date.now() - lastCheck > 60000) { lastCheck = Date.now(); checkNew(); }
