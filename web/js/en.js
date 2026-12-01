@@ -227,7 +227,7 @@
     "Governo delle IA": "AI government", Corporatocrazia: "Corporatocracy", "Democrazia diretta digitale": "Digital direct democracy", "Federazione mondiale": "World federation",
   };
   const FORT = {
-    "Età dell'oro": "Golden age", "Sostegno degli spettatori": "Viewers' support", "Rifornimenti lontani": "Distant supply lines", "Ciclone": "Cyclone", "Tsunami": "Tsunami", "Alluvione": "Flood", "Nuovo materiale": "New material", "Epidemia": "Epidemic", "Disordini fomentati": "Stirred unrest", "Boom economico": "Economic boom", "Riforma militare": "Military reform", "Scoperta del petrolio": "Oil discovered",
+    "Età dell'oro": "Golden age", "Sostegno degli spettatori": "Viewers' support", "Fiducia degli scommettitori": "Bettors' confidence", "Rifornimenti lontani": "Distant supply lines", "Ciclone": "Cyclone", "Tsunami": "Tsunami", "Alluvione": "Flood", "Nuovo materiale": "New material", "Epidemia": "Epidemic", "Disordini fomentati": "Stirred unrest", "Boom economico": "Economic boom", "Riforma militare": "Military reform", "Scoperta del petrolio": "Oil discovered",
     "Mobilitazione generale": "General mobilisation", "Svolta tecnologica": "Technological breakthrough", "Aiuti internazionali": "International aid",
     Epidemia: "Epidemic", Carestia: "Famine", "Crisi economica": "Economic crisis", Terremoto: "Earthquake", "Scandalo di Stato": "State scandal",
     "Ammutinamento nell'esercito": "Army mutiny", "Crollo della valuta": "Currency collapse", "Siccità": "Drought", "Nuova dinastia": "New dynasty", "Scandalo a corte": "Court scandal",
@@ -460,6 +460,7 @@
   rule(`Intervento degli spettatori: negoziati riusciti, alleanza tra (.+) e (.+)`, (m) => `Viewers' intervention: talks succeed, alliance between ${P(m[1])} and ${P(m[2])}`);
   rule(`Intervento degli spettatori: negoziati falliti, (.+?) rifiuta la pace con (.+)`, (m) => `Viewers' intervention: talks fail, ${P(m[1])} rejects peace with ${P(m[2])}`);
   rule(`Intervento degli spettatori: negoziati falliti, (.+?) non vuole allearsi con (.+)`, (m) => `Viewers' intervention: talks fail, ${P(m[1])} refuses an alliance with ${P(m[2])}`);
+  rule(`Intervento degli spettatori: guerra forzata tra (.+) e (.+)`, (m) => `Viewers' intervention: forced war between ${P(m[1])} and ${P(m[2])}`);
   rule(`Intervento degli spettatori: alleanza imposta tra (.+) e (.+)`, (m) => `Viewers' intervention: alliance imposed between ${P(m[1])} and ${P(m[2])}`);
   rule(`Intervento degli spettatori: (.+) e (.+) rinnovano la loro alleanza`, (m) => `Viewers' intervention: ${P(m[1])} and ${P(m[2])} renew their alliance`);
   rule(`Intervento degli spettatori: incidente di confine tra (.+) e (.+?): la guerra si inasprisce`, (m) => `Viewers' intervention: border incident between ${P(m[1])} and ${P(m[2])}: the war escalates`);
@@ -513,7 +514,7 @@
   rule(`Fine di una rivalità storica: ${ART}(.+?) (cade|cadono) per mano ${DI}(.+)`, (m) => `End of a historic rivalry: ${P(m[1])} ${m[2] === "cadono" ? "fall" : "falls"} at the hands of ${P(m[3])}`);
   rule(`Liberazione ${DI}(.+?): il governo ${DI}(.+) torna a casa`, (m) => `${cap(P(m[1]))} liberated: the government of ${P(m[2])} returns home`);
   // interventi degli spettatori (server/interventi.js)
-  rule(`Intervento degli spettatori: sostegno (?:a |al |allo |alla |all'|ai |agli |alle )(.+): forza \\+15% per 5 round`, (m) => `Viewers' intervention: support for ${P(m[1])}: strength +15% for 5 rounds`);
+  rule(`Intervento degli spettatori: sostegno (?:a |al |allo |alla |all'|ai |agli |alle )(.+): forza \\+([0-9]+)% per ([0-9]+) round`, (m) => `Viewers' intervention: support for ${P(m[1])}: strength +${m[2]}% for ${m[3]} rounds`);
   rule(`Il mondo reagisce: ondata di solidarietà per (?:il |lo |la |l'|i |gli |le )?(.+): forza \\+20% per ([0-9]+) round`, (m) => `The world reacts: wave of solidarity for ${P(m[1])}: strength +20% for ${m[2]} rounds`);
   rule(`Impatto: il missile di (.+?) colpisce (.+) \\((.+)\\): forza −20% per ([0-9]+) round`, (m) => `Impact: ${m[1]}'s missile hits ${P(m[2])} (${P(m[3])}): strength −20% for ${m[4]} rounds`);
   rule(`Intercettato: la contraerea ${DI}(.+) abbatte il missile di (.+?) su (.+)`, (m) => `Intercepted: the air defence of ${P(m[1])} shoots down ${m[2]}'s missile on ${P(m[3])}`);

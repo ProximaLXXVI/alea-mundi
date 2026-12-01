@@ -165,6 +165,7 @@
     const own = { ...mondo.mappa, ...presi }, potenze = mondo.classica.potenze;
     const vietati = new Set(mondo.classica.patti || []);
     for (const g of effetti?.alleati || []) for (const a of g) for (const d of g) vietati.add(coppiaClassica(a, d));
+    for (const k of effetti?.guerre || []) vietati.delete(k); // guerra forzata dagli spettatori: i patti non contano più
     const scelta = new Map();
     const aggiungi = (M, a, d, ta, td) => {
       let vic = M.get(a);
@@ -244,7 +245,10 @@
     const pesi = live && (pressioni.length || mondo.classica.ostilita || effetti?.ostilita)
       ? pesaFronti(scelta, pressioni, mondo, effetti) : null;
     let a, d;
-    if (pesi?.coppie.size > 1 && (pesi.utili.length || [...pesi.coppie.values()].some(c => c.ostilita > 0))) {
+    // guerra forzata (Andrea 01/12): in questo sorteggio si affrontano i due paesi scelti dallo spettatore
+    const forzato = (effetti?.forzati || []).map(({ a, d }) => scelta.get(a)?.has(d) ? { a, d } : scelta.get(d)?.has(a) ? { a: d, d: a } : null).find(Boolean);
+    if (forzato) ({ a, d } = forzato);
+    else if (pesi?.coppie.size > 1 && (pesi.utili.length || [...pesi.coppie.values()].some(c => c.ostilita > 0))) {
       let residuo = R() * pesi.totale;
       const x = pesi.direzioni.find((f) => (residuo -= f.base * f.coppia.peso / f.coppia.base) < 0) || pesi.direzioni.at(-1);
       ({ a, d } = x);

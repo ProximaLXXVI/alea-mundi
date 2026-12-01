@@ -1133,3 +1133,8 @@ a.modo:hover, a.modo:focus-visible { border-color: rgba(240, 181, 74, 0.6); outl
 .box h1.intro-logo { margin: 12px 0 8px; line-height: 1; }
 .box h1.intro-logo .logo { font-size: clamp(30px, 6vw, 52px); letter-spacing: 0.12em; pointer-events: none; cursor: default; display: inline-block; }
 .box .intro-saluto { margin: 0 0 10px; font: 700 clamp(17px, 2.4vw, 21px)/1.2 var(--sans); color: var(--text); }
+/* sostegno a un paese e guerra forzata (Andrea 01/12) */
+.agforza { margin: 6px 0 12px; text-align: center; font-size: 17px; }
+.agforza b { font-variant-numeric: tabular-nums; }
+.agforza b.su { color: #8fe3a2; }
+.scheda .sc-spinte { margin: 2px 0 8px; font-size: 12.5px; color: var(--muted); text-align: center; }

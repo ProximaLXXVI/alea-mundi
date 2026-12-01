@@ -1430,6 +1430,8 @@
     setRel(a, b, v) {
       const st = this.state, k = this.rkey(a, b);
       const prima = st.dip?.[k];
+      // guerra forzata dagli spettatori (Live, Andrea 01/12): non si ferma finché dura
+      if (prima?.t === "war" && prima.forzata >= st.round && v.t !== "war") return prima;
       st.dip = st.dip || {};
       if (this.settings.imperiLive && prima?.t === "ally" && v.t === "ally" && this.rel(a, b)) {
         v.since = prima.since;
@@ -1556,7 +1558,7 @@
         for (const k of Object.keys(d)) {
           const [a, b] = k.split("|");
           const associati = st.associati?.[a] === b || st.associati?.[b] === a;
-          if (!agg[a] || !agg[b] || (!associati && !(d[k].indipendenza >= r) && r - (d[k].last || d[k].since) >= this.ts(10))) delete d[k];
+          if (!agg[a] || !agg[b] || (!associati && !(d[k].indipendenza >= r) && !(d[k].forzata >= r) && r - (d[k].last || d[k].since) >= this.ts(10))) delete d[k];
         }
         return;
       }
@@ -1577,7 +1579,7 @@
           continue;
         }
         if (x.t === "war") {
-          if (x.indipendenza >= r) continue;
+          if (x.indipendenza >= r || x.forzata >= r) continue;
           if (r - (x.last || x.since) >= this.ts(10)) { // la guerra si spegne da sola
             delete d[k];
             ev.push({ type: "truce", o: a, ids, text: any([`Cessano le ostilità tra ${N(a)} e ${N(b)}`, `Fronte silenzioso: tregua di fatto tra ${N(a)} e ${N(b)}`]) });

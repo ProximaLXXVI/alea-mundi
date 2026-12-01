@@ -66,8 +66,39 @@
     spedizione: { costo: 100, premio: 250, it: "Spedizione: cerca un giacimento in un territorio (55% se la geologia è adatta). Se lo trova: +250 punti e la risorsa resta al paese", en: "Expedition: search a territory for a deposit (55% if the geology fits). If found: +250 points and the resource stays with the country" },
     blocco: { costo: 400, bonus: 1, male: 1, round: 5, it: "Blocco totale: chiuse tutte le tratte dell'impero per 5 round", en: "Total blockade: all the empire's trade routes closed for 5 rounds" },
     scudo: { costo: 800, bonus: 1, round: 10, it: "Scudo antimissile: missili e testate su questo impero quasi sempre intercettati per 10 round", en: "Missile shield: missiles and warheads on this empire almost always intercepted for 10 rounds" },
+    // 01/12 (Andrea): solo nel Live, dalla scheda del paese. Sostegno con importo a scelta (scaglioni nascosti: l'utente vede
+    // solo la forza che sale) e guerra immediata tra due confinanti, che non si può fermare; poi 5 round di attesa sui due paesi.
+    potenziamento: { costo: 10, min: 10, max: 500, round: 5, live: 1, it: "Sostieni un paese: più monete, più forza per 5 round", en: "Back a country: more coins, more strength for 5 rounds" },
+    guerra: { costo: 100, due: 1, male: 1, live: 1, attesa: 5, it: "Guerra forzata: due paesi confinanti entrano subito in guerra", en: "Forced war: two neighbouring countries go to war at once" },
     ispettori: { costo: 600, bonus: 1, round: 10, it: "Ispettori internazionali: per 10 round questo impero non può lanciare testate nucleari", en: "International inspectors: for 10 rounds this empire cannot launch nuclear warheads" },
   };
+  // scaglioni del sostegno a un paese (Andrea 01/12): 10 gradini di forza in base alle monete. Non si mostrano all'utente.
+  const SCAGLIONI = [[10, 0.02], [25, 0.04], [50, 0.06], [75, 0.08], [100, 0.1], [150, 0.13], [200, 0.16], [300, 0.2], [400, 0.25], [500, 0.3]];
+  function bonusSostegno(monete) {
+    const m = Math.floor(Number(monete) || 0);
+    let b = 0;
+    for (const [soglia, x] of SCAGLIONI) if (m >= soglia) b = x;
+    return b;
+  }
+  // scommesse sul vincitore della stagione (Andrea 01/12): il totale puntato su un paese ne aumenta la forza per il resto
+  // della stagione, fino a +30% (curva nascosta). Rinnovato a ogni turno del mondo dai totali del D1.
+  const ETICHETTA_SCOMMESSE = "Fiducia degli scommettitori";
+  function bonusScommesse(totale) {
+    const x = Math.max(0, Number(totale) || 0);
+    return Math.round((0.3 * x) / (x + 3000) * 100) / 100;
+  }
+  function applicaScommesse(G, totali) {
+    const st = G.state, r = st.round;
+    if (!totali || typeof totali !== "object") return;
+    st.mods = st.mods || {};
+    for (const o of Object.keys(st.mods)) st.mods[o] = st.mods[o].filter((x) => x.label !== ETICHETTA_SCOMMESSE);
+    for (const [o, tot] of Object.entries(totali)) {
+      const b = bonusScommesse(tot);
+      if (!b || !G.ownedBy(o).length) continue;
+      (st.mods[o] = st.mods[o] || []).push({ m: 1 + b, until: r + 1, label: ETICHETTA_SCOMMESSE });
+    }
+  }
+  const monetePotenziamento = (m) => Number.isSafeInteger(m) && m >= TIPI.potenziamento.min && m <= TIPI.potenziamento.max;
   // disponibilità dei leader ad accettare una mediazione, per carattere (js/potenze.js)
   const ACCETTA = { paci: 0.9, prud: 0.75, opp: 0.55, para: 0.3, conq: 0.1 };
   // voglia di guerra dopo un incidente di confine, per carattere
@@ -327,6 +358,33 @@
           const k = G.prospezione(iv.a), IN = G.prep("in", G.origName(iv.a));
           if (k) { const t = G.testoScoperta(iv.a, k); ev = { type: "scoperta", o, ids: [iv.a], text: `Spedizione degli spettatori. ${t}` }; if (G.chron) G.chron(o, t, "scoperta"); premi.push({ n: iv.n, punti: T.premio }); }
           else ev = { type: "viewer", o, ids: [iv.a], minor: true, text: `Spedizione degli spettatori ${IN}: niente di utile, si torna a mani vuote` };
+        }
+      }
+      else if (iv.tipo === "potenziamento") {
+        // sostegno pagato a monete: niente limite per impero né reazioni dei leader, effetto per 5 round
+        o = own[iv.a];
+        const bonus = bonusSostegno(iv.monete);
+        if (o != null && bonus) {
+          st.mods = st.mods || {};
+          (st.mods[o] = st.mods[o] || []).push({ m: 1 + bonus, until: r + T.round - 1, label: "Sostegno degli spettatori" });
+          const n = G.name(o);
+          ev = { type: "viewer", o, ids: G.ownedBy(o), text: `${pre}sostegno ${G.prep("a", n)}: forza +${Math.round(bonus * 100)}% per ${T.round} round` };
+        }
+      }
+      else if (iv.tipo === "guerra") {
+        // guerra forzata: immediata e sicura, i leader non decidono. Ostilità al massimo, crisi aperte chiuse.
+        const x = own[iv.a], y = own[iv.b];
+        if (x != null && y != null && x !== y) {
+          o = y;
+          const ids = [...G.ownedBy(x), ...G.ownedBy(y)];
+          const cr = crisiTra(G, x, y);
+          if (cr) chiudiCrisi(G, cr);
+          // "forzata": per 5 round nessuna pace, tregua o spegnimento della guerra (js/game.js setRel e diplomazia)
+          const guerra = G.atWar(x, y) ? G.rel(x, y) : G.setRel(x, y, { t: "war", n: 0, s: {} });
+          if (guerra) guerra.forzata = r + T.attesa - 1;
+          if (G.cambiaOstilita) G.cambiaOstilita(x, y, 100);
+          ev = { type: "war", o, ids, text: `${pre}guerra forzata tra ${G.name(x)} e ${G.name(y)}` };
+          if (G.chron) G.chron(y, ev.text, "war");
         }
       }
       else if (iv.tipo === "sostegno" || iv.tipo === "crisi") {
@@ -725,7 +783,7 @@
     return { pieno, costo: Math.round(pieno * (1 - PIANO.SCONTO[tipi.length])), sconto: PIANO.SCONTO[tipi.length], favore: PIANO.FAVORE.includes(tipi[0]) };
   }
   const COSTO_FRONTE_LIVE = 20;
-  const api = { MOSSE_VOLO, mosseVolo, idVolo, opzioniEscalation, candidatiPronostico, confiniDifesa, valutaDifese, PREMIO_CONFINE, PIANO, costoPiano, pianificaViaggi, TIPI, MAX_EPISODIO, MAX_GIOCATORE, MAX_BERSAGLIO, REAZIONE, probReazione, applica, ATTACCHI, MAX_ATTACCHI, MAX_SU_BERSAGLIO, RINFORZO, risolviAttacchi, reazioneNucleare, COSTO_FRONTE_LIVE };
+  const api = { MOSSE_VOLO, mosseVolo, idVolo, opzioniEscalation, candidatiPronostico, confiniDifesa, valutaDifese, PREMIO_CONFINE, PIANO, costoPiano, pianificaViaggi, TIPI, SCAGLIONI, bonusSostegno, monetePotenziamento, bonusScommesse, applicaScommesse, ETICHETTA_SCOMMESSE, MAX_EPISODIO, MAX_GIOCATORE, MAX_BERSAGLIO, REAZIONE, probReazione, applica, ATTACCHI, MAX_ATTACCHI, MAX_SU_BERSAGLIO, RINFORZO, risolviAttacchi, reazioneNucleare, COSTO_FRONTE_LIVE };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.GD_INTERVENTI = api;
 })(typeof window !== "undefined" ? window : this);

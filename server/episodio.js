@@ -21,15 +21,17 @@ const LANCI = require("./lanci");
 
 // interventi degli spettatori in attesa (API del sito, functions/api). Con --interventi li chiede al sito pubblicato,
 // con --coda file.json li legge da un file (prove). Se il sito non risponde si gioca senza: la partita non si ferma mai.
+let totaliScommesse = null; // dalla stessa lettura della coda (Andrea 01/12)
 async function leggiCoda() {
   const f = arg("coda", null);
-  if (f) return JSON.parse(fs.readFileSync(f, "utf8")).coda || [];
+  if (f) { const j = JSON.parse(fs.readFileSync(f, "utf8")); totaliScommesse = j.scommesse || null; return j.coda || []; }
   if (!process.argv.includes("--interventi")) return [];
   const sito = process.env.ALEA_SITO || "https://aleamundi.pages.dev";
   try {
     const r = await fetch(sito + "/api/coda", { signal: AbortSignal.timeout(10000), headers: { "user-agent": "alea-mundi-episodio" } });
     if (!r.ok) { console.log("coda degli interventi non disponibile:", r.status); return []; }
     const j = await r.json();
+    if (j.scommesse && typeof j.scommesse === "object") totaliScommesse = j.scommesse;
     return Array.isArray(j.coda) ? j.coda.filter((x) => x && Number.isInteger(x.n) && typeof x.tipo === "string" && typeof x.a === "string") : [];
   } catch (e) { console.log("coda degli interventi non raggiungibile:", e.message); return []; }
 }
@@ -235,6 +237,7 @@ async function main() {
       const [a, b] = negoziato.fronte.split("|");
       if (b && G.ownedBy(a).length && G.ownedBy(b).length) G.cambiaOstilita(a, b, -DIR.CALO_NEGOZIATI);
     }
+    if (LIVE15) INT.applicaScommesse(G, totaliScommesse);
     fatti = INT.applica(G, coda);
     proposte = PROP.risolvi(G, codaProposte);
     impatti = INT.risolviAttacchi(G, attacchi);
@@ -335,7 +338,9 @@ function quoteStagione(G) {
   const c = {};
   for (const id in G.state.owner) { const o = G.state.owner[id]; c[o] = (c[o] || 0) + 1; }
   const top = Object.keys(c).sort((a, b) => c[b] - c[a]).slice(0, 30);
-  const W = (o) => Math.pow(c[o], 1.5), tot = Object.keys(c).reduce((s, o) => s + W(o), 0);
+  // la forza conta (Andrea 01/12): sostegni e scommesse cambiano probabilità e quote per chi scommette dopo
+  const forza = (o) => (G.multiplier ? Math.max(0.5, G.multiplier(o)) : 1);
+  const W = (o) => Math.pow(c[o], 1.5) * Math.pow(forza(o), 2), tot = Object.keys(c).reduce((s, o) => s + W(o), 0);
   const out = {};
   for (const o of top) out[o] = { f: G.founder(o), n: G.name(o), t: c[o], q: Math.max(1.1, Math.min(50, Math.round((0.9 / (W(o) / tot)) * 10) / 10)) };
   return out;

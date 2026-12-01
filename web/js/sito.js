@@ -2099,7 +2099,10 @@
     const cell = (v, k) => { const d = el("div"); d.append(B(v), el("span", null, k)); return d; };
     // scheda più asciutta (Andrea 17/11: "troppe informazioni"): tre numeri in vista, il resto nei tab
     num.append(cell(String(contaTerritori(o)), L("territori", "territories")), cell(fmtPop(t.pop), L("abitanti", "people")), cell("×" + fmtN(G.multiplier(o)), L("forza", "strength")));
+    // da cosa sale o scende la forza: sostegni, scommesse, disordini... (Andrea 01/12: si vede solo l'aumento della forza)
+    const spinte = (G.activeMods ? G.activeMods(o) : []).map((m) => `${EN ? EN.label(m.label) : m.label} ${m.m >= 1 ? "+" : "−"}${Math.round(Math.abs(m.m - 1) * 100)}%`);
     // Andrea 26/11: scheda a tab (Panoramica · Risorse · Diplomazia · Storia), Azioni come bottone fisso in fondo
+    const righeSpinte = spinte.length ? [el("p", "sc-spinte", spinte.join(" · "))] : [];
     const tPan = [], tRis = [], tDip = [], tSto = [];
     const titolo = (s, n) => { const d = el("div", "sctit"); d.append(el("span", null, s)); if (n != null) d.append(el("span", "n", String(n))); return d; };
     // ---------- Panoramica ----------
@@ -2327,7 +2330,7 @@
       $("#scheda").scrollTop = 0;
     }
     azBtn.onclick = () => attiva(schedaTab === "az" ? "pan" : "az");
-    box.replaceChildren(h, num, barra, ...TABS.map(([k]) => pannelli[k]), ...(conAzioni ? [azioni, fondo] : []));
+    box.replaceChildren(h, num, ...righeSpinte, barra, ...TABS.map(([k]) => pannelli[k]), ...(conAzioni ? [azioni, fondo] : []));
     attiva(schedaTab);
     $("#scheda").classList.remove("hidden");
     $("#scheda").scrollTop = 0;
@@ -2704,7 +2707,9 @@
     const sel = el("select"); sel.setAttribute("aria-label", L("Impero", "Empire"));
     const lista = Object.keys(Q).sort((a, b) => Q[a].q - Q[b].q);
     const totali = regioni.conteggi(META, ultimo.mappa || G.state.owner);
-    for (const o of lista) sel.append(new Option(`×${dec(String(Q[o].q))} · ${EN ? EN.nome(Q[o].n) : Q[o].n} (${totali[o] || 0})`, o));
+    // probabilità di vittoria accanto alla quota (Andrea 01/12): cambia con la forza, quindi anche con le scommesse
+    const prob = (q) => Math.max(1, Math.round(90 / q));
+    for (const o of lista) sel.append(new Option(`×${dec(String(Q[o].q))} · ${EN ? EN.nome(Q[o].n) : Q[o].n} (${totali[o] || 0}) · ${prob(Q[o].q)}%`, o));
     if (scO && lista.includes(scO)) sel.value = scO;
     sel.onchange = () => { scO = sel.value; upd(); };
     const posta = el("input"); posta.type = "number"; posta.min = String(pMin); posta.max = String(Math.min(pMax, io.punti)); posta.step = "5";
