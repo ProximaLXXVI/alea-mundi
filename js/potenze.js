@@ -654,7 +654,7 @@
         if (a >= b || !agg[b]) continue;
         const x = this.rel(a, b);
         if (x && x.t === "ally") continue;
-        this.setRel(a, b, { t: "peace", until: r + this.ts(100) });
+        this.setRel(a, b, { t: "peace", until: r + (K.PACE_GEN || this.ts(100)) });
         n++;
       }
       if (!n) return;
