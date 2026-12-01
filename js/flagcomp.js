@@ -78,107 +78,168 @@
     return { v: 1, comp, t, m: m.slice(0, 4), cols: cols.slice(0, 5), r: Math.floor(R() * 1e9) };
   }
 
-  const NORDICI = new Set("DNK FIN ISL NOR SWE".split(" "));
-  const ADRIATICO = new Set("ITA SVN HRV BIH MNE ALB".split(" "));
-  const BOLIVARIANI = new Set("COL ECU VEN PAN".split(" "));
-  const SLAVI = new Set("BLR BIH BGR CZE HRV MKD MNE POL RUS SRB SVK SVN UKR".split(" "));
-  const arabi = (id) => ["ar", "mg"].includes(window.GD_POLITICA?.CULT[id]);
+  const IMPIANTI_UNIONE = {
+    verticale: "ITA FRA MEX IRL BEL ROU MDA TCD CIV GIN MLI SEN NGA PER CAN GTM AND MNG VAT BRB",
+    bifascia: "POL UKR IDN MCO SGP BFA HTI LIE SMR",
+    fasce: "AUT LVA ESP DEU LTU EST NLD LUX RUS BGR HUN SRB SVN SVK HRV PRY ARG BOL COL ECU VEN GHA ETH GAB RWA TJK UZB BLR ARM AZE IRN IND EGY SYR IRQ YEM LBY THA CRI HND NIC SLV KHM KEN UGA BWA GMB LSO STP SLE ZWE MUS MWI LBN",
+    cantone: "GBR AUS NZL FJI USA MYS LBR TWN TGO CHL TUV TON GRC URY WSM",
+    triangolo: "CUB PHL CZE JOR PSE SDN SSD ZAF PRK DJI COM GNQ VUT KWT BHS ERI MOZ TLS",
+    diagonale: "TZA COD NAM COG TTO BRN KNA SLB PNG BTN BIH SYC",
+    croce: "DNK FIN ISL NOR SWE FRO ALA",
+    disco: "JPN BGD PLW KOR LAO BRA BDI NER GRL",
+    denti: "QAT BHR",
+  };
+  const impiantoUnione = (iso) => Object.entries(IMPIANTI_UNIONE)
+    .find(([, paesi]) => paesi.split(" ").includes(iso))?.[0] || "campo";
+  const NOMI_IMPIANTI = {
+    verticale: "Tricolore verticale", bifascia: "Fasce del fondatore", fasce: "Fasce del fondatore",
+    cantone: "Insegna con cantone d’unione", triangolo: "Triangolo all’asta", diagonale: "Divisione diagonale",
+    croce: "Croce nordica", disco: "Disco del fondatore", denti: "Partizione dentata", campo: "Campo con emblema comune",
+  };
+  const NOMI_STELLE = { cerchio: "stelle in cerchio", arco: "stelle in arco", griglia: "stelle a griglia", costellazione: "costellazione" };
+  const SIMBOLI_MODERNI = { W: "anello", Z: "griglia", U: "esagono" };
+  const CHIARO_UNIONE = "#f8f2de", SCURO_UNIONE = "#182740";
+
   function ricettaUnione(name, info) {
-    const m = [...new Set(info.members || [])];
-    const area = (id) => GD.META?.[id]?.sub;
-    const cont = (id) => GD.META?.[id]?.cont;
-    const tutti = (cond) => m.length > 1 && m.every(cond);
-    const fra = (cond) => m.filter(cond).length;
-    const r = hash(String(name || "").normalize("NFC").replace(/[’‘`´]/g, "'").replace(/\s+/g, " ").trim().toLowerCase() + "|" + m.join(","));
-    const colori = [];
-    for (const id of m) for (const c of palette(id).slice(0, 3)) {
-      if (colori.every((x) => dist(x, c) > 65)) colori.push(c);
-    }
-    const tinta = (i, fallback) => colori[i] || fallback;
-    const scuro = colori.find((c) => lum(c) < 0.48) || "#173c59";
-    const chiaro = "#f8f2de";
-    const colore = colori.find((c) => dist(c, scuro) > 80 && lum(c) < 0.71) || "#c08b31";
-    const disegno = (modello, forma, cols) => ({ v: 5, m, modello, forma, cols, r });
-    if (["W", "Z", "U"].includes(info.gov)) return disegno("Campo unito con emblema geometrico", "geometrico", [scuro, chiaro]);
-    if (tutti((id) => area(id) === "Northern Europe") && fra((id) => NORDICI.has(id))) {
-      return disegno("Croce nordica", "croce", [scuro, chiaro, "#c78b38"]);
-    }
-    if (m.length <= 18) {
-      if (tutti(arabi)) return disegno("Colori panarabi e una stella per membro", "fasce", ["#a8272b", "#145539", "#202126", chiaro]);
-      if (tutti((id) => ADRIATICO.has(id)) || (/adriatic/i.test(name) && fra((id) => ADRIATICO.has(id)) >= 3))
-        return disegno("Colori adriatici e una stella per membro", "fasce", ["#a8343a", "#234b7a", chiaro, "#f5d276"]);
-      if (tutti((id) => SLAVI.has(id))) return disegno("Colori panslavi e una stella per membro", "fasce", [chiaro, "#224773", "#a42c36", chiaro]);
-      if (tutti((id) => cont(id) === "Africa")) {
-        return disegno("Colori panafricani e una stella per membro", "fasce", ["#d9aa36", "#14583f", "#ac333e", chiaro]);
-      }
-      if (tutti((id) => area(id) === "Central America")) return disegno("Azzurro centroamericano e una stella per membro", "fasce", ["#3786ad", chiaro, "#1c537c", "#1c537c"]);
-      if (tutti((id) => BOLIVARIANI.has(id))) return disegno("Colori grancolombiani e una stella per membro", "fasce", ["#e6b23b", "#244879", "#a63439", chiaro]);
-      if (m.length === 2 && r % 3 === 0) {
-        const partner = palette(m[1]).find((c) => dist(c, tinta(0, chiaro)) > 75 && dist(c, tinta(1, scuro)) > 75) || colore;
-        return disegno("Triangolo del partner sulle fasce del fondatore", "triangolo", [tinta(0, chiaro), tinta(1, scuro), partner]);
-      }
-      if (m.length === 2 && r % 3 === 1) return disegno("Fusione dei colori dei membri", "diagonale", [scuro, chiaro, colore]);
-      const scelte = r % 3;
-      if (scelte === 0) return disegno("Una stella per membro nel cantone", "cantone", [colore, chiaro, scuro]);
-      if (scelte === 1) return disegno("Una stella per membro su una fascia comune", "fasce", [colore, scuro, chiaro, chiaro]);
-      return disegno("Una stella per membro in campo libero", "stelle", [scuro, chiaro, colore]);
-    }
-    return disegno("Fusione dei colori dei membri", "diagonale", [scuro, chiaro, colore]);
+    const m = [...new Set(info.members || [])], fondatore = m[0];
+    const r = hash(String(name || "").normalize("NFC").replace(/[’‘`´]/g, "'").replace(/\s+/g, " ").trim().toLowerCase() + "|" + fondatore);
+    const coloriFondatore = palette(fondatore), primario = coloriFondatore[0] || SCURO_UNIONE;
+    const coloriMembri = m.slice(1).flatMap((iso) => palette(iso).slice(0, 3));
+    const colori = [...coloriFondatore, ...coloriMembri];
+    const partner = coloriMembri.filter((c) => dist(c, primario) > 120 && lum(c) > 0.24 && lum(c) < 0.79);
+    const secondario = partner.length ? partner[(r >>> 5) % partner.length] :
+      colori.find((c) => dist(c, primario) > 115) || (lum(primario) > 0.52 ? SCURO_UNIONE : CHIARO_UNIONE);
+    const terzo = colori.find((c) => dist(c, primario) > 80 && dist(c, secondario) > 80) ||
+      (lum(secondario) > 0.55 ? SCURO_UNIONE : CHIARO_UNIONE);
+    const simbolo = SIMBOLI_MODERNI[info.gov];
+    const forma = simbolo ? "moderno" : impiantoUnione(fondatore);
+    const opzioni = forma === "cantone" ? ["griglia", "costellazione"] : ["cerchio", "arco", "costellazione", "griglia"];
+    const stelle = m.length > 6 || fondatore === "ITA" ? (forma === "cantone" ? "griglia" : "cerchio") : opzioni[(r >>> 3) % opzioni.length];
+    const modello = simbolo ? "Campo unito con " + simbolo : NOMI_IMPIANTI[forma] + " · " +
+      (m.length > 18 ? "stella comune" : m.length <= 1 ? "stella" : NOMI_STELLE[stelle]);
+    return { v: 5, m, modello, forma, stelle, simbolo, cols: [primario, secondario, terzo], r };
   }
 
   function disegnaUnione(rec, options) {
-    const [a, b, c, d] = rec.cols;
+    const [a, b, c] = rec.cols;
     const rect = (x, y, w, h, fill) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}"/>`;
     const path = (p, fill) => `<path d="${p}" fill="${fill}"/>`;
+    const circle = (cx, cy, r, fill) => `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${fill}"/>`;
     const star = (x, y, radius, fill) => path(Array.from({ length: 10 }, (_, i) => {
-      const ang = Math.PI * i / 5 - Math.PI / 2, r = radius * (i % 2 ? 0.42 : 1);
+      const ang = Math.PI * i / 5 - Math.PI / 2, r = radius * (i % 2 ? 0.46 : 1);
       return `${i ? "L" : "M"}${f1(x + r * Math.cos(ang))} ${f1(y + r * Math.sin(ang))}`;
     }).join("") + "Z", fill);
-    const stelle = (x, y, lar, alt, col) => {
-      const n = Math.max(1, rec.m.length), righe = Math.ceil(n / (alt < 265 ? 7 : 6));
-      const dx = lar / Math.ceil(n / righe), dy = alt / righe, r = Math.min(60, dx * 0.38, dy * 0.38);
-      const base = Math.floor(n / righe);
-      return Array.from({ length: righe }, (_, row) => {
-        const count = base + (row < n % righe ? 1 : 0);
-        return Array.from({ length: count }, (_, i) => star(x + (lar - count * dx) / 2 + (i + 0.5) * dx, y + (row + 0.5) * dy, r, col)).join("");
-      }).join("");
-    };
-    const variazione = rec.r % 7, membri = rec.m.length % 13;
+    const contrasto = (fondo, altro) => Math.abs(lum(fondo) - lum(altro)) >= 0.44 ? altro :
+      lum(fondo) > 0.53 ? SCURO_UNIONE : CHIARO_UNIONE;
+    const n = Math.max(1, rec.m.length), scarto = rec.r % 4;
+    function stelle(cx, cy, w, h, fondo, candidato) {
+      const col = contrasto(fondo, candidato), r = Math.min(w, h) / 2;
+      if (n === 1 || n > 18) return star(cx, cy, r * (0.67 + (n % 7) * 0.035), col);
+      const punti = [];
+      if (rec.stelle === "cerchio" || rec.stelle === "arco") {
+        const cerchio = rec.stelle === "cerchio", span = cerchio ? Math.PI * 2 : Math.PI * 0.82;
+        const primo = cerchio ? -Math.PI / 2 : -Math.PI / 2 - span / 2;
+        const raggio = r * 0.73;
+        const size = Math.min(r * 0.42, raggio * Math.sin(span / (2 * (cerchio ? n : n - 1))) * 0.88);
+        for (let i = 0; i < n; i++) {
+          const ang = primo + span * i / (cerchio ? n : n - 1);
+          punti.push([cx + raggio * Math.cos(ang), cy + (cerchio ? 0 : r * 0.4) + raggio * Math.sin(ang), size]);
+        }
+      } else if (rec.stelle === "costellazione" && n <= 6) {
+        const xy = [[-0.7, 0.16], [0.46, -0.39], [-0.08, -0.68], [0.6, 0.43], [-0.43, 0.65], [0.11, 0.14]];
+        for (const [x, y] of xy.slice(0, n)) punti.push([cx + x * w * 0.43, cy + y * h * 0.48, r * 0.27]);
+      } else {
+        const righe = n <= 3 ? 1 : Math.ceil(n / 6) + Number(n <= 6), colonne = Math.ceil(n / righe);
+        for (let row = 0; row < righe; row++) {
+          const count = Math.floor(n / righe) + Number(row < n % righe);
+          for (let j = 0; j < count; j++) punti.push([
+            cx + (j + 0.5 - count / 2) * w / colonne, cy + (row + 0.5 - righe / 2) * h / righe,
+            Math.min(w / colonne, h / righe) * 0.39,
+          ]);
+        }
+      }
+      return punti.map(([x, y, size]) => star(x, y, size, col)).join("");
+    }
+
     let body;
     switch (rec.forma) {
-      case "geometrico": {
-        const r = 108 + membri * 6, ang = 15 * (rec.r % 6), centro = W / 2;
-        const simbolo = path(`M${centro} ${300-r}L${centro+r} 300 ${centro} ${300+r} ${centro-r} 300Z M${centro} ${300-r*.44}L${centro-r*.44} 300 ${centro} ${300+r*.44} ${centro+r*.44} 300Z`, b);
-        body = rect(0, 0, W, H, a) + `<g transform="rotate(${ang} ${centro} 300)">${simbolo}</g>`;
+      case "moderno": {
+        const size = 118 + (n % 9) * 5, col = contrasto(a, c);
+        const simboli = {
+          anello: () => circle(450, 300, size, col) + circle(450, 300, size * 0.67, a),
+          griglia: () => Array.from({ length: 9 }, (_, i) =>
+            rect(450 + (i % 3 - 1) * size * 0.73 - size / 4, 300 + (Math.floor(i / 3) - 1) * size * 0.73 - size / 4,
+              size * 0.5, size * 0.5, col)).join(""),
+          esagono: () => {
+            const esagono = (r) => Array.from({ length: 6 }, (_, i) => {
+              const ang = Math.PI * (i - 0.5) / 3;
+              return `${i ? "L" : "M"}${f1(450 + r * Math.cos(ang))} ${f1(300 + r * Math.sin(ang))}`;
+            }).join("") + "Z";
+            return path(esagono(size * 1.15), col) + path(esagono(size * 0.59), a) + path(esagono(size * 0.27), col);
+          },
+        };
+        body = rect(0, 0, W, H, a) + simboli[rec.simbolo]();
         break;
       }
-      case "croce": {
-        const x = 306 + variazione * 5, largo = 96 + membri * 4, interno = 42 + membri * 2;
-        body = rect(0, 0, W, H, a) + rect(0, 300-largo/2, W, largo, b) + rect(x-largo/2, 0, largo, H, b)
-          + rect(0, 300-interno/2, W, interno, c) + rect(x-interno/2, 0, interno, H, c);
+      case "verticale": {
+        const lato = 225 + scarto * 11;
+        body = rect(0, 0, W, H, b) + rect(0, 0, lato, H, a) + rect(W - lato, 0, lato, H, c) +
+          stelle(450, 300, W - 2 * lato - 26, 356, b, a);
+        break;
+      }
+      case "bifascia": {
+        const disco = 145 + scarto * 13, x = 340 + scarto * 56, fascia = 270 + scarto * 20;
+        body = rect(0, 0, W, H, a) + rect(0, fascia, W, H - fascia, c) +
+          circle(x, fascia, disco, b) + stelle(x, fascia, disco * 1.69, disco * 1.69, b, a);
         break;
       }
       case "fasce": {
-        const alta = 150 + variazione * 5, media = H - alta * 2;
-        body = rect(0, 0, W, H, c) + rect(0, 0, W, alta, a) + rect(0, alta, W, media, b) + stelle(82, alta, 736, media, d);
+        const bordo = 120 + scarto * 17, x = 304 + scarto * 94;
+        body = rect(0, 0, W, H, b) + rect(0, 0, W, bordo, a) + rect(0, H - bordo, W, bordo, c) +
+          stelle(x, 300, 490, H - 2 * bordo - 22, b, a);
         break;
       }
-      case "triangolo":
-        body = rect(0, 0, W, H, a) + rect(0, 300, W, 300, b) + path(`M0 0L${313 + variazione * 8} 300 0 600Z`, c);
+      case "cantone": {
+        const cw = 495 + scarto * 19, ch = 320 + scarto * 13;
+        body = rect(0, 0, W, H, a) + rect(0, 465, W, 135, c) + rect(0, 0, cw, ch, b) +
+          stelle(cw / 2, ch / 2, cw * 0.85, ch * 0.83, b, a);
         break;
-      case "diagonale": {
-        const corda = 148 + membri * 7;
+      }
+      case "triangolo": {
+        const punta = 484 + scarto * 25;
+        body = rect(0, 0, W, H, a) + rect(0, 300, W, 300, b) +
+          path(`M0 0L${punta} 300 0 600Z`, c) + stelle(punta * 0.27, 300, punta * 0.44, 230, c, a);
+        break;
+      }
+      case "diagonale":
         body = rect(0, 0, W, H, a) + path("M900 0V600H0Z", c) +
-          path(`M0 ${H-corda}L${W-corda} 0H900V${corda}L${corda} 600H0Z`, b);
+          path("M0 502L760 0H900V98L140 600H0Z", b) + stelle(213, 184, 295, 251, a, b);
+        break;
+      case "croce": {
+        const x = 307, wi = 128 + scarto * 12;
+        body = rect(0, 0, W, H, a) + rect(0, 300-wi/2, W, wi, c) + rect(x-wi/2, 0, wi, H, c) +
+          rect(0, 260, W, 80, b) + rect(x-40, 0, 80, H, b) +
+          stelle(x, 300, wi - 6, wi - 6, b, a);
         break;
       }
-      case "cantone":
-        body = rect(0, 0, W, H, a) + rect(0, 240, W, 120, b) + rect(0, 0, 550 + variazione * 8, 360, c) +
-          stelle(45, 28, 460 + variazione * 8, 304, b);
+      case "denti": {
+        const x = 320 + scarto * 20;
+        const denti = Array.from({ length: 6 }, (_, i) => `L${x + 80} ${i * 100 + 50}L${x} ${(i + 1) * 100}`).join("");
+        body = rect(0, 0, W, H, a) + path(`M0 0H${x}${denti}H0Z`, b) +
+          stelle(645, 300, 345, 320, a, c);
         break;
-      default:
-        body = rect(0, 0, W, H, a) + rect(0, H - 164 - variazione * 8, W, 34, b) +
-          rect(0, H - 130 - variazione * 8, W, 130 + variazione * 8, c) + stelle(80, 48, 740, 330, b);
+      }
+      case "disco": {
+        const radius = 150 + scarto * 16;
+        body = rect(0, 0, W, H, b) + circle(450, 300, radius + 24, c) + circle(450, 300, radius, a) +
+          stelle(450, 300, radius * 1.67, radius * 1.67, a, b);
+        break;
+      }
+      default: {
+        const x = 360 + scarto * 60, radius = 169 + scarto * 8;
+        body = rect(0, 0, W, H, b) + circle(x, 300, radius, a) +
+          stelle(x, 300, radius * 1.73, radius * 1.73, a, c);
+      }
     }
     const w = options?.width || W, h = options?.height || H;
     return "data:image/svg+xml;utf8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${W} ${H}">${body}</svg>`);

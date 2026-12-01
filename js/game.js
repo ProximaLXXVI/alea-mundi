@@ -227,7 +227,7 @@
       const profile = (p ? [p.area, p.culture, p.terrain, p.climate, p.shore].join(",") : "") + ":" +
         (info.gov === "D" && info.ideo === "naz" ? "naz" : "");
       if (legacy === 4) return previous + "|4:" + profile;
-      if (info.bandieraUnione) return this.identityKey(name) + "|unione-1|" + info.gov + "|" + info.members.join(",");
+      if (info.bandieraUnione) return this.identityKey(name) + (legacy === "unione-1" ? "|unione-1|" : "|unione-2|") + info.gov + "|" + info.members.join(",");
       return previous + "|5:" + profile + ":" + (info.protector || "");
     },
     compFlag(id) {

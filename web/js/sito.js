@@ -132,7 +132,7 @@
     const name = nameIt(id), k = G.compKey(name, info);
     if (BAND[k]) return BAND[k];
     const base = info.bandieraUnione ? G.compInfo(id, true) : info;
-    const prior = (info.bandieraUnione && BAND[G.compKey(name, base)]) ||
+    const prior = (info.bandieraUnione && (BAND[G.compKey(name, info, "unione-1")] || BAND[G.compKey(name, base)])) ||
       BAND[G.compKey(name, base, 4)] || BAND[G.compKey(name, base, 3)];
     if (prior) return prior;
     if (hasLegacyBand) {
