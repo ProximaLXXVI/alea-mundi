@@ -1336,6 +1336,33 @@ void main(){
     return anello.sort(([x, y], [a, b]) => (x * x + y * y) - (a * a + b * b));
   });
   const SPOSTAMENTO_MAX = 2;
+  // Andrea 01/12: le bandiere di un impero non devono comparire e sparire a caso muovendo o zoomando. I posti sono
+  // decisi dalla geografia, non dai pixel: 0 = capitale (sempre), 1 = il territorio più popoloso di ogni area
+  // geografica dell'impero (sottoregione di Natural Earth), 2 = tutti gli altri, solo da vicino (R >= R_TUTTE).
+  const R_TUTTE = 1400;
+  let rangoCache = { chiave: "", rango: new Map() };
+  function rangoBandiere(own) {
+    const chiave = G.state.round + "|" + G.state.total + "|" + Object.keys(own).length;
+    if (rangoCache.chiave === chiave) return rangoCache.rango;
+    const rango = new Map(), per = new Map();
+    for (const id in own) { const o = own[id]; if (o == null || M.idVisibile(id) !== id) continue; if (!per.has(o)) per.set(o, []); per.get(o).push(id); }
+    const pop = (id) => META[id]?.pop || 0;
+    for (const [o, ids] of per) {
+      let cap = null;
+      try { cap = G.capital?.(o); } catch (e) { cap = null; }
+      if (!cap || own[cap] !== o || M.idVisibile(cap) !== cap) cap = ids.slice().sort((a, b) => pop(b) - pop(a) || a.localeCompare(b))[0];
+      rango.set(cap, 0);
+      const aree = new Map();
+      for (const id of ids) { const a = META[id]?.sub || "?"; if (!aree.has(a)) aree.set(a, []); aree.get(a).push(id); }
+      const areaCap = META[cap]?.sub || "?";
+      for (const [a, lista] of aree) {
+        if (a === areaCap) continue;
+        rango.set(lista.slice().sort((x, y) => pop(y) - pop(x) || x.localeCompare(y))[0], 1);
+      }
+    }
+    rangoCache = { chiave, rango };
+    return rango;
+  }
   function bandierine(proj, R, now, soloIsole) {
     geo();
     if (!ordine) ordine = Object.keys(feats).filter((id) => CEN[id]).sort((a, b) => d3.geoArea(feats[b]) - d3.geoArea(feats[a]));
@@ -1354,6 +1381,8 @@ void main(){
       // regioni indipendentiste ancora dentro il paese madre (Scozia, Padania…): niente bandierina finché non si staccano
       if (M.idVisibile(id) !== id) continue;
       if (own[id] == null || M.bandieraGlobo?.(id) === false) continue;
+      const rg = rangoBandiere(own).get(id) ?? 2;
+      if (rg === 2 && R < R_TUTTE && id !== spotTerritorio && !isolePiccole.has(id)) continue;
       const p = punto(proj, CEN[id]);
       if (!p || p[0] < 0 || p[0] > w || p[1] < 0 || p[1] > h) continue;
       const img = miniImg(G.flagSrc(own[id]));
@@ -1362,8 +1391,10 @@ void main(){
       const fh = (isola ? Math.max(6, fh0 * 0.78) : fh0) * (su ? 1.25 : 1);
       const o = own[id], fw = fh * (img.width / img.height), asta = fh * 2.1;
       if (!gruppi.has(o)) gruppi.set(o, []);
-      gruppi.get(o).push({ id, o, p, img, fh, fw, asta, su });
+      gruppi.get(o).push({ id, o, p, img, fh, fw, asta, su, rg });
     }
+    // dentro ogni impero l'ordine è fisso: puntata, capitale, aree (le più popolose prima), poi gli altri
+    for (const g of gruppi.values()) g.sort((a, b) => Number(b.su) - Number(a.su) || a.rg - b.rg || (META[b.id]?.pop || 0) - (META[a.id]?.pop || 0) || a.id.localeCompare(b.id));
 
     function prova(d, dx, dy) {
       const x = d.p[0] + dx, y = d.p[1] - d.asta + dy;
@@ -1421,8 +1452,7 @@ void main(){
       const mie = stessi.get(o);
       if (!mie) continue;
       for (const d of gruppo) {
-        if (mie.some(({ p, x, y }) => Math.hypot(d.p[0] - p[0], d.p[1] - p[1]) < 120 ||
-          Math.hypot(d.p[0] - x, d.p[1] - d.asta - y) < 70)) continue;
+        if (mie.some(({ p }) => p === d.p)) continue; // già disegnata (eventualmente spostata)
         prova(d, 0, 0);
       }
     }
