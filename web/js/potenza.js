@@ -1380,6 +1380,8 @@
     document.body.classList.add("turno-in-corso");
     $("#bVeloce").setAttribute("aria-pressed", "false");
     replay.hidden = false; quadro.hidden = false;
+    // cartina fisica: il turno si guarda sul mondo intero, anche se prima si era avvicinata (Andrea 01/12)
+    if (!window.GD_GLOBO.on && !motoRidotto.matches) await M.home(500); else if (!window.GD_GLOBO.on) M.home(0);
     const titolo = prima.supplementare ? L(`Supplementare ${prima.turno - s.turni}`, `Overtime ${prima.turno - s.turni}`) :
       L(`Turno ${prima.turno}`, `Turn ${prima.turno}`) + (prima.conLimite ? `/${s.turni}` : "");
     sync(prima.own, prima.tr);
@@ -1507,14 +1509,16 @@
   M.mappaAlternativa = {
     get globo() { try { return localStorage.getItem(VISTA) !== "piatta"; } catch { return true; } },
     salva(globo) {
-      if (!globo) M.home(0); // vista piatta sempre intera: lì non si zooma
+      if (!globo) M.home(0); // la vista piatta parte sempre intera, poi si può avvicinare (Andrea 01/12)
       document.body.classList.toggle("vista-piatta", !globo);
       try { localStorage.setItem(VISTA, globo ? "globo" : "piatta"); } catch { /* preferenza facoltativa */ }
       orientamento(globo);
     },
   };
   // la vista piatta si inquadra sotto la barra in alto, così non copre la Russia (Andrea 29/11)
-  M.zoomBloccato = () => !window.GD_GLOBO?.on;
+  // zoom anche sulla cartina fisica (Andrea 01/12, prima era fissa): si ferma solo mentre si trascina un ordine
+  M.zoomBloccato = () => !window.GD_GLOBO?.on && !!gesto;
+  M.zoomMassimo = () => 10;
   M.spazioAlto = () => { const t = $(".top"); return t ? Math.ceil(t.getBoundingClientRect().bottom) : 0; };
   // colonna delle potenze in basso a destra, fuori dalla cartina (Andrea 01/12)
   M.spazioDestro = () => { const p = $("#potList"); return p && !p.hidden && p.offsetWidth ? Math.ceil(innerWidth - p.getBoundingClientRect().left) + 4 : 0; };
@@ -1682,7 +1686,8 @@
       const sx = src.getContext("2d", { willReadFrequently: true }); sx.drawImage(img, 0, 0, SW, SH);
       const dati = sx.getImageData(0, 0, SW, SH).data;
       const [[x0, y0], [x1, y1]] = d3.geoPath(proiezione).bounds({ type: "Sphere" });
-      const OW = 1400, sc = OW / (x1 - x0), OH = Math.round((y1 - y0) * sc);
+      // larga quanto l'immagine sorgente, così da vicino la cartina resta nitida (Andrea 01/12: zoom sulla piatta)
+      const OW = 2048, sc = OW / (x1 - x0), OH = Math.round((y1 - y0) * sc);
       const out = document.createElement("canvas"); out.width = OW; out.height = OH;
       const ox = out.getContext("2d"), px = ox.createImageData(OW, OH), d = px.data;
       let riga = 0;

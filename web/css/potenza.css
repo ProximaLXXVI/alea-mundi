@@ -269,8 +269,8 @@
   .pot .selbox { right: auto; width: 230px; }
 }
 
-/* zoom solo sul globo: nella vista piatta restano vista e schermo intero (Andrea 29/11) */
-.pot.vista-piatta .zoomb button:not(#bVista):not(#bSchermo) { display: none; }
+/* zoom anche sulla cartina fisica (Andrea 01/12); le risorse restano solo sul globo */
+.pot.vista-piatta .zoomb #bRisorse { display: none; }
 
 /* telefono in verticale: mappa libera (Andrea 29/11). Barra su una riga, carte nel cassetto, suggerimento che sparisce */
 .pot #bCarte { display: none; }

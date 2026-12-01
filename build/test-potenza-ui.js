@@ -148,18 +148,34 @@ async function verificaViste(pagina, casa, larghezza) {
   else await pagina.mouse.click(...p);
   const rinforzo = await pagina.evaluate((id) => GD_POTUI.piano().metti[id], casa);
   assert.equal(rinforzo, (prima.metti[casa] || 0) + 1);
-  // vista piatta fissa: niente +/−, rotellina e trascinamento non la spostano (Andrea 29/11)
+  // zoom anche sulla cartina fisica (Andrea 01/12): + e − visibili, la rotellina avvicina, il pulsante + pure
   const camera = await pagina.evaluate(() => { const { x, y, k } = GD_POTUI.vista().cameraPiatta; return { x, y, k }; });
-  assert.equal(await pagina.evaluate(() => [...document.querySelectorAll(".zoomb button")].filter((b) => b.offsetParent).length), 2);
+  assert.equal(await pagina.evaluate(() => [...document.querySelectorAll(".zoomb button")].filter((b) => b.offsetParent).length), 4);
   if (larghezza === 1280) {
-    await pagina.mouse.move(640, 430);
+    await pagina.mouse.move(...p); // zoom centrato sul proprio paese, che resta in vista
     await pagina.mouse.wheel({ deltaY: -400 });
+  } else await pagina.$$eval(".zoomb button", (b) => b.find((x) => x.textContent === "+").click());
+  await pagina.waitForFunction((k0) => GD_POTUI.vista().cameraPiatta.k > k0 * 1.2, {}, camera.k);
+  await new Promise((r) => setTimeout(r, 700)); // fine dell'animazione dello zoom
+  // trascinando da un proprio territorio parte l'ordine, non lo spostamento della cartina
+  const vicino = await pagina.evaluate((id) => {
+    const { cameraPiatta: { x, y, k } } = GD_POTUI.vista(), M = GD.map;
+    const schermo = (t) => { const [lx, ly] = M.labelOf(t); return [(lx - x) * k, (ly - y) * k]; };
+    const b = GD_POT_MAPPA.mondo.adj[id].find((t) => { const [sx, sy] = schermo(t); return M.pick(sx, sy) === t && GD_POTUI.stato().own[t] !== 0; });
+    return [schermo(id), schermo(b), { x, y, k }, M.pick(...schermo(id)) === id];
+  }, casa);
+  if (larghezza === 1280) {
+    await pagina.mouse.move(...vicino[0]);
     await pagina.mouse.down();
-    await pagina.mouse.move(707, 441, { steps: 6 });
+    await pagina.mouse.move(...vicino[1], { steps: 8 });
     await pagina.mouse.up();
-    await new Promise((r) => setTimeout(r, 400));
+    await new Promise((r) => setTimeout(r, 300));
+    const dopo = await pagina.evaluate(() => { const { x, y, k } = GD_POTUI.vista().cameraPiatta; return { x, y, k }; });
+    assert.deepEqual(dopo, vicino[2]);
+    assert.ok(await pagina.evaluate((id) => GD_POTUI.piano().ordini.some((o) => o.da === id), casa));
+    await pagina.evaluate(() => { const p = GD_POTUI.piano(); p.ordini.length = 0; });
   }
-  assert.deepEqual(await pagina.evaluate(() => { const { x, y, k } = GD_POTUI.vista().cameraPiatta; return { x, y, k }; }), camera);
+  await pagina.$$eval(".zoomb button", (b) => b.find((x) => x.textContent === "−").click());
   await pagina.click("#bVista");
   await pagina.waitForFunction(() => GD_POTUI.vista().globo);
   assert.equal(await pagina.evaluate((id) => GD_POTUI.piano().metti[id], casa), rinforzo);
