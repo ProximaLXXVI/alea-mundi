@@ -5,6 +5,34 @@
 (function () {
   const GD = (window.GD = window.GD || {});
   const M = (GD.map = {});
+  const regioni = window.GD_REGIONI_VISIBILI;
+  M.idVisibile = (id) => regioni ? regioni.id(GD.META, GD.game.state?.owner || {}, id) : id;
+  let formeAccorpate = new Map(), contorniAccorpati = new Map(), gruppiVisibili = new Map(), firmaRegioni = null, ultimoOwner;
+  function aggiornaFormeVisibili(forza) {
+    const own = GD.game.state?.owner || {};
+    if (own === ultimoOwner && !forza) return;
+    ultimoOwner = own;
+    const ids = Object.keys(geomById);
+    const firma = ids.filter((id) => M.idVisibile(id) !== id).join(",");
+    if (firmaRegioni === firma) return;
+    gruppiVisibili = regioni.gruppi(GD.META, own, ids);
+    formeAccorpate = new Map();
+    contorniAccorpati = new Map();
+    for (const [id, membri] of gruppiVisibili) {
+      if (membri.length === 1) continue;
+      const forma = topojson.mergeArcs(topoRef, membri.map((t) => geomById[t]));
+      const feature = topojson.feature(topoRef, { ...forma, id });
+      formeAccorpate.set(id, feature);
+      contorniAccorpati.set(id, new Path2D(gpath(feature)));
+    }
+    allPath = new Path2D([...gruppiVisibili.keys()].map((id) => formeAccorpate.has(id) ? gpath(formeAccorpate.get(id)) : C[id]?.str).join(""));
+    firmaRegioni = firma;
+    bmpFull = true;
+  }
+  M.formeAccorpate = () => {
+    if (regioni && gpath) aggiornaFormeVisibili(false);
+    return formeAccorpate;
+  };
   const W0 = 2000;
   let H0 = 1000;
 
@@ -222,6 +250,10 @@
       all += str;
     }
     allPath = new Path2D(all);
+    firmaRegioni = null;
+    ultimoOwner = undefined;
+    formeAccorpate = new Map();
+    contorniAccorpati = new Map();
     clusterCache.clear(); clusterSet = new Set(); clusters = []; clusterOf = {};
     GD.centroid = (id) => (C[id] ? C[id].label : null);
     M.project = (ll) => proj(ll); // [lon, lat] → coordinate mondo (sito: rotte navali e aeree)
@@ -231,6 +263,7 @@
   // ---------------- imperi (gruppi contigui dello stesso proprietario) ----------------
   M.rebuild = function () {
     const G = GD.game, own = G.state.owner;
+    if (regioni) aggiornaFormeVisibili(true);
     vcol = vmode === "ideo" && GD.viewColors ? GD.viewColors() : null;
     const byO = {};
     for (const id in own) if (C[id]) (byO[own[id]] = byO[own[id]] || []).push(id);
@@ -242,7 +275,11 @@
       for (const s of ids) {
         if (seen.has(s)) continue;
         const grp = [s]; seen.add(s);
-        for (let i = 0; i < grp.length; i++) for (const n of GD.META[grp[i]].land) if (set.has(n) && !seen.has(n)) { seen.add(n); grp.push(n); }
+        for (let i = 0; i < grp.length; i++) {
+          const t = grp[i], madre = M.idVisibile(t);
+          const vicini = madre === t && !formeAccorpate.has(t) ? GD.META[t].land : [...GD.META[t].land, ...(gruppiVisibili.get(madre) || [])];
+          for (const n of vicini) if (set.has(n) && !seen.has(n)) { seen.add(n); grp.push(n); }
+        }
         grp.sort();
         const key = o + "|" + grp.join(",");
         let cl = clusterCache.get(key);
@@ -447,13 +484,14 @@
     X.restore();
   }
   function glow(X, ids, col, w, blur, k) {
+    const contorni = [...new Set(ids.map(M.idVisibile))].map(M.contornoVisibile).filter(Boolean);
     X.save();
     X.lineJoin = "round";
-    if (blur) { X.globalAlpha *= 0.28; X.strokeStyle = col; X.lineWidth = (w + blur * 0.5) / k; for (const id of ids) if (C[id]) X.stroke(C[id].path); X.globalAlpha /= 0.28; }
+    if (blur) { X.globalAlpha *= 0.28; X.strokeStyle = col; X.lineWidth = (w + blur * 0.5) / k; for (const p of contorni) X.stroke(p); X.globalAlpha /= 0.28; }
     X.strokeStyle = col; X.lineWidth = w / k;
-    for (const id of ids) if (C[id]) X.stroke(C[id].path);
+    for (const p of contorni) X.stroke(p);
     X.strokeStyle = "rgba(255,255,255,0.9)"; X.lineWidth = 0.9 / k;
-    for (const id of ids) if (C[id]) X.stroke(C[id].path);
+    for (const p of contorni) X.stroke(p);
     X.restore();
   }
   function renderVcache() {
@@ -778,11 +816,11 @@
   // ---------------- input ----------------
   M.pick = function (sx, sy) {
     const scelta = M.bersaglioPiatto?.(sx, sy, T);
-    if (scelta) return scelta;
+    if (scelta) return M.idVisibile(scelta);
     const k = T.k, own = GD.game.state.owner;
     for (const id in C) {
       const c = C[id];
-      if (!c.tiny || own[id] == null || c.a * k * k > 250) continue;
+      if (!c.tiny || own[id] == null || M.idVisibile(id) !== id || c.a * k * k > 250) continue;
       const x = c.label[0] * k + T.x, y = c.label[1] * k + T.y;
       if ((sx - x) ** 2 + (sy - y) ** 2 < 100) return id;
     }
@@ -793,11 +831,16 @@
       if (wx < b[0] || wx > b[2] || wy < b[1] || wy > b[3]) continue;
       if (hitCtx.isPointInPath(C[id].path, wx, wy) && (!best || C[id].a < C[best].a)) best = id;
     }
-    return best;
+    return M.idVisibile(best);
   };
   M.labelOf = (id) => (C[id] ? C[id].label : null);
   M.proiezionePiatta = () => gpath.projection();
   M.pathOf = (id) => (C[id] ? C[id].path : null); // contorno del territorio (Path2D, coordinate mondo) // centro del territorio in coordinate mondo (sito: truppe di "La tua potenza")
+  M.contornoVisibile = (id) => {
+    M.formeAccorpate();
+    const t = M.idVisibile(id);
+    return contorniAccorpati.get(t) || M.pathOf(t);
+  };
   M.setHover = function (id) { if (id !== hover) { hover = id; M.render(); } };
 
   function makeBackground() {

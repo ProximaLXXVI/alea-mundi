@@ -13,7 +13,20 @@
   if (LANG !== "it" && LANG !== "en") LANG = /^it\b/i.test(navigator.language || "") ? "it" : "en";
   const EN = LANG === "en" && window.GD_EN ? window.GD_EN : null;
   const L = (it, en) => (EN ? en : it); // testo dell'interfaccia
-  const T = (s) => (EN && s ? EN.t(s) : s); // testo generato dal motore
+  const regioni = window.GD_REGIONI_VISIBILI;
+  const territoriVisibili = (ids) => regioni.territori(META, G.state.owner, ids);
+  const territoriDi = (o) => territoriVisibili(G.ownedBy(o));
+  const contaTerritori = (o) => territoriDi(o).length;
+  const ra = () => { const c = counts(); return G.ranking("count").map((r) => ({ ...r, count: c[r.o] || 0 })).sort((a, b) => b.count - a.count || b.pop - a.pop); };
+  const storico = () => {
+    const puntuale = G.state.hist?.at(-1)?.[0];
+    return (G.state.hist || []).flatMap(([r, , visibili]) => visibili ? [[r, visibili]] : r === puntuale && r === G.state.round - 1 ? [[r, counts()]] : []);
+  };
+  const distacchi = new Set(["secession", "revolt", "civil", "exit", "indipendenza", "associato"]);
+  const T = (s, e) => {
+    const t = e?.pubblico ?? (e?.k && distacchi.has(e.k) ? s : regioni.testo(META, G.state?.owner || {}, s));
+    return EN && t ? EN.t(t) : t;
+  };
   const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
   const TOUCH = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
   const REDUCE = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -140,9 +153,9 @@
   }
 
   // ---------- pannelli ----------
-  function counts() { const c = {}; for (const id in G.state.owner) c[G.state.owner[id]] = (c[G.state.owner[id]] || 0) + 1; return c; }
+  function counts() { return regioni.conteggi(META, G.state.owner); }
   function updateBoard() {
-    const rows = G.ranking("count").slice(0, 5), top = $("#top");
+    const rows = ra().slice(0, 5), top = $("#top");
     top.replaceChildren();
     const max = rows.length ? rows[0].count : 1;
     rows.forEach((r, i) => {
@@ -167,7 +180,7 @@
     $("#ldAnno").textContent = L("ANNO ", "YEAR ") + anno(Math.max(1, G.state.round - 1));
     const now = $("#ldNow"), top = $("#ldTop"), lead = G.state.lead || {};
     now.replaceChildren(); top.replaceChildren();
-    for (const r of G.ranking("count").slice(0, 8)) {
+    for (const r of ra().slice(0, 8)) {
       const l = lead[r.o], li = el("li"), box = el("div"), nm = el("div", "nm"), sub = el("div", "sub");
       if (G.gov(r.o) === "Z") { nm.append(B(sistemaGov())); sub.append(G.name(r.o)); }
       else if (l && l.gov !== "Z") { nm.append(B(l.n), " · "); const c = el("span", l.c, carTxt(l.c, l.g)); sub.append(G.name(r.o) + " · " + L("dal ", "since ") + anno(l.since)); nm.append(c); if (l.plan) sub.append(" · ", el("span", "conq", L(`vuole dominare ${PIANO[l.plan.k][0]}`, `wants to dominate ${PIANO[l.plan.k][1]}`))); }
@@ -219,7 +232,7 @@
   function updateHistory() {
     const box = $("#histChart"), leg = $("#histLeg"), read = $("#histRead");
     if (!box || openPaneId !== "hist") return;
-    const hist = G.state.hist || [];
+    const hist = storico();
     box.replaceChildren(); leg.replaceChildren(); read.textContent = "";
     if (hist.length < 2) { leg.append(el("li", "empty", L("Il grafico si riempie round dopo round.", "The chart fills in round by round."))); return; }
     const peak = {};
@@ -314,7 +327,7 @@
     const forza = el("div", "st");
     forza.append(L("Forza militare ", "Military strength "), B("×" + fmtN(mult)), allies ? L(` (con ${allies} alleat${allies > 1 ? "i" : "o"})`, ` (with ${allies} all${allies > 1 ? "ies" : "y"})`) : "");
     c.replaceChildren(flagImg(o), el("div", "role", atk ? L("Attaccante", "Attacker") : L("Difensore", "Defender")), el("div", "nm", G.name(o)),
-      el("div", "st", `${govName(o)} · ${terr(t.count)} · ${fmtPop(t.pop)} ${L("ab.", "pop.")}`), forza);
+      el("div", "st", `${govName(o)} · ${terr(contaTerritori(o))} · ${fmtPop(t.pop)} ${L("ab.", "pop.")}`), forza);
     // fattori che spostano la forza: commercio, blocchi, embarghi, fortuna e sventura
     const fx = [], tr = G.ecoMod ? G.ecoMod(o) : 1;
     if (tr > 1) fx.push(L("Commercio ", "Trade ") + pct(tr));
@@ -407,7 +420,7 @@
   async function news(e) {
     const K = EN ? KEN : KIT;
     $("#newsK").textContent = e.kk || L("Ultim'ora · ", "Breaking · ") + (K[e.type] || L("Notizia", "News"));
-    $("#newsT").textContent = e.tx || T(e.text);
+    $("#newsT").textContent = e.tx || T(e.text, e);
     const espliciti = Array.isArray(e.ids) ? e.ids.filter((id) => META[id]) : [];
     // attentato sventato (Andrea 24/11): evidenziare partenza e arrivo del volo in oro sembrava una conquista. Ora solo la
     // destinazione dove il presidente atterra illeso, in azzurro come le notizie di protezione
@@ -491,19 +504,20 @@
   // ---------- riproduzione ----------
   // verdetto in tono formale, con i nomi di prima dell'esito
   function verdict(o, wA, nA, nD, compatto = false) {
-    const nWin = wA ? nA : nD, nLose = wA ? nD : nA, n = o.taken.length;
+    const nWin = wA ? nA : nD, nLose = wA ? nD : nA;
+    const presi = [...new Set(o.taken.map(M.idVisibile))], n = presi.length;
     if (compatto && n && o.elim && !wA) {
       return [L("Controffensiva", "Counteroffensive"), L("L’intero territorio dell’attaccante passa al difensore", "The defender takes all the attacker’s territory")];
     }
     if (EN) {
-      const what = n > 1 ? `${n} territories of ${nLose}` : n ? G.origName(o.taken[0]) : "";
+      const what = n > 1 ? `${n} territories of ${nLose}` : n ? nomeT(presi[0]) : "";
       if (!n && o.hold) return ["Stalemate on the front", `${cap(nA)} wins the battle but the front holds`];
       if (!n) return ["Offensive repelled", `${cap(nD)} holds its positions`];
       if (o.elim) return [`${cap(nLose)} capitulates`, wA ? `${cap(nWin)} annexes its entire territory` : `The counteroffensive of ${nWin} overwhelms the aggressor`];
       return wA ? [`Victory for ${nWin}`, `${cap(nWin)} annexes ${what}`] : [`Counteroffensive by ${nWin}`, `${cap(nWin)} occupies ${what}`];
     }
     const Sg = (x) => cap(G.sog(x)), Di = (x) => G.pa("di", x), v = (x, s, p) => (G.plur(x) ? p : s);
-    const what = n > 1 ? `${n} territori ${Di(nLose)}` : n ? G.sog(G.origName(o.taken[0])) : "";
+    const what = n > 1 ? `${n} territori ${Di(nLose)}` : n ? G.sog(nomeT(presi[0])) : "";
     if (!n && o.hold) return [`Stallo al fronte`, `${Sg(nA)} ${v(nA, "vince", "vincono")} la battaglia ma il fronte regge`];
     if (!n) return [`Offensiva respinta`, `${Sg(nD)} ${v(nD, "mantiene", "mantengono")} le proprie posizioni`];
     if (o.elim) return [`${Sg(nLose)} ${v(nLose, "capitola", "capitolano")}`, wA ? `${Sg(nWin)} ne ${v(nWin, "annette", "annettono")} l'intero territorio` : `La controffensiva ${Di(nWin)} travolge l'aggressore`];
@@ -514,8 +528,11 @@
   function front(f) {
     const gA = f.posta ? f.posta.attacco : G.takeBlock(f.d, f.do), gD = f.posta ? f.posta.difesa : G.repelTake(f);
     const all = (lst, o) => lst.length === G.ownedBy(o).length && lst.length > 1;
-    const what = (lst, o) => (all(lst, o) ? L(`tutto l'impero (${terr(lst.length)})`, `the whole empire (${terr(lst.length)})`) : terr(lst.length));
-    const tn = (id) => G.origName(id); // in inglese origName è già tradotto
+    const what = (lst, o) => {
+      const n = new Set(lst.map(M.idVisibile)).size;
+      return all(lst, o) ? L(`tutto l'impero (${terr(n)})`, `the whole empire (${terr(n)})`) : terr(n);
+    };
+    const tn = nomeT;
     const d = el("div", "fr");
     d.append(B(L("Fronte", "Front")), `${tn(f.a)} → ${tn(f.d)}`, el("br"),
       B(L("In palio", "At stake")), L(`se vince l'attaccante ${what(gA, f.do)} · se vince il difensore ${what(gD, f.ao)}`, `if the attacker wins ${what(gA, f.do)} · if the defender wins ${what(gD, f.ao)}`));
@@ -530,7 +547,7 @@
   };
   const voceFronte = (p, compatto) => {
     const [a, d] = [NP(p.f.ao), NP(p.f.do)];
-    const titolo = `${G.origName(p.f.a)} → ${G.origName(p.f.d)}`;
+    const titolo = `${nomeT(p.f.a)} → ${nomeT(p.f.d)}`;
     const [esito, testo] = verdict(p.out, p.out.win === p.f.ao, a, d, compatto);
     return { a, d, titolo, esito, testo, dadi: dadiFronte(p, compatto) };
   };
@@ -794,7 +811,7 @@
     return calcBo(k, (k - 1) * SETT, k * SETT);
   }
   function calcBo(k, r0, r1) {
-    const H = G.state.hist;
+    const H = storico();
     if (!H || !H.length) return null;
     const at = (r) => { let x = H[0]; for (const h of H) if (h[0] <= r) x = h; return x ? x[1] : {}; };
     const a = at(r0 || 1), b = at(r1);
@@ -818,7 +835,7 @@
     const row = (x, plus) => { const li = el("li"); li.append(B(G.name(x[0])), ` ${plus ? "+" : "−"}${Math.abs(x[1])}`, el("small", null, x[2] ? `${x[2]} → ${terr(x[3])}` : L(`nasce e arriva a ${terr(x[3])}`, `born, now ${terr(x[3])}`))); return li; };
     $("#boSale").replaceChildren(...(bo.sale.length ? bo.sale.map((x) => row(x, true)) : [el("li", null, "—")]));
     $("#boCrolla").replaceChildren(...(bo.crolla.length ? bo.crolla.map((x) => row(x, false)) : [el("li", null, "—")]));
-    $("#boLead").replaceChildren(...(bo.lead.length ? bo.lead.map((x) => { const li = el("li"); li.append(B(x.n), ` (${carTxt(x.c, x.g)})`, el("small", null, G.name(x.o) + " · " + terr(G.ownedBy(x.o).length) + (x.pl ? " · " + L(`vuole dominare ${PIANO[x.pl][0]}`, `wants to dominate ${PIANO[x.pl][1]}`) : ""))); return li; }) : [el("li", null, "—")]));
+    $("#boLead").replaceChildren(...(bo.lead.length ? bo.lead.map((x) => { const li = el("li"); li.append(B(x.n), ` (${carTxt(x.c, x.g)})`, el("small", null, G.name(x.o) + " · " + terr(contaTerritori(x.o)) + (x.pl ? " · " + L(`vuole dominare ${PIANO[x.pl][0]}`, `wants to dominate ${PIANO[x.pl][1]}`) : ""))); return li; }) : [el("li", null, "—")]));
     $("#boNum").textContent = L(`Coalizioni nate: ${bo.coal} · piani di conquista annunciati: ${bo.piani} · guerre fredde: ${bo.fredde}`, `Coalitions formed: ${bo.coal} · conquest plans announced: ${bo.piani} · cold wars: ${bo.fredde}`);
     if (bo.giorno && bo.istituzioni.length) {
       const lista = el("ul", "bo-istituzioni");
@@ -980,7 +997,7 @@
     return L(`${fi.nome} conquista il mondo`, `${cap(nm(fi.nome))} conquers the world`);
   }
   function showSummary() {
-    const now = counts(), rows = G.ranking("count").slice(0, 5), ol = $("#sumTop");
+    const now = counts(), rows = ra().slice(0, 5), ol = $("#sumTop");
     ol.replaceChildren();
     for (const r of rows) {
       const d = r.count - (startCounts[r.o] || 0);
@@ -992,7 +1009,7 @@
     pronostico();
     const key = $("#sumKey"); key.replaceChildren();
     const k = (G.state.chron || []).filter((c) => c.r >= ep.round[0] && c.r <= ep.round[1]).slice(-6);
-    for (const c of k) key.append(el("li", null, T(c.t)));
+    for (const c of k) key.append(el("li", null, T(c.t, c)));
     if (!k.length) key.append(el("li", null, L("Un episodio di assestamento: nessun grande ribaltone.", "A quiet episode: no major upheavals.")));
     $("#sumK").textContent = ep.fine ? L("FINE DELLA STAGIONE ", "END OF SEASON ") + ep.stagione : L(`FINE ${EPI(1)} ${ep.episodio} · ROUND ${ep.round[0]}–${ep.round[1]}`, `END OF ${EPI(1)} ${ep.episodio} · ROUNDS ${ep.round[0]}–${ep.round[1]}`);
     $("#sumH").textContent = ep.fine ? fineTitolo(ep.fine) : L("Com'è cambiato il mondo", "How the world has changed");
@@ -1090,9 +1107,9 @@
   }
   // per la nuova interfaccia (web/js/ui.js): bersagli degli interventi, modalità libera, pannelli del menu
   window.GD_SITO = { bersagli: (t) => bersagli(t), libera: () => libera, openPane: (id) => openPane(id), pane: () => openPaneId, L,
-    openScheda: (o) => openScheda(o), closeScheda, direttaClassica: () => direttaClassica(), inquadra: (ids) => M.focus(ids, 650, { maxZoom: 6 }),
+    openScheda: (o, id) => openScheda(o, id), closeScheda, direttaClassica: () => direttaClassica(), inquadra: (ids) => M.focus(ids, 650, { maxZoom: 6 }),
     // bandierina sul globo puntata col mouse: scheda senza girare il globo (non durante la mira o lo scontro)
-    schedaFerma: (id) => { if (mira || (playing && !waiting)) return; const o = id && G.state.owner[id]; if (o != null && o !== schedaO) openScheda(o, id, { fermo: !direttaClassica() }); }, playing: () => playing, stagione: () => ep && ep.stagione, T: (s) => T(s), guarda: () => { $("#intro").classList.add("hidden"); $("#summary").classList.add("hidden"); play(); }, diretta: () => !!dir, presente: () => !assenza && !giroOn && !document.hidden, mese: () => meseMondo(), paeseSeguito: () => mio, mira: (fn) => { mira = fn || null; }, inMira: () => !!mira };
+    schedaFerma: (id) => { if (mira || (playing && !waiting)) return; const o = id && G.state.owner[id]; if (o != null && o !== schedaO) openScheda(o, id, { fermo: !direttaClassica() }); }, playing: () => playing, stagione: () => ep && ep.stagione, T, guarda: () => { $("#intro").classList.add("hidden"); $("#summary").classList.add("hidden"); play(); }, diretta: () => !!dir, presente: () => !assenza && !giroOn && !document.hidden, mese: () => meseMondo(), paeseSeguito: () => mio, mira: (fn) => { mira = fn || null; }, inMira: () => !!mira };
   let mira = null; // Agisci (web/js/ui.js): il prossimo tocco sulla mappa sceglie il bersaglio invece di aprire la scheda
   // ---------- mondo sempre acceso (Andrea 17/11: "non esisteranno più i round… ogni evento dev'essere randomico") ----------
   // Il server calcola mezz'ora di mondo alla volta, ma ogni momento (scontro, notizia) ha il suo orario a caso
@@ -1205,7 +1222,16 @@
   const daRivedere = [];
   function fxVisti() { try { return JSON.parse(localStorage.getItem("alea.fx.visti") || "[]"); } catch (e) { return []; } }
   function fxVisto(key) { try { const v = fxVisti(); v.push(key); localStorage.setItem("alea.fx.visti", JSON.stringify(v.slice(-60))); } catch (e) { /* niente */ } }
-  function mondoAggiornato() { G.buildAdj(); M.rebuild(); updateBoard(); setMeta(); }
+  function mondoAggiornato() {
+    G.buildAdj(); M.rebuild(); updateBoard(); setMeta();
+    if (schedaO == null) return;
+    const id = M.idVisibile(schedaTerritorio), o = G.state.owner[id] ?? schedaO;
+    if (id !== schedaTerritorio || o !== schedaO || territoriDi(o).join(",") !== firmaScheda) {
+      const sc = $("#scheda"), scroll = sc.scrollTop;
+      openScheda(o, id, { fermo: true });
+      sc.scrollTop = scroll;
+    }
+  }
   // un momento in onda: lo scontro con i dadi, oppure le notizie (una alla volta, ognuna al suo orario)
   async function inOnda(m) {
     const p = ep.passi[m.i];
@@ -1375,7 +1401,7 @@
     for (let i = 0; !x.somma && i < 3; i++) { const a = x.A[i], d = x.D[i]; res.push(a > d ? "a" : d > a ? "d" : "="); val.push(x.diff ? Math.abs(a - d) : Number(a !== d)); }
     return { A: x.A, D: x.D, somma: x.somma, sostegno: x.sostegno, ax: [], dx: [], ka: null, kd: null, ahelp: [], help: [], res, val, apts: x.ta, dpts: x.td, ap: x.pa, dp: x.pd, ma: +(s.f.ma * ((s.eff && s.eff.mA) || 1)).toFixed(2), md: +(s.f.md * ((s.eff && s.eff.mD) || 1)).toFixed(2) };
   }
-  const nomeT = (id) => G.origName(id);
+  const nomeT = (id) => G.origName(M.idVisibile(id));
   const pctP = (p) => Math.round((p || 0) * 100) + "%";
   function lampoTesto(s) {
     const f = s.f, x = s.tiro, nA = f.na, nD = f.nd;
@@ -2019,7 +2045,7 @@
     for (const p of ep.passi) P.apply(G.state, p.patch);
     G.buildAdj(); M.rebuild(); updateBoard(); setMeta(); setProgress(ep.passi.length); setPauseBtn();
     const ul = $("#feed"); ul.replaceChildren();
-    for (const c of (G.state.chron || []).slice(-25)) feed(c.r, [T(c.t)], "ev");
+    for (const c of (G.state.chron || []).slice(-25)) feed(c.r, [T(c.t, c)], "ev");
   }
 
   // tooltip sugli imperi (mouse) e tocco (telefono)
@@ -2033,7 +2059,7 @@
     if (busy) tipT = setTimeout(() => tip.classList.add("hidden"), 4500);
     const t = G.totals(o);
     const tr = G.tradeOf ? G.tradeOf(o) : 0;
-    tip.replaceChildren(flagImg(o), el("div", "nm", G.name(o)), el("div", "st", `${terr(t.count)} · ${fmtPop(t.pop)} · ${govName(o)}`));
+    tip.replaceChildren(flagImg(o), el("div", "nm", G.name(o)), el("div", "st", `${terr(contaTerritori(o))} · ${fmtPop(t.pop)} · ${govName(o)}`));
     const ld = leaderLine(o);
     if (ld) tip.append(el("div", "st", ld));
     if (tr) tip.append(el("div", "st eco", L(`Commercio ${tr} mld · forza ${pct(G.ecoMod(o))}`, `Trade ${tr} bn · strength ${pct(G.ecoMod(o))}`)));
@@ -2044,17 +2070,19 @@
   }
 
   // ---------- scheda dell'impero (clic su un territorio) ----------
-  let schedaO = null, schedaTab = "pan", schedaTabO = null;
+  let schedaO = null, schedaTerritorio = null, firmaScheda = "", schedaTab = "pan", schedaTabO = null;
   function closeScheda() {
     if (schedaO == null && $("#scheda").classList.contains("hidden")) return;
-    schedaO = null; $("#scheda").classList.add("hidden"); M.setSpot && M.setSpot(null);
+    schedaO = schedaTerritorio = null; $("#scheda").classList.add("hidden"); M.setSpot && M.setSpot(null);
   }
   // sezione chiusa della scheda: si apre con un tocco
   function sezione(titolo, contenuto) { const d = el("details", "scsez"); d.append(el("summary", null, titolo), contenuto); return d; }
   // opz.fermo (Andrea 22/11, bandierine sul globo): la scheda si apre senza girare il globo
   function openScheda(o, id, opz) {
     if (o == null || !G.ownedBy(o).length) return closeScheda();
+    id = M.idVisibile(id);
     schedaO = o;
+    schedaTerritorio = id;
     $("#tip").classList.add("hidden");
     const st = G.state, t = G.totals(o), lst = (a) => (a.length ? a.join(", ") : "—");
     const box = $("#scBody"), kids = [];
@@ -2067,12 +2095,14 @@
     const num = el("div", "scnum");
     const cell = (v, k) => { const d = el("div"); d.append(B(v), el("span", null, k)); return d; };
     // scheda più asciutta (Andrea 17/11: "troppe informazioni"): tre numeri in vista, il resto nei tab
-    num.append(cell(String(t.count), L("territori", "territories")), cell(fmtPop(t.pop), L("abitanti", "people")), cell("×" + fmtN(G.multiplier(o)), L("forza", "strength")));
+    num.append(cell(String(contaTerritori(o)), L("territori", "territories")), cell(fmtPop(t.pop), L("abitanti", "people")), cell("×" + fmtN(G.multiplier(o)), L("forza", "strength")));
     // Andrea 26/11: scheda a tab (Panoramica · Risorse · Diplomazia · Storia), Azioni come bottone fisso in fondo
     const tPan = [], tRis = [], tDip = [], tSto = [];
     const titolo = (s, n) => { const d = el("div", "sctit"); d.append(el("span", null, s)); if (n != null) d.append(el("span", "n", String(n))); return d; };
     // ---------- Panoramica ----------
-    const ids = G.ownedBy(o).slice().sort((a, b) => ((META[b] && META[b].pop) || 0) - ((META[a] && META[a].pop) || 0));
+    const ids = territoriDi(o);
+    firmaScheda = ids.join(",");
+    ids.sort((a, b) => ((META[b] && META[b].pop) || 0) - ((META[a] && META[a].pop) || 0));
     const selezionato = id && st.owner[id] === o ? id : null;
     if (selezionato) {
       const riga = el("p", "sc-territorio");
@@ -2231,14 +2261,14 @@
       if (!arr.length) continue;
       const tt = el("div", "sctit dip " + cls); tt.append(el("i"), el("span", null, lab), el("span", "n", String(arr.length)));
       const ul = el("div", "dplist");
-      for (const x of arr.sort((a, b) => G.ownedBy(b).length - G.ownedBy(a).length)) {
+      for (const x of arr.sort((a, b) => contaTerritori(b) - contaTerritori(a))) {
         elencati.add(x);
         const b = el("button", "dprow"); b.type = "button";
         const info = el("span", "dpinfo");
         info.append(el("span", "dpnm", G.name(x)));
         if (fronteComune.has(x)) info.append(el("small", "dpdescr", L("Fronte comune", "Common front")));
         if (difesa.has(x) && paesi !== pattiDifensivi) info.append(el("small", "dpdescr", L("Patto difensivo", "Defence pact")));
-        b.append(flagImg(x, "dpfl"), info, el("span", "dpn", String(G.ownedBy(x).length)));
+        b.append(flagImg(x, "dpfl"), info, el("span", "dpn", String(contaTerritori(x))));
         b.title = L("Apri la scheda", "Open profile");
         b.onclick = () => openScheda(x);
         ul.append(b);
@@ -2247,7 +2277,7 @@
     }
     if (!tDip.length) tDip.push(el("p", "muted", L("Nessun trattato e nessuna guerra.", "No treaties and no wars.")));
     // ---------- Storia: territori nel tempo (state.hist) e ultimi eventi ----------
-    const hist = (st.hist || []).filter(([, s]) => s[o]);
+    const hist = storico().filter(([, s]) => s[o]);
     if (hist.length >= 2) {
       const W = 300, H = 90, pd = 6, vs = hist.map(([, s]) => s[o]), vmax = Math.max(...vs), vmin = Math.min(...vs);
       const X = (i) => pd + (i / (hist.length - 1)) * (W - 2 * pd), Y = (v) => pd + (1 - (v - vmin) / Math.max(1, vmax - vmin)) * (H - 2 * pd);
@@ -2265,7 +2295,7 @@
     const ch = (st.chron || []).filter((c) => c.o === o).slice(-12).reverse();
     if (ch.length) {
       const ul = el("ul", "sceventi");
-      for (const c of ch) { const li = el("li"); li.append(el("span", "d", anno(c.r)), el("span", null, T(c.t))); ul.append(li); }
+      for (const c of ch) { const li = el("li"); li.append(el("span", "d", anno(c.r)), el("span", null, T(c.t, c))); ul.append(li); }
       tSto.push(titolo(L("Ultimi eventi", "Latest events")), ul);
     }
     if (!tSto.length) tSto.push(el("p", "muted", L("La sua storia si scrive round dopo round.", "Its history is written round by round.")));
@@ -2394,7 +2424,7 @@
     y += 44; x.fillStyle = "#f4f7f9"; x.font = F(800, 30);
     for (const ln of wrap(x, $("#sumH").textContent, PW - 70).slice(0, 2)) { x.fillText(ln, X0, y); y += 36; }
     y += 8; x.font = F(700, 13); x.fillStyle = "#ffd36b"; x.fillText(L("PIÙ TERRITORI", "MOST TERRITORIES"), X0, y); y += 14;
-    const rows = G.ranking("count").slice(0, 5);
+    const rows = ra().slice(0, 5);
     const flags = await Promise.all(rows.map((r) => loadI(G.flagSrc(r.o))));
     rows.forEach((r, i) => {
       y += 34;
@@ -2456,7 +2486,7 @@
     // nuovo pronostico per il prossimo episodio, tra i primi 5
     const opt = $("#pronOpt"); opt.replaceChildren();
     const cur = P0.attesa && P0.attesa.stagione === ep.stagione && P0.attesa.episodio === ep.episodio ? P0.attesa.o : null;
-    for (const r of G.ranking("count").slice(0, 5)) {
+    for (const r of ra().slice(0, 5)) {
       const b = el("button"); b.type = "button"; b.append(flagImg(r.o), G.name(r.o)); b.setAttribute("aria-pressed", String(r.o === cur));
       b.onclick = () => {
         const Q = pronGet(); Q.attesa = { stagione: ep.stagione, episodio: ep.episodio, o: r.o, n: nameIt(r.o) }; pronPut(Q);
@@ -2541,7 +2571,7 @@
       else if (tipo === "guerracivile") out = tutti().filter(([id]) => (cnt[st.owner[id]] || 0) >= 4);
       else if (tipo === "blocco") out = tutti().filter(([id]) => ((st.eco && st.eco.r) || []).some((t) => t.k !== "nero" && (st.owner[t.a] === st.owner[id] || st.owner[t.b] === st.owner[id])));
       else if (tipo === "sabotaggio") out = ((st.eco && st.eco.r) || []).filter((t) => t.k !== "nero" && G.routeLive(t) && G.routeState(t) === "ok").sort((a, b) => b.v - a.v).map((t) => [String(t.id), `${G.routeName(t)} · ${t.v} ${MLD}`]);
-      else if (tipo === "spedizione") out = Object.keys(st.owner).filter((id) => G.cercabili && G.cercabili(id).length).map((id) => [id, `${G.origName(id)} · ${G.cercabili(id).map((k) => (EN ? G.RISORSE[k].en : G.RISORSE[k].it)).join(", ")}`]).sort((a, b) => a[1].localeCompare(b[1], LOC));
+      else if (tipo === "spedizione") out = territoriVisibili().filter((id) => G.cercabili && G.cercabili(id).length).map((id) => [id, `${nomeT(id)} · ${G.cercabili(id).map((k) => (EN ? G.RISORSE[k].en : G.RISORSE[k].it)).join(", ")}`]).sort((a, b) => a[1].localeCompare(b[1], LOC));
       else if (tipo === "denuncia") out = ((st.eco && st.eco.r) || []).filter((t) => t.k === "nero" && G.routeLive(t)).map((t) => [String(t.id), `${G.routeName(t)} ${L("via", "via")} ${G.name(t.hn)}`]);
       else if (tipo === "fuga") out = Object.keys(st.lead || {}).filter((o) => G.gov(o) !== "Z" && st.lead[o].c === "conq" && (cnt[o] || 0) >= 6).map((o) => [G.capital(o), `${G.name(o)} · ${st.lead[o].n}`]);
       else if (tipo === "aiuti") out = G.owners().filter((o) => (st.mods[o] || []).some((m) => m.m < 1 && !/spettatori|fomentati/i.test(m.label))).map((o) => [G.capital(o), `${G.name(o)} · ${(st.mods[o].find((m) => m.m < 1) || {}).label || ""}`]);
@@ -2670,7 +2700,8 @@
     out.push(el("p", null, L(`Punta da ${pMin} a ${pMax} punti su un impero: restano bloccati fino alla fine della stagione. Accanto a ogni impero la quota (×) e i territori: più è piccolo, più paga. Una scommessa a stagione.`, `Stake ${pMin} to ${pMax} points on an empire: they stay locked until the season ends. Next to each empire: odds (×) and territories. The smaller it is, the more it pays. One bet per season.`)));
     const sel = el("select"); sel.setAttribute("aria-label", L("Impero", "Empire"));
     const lista = Object.keys(Q).sort((a, b) => Q[a].q - Q[b].q);
-    for (const o of lista) sel.append(new Option(`×${dec(String(Q[o].q))} · ${EN ? EN.nome(Q[o].n) : Q[o].n} (${Q[o].t})`, o));
+    const totali = regioni.conteggi(META, ultimo.mappa || G.state.owner);
+    for (const o of lista) sel.append(new Option(`×${dec(String(Q[o].q))} · ${EN ? EN.nome(Q[o].n) : Q[o].n} (${totali[o] || 0})`, o));
     if (scO && lista.includes(scO)) sel.value = scO;
     sel.onchange = () => { scO = sel.value; upd(); };
     const posta = el("input"); posta.type = "number"; posta.min = String(pMin); posta.max = String(Math.min(pMax, io.punti)); posta.step = "5";
@@ -2698,11 +2729,11 @@
   let mio = null;
   try { mio = localStorage.getItem("alea.mio") || null; } catch (e) { /* senza memoria */ }
   const mioOk = () => mio && G.state && G.state.owner[mio] != null;
-  const mioNome = () => G.origName(mio);
+  const mioNome = () => nomeT(mio);
   // situazione del paese ora: libero, capitale o parte di un impero
   function mioStato() {
     if (!mioOk()) return "";
-    const o = G.state.owner[mio], n = G.ownedBy(o).length, rank = G.ranking("count").findIndex((r) => r.o === o) + 1;
+    const o = G.state.owner[mio], n = contaTerritori(o), rank = ra().findIndex((r) => r.o === o) + 1;
     const pos = rank ? L(` · ${rank}° per territori`, ` · #${rank} by territory`) : "";
     const since = G.state.since && G.state.since[mio];
     if (o === mio && n === 1) return L(`${cap(G.sog(mioNome()))} è indipendente${pos}.`, `${cap(mioNome())} is independent${pos}.`);
@@ -2718,13 +2749,10 @@
   }
   function mioMenu() {
     const sel = $("#mioSel");
-    if (!sel.options.length) {
-      const ids = Object.keys(G.state.owner).sort((a, b) => G.origName(a).localeCompare(G.origName(b), LOC));
-      sel.append(new Option(L("— nessuno —", "— none —"), ""));
-      for (const id of ids) sel.append(new Option(G.origName(id), id));
-      sel.onchange = () => { const v = sel.value, keep = mio; mio = v || null; $("#mioStato").textContent = mioStato(); mio = keep; };
-    }
-    sel.value = mio || "";
+    const ids = territoriVisibili().sort((a, b) => nomeT(a).localeCompare(nomeT(b), LOC));
+    sel.replaceChildren(new Option(L("— nessuno —", "— none —"), ""), ...ids.map((id) => new Option(nomeT(id), id)));
+    sel.onchange = () => { const v = sel.value, keep = mio; mio = v || null; $("#mioStato").textContent = mioStato(); mio = keep; };
+    sel.value = M.idVisibile(mio) || "";
     const puoAdottare = !libera && window.AM_UTENTE?.pronto();
     $("#mioP").textContent = puoAdottare
       ? L("Adotta un paese per sbloccare le missioni e guadagnare 15 punti per ogni territorio conquistato dal suo impero.",
@@ -2786,7 +2814,7 @@
         : L(`${cap(G.sog(mioNome()))} passa sotto ${G.sog(nameIt(now))}`, `${cap(mioNome())} falls under ${NP(now)}`);
     } else if (o && o.win === now && o.taken && o.taken.length && !o.taken.includes(mio)) {
       const n = o.taken.length;
-      tx = L(`L'impero ${G.pa("di", mioNome())} conquista ${n > 1 ? terr(n) : G.sog(G.origName(o.taken[0]))}`, `The empire of ${mioNome()} conquers ${n > 1 ? terr(n) : G.origName(o.taken[0])}`);
+      tx = L(`L'impero ${G.pa("di", mioNome())} conquista ${n > 1 ? terr(n) : G.sog(nomeT(o.taken[0]))}`, `The empire of ${mioNome()} conquers ${n > 1 ? terr(n) : nomeT(o.taken[0])}`);
     } else if (o && o.lose === now && o.taken && o.taken.length && !o.taken.includes(mio)) {
       tx = L(`L'impero ${G.pa("di", mioNome())} perde ${terr(o.taken.length)}`, `The empire of ${mioNome()} loses ${terr(o.taken.length)}`);
     }
@@ -2989,7 +3017,7 @@
       const n = nv.scelte.length;
       for (let i = 0; i < n && !giroStop; i++) {
         const c = nv.scelte[i], ids = c.ids || G.ownedBy(c.o);
-        await news({ type: c.k, tx: T(c.t), ids, salta: n > 1 && i < n - 1, kk: L(`Mentre eri via · ${i + 1} di ${n}`, `While you were away · ${i + 1} of ${n}`) });
+        await news({ type: c.k, tx: T(c.t, c), ids, salta: n > 1 && i < n - 1, kk: L(`Mentre eri via · ${i + 1} di ${n}`, `While you were away · ${i + 1} of ${n}`) });
       }
     } catch (err) { console.error(err); } finally {
       dir.occ = false; giroOn = false; giroStop = false;

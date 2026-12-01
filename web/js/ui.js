@@ -381,14 +381,14 @@
     const st = G.state;
     if (!st) return [];
     if (ATT(k)) {
-      return Object.keys(st.owner).filter((id) => st.owner[id] != null).map((id) => { const t = nomeTerr(id), s = G.name(st.owner[id]); return { v: id, t, s: s === t ? "" : s, o: st.owner[id] }; }).sort((a, b) => a.t.localeCompare(b.t, EN ? "en" : "it"));
+      return window.GD_REGIONI_VISIBILI.territori(GD.META, st.owner).map((id) => { const t = nomeTerr(id), s = G.name(st.owner[id]); return { v: id, t, s: s === t ? "" : s, o: st.owner[id] }; }).sort((a, b) => a.t.localeCompare(b.t, EN ? "en" : "it"));
     }
     return (window.GD_SITO ? window.GD_SITO.bersagli(k) : []).map(([v, t]) => { const id = String(v).split("|")[0]; return { v, t, s: "", o: st.owner[id] }; });
   }
   // ---------- bersaglio sul globo (Andrea 18/11): scelta l'azione si tocca il paese sulla mappa, poi si conferma.
   // Così un tocco sbagliato dal telefono non fa partire niente. Missile e testata: prima chi lancia, poi il bersaglio.
   // Azioni tra due paesi (tregua, negoziati, incidente, alleanza…): due tocchi. "Elenco" resta per chi cerca per nome. ----------
-  const nomeTerr = (id) => { const n = G.origName ? G.origName(id) : id; return EN && window.GD_EN ? window.GD_EN.nome(n) || n : n; };
+  const nomeTerr = (id) => { const visibile = GD.map.idVisibile(id); const n = G.origName ? G.origName(visibile) : visibile; return EN && window.GD_EN ? window.GD_EN.nome(n) || n : n; };
   const DA = (k) => !!(ATT(k) && INTV.ATTACCHI[k].da); // si sceglie chi lancia
   const COPPIA = (k) => !ATT(k) && !!(INTV.TIPI[k] && INTV.TIPI[k].due);
   const LIBERA = (k) => COPPIA(k) && !!INTV.TIPI[k].libera; // due paesi qualsiasi (non solo in guerra)
@@ -747,7 +747,7 @@
       const vivo = G.ownedBy && G.ownedBy(c.o).length > 0;
       const r = el("button", "curow" + (vivo ? "" : " spento")); r.type = "button";
       const src = c.o != null && G.flagSrc ? G.flagSrc(c.o) : null;
-      r.append((() => { const s = el("span", "cuic"); s.append(ICO(KI[c.k] || "stella")); return s; })(), el("span", "cut", sito ? sito.T(c.t) : c.t));
+      r.append((() => { const s = el("span", "cuic"); s.append(ICO(KI[c.k] || "stella")); return s; })(), el("span", "cut", sito ? sito.T(c.t, c) : c.t));
       r.append(src ? window.GD.flagView(src) : el("span"));
       r.disabled = !vivo;
       if (!vivo) r.title = L("Questo impero non c'è più", "This empire no longer exists");

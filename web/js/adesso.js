@@ -8,7 +8,10 @@
   if (LANG !== "it" && LANG !== "en") LANG = /^it\b/i.test(navigator.language || "") ? "it" : "en";
   const EN = LANG === "en";
   const L = (it, en) => (EN ? en : it);
-  const nomeT = (id) => { const n = G.origName ? G.origName(id) : id; return EN && window.GD_EN ? window.GD_EN.nome(n) || n : n; };
+  const nomeT = (id) => {
+    const visibile = window.GD.map.idVisibile(id), n = G.origName ? G.origName(visibile) : visibile;
+    return EN && window.GD_EN ? window.GD_EN.nome(n) || n : n;
+  };
   const nomeO = (o) => { const n = G.name(o); return EN && window.GD_EN ? window.GD_EN.t(n) || n : n; };
   let myId = null;
   try { myId = localStorage.getItem("alea.id"); } catch (e) { /* niente */ }

@@ -21,6 +21,7 @@ cp("web/css/sala.css", "css/sala.css");
 cp("web/css/tema.css", "css/tema.css"); // nuova interfaccia (Andrea 17/11, spunto GeoGuessr)
 for (const f of fs.readdirSync(path.join(__dirname, "..", "web", "fonts"))) cp("web/fonts/" + f, "fonts/" + f); // Barlow (licenza OFL)
 cp("js/map.js", "js/map.js"); // mappa dell'app, stessa grafica del gioco sul PC
+cp("js/regioni-visibili.js", "js/regioni-visibili.js");
 cp("web/js/sito.js", "js/sito.js");
 cp("web/js/rotte.js", "js/rotte.js"); // tratte commerciali sulla mappa
 cp("web/js/utente.js", "js/utente.js");

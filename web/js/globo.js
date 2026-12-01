@@ -287,6 +287,8 @@
       const trova = (i) => (pad[i] === i ? i : (pad[i] = trova(pad[i])));
       const idx = new Map(gs.map((g, i) => [g.id, i]));
       for (let i = 0; i < n; i++) {
+        const madre = idx.get(M.idVisibile(gs[i].id));
+        if (madre != null) pad[trova(i)] = trova(madre);
         for (const d of G.adj[gs[i].id] || []) { const j = idx.get(d); if (j != null) pad[trova(i)] = trova(j); }
         const ci = CEN[gs[i].id];
         if (ci) for (let j = i + 1; j < n; j++) { const cj = CEN[gs[j].id]; if (cj && d3.geoDistance(ci, cj) < 8 * rad) pad[trova(i)] = trova(j); }
@@ -663,15 +665,17 @@ void main(){
   function aggiornaColoriGlobo() {
     const { versione, disegna } = M.territoriGlobo;
     if (versione === versioneColori && coloriGlobo?.topo === topoFeats) return;
-    if (coloriGlobo?.topo !== topoFeats) {
+    const accorpate = M.formeAccorpate();
+    if (coloriGlobo?.topo !== topoFeats || coloriGlobo.accorpate !== accorpate) {
       const canvas = document.createElement("canvas");
       canvas.width = Math.min(TW, 2048); canvas.height = canvas.width / 2;
       const ctx = canvas.getContext("2d");
       const proietta = d3.geoEquirectangular().scale(canvas.width / (2 * Math.PI))
         .translate([canvas.width / 2, canvas.height / 2]).precision(0.5);
       const path = d3.geoPath(proietta);
-      const forme = new Map(Object.values(feats).map((f) => [f.id, new Path2D(path(f))]));
-      coloriGlobo = { topo: topoFeats, canvas, ctx, forme };
+      const forme = new Map(Object.values(feats).filter((f) => M.idVisibile(f.id) === f.id)
+        .map((f) => [f.id, new Path2D(path(accorpate.get(f.id) || f))]));
+      coloriGlobo = { topo: topoFeats, accorpate, canvas, ctx, forme };
     }
     const { canvas, ctx, forme } = coloriGlobo;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -819,8 +823,8 @@ void main(){
   }
   function evidenziaNotizia(ids, colore) {
     if (!ids.length) return null;
-    const topo = window.GEO_DATA.topology, selezione = new Set(ids);
-    const geometrie = topo.objects.countries.geometries.filter((g) => selezione.has(g.id));
+    const topo = window.GEO_DATA.topology, selezione = new Set(ids.map(M.idVisibile));
+    const geometrie = topo.objects.countries.geometries.filter((g) => selezione.has(M.idVisibile(g.id)));
     if (!geometrie.length) return null;
     const perPaese = new Map();
     for (const g of geometrie) {
@@ -904,10 +908,12 @@ void main(){
         return punti.get(id);
       };
       const forme = new Map();
+      const accorpate = M.formeAccorpate();
       const forma = (id) => {
+        id = M.idVisibile(id);
         if (!forme.has(id) && feats[id]) {
           const poligono = new Path2D();
-          d3.geoPath(proj, poligono)(feats[id]);
+          d3.geoPath(proj, poligono)(accorpate.get(id) || feats[id]);
           forme.set(id, poligono);
         }
         return forme.get(id);
@@ -949,7 +955,7 @@ void main(){
   function evidenziaTerritorio(proj, path) {
     if (!spotTerritorio) return;
     geo();
-    const f = feats[spotTerritorio], p = punto(proj, CEN[spotTerritorio]);
+    const t = M.idVisibile(spotTerritorio), f = M.formeAccorpate().get(t) || feats[t], p = punto(proj, CEN[t]);
     if (!f || !p) return;
     X.save();
     X.strokeStyle = X.shadowColor = "#ffd36b";
@@ -1195,11 +1201,11 @@ void main(){
       const [lon, lat] = ll;
       for (const [f, [[ovest, sud], [est, nord]]] of limitiTerritori) {
         const nellaLongitudine = ovest <= est ? lon >= ovest && lon <= est : lon >= ovest || lon <= est;
-        if (G.state.owner[f.id] != null && lat >= sud && lat <= nord && nellaLongitudine && d3.geoContains(f, ll)) return f.id;
+        if (G.state.owner[f.id] != null && lat >= sud && lat <= nord && nellaLongitudine && d3.geoContains(f, ll)) return M.idVisibile(f.id);
       }
       return null;
     }
-    for (const id in feats) if (G.state.owner[id] != null && d3.geoContains(feats[id], ll)) return id;
+    for (const id in feats) if (G.state.owner[id] != null && d3.geoContains(feats[id], ll)) return M.idVisibile(id);
     return null;
   }
   let hv = 0, hovO = null, hovF = null, hovT = 0;
@@ -1239,7 +1245,7 @@ void main(){
     if (!ordine) ordine = Object.keys(feats).filter((id) => CEN[id]).sort((a, b) => d3.geoArea(feats[b]) - d3.geoArea(feats[a]));
     const T = G.RISORSE, r = Math.max(6, Math.min(12, R * 0.02)), presi = [];
     for (const id of ordine) {
-      if (G.state.owner[id] == null) continue;
+      if (G.state.owner[id] == null || M.idVisibile(id) !== id) continue;
       let ks = G.risorse(id);
       if (risFiltro) ks = ks.filter((k) => k === risFiltro);
       if (!ks.length) continue;
@@ -1319,8 +1325,7 @@ void main(){
     const prioritari = spotTerritorio ? [spotTerritorio, ...Array.from(candidati).filter((id) => id !== spotTerritorio)] : candidati;
     for (const id of prioritari) {
       // regioni indipendentiste ancora dentro il paese madre (Scozia, Padania…): niente bandierina finché non si staccano
-      const m = META[id];
-      if (m && m.cat === "ind" && m.parent && own[id] === own[m.parent]) continue;
+      if (M.idVisibile(id) !== id) continue;
       if (own[id] == null || M.bandieraGlobo?.(id) === false) continue;
       const p = punto(proj, CEN[id]);
       if (!p || p[0] < 0 || p[0] > w || p[1] < 0 || p[1] > h) continue;

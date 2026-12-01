@@ -10,7 +10,9 @@
   const EN = LANG === "en" && window.GD_EN ? window.GD_EN : null;
   const L = (it, en) => (EN ? en : it);
   const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
-  const NT = (id) => (EN ? META[id].en || META[id].n : META[id].n); // nome del territorio
+  const NT = (id) => { const m = META[M.idVisibile(id)]; return EN ? m.en || m.n : m.n; };
+  const terrVisibili = (ids) => ids.filter((id) => M.idVisibile(id) === id);
+  const numTerr = (p) => terrVisibili(Object.keys(mostra?.own || s.own)).filter((id) => (mostra?.own || s.own)[id] === p).length;
   const colore = (i) => s?.pl[i]?.colore || "#68738a";
   const TOUCH = matchMedia("(pointer: coarse)").matches;
   G.save = () => {}; // questa pagina non tocca la partita salvata dell'app
@@ -223,16 +225,16 @@
   }
   function renderLista() {
     const box = $("#potList"); box.replaceChildren();
-    const c = classificaPartita(), tot = Object.keys(s.own).length;
+    const c = classificaPartita(), tot = terrVisibili(mondo.ids).length;
     const primi = c.filter((r) => !r.fuori && r.terr === c[0].terr && s.modo !== "capitali");
     for (const r of c) {
       const p = s.pl[r.p], primo = primi.includes(r);
       const row = el("div", "prow" + (r.p === ME ? " p-mio" : "") + (p.fuori ? " out" : "") + (primo ? " primo" : ""));
       const f = el("img", "pflag"); f.src = p.bandiera; f.alt = "";
       const sw = el("i", "psw"); sw.style.background = colore(r.p);
-      row.append(sw, f, el("span", "pn", p.nome), (() => { const t = el("span", "pt mono"); if (p.fuori) t.append(ICO("teschio")); else t.textContent = s.modo === "capitali" ? contiCapitali(r.p) : String(r.terr); return t; })());
+      row.append(sw, f, el("span", "pn", p.nome), (() => { const t = el("span", "pt mono"); if (p.fuori) t.append(ICO("teschio")); else t.textContent = s.modo === "capitali" ? contiCapitali(r.p) : String(numTerr(r.p)); return t; })());
       if (primo && primi.length > 1) row.append(el("small", "parita", L("Parità", "Tied")));
-      row.title = L(`${r.terr} territori su ${tot}, ${r.truppe} truppe`, `${r.terr} of ${tot} territories, ${r.truppe} troops`);
+      row.title = L(`${numTerr(r.p)} territori su ${tot}, ${r.truppe} truppe`, `${numTerr(r.p)} of ${tot} territories, ${r.truppe} troops`);
       box.append(row);
     }
   }
@@ -812,7 +814,7 @@
     for (const r of POT.classifica({ ...s, ...mostra })) {
       const row = el("tr"), nome = el("th", "", nomePotenza(r.p)); nome.scope = "row";
       nome.style.setProperty("--pot-colore", colore(r.p)); row.append(nome);
-      for (const n of [r.terr, r.truppe, energia.get(r.p) ?? prima.energia[r.p] ?? "—"]) row.append(el("td", "mono", String(n)));
+      for (const n of [numTerr(r.p), r.truppe, energia.get(r.p) ?? prima.energia[r.p] ?? "—"]) row.append(el("td", "mono", String(n)));
       tbody.append(row);
     }
     tavola.append(thead, tbody);
@@ -1018,7 +1020,7 @@
 
   function fine() {
     clearInterval(timer);
-    const c = classificaPartita(), w = s.pl[s.fine.p], tot = Object.keys(s.own).length;
+    const c = classificaPartita(), w = s.pl[s.fine.p], tot = terrVisibili(mondo.ids).length;
     const perche = {
       capitali: L("ha difeso due capitali per un turno intero", "held two capitals for a full turn"),
       tempoCapitali: L("vince allo scadere per capitali e territori", "wins on capitals and territory at the turn limit"),
@@ -1036,7 +1038,8 @@
       f.src = s.pl[r.p].bandiera; f.alt = "";
       const obiettivo = testoObiettivo(r.p).join(" · ");
       if (obiettivo) nome.append(el("small", "esito-obiettivo", obiettivo));
-      li.append(f, nome, el("span", "mono", s.modo === "capitali" ? `${contiCapitali(r.p)} · ${r.terr}` : `${r.terr}/${tot} · ${r.truppe}`));
+      const n = numTerr(r.p);
+      li.append(f, nome, el("span", "mono", s.modo === "capitali" ? `${contiCapitali(r.p)} · ${n}` : `${n}/${tot} · ${r.truppe}`));
       ol.append(li);
     }
     if ($("#obiettivo").open) $("#obiettivo").close();
@@ -1148,7 +1151,7 @@
       if (mostra) disegnaTerritori(X, 1.8, disegna);
       else {
         X.lineWidth = 0.8; X.strokeStyle = "rgba(245,236,207,0.6)";
-        disegna(mondo.ids, true);
+        disegna(terrVisibili(mondo.ids), true);
       }
     },
   };
@@ -1174,7 +1177,7 @@
   }
   const disegnaPiatto = (X, ids, contorno) => {
     for (const id of ids) {
-      const p = M.pathOf(id);
+      const p = M.contornoVisibile(id);
       if (p) { if (contorno) X.stroke(p); else X.fill(p); }
     }
   };
@@ -1272,7 +1275,7 @@
 
   function disegnaTerritori(X, k, disegna) {
     const territori = s.pl.map(() => []), neutrali = [];
-    for (const [id, o] of Object.entries(mostra.own)) (o == null ? neutrali : territori[o]).push(id);
+    for (const [id, o] of Object.entries(mostra.own)) if (M.idVisibile(id) === id) (o == null ? neutrali : territori[o]).push(id);
     X.save();
     X.lineJoin = "round";
     // Cartina fisica sotto, ogni territorio velato nel colore del padrone e confini marcati (Andrea 29/11):
@@ -1282,7 +1285,7 @@
     X.globalAlpha = 0.46;
     for (const [o, ids] of territori.entries()) if (ids.length) { X.fillStyle = colore(o); disegna(ids, false); }
     X.globalAlpha = 1;
-    X.lineWidth = 3.6 / k; X.strokeStyle = "rgba(8,5,16,0.85)"; disegna(mondo.ids, true);
+    X.lineWidth = 3.6 / k; X.strokeStyle = "rgba(8,5,16,0.85)"; disegna(terrVisibili(mondo.ids), true);
     for (const [o, ids] of territori.entries()) {
       if (!ids.length) continue;
       X.lineWidth = 1.7 / k; X.strokeStyle = colore(o); disegna(ids, true);
@@ -1294,6 +1297,7 @@
     if (!mostra) return;
     const items = [];
     for (const [id, o] of Object.entries(mostra.own)) {
+      if (M.idVisibile(id) !== id) continue;
       const p = punto(id);
       if (!p || (!piatto && (p[0] < 0 || p[0] > innerWidth || p[1] < 0 || p[1] > innerHeight))) continue;
       const n = mostra.tr[id] + (!anim && o === ME && piano ? extra(id) : 0);
