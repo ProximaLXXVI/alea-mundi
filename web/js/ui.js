@@ -161,7 +161,15 @@
   function pulsantiLive(ctx, destinazione) {
     const griglia = el("div", "aggrid");
     const disordini = ctx?.o == null ? null : azioniMappa.get("crisi");
-    const azioni = azioniLive.slice();
+    // Andrea 01/12: dalla scheda di un paese il Sostieni va su quel paese (importo a scelta) e c'è la guerra forzata;
+    // il sostegno alla prossima battaglia resta dal bottone "Sostieni" in basso e dal menu Agisci senza paese
+    const azioni = ctx?.o != null && INTV.TIPI.potenziamento ? [
+      ["potenziamento", L(`Sostieni ${G.name(ctx.o)}`, `Back ${G.name(ctx.o)}`),
+        L("Più monete, più forza per 5 round.", "More coins, more strength for 5 rounds."), L("Importo a scelta", "Choose an amount")],
+      ["guerra", L("Guerra forzata", "Forced war"),
+        L("Scegli un confinante: la guerra parte subito e non si ferma.", "Pick a neighbour: the war starts at once and cannot be stopped."), importoLive(INTV.TIPI.guerra.costo)],
+      ...azioniLive.slice(1),
+    ] : azioniLive.slice();
     if (disordini?.quando(ctx)) {
       const effetto = INTV.TIPI.crisi;
       const calo = Math.round((1 - effetto.m) * 100);
@@ -223,6 +231,97 @@
         griglia.append(b);
       }
       contenuto.append(info(L(`Attacca da ${G.name(ctx.o)}`, `Launch from ${G.name(ctx.o)}`)), griglia);
+      return;
+    }
+    const numero = (x) => x.toLocaleString(EN ? "en-GB" : "it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const messaggio = el("p", "agmsg");
+    messaggio.setAttribute("role", "status");
+    if (tipo === "potenziamento") {
+      // sostegno a un paese (Andrea 01/12): l'utente sceglie le monete e vede solo la forza che sale
+      contenuto.removeAttribute("aria-busy");
+      const o = ctx.o, attuale = G.multiplier(o), T = INTV.TIPI.potenziamento;
+      const territorio = G.capital(o) || G.ownedBy(o)[0];
+      const monete = el("input");
+      monete.type = "number"; monete.min = T.min; monete.max = T.max; monete.step = 1; monete.inputMode = "numeric"; monete.value = 50;
+      const importo = el("label", "live-importo", L("Monete", "Coins"));
+      importo.append(monete);
+      const rapidi = el("div", "lampo-azioni");
+      for (const n of [10, 50, 100, 250, 500]) {
+        const b = el("button", "agmb", String(n));
+        b.type = "button"; b.onclick = () => { monete.value = n; aggiorna(); };
+        rapidi.append(b);
+      }
+      const anteprima = el("p", "agforza");
+      const ok = el("button", "agok");
+      ok.type = "button";
+      const aggiorna = () => {
+        const n = Math.floor(Number(monete.value) || 0), b = INTV.bonusSostegno(n);
+        anteprima.replaceChildren(L("Forza ", "Strength "), el("b", null, "×" + numero(attuale)), " → ", el("b", "su", "×" + numero(attuale * (1 + b))),
+          L(` per ${T.round} round`, ` for ${T.round} rounds`));
+        ok.textContent = L(`Sostieni · ${n} monete`, `Back · ${n} coins`);
+        ok.disabled = !(n >= T.min && n <= T.max);
+      };
+      monete.oninput = aggiorna;
+      ok.onclick = async () => {
+        if (!u?.pronto()) { u?.richiedi(() => ok.click()); return; }
+        if (!monete.reportValidity()) return;
+        const n = Number(monete.value);
+        if ((u.io?.punti || 0) < n) { messaggio.textContent = L("Monete insufficienti.", "Not enough coins."); return; }
+        const conferma = await u.conferma(nome, L(`${n} monete a ${G.name(o)}. La forza sale dal prossimo turno del mondo.`, `${n} coins to ${G.name(o)}. Strength rises from the next world turn.`),
+          L(`Conferma · ${n} monete`, `Confirm · ${n} coins`));
+        if (!conferma || !visibile()) return;
+        ok.disabled = true;
+        const r = await u.api("intervento", { id: u.id, tipo: "potenziamento", a: territorio, monete: n });
+        if (!visibile()) return;
+        if (r?.ok) {
+          await u.load();
+          if (visibile()) contenuto.replaceChildren(info(L(`Sostegno confermato. La forza ${G.pa ? G.pa("di", G.name(o)) : "di " + G.name(o)} sale al prossimo turno del mondo.`, `Support confirmed. ${G.name(o)} gets stronger at the next world turn.`)));
+        } else { ok.disabled = false; messaggio.textContent = L("Sostegno non disponibile: controlla il saldo e riprova.", "Support unavailable: check your balance and try again."); }
+      };
+      aggiorna();
+      contenuto.append(anteprima, importo, rapidi, ok, messaggio);
+      return;
+    }
+    if (tipo === "guerra") {
+      // guerra forzata (Andrea 01/12): immediata, non si ferma; poi 5 round di attesa per i due paesi
+      const v = await u?.api("diretta/guerra?o=" + encodeURIComponent(ctx.o));
+      if (!visibile()) return;
+      contenuto.removeAttribute("aria-busy");
+      if (!v?.vicini) { contenuto.append(info(L("Guerra forzata non disponibile adesso.", "Forced war unavailable right now."))); return; }
+      if (v.bloccato) {
+        contenuto.append(info(L(`${G.name(ctx.o)} è già in una guerra forzata: riprova tra ${v.bloccato} round.`, `${G.name(ctx.o)} is already in a forced war: try again in ${v.bloccato} rounds.`)));
+        return;
+      }
+      if (!v.vicini.length) { contenuto.append(info(L("Nessun paese confinante.", "No neighbouring country."))); return; }
+      contenuto.append(info(L(`${G.name(ctx.o)} contro un confinante. La guerra parte subito, non si può fermare e il loro scontro è il primo sorteggio libero. ${v.costo} monete. Poi ${v.attesa} round di attesa per tutti e due.`,
+        `${G.name(ctx.o)} against a neighbour. The war starts at once, cannot be stopped, and their battle is the next free draw. ${v.costo} coins. Then ${v.attesa} rounds of waiting for both.`)));
+      const lista = el("div", "aglist");
+      for (const x of v.vicini) {
+        const b = el("button", "agrow");
+        b.type = "button"; b.disabled = !!x.bloccato;
+        b.append(el("b", null, x.n), el("small", null, x.bloccato ? L(`In attesa · ${x.bloccato} round`, `Waiting · ${x.bloccato} rounds`) : L(`Guerra · ${v.costo} monete`, `War · ${v.costo} coins`)));
+        b.onclick = async () => {
+          if (!u?.pronto()) { u?.richiedi(() => b.click()); return; }
+          if ((u.io?.punti || 0) < v.costo) { messaggio.textContent = L("Monete insufficienti.", "Not enough coins."); return; }
+          const conferma = await u.conferma(nome, L(`${G.name(ctx.o)} entra in guerra con ${x.n}. Non si può annullare.`, `${G.name(ctx.o)} goes to war with ${x.n}. This cannot be undone.`),
+            L(`Conferma · ${v.costo} monete`, `Confirm · ${v.costo} coins`));
+          if (!conferma || !visibile()) return;
+          lista.inert = true;
+          const r = await u.api("diretta/guerra", { id: u.id, o: ctx.o, q: x.o });
+          if (!visibile()) return;
+          if (r?.ok) {
+            await u.load();
+            if (visibile()) contenuto.replaceChildren(info(L(`Guerra dichiarata tra ${G.name(ctx.o)} e ${x.n}. Il loro scontro è alle ${oraLive(r.at)}.`, `War declared between ${G.name(ctx.o)} and ${x.n}. Their battle is at ${oraLive(r.at)}.`)));
+          } else {
+            lista.inert = false;
+            messaggio.textContent = r?.errore === "attesa" ? L(`Uno dei due paesi è già in una guerra forzata: riprova tra ${r.round} round.`, `One of the two countries is already in a forced war: try again in ${r.round} rounds.`)
+              : r?.errore === "confine" ? L("I due paesi non confinano più.", "The two countries no longer border each other.")
+              : L("Guerra non disponibile: controlla il saldo e riprova.", "War unavailable: check your balance and try again.");
+          }
+        };
+        lista.append(b);
+      }
+      contenuto.append(lista, messaggio);
       return;
     }
     if (tipo === "sostegno") {
