@@ -100,9 +100,24 @@
   const SIMBOLI_MODERNI = { W: "anello", Z: "griglia", U: "esagono" };
   const CHIARO_UNIONE = "#f8f2de", SCURO_UNIONE = "#182740";
 
+  // La composizione della federazione, non l'ordine di adesione, identifica questi disegni.
+  const DISEGNI_UNIONE = {
+    'GMB SEN': ['fiumi', 'Fascia fluviale con filetti bianchi', ['#ce1126', '#0c1c8c', '#178a48']],
+    'KHM LAO THA VNM': ['mekong', 'Campo blu e fasce rosse con emblema dorato', ['#1a3270', '#ce1126', '#ffd447']],
+    'CZE POL SVK': ['panslavo', 'Tricolore panslavo e triangolo all’asta', ['#ffffff', '#14529c', '#d21e35']],
+    'EST FIN GBR IRL LTU LVA': ['nord', 'Insegna blu con cantone d’unione', ['#18417d', '#17734b', '#a62438']],
+  };
+
+  const disegnoUnione = (membri) => DISEGNI_UNIONE[[...new Set(membri)].sort().join(' ')];
+
   function ricettaUnione(name, info) {
     const m = [...new Set(info.members || [])], fondatore = m[0];
     const r = hash(String(name || "").normalize("NFC").replace(/[’‘`´]/g, "'").replace(/\s+/g, " ").trim().toLowerCase() + "|" + fondatore);
+    const disegno = disegnoUnione(m);
+    if (disegno) {
+      const [forma, modello, cols] = disegno;
+      return { v: 5, m, modello, forma, stelle: 'griglia', cols: [...cols], r };
+    }
     const coloriFondatore = palette(fondatore), primario = coloriFondatore[0] || SCURO_UNIONE;
     const coloriMembri = m.slice(1).flatMap((iso) => palette(iso).slice(0, 3));
     const colori = [...coloriFondatore, ...coloriMembri];
@@ -181,6 +196,22 @@
         body = rect(0, 0, W, H, a) + simboli[rec.simbolo]();
         break;
       }
+      case 'fiumi':
+        body = rect(0, 0, W, H, a) + rect(0, 370, W, 230, c) + rect(0, 190, W, 220, '#ffffff') +
+          rect(0, 212, W, 176, b) + stelle(445, 300, 240, 150, b, '#ffffff');
+        break;
+      case 'mekong':
+        body = rect(0, 0, W, H, a) + rect(0, 0, W, 115, b) + rect(0, 485, W, 115, b) +
+          path('M0 115H220L363 300 220 485H0Z', b) + stelle(580, 300, 330, 254, a, c);
+        break;
+      case 'panslavo':
+        body = rect(0, 0, W, H, a) + rect(0, 160, W, 240, b) + rect(0, 400, W, 200, c) +
+          path('M0 0L620 300 0 600Z', b) + stelle(210, 300, 315, 184, b, a);
+        break;
+      case 'nord':
+        body = rect(0, 0, W, H, a) + rect(0, 465, W, 135, c) + rect(0, 0, 495, 320, b) +
+          stelle(248, 160, 410, 260, b, '#ffffff');
+        break;
       case "verticale": {
         const lato = 225 + scarto * 11;
         body = rect(0, 0, W, H, b) + rect(0, 0, lato, H, a) + rect(W - lato, 0, lato, H, c) +
@@ -254,6 +285,7 @@
     return derived;
   }
   function recipe(name, info) {
+    name = info.flagName || name;
     const updated = revision();
     const storico = updated?.insegnaStorica(name, info.members?.[0], info.gov);
     const personale = info.personale && ["M", "A", "V", "K"].includes(info.gov);
@@ -767,5 +799,6 @@
     return "data:image/svg+xml;utf8," + encodeURIComponent(svg);
   }
 
-  GD.flagComp = { recipe, recipeV1, render, typeOf, version: "derivate-2" };
+  GD.flagComp = { recipe, recipeV1, render, typeOf, version: "derivate-2",
+    versioneUnione: (info) => info.bandieraUnione && disegnoUnione(info.members) ? "|ritocchi" : "" };
 })();

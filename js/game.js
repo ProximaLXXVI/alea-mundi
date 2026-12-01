@@ -3,8 +3,37 @@
   const GD = (window.GD = window.GD || {});
   const META = window.GEO_DATA.meta;
   const IDS = Object.keys(META);
-  // nomi di paese senza articolo: "di Cuba", "Malta capitola" (vedi di, sog)
-  const NOART = /^(Cuba|Malta|Cipro|Singapore|Monaco|San|Santa|Sant'|Saint|Sint|Taiwan|Gibuti|Hong|Macao|Gibilterra|Tonga|Samoa|Nauru|Tuvalu|Kiribati|Vanuatu|Palau|Timor|Barbados|Guernsey|Jersey|Aruba|Curaçao|Montserrat|Anguilla|Niue|Guam|Mayotte|Grenada|Dominica|Giamaica|Trinidad|Tokelau|Pitcairn|Bonaire|Israele|Haiti|Mauritius|Tahiti|Gran Bretagna|Rep\.|Terr\.)/;
+  // Articoli dei nomi geografici. Le eccezioni sono indicate per sigla, anche per dipendenze e regioni.
+  const ARTICOLI = {
+    '': 'AND ABW AIA ATG ART BLZ BLM BOU BRB BRN CPV CUW CUB CYP CYN DJI DMA GIB GRD GGY GUM HTI HKG ISR JEY KIR KNA LCA LIE MAC MAF MCO MLT MSR MYT NIU NRU PLW PRI SGP SHN SLV SMR SPM STP SXM TLS TON TTO TUV TWN VCT VUT WLF WSM',
+    il: 'BFA BWA CAN CRI GHA GTM KEN MWI NIC NGA PAN RWA UGA',
+    la: 'COD REU SLE',
+    "l'": 'HND',
+    lo: 'LKA',
+    i: 'BES EUS NLD TCA',
+    gli: 'USA ARE',
+    le: 'ALD ASM AZR BHS CNR COK COM CYM FJI FLA FLK FRO HAW MDV MHL MNP PHL SLB SYC VGB VIR',
+  };
+  const perSigla = Object.fromEntries(Object.entries(ARTICOLI).flatMap(([art, ids]) => ids.split(' ').map(id => [id, art])));
+  const aliases = { GBR: 'Gran Bretagna', MCO: 'Monaco' };
+  const vocali = /^[AEIOUÀÈÉÌÒÙ]/i, articoloLo = /^(Z|S[^aeiou]|Gn|Ps|X|Y)/;
+  const geoArt = new Map(IDS.flatMap(id => {
+    const n = META[id].n, prima = n.split(/[\s-]/)[0];
+    const a = (id === 'MCO' ? 'il' : perSigla[id]) ?? (vocali.test(n) ? "l'" :
+      /^Isola\b|^(?:Terr|Rep)\./.test(n) || /a$/.test(prima) ? 'la' : articoloLo.test(n) ? 'lo' : 'il');
+    return [[n, a], ...(aliases[id] ? [[aliases[id], id === 'GBR' ? 'la' : '']] : [])];
+  }));
+  const PREP = {
+    in: ['nel', 'nello', 'nella', "nell'", 'nei', 'negli', 'nelle'],
+    da: ['dal', 'dallo', 'dalla', "dall'", 'dai', 'dagli', 'dalle'],
+    a:  ['al', 'allo', 'alla', "all'", 'ai', 'agli', 'alle'],
+    di: ['del', 'dello', 'della', "dell'", 'dei', 'degli', 'delle'],
+    su: ['sul', 'sullo', 'sulla', "sull'", 'sui', 'sugli', 'sulle'],
+  };
+  const articoli = ['il', 'lo', 'la', "l'", 'i', 'gli', 'le'];
+  const unisci = (prefisso, nome) => prefisso ? prefisso + (prefisso.endsWith("'") ? '' : ' ') + nome : nome;
+  // La grafia precedente serve solo a ritrovare le bandiere generate prima della correzione.
+  const NOART_LEGACY = /^(Cuba|Malta|Cipro|Singapore|Monaco|San|Santa|Sant'|Saint|Sint|Taiwan|Gibuti|Hong|Macao|Gibilterra|Tonga|Samoa|Nauru|Tuvalu|Kiribati|Vanuatu|Palau|Timor|Barbados|Guernsey|Jersey|Aruba|Curaçao|Montserrat|Anguilla|Niue|Guam|Mayotte|Grenada|Dominica|Giamaica|Trinidad|Tokelau|Pitcairn|Bonaire|Israele|Haiti|Mauritius|Tahiti|Gran Bretagna|Rep\.|Terr\.)/;
   const MAPFLAGS = new Set(["u-maghreb", "b-af"]); // bandiere che disegnano una cartina dei territori (vedi mapOk)
   GD.META = META;
   GD.IDS = IDS;
@@ -107,11 +136,95 @@
 
     // ---------- identità ----------
     nation(id) { return this.state && this.state.nations && this.state.nations[id]; },
-    name(id) { const n = this.nation(id); return (this.custom[id] && this.custom[id].name) || (n && n.n) || (META[id] ? META[id].n : id); },
+    name(id) {
+      const n = this.nation(id);
+      return this.custom[id]?.name || (n?.n ? this.countryTitle(id, n.n) : (META[id]?.n || id));
+    },
+    countryTitle(id, title, legacy = false) {
+      const n = this.nation(id);
+      if (!n || this.custom[id]?.name || /^(u:|c:)/.test(n.rule || '') ||
+          ['Regno di Gran Bretagna', 'Repubblica di Cina'].includes(title)) return title;
+      const founder = this.founder(id);
+      if (title === window.GD_LORE?.COMNAME[founder]) return title;
+      if (n.rule?.startsWith('p:')) {
+        const partner = n.rule.slice(2), now = this.pairPlace(founder, partner), old = this.pairPlace(founder, partner, true);
+        const ending = [now, old].find(place => title.endsWith(' ' + place));
+        return ending ? title.slice(0, -ending.length) + (legacy ? old : now) : title;
+      }
+      const name = this.stateName(founder), now = this.di(name), old = this.legacyPlace(founder);
+      const endings = [now, old, this.legacyDi(name), 'di ' + name];
+      const ending = endings.find(x => title.endsWith(' ' + x));
+      return ending ? title.slice(0, -ending.length) + (legacy ? old : now) : title;
+    },
+    flagName(id) {
+      const insegna = this.insegnaMovimento(id);
+      if (insegna?.tipo === 'composta') return insegna.nome;
+      const title = this.nation(id)?.n || META[id]?.n || id;
+      return this.custom[id]?.name || (this.countryTitle(id, title) === title ? this.countryTitle(id, title, true) : title);
+    },
     origName(id) { return META[id] ? META[id].n : id; },
+    insegnaMovimento(id) {
+      const n = this.nation(id), FM = GD.flagMovimento;
+      if (!n || !FM) return null;
+      if (n.insegna) return n.insegna;
+      const paese = this.founder(id), governoFondatore = window.GD_POLITICA?.GOV[paese] || 'R';
+      if (n.ns) return { tipo: 'ns', id: paese, prima: { gov: n.nsPrev?.gov || governoFondatore,
+        insegna: { tipo: 'base', id: paese, base: n.nsPrev?.flag || n.nsPrev?.f0 || '=' + paese } } };
+      if (n.gov === 'N' && n.kind === 'coup') return {
+        tipo: paese === 'CHN' ? 'base' : 'naz', id: paese, base: FM.neutra(paese, 'N'),
+        prima: { gov: governoFondatore, insegna: { tipo: 'base', id: paese, base: n.f0 || '=' + paese } },
+      };
+      return null;
+    },
+    rilevaInsegna(id) {
+      const n = this.nation(id), i = this.insegnaMovimento(id);
+      if (i) return i;
+      const paese = this.founder(id), base = n?.flag || '=' + paese;
+      const archivio = this.libFlag(id);
+      if (archivio) return { tipo: 'base', id: paese, base: archivio };
+      return this.composesFlag(id) ? { tipo: 'composta', id: paese, base, nome: this.flagName(id), info: this.compInfo(id) } :
+        { tipo: 'base', id: paese, base };
+    },
+    fonteInsegna(base) {
+      if (!base) return '';
+      if (base[0] === '=') return window.FLAG_DATA?.[META[base.slice(1)]?.f] || '';
+      return window.FLAG_DATA?.[base] || (/^data:image\//i.test(base) ? base : '');
+    },
+    adottaInsegna(o, da, a, precedente, tipoForzato) {
+      const FM = GD.flagMovimento, n = this.nation(o);
+      if (!FM || !n || this.custom[o]?.flag || (da === a && !tipoForzato && precedente?.tipo !== 'ns')) return;
+      const paese = this.founder(o), tipo = tipoForzato || FM.tipo(a), base = FM.neutra(paese, a);
+      const prima = precedente?.prima;
+      const famiglia = FM.famiglia(a), vecchiaFamiglia = FM.famiglia(da);
+      let ripristino = false;
+      if (!tipoForzato && prima && (a === prima.gov ||
+          (!tipo && famiglia === FM.famiglia(prima.gov)))) {
+        n.insegna = prima.insegna;
+        ripristino = true;
+      } else if (['CHN', 'RUS', 'DEU'].includes(paese) && da === 'C' && famiglia === 'laica' && !tipoForzato && tipo !== 'rivoluzione') {
+        n.insegna = { tipo: 'base', id: paese, base, prima: { gov: da, insegna: precedente } };
+      } else if (tipo) {
+        n.insegna = { tipo, id: paese, base, prima: { gov: da, insegna: precedente } };
+      } else if (precedente && (vecchiaFamiglia !== famiglia || FM.tipo(da) || precedente.tipo === 'ns')) {
+        const propria = precedente.tipo === 'base' && precedente.base === base;
+        if (propria) return;
+        n.insegna = { tipo: base ? 'base' : 'civile', id: paese, base };
+      } else return;
+      const nota = this.name(o) + (ripristino ? ': ripristinata la bandiera precedente' : ': adottata una nuova bandiera');
+      this.state.news?.unshift({ r: this.state.round, at: this.state.total, text: nota, o, type: 'bandiera' });
+      this.chron(o, nota, 'bandiera');
+    },
     flagSrc(id) {
       const c = this.custom[id];
       if (c && c.flag) return c.flag;
+      const insegna = this.insegnaMovimento(id);
+      if (insegna) {
+        const { tipo, base } = insegna, fonte = this.fonteInsegna(base);
+        if (tipo === 'composta') return (GD.flagComp && this.compFlag(id)) || fonte || GD.fallbackFlag(id);
+        if (tipo === 'base') return fonte || GD.flagMovimento.disegna(insegna.id, 'civile');
+        const immagine = tipo === 'giunta' || tipo === 'nazionale' ? (window.bandieraMovimentoSrc?.(fonte) || fonte) : '';
+        return GD.flagMovimento.disegna(insegna.id, tipo, immagine);
+      }
       const lf = this.libFlag(id);
       if (lf) return lf;
       const n = this.nation(id);
@@ -202,12 +315,14 @@
       const L = GD.flagLib;
       if (!L || !L.size()) return null;
       const n = this.name(id);
-      return this.isOrigName(n) ? null : L.get(n);
+      return this.isOrigName(n) ? null : L.get(n) || L.get(this.flagName(id));
     },
     identityKey(name) {
       return String(name || "").normalize("NFC").replace(/[’‘`´]/g, "'").replace(/\s+/g, " ").trim().toLowerCase();
     },
     composesFlag(id) {
+      const insegna = this.insegnaMovimento(id);
+      if (insegna) return insegna.tipo === 'composta';
       const n = this.nation(id);
       if (!n || n.ns || this.isOrigName((this.custom[id] && this.custom[id].name) || n.n || META[id]?.n)) return false;
       const f = n.flag || "";
@@ -219,6 +334,7 @@
         (f === "u-maghreb" && !this.mapOk(f, this.ownedBy(id))));
     },
     compKey(name, info, legacy) {
+      name = info.flagName || name;
       const k = this.identityKey(name) + "|" + info.members.slice(0, 4).join(",") + "|" + info.gov + (info.union ? "|u" : "");
       if (legacy === true) return k;
       const previous = k + "|" + info.origin + "|" + info.faith;
@@ -231,7 +347,7 @@
       return previous + "|5:" + profile + ":" + (info.protector || "");
     },
     compFlag(id) {
-      const name = this.name(id), info = this.compInfo(id);
+      const name = this.flagName(id), info = this.compInfo(id);
       if (!info.members.length) return null;
       const k = this.compKey(name, info);
       this._comp = this._comp || {};
@@ -288,6 +404,8 @@
       return capofila ? [capofila, ...lista.filter((t) => t !== capofila)] : [];
     },
     compInfo(id, legacy = false) {
+      const ripristinata = this.insegnaMovimento(id);
+      if (ripristinata?.tipo === 'composta') return ripristinata.info;
       const n = this.nation(id) || {}, rule = n.rule || "";
       const union = !!(n.fed || n.kind === "merge" || rule.startsWith("u:"));
       const origin = rule.startsWith("t3") ? "world" : union ? "pact" : rule.startsWith("c:") ? "claim" : rule.startsWith("t2") ? "realm" : rule.startsWith("p:") ? "dual" : n.kind || "state";
@@ -296,7 +414,8 @@
         (this.isDemGov(gov) && (["realm", "world"].includes(origin) || rule.startsWith("estensione:"))));
       const members = bandieraUnione ? this.membriBandieraUnione(id, territori) : n.flagMembers || this.foundingMembers(id);
       const profile = window.GD_POLITICA?.flagProfile(META, members, territori);
-      return { members, profile, gov, ideo: this.state.pol?.[id]?.ideo, union, origin, bandieraUnione,
+      const flagName = n.n && this.flagName(id);
+      return { members, profile, gov, ideo: this.state.pol?.[id]?.ideo, union, origin, bandieraUnione, flagName,
         faith: this.religion(id), protector: n.prot ? this.founder(n.prot) : undefined };
     },
     // Le prime edizioni degli episodi usavano una chiave con i territori correnti.
@@ -958,16 +1077,17 @@
       return Object.assign({}, t, { n: this.uniqueTitle(t.n, o, taken, t.rule), flag: null });
     },
     stateName(id) {
-      return ({ GBR: "Gran Bretagna", MCO: "Monaco" })[id] || String(META[id]?.n || id).replace(/^Rep. Pop. di /, "");
+      return aliases[id] || String(META[id]?.n || id).replace(/^Rep. Pop. di /, "");
     },
-    identityPlace(id) {
+    identityPlace(id) { return this.di(this.stateName(id)); },
+    legacyPlace(id) {
       const name = this.stateName(id);
       const definite = {
         CAN: "del", BRA: "del", JPN: "del", VNM: "del", SDN: "del",
         DEU: "della", ESP: "della", FRA: "della", RUS: "della", CHN: "della", THA: "della", KOR: "della", PRK: "della",
         IND: "dell'", IRN: "dell'", IRQ: "dell'", AFG: "dell'", IDN: "dell'", AUS: "dell'",
       }[id];
-      return definite ? definite + (definite.endsWith("'") ? "" : " ") + name : this.di(name);
+      return definite ? definite + (definite.endsWith("'") ? "" : " ") + name : this.legacyDi(name);
     },
     uniqueTitle(name, founder, taken, signature, gov = this.gov(founder)) {
       if (!taken.has(name)) return name;
@@ -981,10 +1101,14 @@
       while (taken.has(qualified + " " + i)) i++;
       return qualified + " " + i;
     },
+    pairPlace(a, b, legacy = false) {
+      const A = legacy ? this.legacyPlace(a) : this.identityPlace(a);
+      const B = legacy ? this.legacyPlace(b) : this.identityPlace(b);
+      const tail = A.startsWith('di ') && B.startsWith('di ') ? this.stateName(b) : B;
+      return A + (/^[EeÈè]/.test(tail) ? ' ed ' : ' e ') + tail;
+    },
     pairTitle(gv, a, b, pact) {
-      const P = window.GD_POLITICA, A = this.identityPlace(a), B = this.identityPlace(b);
-      const tail = A.startsWith("di ") && B.startsWith("di ") ? this.stateName(b) : B;
-      return P.title(gv, pact ? "pact" : "state", A + (/^[EeÈè]/.test(tail) ? " ed " : " e ") + tail, a + "|" + b);
+      return window.GD_POLITICA.title(gv, pact ? 'pact' : 'state', this.pairPlace(a, b), a + '|' + b);
     },
     identityArea(ids, founder) {
       const P = window.GD_POLITICA, own = new Set(ids);
@@ -1067,8 +1191,9 @@
         const pact = area && (gv === "F" || nat?.fed || nat?.kind === "merge");
         const form = tier === 3 ? "world" : pact ? "pact" : "state";
         const place = area || this.identityPlace(key);
-        const rule = tier === 3 ? "t3v3" : "t2v3:" + form + ":" + place;
-        const signature = key + "|" + place + "|" + (this.state.lead?.[o]?.c || "");
+        const firmaLuogo = area || this.legacyPlace(key);
+        const rule = tier === 3 ? "t3v3" : "t2v3:" + form + ":" + firmaLuogo;
+        const signature = key + "|" + firmaLuogo + "|" + (this.state.lead?.[o]?.c || "");
         if (nat?.rule === rule && nat.rgov === gv) return { n: nat.n, flag: null, rule, tier };
         return { n: P.title(gv, form, place, signature), flag: null, rule, tier };
       }
@@ -1104,12 +1229,13 @@
       }
       return null; // resta il nome del paese
     },
-    // cambio di regime: nuovo governo plausibile per quel paese, nome di base coerente (bandiera invariata)
-    regimeChange(o, forced, what0) {
+    // Cambio di regime, nome costituzionale e insegna del movimento.
+    regimeChange(o, forced, what0, issaBandiera = true) {
       const P = window.GD_POLITICA;
       if (!P) return null;
       const st = this.state, key = this.founder(o), cur = this.gov(o);
-      if (this.nsEnd) this.nsEnd(o); // cade un regime nazionalsocialista: torna il nome di prima (js/potenze.js)
+      const precedente = this.rilevaInsegna(o);
+      if (this.nsEnd) this.nsEnd(o);
       const mus = this.muslim(o), chr = this.christian(o), rich = this.rich(o), cnt = this.totals(o).count;
       // transizioni: da quale governo si passa a quale (pesi). Le forme nuove nascono solo dove sono plausibili.
       const T = {
@@ -1151,6 +1277,7 @@
         else delete st.nations[o].prot;
         p.next = this.isDemGov(ng) ? st.round + this.ts(4 + rnd(8)) : 0;
       }
+      if (issaBandiera) this.adottaInsegna(o, cur, ng, precedente);
       this.updateTitle(o, true);
       const now = this.name(o);
       // nome nuovo deciso qui (non da updateTitle): in cronaca anche se il colpo di stato è "minore" (record() toglie il doppione)
@@ -1169,57 +1296,36 @@
     // durate della lore (in round): più corte quando chi vince prende tutto l impero (partite di ~90 round)
     ts(n) { return this.settings.takes === "empire" ? Math.max(1, Math.round(n * 0.35)) : n; },
     // ---------- politica interna: chi governa, elezioni, stabilità ----------
-    // "di" + nome di paese con l'articolo giusto: del Messico, di Francia, d'Italia, degli Stati Uniti, delle Filippine, di Cuba
-    di(x) {
+    legacyDi(x) {
       if (/^(Stati Uniti|Emirati)/.test(x)) return "degli " + x;
       if (/^(Paesi |Regni )/.test(x)) return "dei " + x;
       if (/^(Isole|Filippine|Maldive|Comore|Seychelles|Bahamas|Fær|Figi|Antille)/.test(x)) return "delle " + x;
       if (/^[AEIOUÀÈÉÌÒÙ]/i.test(x)) return "d'" + x;
       const w = x.split(/[\s-]/)[0];
-      if (NOART.test(x) || /a$/.test(w)) return "di " + x;
+      if (NOART_LEGACY.test(x) || /a$/.test(w)) return "di " + x;
       return (/^(Z|S[^aeiou]|Gn|Ps|X|Y)/.test(x) ? "dello " : "del ") + x;
     },
-    // articolo per i nomi-titolo (Regno Unito, Federazione Mondiale, Impero Russo…); null per i nomi di paese semplici
+    di(x) { return this.pa('di', x); },
     art(x) {
+      if (geoArt.has(x)) return geoArt.get(x);
       const w = x.split(/\s/)[0];
-      if (/^(Paesi)$/.test(w)) return "i";
-      if (/^(Emirati)$/.test(w)) return "gli";
-      if (/^(Isole|Filippine|Maldive|Comore|Seychelles|Bahamas|Figi|Antille|Province)$/.test(w)) return "le";
-      if (!/^(Regno|Regni|Impero|Stato|Stati|Repubblica|Federazione|Unione|Confederazione|Califfato|Emirato|Commonwealth|Comunità|Corona|Comando|Amministrazione|Grande|Nuovo|Province|Zarato|Sultanato|Lega|Direttorio|Consiglio|Governo|Giunta|Comune|Kampuchea|Intermarium|India Indivisa)$/.test(w) && !/^(Grande|India Indivisa|Intermarium)/.test(x)) return null;
-      if (/^Grande /.test(x)) return /a$/.test(x.split(/\s/)[1] || "") ? "la" : "il";
-      if (/^(Stati|Regni)$/.test(w)) return w === "Stati" ? "gli" : "i";
-      if (/^[AEIOU]/i.test(w)) return "l'";
-      if (w === "Corona") return "la";
-      if (/^(Stato|Zarato)$/.test(w)) return w === "Stato" ? "lo" : "lo";
-      return /(a|ione|tà)$/.test(w) ? "la" : "il";
+      if (/^(Paesi|Regni|Territori)$/.test(w)) return 'i';
+      if (/^(Stati|Emirati)$/.test(w)) return 'gli';
+      if (/^(Isole|Province)$/.test(w)) return 'le';
+      if (/^Grande /.test(x)) return /a$/.test(x.split(/\s/)[1]) ? 'la' : 'il';
+      if (vocali.test(x)) return "l'";
+      if (w === 'Corona') return 'la';
+      if (articoloLo.test(x)) return 'lo';
+      return /(?:a|ione|tà|esi)$/.test(w) ? 'la' : 'il';
     },
-    // preposizione articolata: prep("in", "Regno Unito") = "nel Regno Unito"; prep("in", "Italia") = "in Italia"
-    // nome con il suo articolo: "la Francia", "l'Impero Russo", "Cuba"
-    ar(x) { const a = this.art(x); return a ? a + (a === "l'" ? "" : " ") + x : x; },
-    // soggetto con l'articolo anche per i nomi di paese: "la Francia", "il Messico", "le Filippine", "l'Italia", "Cuba"
-    sog(x) {
-      if (this.art(x)) return this.ar(x);
-      if (NOART.test(x)) return x;
-      const d = this.di(x), A = { "degli ": "gli ", "dei ": "i ", "delle ": "le ", "del ": "il ", "dello ": "lo " };
-      for (const k in A) if (d.startsWith(k)) return A[k] + x;
-      if (d.startsWith("d'")) return "l'" + x;
-      if (/^(Kenya|Botswana|Ghana|Malawi|Venezuela|Guatemala|Canada|Nicaragua|Panama|Ruanda|Burundi|Uganda|Lesotho)$/.test(x.split(/[\s-]/)[0])) return (/^[AEIOU]/.test(x) ? "l'" : "il ") + x;
-      return /a$/.test(x.split(/[\s-]/)[0]) ? "la " + x : x;
-    },
-    // il soggetto è plurale? (le Filippine, gli Stati Uniti): per accordare il verbo
-    plur(x) { return /^(i|gli|le) /.test(this.sog(x)); },
-    // preposizione + articolo del soggetto: pa("di", "Malaysia") = "della Malaysia", pa("di", "Cuba") = "di Cuba"
-    pa(p, x) {
-      const s = this.sog(x), m = s.match(/^(il|lo|la|i|gli|le) (.*)$/), a = m ? m[1] : s.startsWith("l'") ? "l'" : null;
-      if (!a) return p + " " + x;
-      const T = { in: { il: "nel", lo: "nello", la: "nella", "l'": "nell'", i: "nei", gli: "negli", le: "nelle" }, da: { il: "dal", lo: "dallo", la: "dalla", "l'": "dall'", i: "dai", gli: "dagli", le: "dalle" }, a: { il: "al", lo: "allo", la: "alla", "l'": "all'", i: "ai", gli: "agli", le: "alle" }, di: { il: "del", lo: "dello", la: "della", "l'": "dell'", i: "dei", gli: "degli", le: "delle" }, su: { il: "sul", lo: "sullo", la: "sulla", "l'": "sull'", i: "sui", gli: "sugli", le: "sulle" } }[p];
-      return T[a] + (a === "l'" ? "" : " ") + x;
-    },
+    ar(x) { return unisci(this.art(x), x); },
+    sog(x) { return this.ar(x); },
+    plur(x) { return /^(i|gli|le)$/.test(this.art(x)); },
+    pa(p, x) { return unisci(PREP[p]?.[articoli.indexOf(this.art(x))] || p, x); },
     prep(p, x) {
-      const a = this.art(x);
-      if (!a) return p === "in" && !this.plur(x) ? "in " + x : this.pa(p, x);
-      const T = { in: { il: "nel", lo: "nello", la: "nella", "l'": "nell'", i: "nei", gli: "negli", le: "nelle" }, da: { il: "dal", lo: "dallo", la: "dalla", "l'": "dall'", i: "dai", gli: "dagli", le: "dalle" }, a: { il: "al", lo: "allo", la: "alla", "l'": "all'", i: "ai", gli: "agli", le: "alle" }, di: { il: "del", lo: "dello", la: "della", "l'": "dell'", i: "dei", gli: "degli", le: "delle" } }[p];
-      return T[a] + (a === "l'" ? "" : " ") + x;
+      // In Italia e in Brasile, ma negli Stati Uniti e nel Regno Unito.
+      if (p === 'in' && geoArt.has(x) && !this.plur(x) && x !== 'Regno Unito') return 'in ' + x;
+      return this.pa(p, x);
     },
     muslim(o) { const L = window.GD_LORE, P = window.GD_POLITICA, k = this.founder(o); return !!(L && (L.MUSLIM.has(k) || (P && ["ar", "mg", "ir", "tr"].includes(P.CULT[k])))); },
     pol(o) {
@@ -1601,8 +1707,8 @@
     rebelNation(kind, big, ri) {
       const L = window.GD_LORE, P = window.GD_POLITICA, st = this.state, r = st.round, X = this.origName(big);
       let n = X, flag = "=" + big, gv;
-      if (ri === "com") { n = (L && L.COMNAME[big]) || "Repubblica Popolare " + this.di(X); flag = this.genFlag(big); gv = "C"; }
-      else if (ri === "isl") { n = (big === "AFG" ? "Emirato Islamico " : "Repubblica Islamica ") + this.di(X); flag = this.genFlag(big); gv = big === "AFG" ? "E" : "I"; }
+      if (ri === "com") { n = (L && L.COMNAME[big]) || "Repubblica Popolare " + this.identityPlace(big); flag = this.genFlag(big); gv = "C"; }
+      else if (ri === "isl") { n = (big === "AFG" ? "Emirato Islamico " : "Repubblica Islamica ") + this.identityPlace(big); flag = this.genFlag(big); gv = big === "AFG" ? "E" : "I"; }
       else if (ri === "mil" || ri === "naz" || kind === "civil") {
         gv = ri === "mil" ? "G" : ri === "naz" ? "D" : "R";
         n = P.title(gv, "breakaway", this.identityPlace(big), big + "|" + ri);
@@ -1612,6 +1718,9 @@
       n = this.uniqueTitle(n, big, new Set(this.owners().map((o) => this.name(o))), kind + "|" + ri, gv);
       const nid = this.newNation(kind, n, flag, big);
       st.nations[nid].gov = gv;
+      const precedente = { tipo: "base", id: big, base: "=" + big };
+      const governoBase = P?.GOV[big] || "R";
+      if (gv) this.adottaInsegna(nid, governoBase, gv, precedente, ri === "com" ? "rivoluzione" : undefined);
       st.pol = st.pol || {};
       st.pol[nid] = { ideo: ri, since: r, next: this.isDemGov(gv) ? r + this.ts(6 + rnd(10)) : 0, stab: 50, won: 0, lost: 0 };
       return nid;
@@ -1668,14 +1777,14 @@
       const t = this.titleFor(o);
       if (t && t.flag && !this.mapOk(t.flag, this.ownedBy(o))) t.flag = null; // bandiera con cartina che non corrisponde
       const base = this.baseOf(o);
-      const keep = nat ? { home: nat.home, born: nat.born, n0: nat.n0, f0: nat.f0, gov: nat.gov, kind: nat.kind, fed: nat.fed, parts: nat.parts, reb: nat.reb, ns: nat.ns, nsPrev: nat.nsPrev } : {};
+      const keep = nat ? { home: nat.home, born: nat.born, n0: nat.n0, f0: nat.f0, gov: nat.gov, kind: nat.kind, fed: nat.fed, parts: nat.parts, reb: nat.reb, ns: nat.ns, nsPrev: nat.nsPrev, insegna: nat.insegna } : {};
       if (t) {
         st.nations[o] = Object.assign({ home: this.home(o), born: st.round }, keep, { n: t.n, flag: t.flag || base.flag, rule: t.rule, tier: t.tier, rgov: this.gov(o), kind: keep.kind === "ascesa" || !keep.kind ? "ascesa" : keep.kind });
       } else if (nat) {
         if (META[o] && !nat.n0 && !nat.gov) delete st.nations[o];
         else st.nations[o] = Object.assign({}, keep, { n: base.n, flag: base.flag, rule: null, tier: 0 });
       }
-      for (const k of ["flag", "n0", "f0", "gov", "fed", "parts", "reb", "ns", "nsPrev"]) if (st.nations[o] && st.nations[o][k] == null) delete st.nations[o][k];
+      for (const k of ["flag", "n0", "f0", "gov", "fed", "parts", "reb", "ns", "nsPrev", "insegna"]) if (st.nations[o] && st.nations[o][k] == null) delete st.nations[o][k];
       const after = this.name(o);
       if (st.nations[o] && this.composesFlag(o)) {
         const same = nat && after === before && nat.rule === st.nations[o].rule;

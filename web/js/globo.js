@@ -893,12 +893,10 @@ void main(){
       if (fw) { bordo(fw[0], "#ff9466", 2.4); bordo(fw[1], "#62d9e0", 2.4); }
       evidenziaTerritorio(proj, path);
       if (risVista && G.risorse) { colpi = []; risorseGlobo(proj, R); }
-      else bandierine(proj, R, now, !M.bandieraGlobo && (!fisica || !terraOk));
       if (livelli.satelliti) satelliti(now);
     } else {
       disegna2d(now, R, proj, path, fw);
       evidenziaTerritorio(proj, path);
-      bandierine(proj, R, now, !M.bandieraGlobo);
     }
     if (M.overlayGlobo) {
       const centro = proj.invert([CX, CY]), punti = new Map();
@@ -922,6 +920,7 @@ void main(){
     }
     // tratte commerciali sul globo (web/js/rotte.js): navi, aerei, convogli; quelli dietro la Terra non si vedono
     if (window.GD_ROTTE && window.GD_ROTTE.drawGlobe) { const c = proj.invert([CX, CY]); if (c) window.GD_ROTTE.drawGlobe(X, { proj, c, R, now, fight: !!fw, livelli, selezionato: spot }); }
+    if (!(gl && risVista && G.risorse)) bandierine(proj, R, now, !M.bandieraGlobo && (!gl || !fisica || !terraOk));
     const cVoli = proj.invert([CX, CY]), at = Date.now();
     if (cVoli) voliLive(X, { proj, c: cVoli, R, now, fight: !!fw, livelli }, at);
     // simboli (monumenti da vicino, trincee, stretti chiusi, Mondiali): stesse regole della mappa piatta
@@ -1312,15 +1311,26 @@ void main(){
   // un'onda, con pieghe chiare e scure). Da lontano il telo è fermo (meno lavoro); quella puntata col mouse si ingrandisce.
   let colpi = []; // [x0, y0, x1, y1, id] delle bandierine disegnate, per mouse e tocchi
   let isolePiccole;
+  const spostamentiBandiera = Array.from({ length: 8 }, (_, i) => {
+    const d = i + 1, anello = [[0, -d], [-d, 0], [d, 0], [0, d]];
+    for (let k = 1; k <= d; k++) {
+      anello.push([-k, -d], [k, -d], [-k, d], [k, d]);
+      if (k < d) anello.push([-d, -k], [d, -k], [-d, k], [d, k]);
+    }
+    return anello.sort(([x, y], [a, b]) => (x * x + y * y) - (a * a + b * b));
+  });
   function bandierine(proj, R, now, soloIsole) {
     geo();
     if (!ordine) ordine = Object.keys(feats).filter((id) => CEN[id]).sort((a, b) => d3.geoArea(feats[b]) - d3.geoArea(feats[a]));
     isolePiccole ||= new Set(ordine.filter((id) => META[id]?.land?.length === 0 && d3.geoArea(feats[id]) < 0.0003));
-    const fh0 = Math.max(8, Math.min(15, R * 0.02)), presi = [], disegna = [];
+    const compatto = w < 600 && R < 270;
+    const fh0 = Math.max(compatto ? 6 : 8, Math.min(15, R * 0.02)), disegna = [];
+    const margine = compatto ? 2 : 3;
     const fasciaBordo = Math.max(16, Math.min(32, R * 0.1));
     const brand = document.querySelector(".brand")?.getBoundingClientRect();
     let manca = false;
-    const own = G.state.owner, stessi = new Map();
+    const own = G.state.owner, gruppi = new Map(), stessi = new Map(), dimensioni = new Map();
+    for (const o of Object.values(own)) dimensioni.set(o, (dimensioni.get(o) || 0) + 1);
     const candidati = soloIsole ? isolePiccole : ordine;
     const prioritari = spotTerritorio ? [spotTerritorio, ...Array.from(candidati).filter((id) => id !== spotTerritorio)] : candidati;
     for (const id of prioritari) {
@@ -1333,35 +1343,89 @@ void main(){
       if (!img) { manca = true; continue; }
       const isola = isolePiccole.has(id), su = id === hovF || id === spotTerritorio;
       const fh = (isola ? Math.max(6, fh0 * 0.78) : fh0) * (su ? 1.25 : 1);
-      const fw = fh * (img.width / img.height), asta = fh * 2.1;
-      const mie = stessi.get(own[id]);
-      if (!isola && !su && mie?.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 120)) continue;
-      const box = [p[0] - 3, p[1] - asta - 3, p[0] + fw + 6, p[1] + 2];
-      if (brand && box[0] < brand.right + 5 && box[2] > brand.left - 5 && box[1] < brand.bottom + 4 && box[3] > brand.top - 4) continue;
-      // Il vertice piu lontano del riquadro deve restare dentro il disco, anche per bandiera e asta.
-      const dx = Math.max(Math.abs(box[0] - CX), Math.abs(box[2] - CX));
-      const dy = Math.max(Math.abs(box[1] - CY), Math.abs(box[3] - CY));
-      const alpha = Math.min(1, (R - Math.hypot(dx, dy) - 3) / fasciaBordo);
-      if (alpha <= 0) continue;
-      if (presi.some((r) => box[0] < r[2] + 3 && box[2] > r[0] - 3 && box[1] < r[3] + 2 && box[3] > r[1] - 2)) continue;
-      if (!isola) { if (mie) mie.push(p); else stessi.set(own[id], [p]); }
-      presi.push(box);
-      disegna.push({ id, p, img, fh, fw, asta, su, box, alpha });
+      const o = own[id], fw = fh * (img.width / img.height), asta = fh * 2.1;
+      if (!gruppi.has(o)) gruppi.set(o, []);
+      gruppi.get(o).push({ id, o, p, img, fh, fw, asta, su });
+    }
+
+    function prova(d, dx, dy) {
+      const x = d.p[0] + dx, y = d.p[1] - d.asta + dy;
+      const box = [x - margine, y - margine, x + d.fw + margine + 1, y + d.fh + margine];
+      if (box[0] < 0 || box[2] > w || box[1] < 0 || box[3] > h) return false;
+      if (brand && box[0] < brand.right + 5 && box[2] > brand.left - 5 && box[1] < brand.bottom + 4 && box[3] > brand.top - 4) return false;
+      const bx = Math.max(Math.abs(box[0] - CX), Math.abs(box[2] - CX));
+      const by = Math.max(Math.abs(box[1] - CY), Math.abs(box[3] - CY));
+      const alpha = Math.min(1, (R - Math.hypot(bx, by) - 3) / fasciaBordo);
+      if (alpha < 0.35) return false;
+      if (disegna.some(({ box: b }) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) return false;
+      if (!stessi.has(d.o)) stessi.set(d.o, []);
+      stessi.get(d.o).push({ p: d.p, x, y });
+      disegna.push({ ...d, x, y, box, alpha });
+      return true;
+    }
+
+    // I due assi usano passi diversi: il telo è più largo che alto.
+    const ordina = [...gruppi.entries()].sort(([a, aa], [b, bb]) =>
+      Number(bb[0].id === spotTerritorio) - Number(aa[0].id === spotTerritorio) ||
+      dimensioni.get(a) - dimensioni.get(b) || aa.length - bb.length);
+    const senza = [];
+    for (const [, gruppo] of ordina) {
+      const prima = gruppo[0];
+      if (prova(prima, 0, 0)) continue;
+      let inserita = false;
+      for (let distanza = 1; distanza <= 8 && !inserita; distanza++) {
+        if (distanza === 2 && prima.id !== spotTerritorio) {
+          inserita = gruppo.slice(1).some(d => prova(d, 0, 0));
+          if (inserita) break;
+        }
+        inserita = spostamentiBandiera[distanza - 1].some(([x, y]) =>
+          prova(prima, x * (prima.fw + 2 * margine + 2), y * (prima.fh + 2 * margine + 1)));
+      }
+      if (!inserita) senza.push(prima);
+    }
+    if (senza.length) {
+      // Sul telefono a zoom minimo restano piccoli spazi tra i teli gi? disegnati.
+      const posti = [], lato = R - fasciaBordo * 0.35;
+      for (let y = Math.max(0, CY - lato); y <= Math.min(h, CY + lato); y += 5) {
+        for (let x = Math.max(0, CX - lato); x <= Math.min(w, CX + lato); x += 5) {
+          if (Math.hypot(x - CX, y - CY) <= lato) posti.push([x, y]);
+        }
+      }
+      for (const d of senza) {
+        const [px, py] = d.p, top = py - d.asta;
+        const distanza = ([x, y]) => (x - px) ** 2 + (y - top) ** 2;
+        posti.sort((a, b) => distanza(a) - distanza(b));
+        posti.some(([x, y]) => prova(d, x - px, y - top));
+      }
+    }
+    for (const [o, gruppo] of ordina) {
+      const mie = stessi.get(o);
+      if (!mie) continue;
+      for (const d of gruppo) {
+        if (mie.some(({ p, x, y }) => Math.hypot(d.p[0] - p[0], d.p[1] - p[1]) < 120 ||
+          Math.hypot(d.p[0] - x, d.p[1] - d.asta - y) < 70)) continue;
+        prova(d, 0, 0);
+      }
     }
     // dall'alto in basso: quelle più in basso (più vicine) coprono le altre; la puntata per ultima
     disegna.sort((a, b) => (a.su - b.su) || a.p[1] - b.p[1]);
     colpi = [];
     const onda = fh0 >= 9;
     X.save();
-    for (const d of disegna) {
-      const { p, img, fh, fw, asta, alpha } = d, px = p[0], top = p[1] - asta;
+    // Le aste stanno sotto tutti i teli, anche quando si incrociano.
+    for (const { p, x: px, y: top, alpha } of disegna) {
       X.globalAlpha = alpha;
       // ombra a terra e base
-      X.fillStyle = "rgba(0,0,0,0.35)"; X.beginPath(); X.ellipse(px + 2, p[1] + 0.5, 3.2, 1.1, 0, 0, Math.PI * 2); X.fill();
+      X.fillStyle = "rgba(0,0,0,0.35)"; X.beginPath(); X.ellipse(p[0] + 2, p[1] + 0.5, 3.2, 1.1, 0, 0, Math.PI * 2); X.fill();
       // asta metallica cilindrica
       const ga = X.createLinearGradient(px - 1, 0, px + 1.2, 0); ga.addColorStop(0, "#6f747c"); ga.addColorStop(0.45, "#f2f4f7"); ga.addColorStop(1, "#5a5f67");
-      X.fillStyle = ga; X.fillRect(px - 0.8, top, 1.7, asta);
+      X.strokeStyle = Math.abs(px - p[0]) > 1 ? "#c4c9d1" : ga;
+      X.lineWidth = 1.5; X.beginPath(); X.moveTo(p[0], p[1]); X.lineTo(px, top); X.stroke();
       X.fillStyle = "#e8c45a"; X.beginPath(); X.arc(px + 0.05, top - 0.6, 1.4, 0, Math.PI * 2); X.fill();
+    }
+    for (const d of disegna) {
+      const { img, fh, fw, alpha, x: px, y: top } = d;
+      X.globalAlpha = alpha;
       // telo che sventola: strisce verticali spostate da un'onda che cresce allontanandosi dall'asta
       const x0 = px + 0.9, y0 = top + 0.6;
       if (onda || d.su) {

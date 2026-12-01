@@ -889,7 +889,16 @@
       }
     }
     primoGiro = false;
-    for (const h of scali.values()) hub(X, h, 1 / kz, ctx.R < 900);
+    const piccoli = ctx.R < 900, visibili = [];
+    const distanzaScali = piccoli ? 7 : 18;
+    for (const h of scali.values()) {
+      const vicino = visibili.find(p => p.k === h.k && Math.hypot(p.x - h.x, p.y - h.y) < distanzaScali);
+      if (vicino) {
+        vicino.ok ||= h.ok;
+        vicino.glow = Math.max(vicino.glow, h.glow);
+      } else visibili.push(h);
+    }
+    for (const h of visibili) hub(X, h, 1 / kz, piccoli);
     X.restore();
   }
 

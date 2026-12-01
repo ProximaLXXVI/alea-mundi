@@ -28,7 +28,7 @@
   GD.names = {
     pick,
     revolt(base) {
-      return pick(["Repubblica Libera di", "Repubblica Popolare di", "Fronte di Liberazione di", "Stato Libero di", "Repubblica Democratica di", "Comune Rivoluzionaria di", "Repubblica Indipendente di", "Consiglio Provvisorio di"]) + " " + base;
+      return pick(["Repubblica Libera", "Repubblica Popolare", "Fronte di Liberazione", "Stato Libero", "Repubblica Democratica", "Comune Rivoluzionaria", "Repubblica Indipendente", "Consiglio Provvisorio"]) + " " + GD.game.di(base);
     },
     civil(G, o, group) {
       const META = GD.META;
@@ -40,15 +40,17 @@
       const cnt = {};
       for (const id of group) cnt[META[id].sub] = (cnt[META[id].sub] || 0) + 1;
       const s = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0];
-      const opts = [`Confederazione ${sub(s)}`, `Lega ${sub(s)}`, `Repubblica di ${META[big].n}`, `Federazione di ${META[big].n}`];
-      if (dir) opts.push(`${base} ${dir}`, `${base} ${dir}`, `Repubblica ${dir} di ${base}`);
+      const opts = [`Confederazione ${sub(s)}`, `Lega ${sub(s)}`, `Repubblica ${G.identityPlace(big)}`, `Federazione ${G.identityPlace(big)}`];
+      if (dir) opts.push(`${base} ${dir}`, `${base} ${dir}`, `Repubblica ${dir} ${G.identityPlace(home)}`);
       return pick(opts);
     },
     merge(a, b, s) {
-      return pick([`Unione di ${a} e ${b}`, `Federazione di ${a} e ${b}`, `Regno Unito di ${a} e ${b}`, `Confederazione ${sub(s)}`, `${a}-${b}`]);
+      const A = GD.game.di(a), B = GD.game.di(b);
+      const paesi = A + " e " + (A.startsWith("di ") && B.startsWith("di ") ? b : B);
+      return pick([`Unione ${paesi}`, `Federazione ${paesi}`, `Regno Unito ${paesi}`, `Confederazione ${sub(s)}`, `${a}-${b}`]);
     },
     coup(base) {
-      return pick(["Giunta Militare di", "Impero di", "Regno di", "Repubblica Popolare di", "Repubblica Socialista di", "Sacro Impero di", "Direttorio di", "Repubblica Federale di", "Granducato di", "Stato Nuovo di"]) + " " + base;
+      return pick(["Giunta Militare", "Impero", "Regno", "Repubblica Popolare", "Repubblica Socialista", "Sacro Impero", "Direttorio", "Repubblica Federale", "Granducato", "Stato Nuovo"]) + " " + GD.game.di(base);
     },
   };
 })();

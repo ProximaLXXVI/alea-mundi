@@ -49,7 +49,7 @@ function generatore() {
 
 function chiave(G, id) {
   if (!G.composesFlag(id)) return null;
-  const name = G.name(id), info = G.compInfo(id);
+  const name = G.flagName(id), info = G.compInfo(id);
   return info.members.length ? { k: G.compKey(name, info), name, info } : null;
 }
 
@@ -71,7 +71,7 @@ function bandiereEpisodio(G, P, ep, DATI, statoCorrente) {
   const C = generatore(), dir = path.join(DATI, "bandiere");
   fs.mkdirSync(dir, { recursive: true });
   for (const [k, c] of todo) {
-    const file = crypto.createHash("sha1").update(C.GD.flagComp.version + "|" + k).digest("hex").slice(0, 16) + ".svg";
+    const file = crypto.createHash("sha1").update(C.GD.flagComp.version + C.GD.flagComp.versioneUnione(c.info) + "|" + k).digest("hex").slice(0, 16) + ".svg";
     const p = path.join(dir, file);
     if (!fs.existsSync(p)) {
       let uri;

@@ -129,7 +129,7 @@
   G.compFlag = function (id) {
     const info = G.compInfo(id);
     if (!info.members.length) return null;
-    const name = nameIt(id), k = G.compKey(name, info);
+    const name = G.flagName(id), k = G.compKey(name, info);
     if (BAND[k]) return BAND[k];
     const base = info.bandieraUnione ? G.compInfo(id, true) : info;
     const prior = (info.bandieraUnione && (BAND[G.compKey(name, info, "unione-1")] || BAND[G.compKey(name, base)])) ||
