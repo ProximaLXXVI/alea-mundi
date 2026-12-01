@@ -137,6 +137,15 @@
     const stelle = m.length > 6 || fondatore === "ITA" ? (forma === "cantone" ? "griglia" : "cerchio") : opzioni[(r >>> 3) % opzioni.length];
     const modello = simbolo ? "Campo unito con " + simbolo : NOMI_IMPIANTI[forma] + " · " +
       (m.length > 18 ? "stella comune" : m.length <= 1 ? "stella" : NOMI_STELLE[stelle]);
+    if (forma === "verticale" && coloriFondatore.length) {
+      // Andrea 01/12: due federazioni con fondatori diversi (Italia, Nigeria) uscivano identiche (verde-rosso-bianco),
+      // perché la fascia centrale prendeva il colore di un membro. Ora i lati e il centro sono quelli del fondatore.
+      const fc = coloriFondatore.slice(0, 3);
+      const centro = fc.slice().sort((x, y) => lum(y) - lum(x))[0];
+      const lati = fc.filter((c) => c !== centro);
+      const sinistra = lati[0] || primario, destra = lati[1] || lati[0] || primario;
+      return { v: 5, m, modello, forma, stelle, simbolo, cols: [sinistra, centro, destra], acc: secondario, r };
+    }
     return { v: 5, m, modello, forma, stelle, simbolo, cols: [primario, secondario, terzo], r };
   }
 
@@ -220,7 +229,7 @@
       case "verticale": {
         const lato = 225 + scarto * 11;
         body = rect(0, 0, W, H, b) + rect(0, 0, lato, H, a) + rect(W - lato, 0, lato, H, c) +
-          stelle(450, 300, W - 2 * lato - 26, 356, b, a);
+          stelle(450, 300, W - 2 * lato - 26, 356, b, rec.acc || a);
         break;
       }
       case "bifascia": {
@@ -805,5 +814,6 @@
   }
 
   GD.flagComp = { recipe, recipeV1, render, typeOf, version: "derivate-2",
-    versioneUnione: (nome, info) => info.bandieraUnione && disegnoUnione(nome, info.members) ? "|ritocchi" : "" };
+    versioneUnione: (nome, info) => info.bandieraUnione && disegnoUnione(nome, info.members) ? "|ritocchi" :
+      info.bandieraUnione && !SIMBOLI_MODERNI[info.gov] && impiantoUnione((info.members || [])[0]) === "verticale" ? "|verticale-fondatore" : "" };
 })();
