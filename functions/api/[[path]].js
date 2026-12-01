@@ -544,7 +544,8 @@ function mondoDiretta(u) {
   }
   return mondo;
 }
-const liveQuindici = (u) => u?.diretta?.classica?.passo === DIR.PASSO_LIVE || u?.diretta?.cadenza === DIR.CADENZA_LIVE;
+// Live a battaglie fisse (prima ogni 15 minuti, dal 01/12 ogni 3): qualsiasi passo più lungo del sorteggio al minuto
+const liveQuindici = (u) => (u?.diretta?.classica?.passo || 0) > DIR.PASSO_CLASSICO || DIR.CADENZE_LIVE.includes(u?.diretta?.cadenza);
 
 async function negoziatiConclusi(DB, u, fino) {
   if (!liveQuindici(u) || !Number.isInteger(fino)) return [];
@@ -608,12 +609,13 @@ async function effettiDiretta(DB, u, conDanni = true) {
   };
 }
 
-const COSTO_FRONTE = INT.COSTO_FRONTE_LIVE, MAX_FRONTE = 3, DURATA_SOSTEGNI = 5 * 60e3;
+// sostegni nel primo terzo dell'attesa tra due scontri, poi le puntate (15 minuti: 5 + 10; 3 minuti: 1 + 2)
+const COSTO_FRONTE = INT.COSTO_FRONTE_LIVE, MAX_FRONTE = 3, durataSostegni = (cadenza) => Math.round(cadenza / 3);
 // sostegno cumulativo (Andrea 25/11): importo a scelta tra min e max, nessun tetto di spettatori per lato
 const regoleSostegno = () => ({ costo: DIR.P.SOSTEGNO_COSTO, min: DIR.P.SOSTEGNO_MIN, max: DIR.P.SOSTEGNO_MAX_MONETE,
   bonus: DIR.P.SOSTEGNO_CLASSICO, tetto: DIR.P.SOSTEGNO_TETTO, mezzo: DIR.P.SOSTEGNO_MEZZO });
 const stagioneLive = (u) => u.id.slice(0, 3);
-const aprePuntate = (p) => p.at - p.cadenza + DURATA_SOSTEGNI;
+const aprePuntate = (p) => p.at - p.cadenza + durataSostegni(p.cadenza);
 async function pressioniLive(DB, stagione, da, a = da) {
   const { results } = await DB.prepare(`SELECT n, k, fronte, passo FROM diretta_fronti_live
     WHERE k BETWEEN ? AND ? AND stagione = ? AND stato = 'attesa' ORDER BY n`).bind(da, a, stagione).all();

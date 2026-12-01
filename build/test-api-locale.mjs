@@ -419,8 +419,8 @@ try {
   const p = prima.prossimo;
   const aiuta = (id = E) => api("diretta/sostegno-classico", { id, k: p.k, turno: prima.turno, fronte: p.chiave, lato: "a" });
   const punta = (id, lato, data = p.id, posta = 20) => api("diretta/punta", { id, mercato: data, lato, posta });
-  ok(!prima.mercato && p.sostegniAperti && p.apre === p.at - 10 * 60e3 && (await punta(C, "a"))[0] === 409,
-    "primi cinque minuti riservati ai sostegni");
+  ok(!prima.mercato && p.sostegniAperti && p.apre === p.at - DIR.CADENZA_LIVE * 2 / 3 && (await punta(C, "a"))[0] === 409,
+    "primo terzo dell'attesa riservato ai sostegni");
   const sostegni = await Promise.all([aiuta(), aiuta()]);
   ok(sostegni.every(([st]) => st === 200) && saldoStanze(E) === 80, "sostegno concorrente addebitato una sola volta");
   oraMercato = p.apre;
@@ -429,9 +429,9 @@ try {
   ok(!live.prossimo.sostegniAperti && (await aiuta(C))[0] === 409 && saldoStanze(C) === 100, "sostegno chiuso all’apertura delle puntate");
   ok(m.quadro.sa === 20 && m.quadro.sd === 0 && m.stime.prob.a > m.stime.prob.d, "le quote includono il sostegno confermato (20 monete)");
   const probabilita = m.stime.prob;
-  ok(live.quindici && live.ritmo === 900000 && m.aperto && m.quadro.k === slotMercato &&
+  ok(live.quindici && live.ritmo === DIR.CADENZA_LIVE && m.aperto && m.quadro.k === slotMercato &&
     Math.abs(probabilita.a + probabilita.d + probabilita.pari - 1) < 0.001 && !JSON.stringify(live).includes("seme"),
-    "Live a 15 minuti: probabilità pubbliche e nessun seme o dado futuro");
+    "Live a battaglie fisse: probabilità pubbliche e nessun seme o dado futuro");
   const stesse = await Promise.all([punta(A, "a"), punta(A, "a")]);
   ok(stesse.every(([s, x]) => s === 200 && x.quota === m.stime.quote.a) && saldoStanze(A) === 80, "puntata Live ripetuta senza doppio addebito");
   ok((await punta(A, "d"))[0] === 409, "una puntata per profilo e scontro");

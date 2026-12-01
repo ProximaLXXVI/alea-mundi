@@ -15,7 +15,9 @@
   const PASSO_CLASSICO = 2; // un sorteggio ogni minuto, mantenendo le chiavi del registro esistente
   // Live a 15 minuti (Andrea 24/11): stesse chiavi k da 30 secondi, uno scontro ogni 30 slot. I salvataggi con
   // classica.passo usano queste regole; quelli senza restano al minuto e si leggono come prima.
-  const PASSO_LIVE = 30, CADENZA_LIVE = PASSO_LIVE * SLOT;
+  // Andrea 01/12: 5 battaglie ogni 15 minuti, cioè una ogni 3 minuti (prima una ogni 15). Le cadenze vecchie restano
+  // riconosciute: l'ultimo.json pubblicato prima del cambio continua a valere fino al turno successivo del mondo.
+  const PASSO_LIVE = 6, CADENZA_LIVE = PASSO_LIVE * SLOT, CADENZE_LIVE = [CADENZA_LIVE, 30 * SLOT];
   const P = {
     VINCE_A: 0.25,      // pressione in più per ogni vittoria dell'attaccante
     NETTA: 0.1,         // in più se vince con il doppio dei punti
@@ -484,7 +486,7 @@
     for (const o of new Set(Object.values(G.state.owner))) cap[o] = G.capital(o);
     return { adj, cap };
   }
-  // opt = { passo, stagione }: Live a 15 minuti (passo = PASSO_LIVE). Senza opt resta il sorteggio al minuto.
+  // opt = { passo, stagione }: Live a battaglie fisse (passo = PASSO_LIVE, 3 minuti). Senza opt resta il sorteggio al minuto.
   function mondoClassico(G, opt = {}) {
     const potenze = {}, patti = [];
     const coalizioni = {};
@@ -517,7 +519,7 @@
   }
   // primo scontro dopo lo slot kOra con la cadenza del mondo pubblicato (lo usa l'API per anteprima e puntate)
   const prossimoK = (kOra, mondo) => { const p = passoDi(mondo); return kOra + p - (((kOra % p) + p) % p); };
-  const api = { SORPRESA, sorpresaDi, bonusSostegno, mondoClassico, PASSO_CLASSICO, PASSO_LIVE, CADENZA_LIVE, CALO_NEGOZIATI, coppiaClassica,
+  const api = { SORPRESA, sorpresaDi, bonusSostegno, mondoClassico, PASSO_CLASSICO, PASSO_LIVE, CADENZA_LIVE, CADENZE_LIVE, CALO_NEGOZIATI, coppiaClassica,
     passoDi, prossimoK, forze, firma, idScontro, SLOT, P, slotDi, inizio, fronti, risolvi, anteprimaClassica, probabilitaFronti, applicaSfondamenti, mondoDiretta, pubblica, rng, km };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.GD_DIRETTA = api;
