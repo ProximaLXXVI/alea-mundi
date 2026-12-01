@@ -155,13 +155,13 @@
       const blocco = G.bloccoDi(o);
       if (blocco) blocco.membri.push(n);
       else fondaBlocco(G, [o, n], { [o]: G.ownedBy(o), [n]: ids }, ev);
-      ev.push(evento("associato", n, ids, `Nasce ${nome}: ${d.nome} ${plurale(d) ? "diventano" : "diventa"} stato associato di ${ex}`, o));
+      ev.push(evento("associato", n, ids, `Nasce ${nome}: ${d.nome} ${plurale(d) ? "diventano" : "diventa"} stato associato ${G.prep("di", ex)}`, o));
     } else if (motivo === "autonomia") {
       G.setRel(o, n, { t: "war", n: 0, s: {}, indipendenza: st.round + 24, exImpero: o });
       G.cambiaOstilita(o, n, 100);
       ev.push(evento("indipendenza", n, ids, `Nasce ${nome}: ${d.nome} ${plurale(d) ? "si staccano" : "si stacca"} da ${ex}. Guerra d'indipendenza`, o));
     } else {
-      ev.push(evento("indipendenza", n, ids, `Nasce ${nome}: ${d.nome} ${plurale(d) ? "si staccano" : "si stacca"} al crollo di ${ex}`, o));
+      ev.push(evento("indipendenza", n, ids, `Nasce ${nome}: ${d.nome} ${plurale(d) ? "si staccano" : "si stacca"} al crollo ${G.prep("di", ex)}`, o));
     }
   }
   G.crolloDomini = function (o, domini) {
