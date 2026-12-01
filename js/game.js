@@ -6,7 +6,7 @@
   // Articoli dei nomi geografici. Le eccezioni sono indicate per sigla, anche per dipendenze e regioni.
   const ARTICOLI = {
     '': 'AND ABW AIA ATG ART BLZ BLM BOU BRB BRN CPV CUW CUB CYP CYN DJI DMA GIB GRD GGY GUM HTI HKG ISR JEY KIR KNA LCA LIE MAC MAF MCO MLT MSR MYT NIU NRU PLW PRI SGP SHN SLV SMR SPM STP SXM TLS TON TTO TUV TWN VCT VUT WLF WSM',
-    il: 'BWA CAN CRI GHA GTM KEN MWI NIC NGA PAN RWA UGA',
+    il: 'BFA BWA CAN CRI GHA GTM KEN MWI NIC NGA PAN RWA UGA',
     la: 'COD REU SLE',
     "l'": 'HND',
     lo: 'LKA',

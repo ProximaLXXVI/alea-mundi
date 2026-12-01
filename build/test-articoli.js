@@ -21,7 +21,7 @@ const esempi = {
   PSX: "della Palestina", GBR: "della Gran Bretagna", FRA: "della Francia",
   CHN: "della Cina", BRA: "del Brasile", USA: "degli Stati Uniti",
   PHL: "delle Filippine", IRQ: "dell'Iraq", ITA: "dell'Italia",
-  CAN: "del Canada", NLD: "dei Paesi Bassi", ZWE: "dello Zimbabwe",
+  BFA: "del Burkina Faso", CAN: "del Canada", NLD: "dei Paesi Bassi", ZWE: "dello Zimbabwe",
   MLT: "di Malta", CUB: "di Cuba", CYP: "di Cipro", SGP: "di Singapore",
   MCO: "di Monaco", SMR: "di San Marino", ISR: "di Israele",
 };
