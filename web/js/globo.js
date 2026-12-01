@@ -1340,6 +1340,9 @@ void main(){
   // decisi dalla geografia, non dai pixel: 0 = capitale (sempre), 1 = il territorio più popoloso di ogni area
   // geografica dell'impero (sottoregione di Natural Earth), 2 = tutti gli altri, solo da vicino (R >= R_TUTTE).
   const R_TUTTE = 1400;
+  // Andrea 01/12: niente bandiere sul bordo o dietro il globo. Si vedono solo i territori ben rivolti verso chi guarda
+  // (entro ~70° dal centro della vista); tra 62° e 70° sfumano.
+  const BANDIERE_LIM = 70 * Math.PI / 180, BANDIERE_SFUMA = 62 * Math.PI / 180;
   let rangoCache = { chiave: "", rango: new Map() };
   function rangoBandiere(own) {
     const chiave = G.state.round + "|" + G.state.total + "|" + Object.keys(own).length;
@@ -1376,11 +1379,14 @@ void main(){
     const own = G.state.owner, gruppi = new Map(), stessi = new Map(), dimensioni = new Map();
     for (const o of Object.values(own)) dimensioni.set(o, (dimensioni.get(o) || 0) + 1);
     const candidati = soloIsole ? isolePiccole : ordine;
+    const centroVista = proj.invert([CX, CY]);
     const prioritari = spotTerritorio ? [spotTerritorio, ...Array.from(candidati).filter((id) => id !== spotTerritorio)] : candidati;
     for (const id of prioritari) {
       // regioni indipendentiste ancora dentro il paese madre (Scozia, Padania…): niente bandierina finché non si staccano
       if (M.idVisibile(id) !== id) continue;
       if (own[id] == null || M.bandieraGlobo?.(id) === false) continue;
+      const ang = centroVista ? d3.geoDistance(CEN[id], centroVista) : 0;
+      if (ang > BANDIERE_LIM) continue;
       const rg = rangoBandiere(own).get(id) ?? 2;
       if (rg === 2 && R < R_TUTTE && id !== spotTerritorio && !isolePiccole.has(id)) continue;
       const p = punto(proj, CEN[id]);
@@ -1391,7 +1397,7 @@ void main(){
       const fh = (isola ? Math.max(6, fh0 * 0.78) : fh0) * (su ? 1.25 : 1);
       const o = own[id], fw = fh * (img.width / img.height), asta = fh * 2.1;
       if (!gruppi.has(o)) gruppi.set(o, []);
-      gruppi.get(o).push({ id, o, p, img, fh, fw, asta, su, rg });
+      gruppi.get(o).push({ id, o, p, img, fh, fw, asta, su, rg, vis: ang > BANDIERE_SFUMA ? Math.max(0, (BANDIERE_LIM - ang) / (BANDIERE_LIM - BANDIERE_SFUMA)) : 1 });
     }
     // dentro ogni impero l'ordine è fisso: puntata, capitale, aree (le più popolose prima), poi gli altri
     for (const g of gruppi.values()) g.sort((a, b) => Number(b.su) - Number(a.su) || a.rg - b.rg || (META[b.id]?.pop || 0) - (META[a.id]?.pop || 0) || a.id.localeCompare(b.id));
@@ -1403,7 +1409,7 @@ void main(){
       if (brand && box[0] < brand.right + 5 && box[2] > brand.left - 5 && box[1] < brand.bottom + 4 && box[3] > brand.top - 4) return false;
       const bx = Math.max(Math.abs(box[0] - CX), Math.abs(box[2] - CX));
       const by = Math.max(Math.abs(box[1] - CY), Math.abs(box[3] - CY));
-      const alpha = Math.min(1, (R - Math.hypot(bx, by) - 3) / fasciaBordo);
+      const alpha = Math.min(1, (R - Math.hypot(bx, by) - 3) / fasciaBordo) * (d.vis ?? 1);
       if (alpha < 0.35) return false;
       if (disegna.some(({ box: b }) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) return false;
       if (!stessi.has(d.o)) stessi.set(d.o, []);
