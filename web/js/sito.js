@@ -2032,7 +2032,8 @@
   function meseMondo() {
     if (!dir || libera || !ep || !ep.round || !G.state) return null;
     const f = (Date.now() - new Date(ep.at).getTime() - 240e3) / 1650e3;
-    return G.state.round > ep.round[1] ? 0 : Math.max(0, Math.min(11, Math.floor(f * 12)));
+    // dopo il turno il motore è già al round successivo (ep.round[1] + 1): è l anno che scorre in questa mezz ora
+    return G.state.round > ep.round[1] + 1 ? 0 : Math.max(0, Math.min(11, Math.floor(f * 12)));
   }
   function dataMondo() {
     const r = G.state.round, m = meseMondo();
