@@ -997,8 +997,17 @@ void main(){
   function comandi() {
     let drag = null;
     const pts = new Map();
-    cv.addEventListener("pointerdown", (e) => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); if (drag) drag.multi = true; else drag = { x: e.clientX, y: e.clientY, r: rot.slice(), z: zoom, d: null, moved: 0, t0: performance.now(), multi: false }; anim = null; lastTouch = performance.now(); });
+    // Imperium Mundi (Andrea 01/12): dal proprio territorio il trascinamento dà un ordine invece di girare il globo
+    // (M.gestoImperium, web/js/potenza.js); con due dita si torna a girare e zoomare.
+    const gestoI = () => M.gestoImperium;
+    const idSotto = (e) => M.bersaglioGlobo?.(e.clientX, e.clientY) || trova(e.clientX, e.clientY);
+    cv.addEventListener("pointerdown", (e) => {
+      if (!drag && gestoI() && !e.button && gestoI().giu(idSotto(e), e)) { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); drag = { gesto: true, x: e.clientX, y: e.clientY, r: rot.slice(), z: zoom, d: null, moved: 0, t0: performance.now(), multi: false }; return; }
+      if (drag?.gesto) { gestoI()?.annulla(); drag.gesto = false; }
+    });
+    cv.addEventListener("pointerdown", (e) => { if (drag?.gesto) return; cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); if (drag) drag.multi = true; else drag = { x: e.clientX, y: e.clientY, r: rot.slice(), z: zoom, d: null, moved: 0, t0: performance.now(), multi: false }; anim = null; lastTouch = performance.now(); });
     cv.addEventListener("pointermove", (e) => {
+      if (drag?.gesto) { if (!gestoI()?.muovi(idSotto(e), e)) drag.gesto = false; else { drag.moved = Math.max(drag.moved, Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y)); return; } }
       if (!drag) { hover(e); return; }
       pts.set(e.pointerId, [e.clientX, e.clientY]);
       lastTouch = performance.now();
@@ -1016,6 +1025,13 @@ void main(){
       render();
     });
     const fine = (e) => {
+      if (drag?.gesto) {
+        pts.delete(e.pointerId);
+        const fatto = e.type === "pointerup" && gestoI()?.su(idSotto(e), e);
+        if (e.type !== "pointerup") gestoI()?.annulla();
+        if (fatto || e.type !== "pointerup") { if (!pts.size) { drag = null; dragging = false; } lastTouch = performance.now(); render(); return; }
+        drag.moved = 0; drag.gesto = false; // tocco semplice: prosegue come clic normale
+      }
       pts.delete(e.pointerId);
       // tocchi involontari dal telefono (Andrea 23/11): niente clic dopo un pizzico, se il dito si è mosso (12 px col
       // dito, 5 col mouse) o se è rimasto giù più di 0,6 s

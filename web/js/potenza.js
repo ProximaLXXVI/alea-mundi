@@ -313,6 +313,7 @@
         b.classList.add("bloccata");
         prezzo.append(ICO("lucchetto"));
       } else if (sala && s.v < 2) prezzo.textContent = L(`${C.costo} monete`, `${C.costo} coins`);
+      else if (!C.costo) prezzo.textContent = L("Gratis", "Free");
       else prezzo.append(ICO("fulmine"), String(C.costo));
       prezzo.classList.add("costo");
       const descrizione = el("span", "carta-dati");
@@ -455,6 +456,111 @@
     return barra;
   }
 
+  // ---------- comandi alla Wartime Glory (Andrea 01/12) ----------
+  // Trascina da un tuo territorio a uno confinante = ordine (attacco o spostamento). Tieni premuto su un tuo territorio
+  // = rotella per scegliere quanti rinforzi. Il tocco semplice resta: +1 truppa finché ci sono rinforzi, poi seleziona.
+  let gesto = null, sopprimiClic = 0;
+  const SOGLIA_TRASCINA = () => (TOUCH ? 12 : 6), PRESSIONE_LUNGA = 450;
+  function gestoGiu(id, e) {
+    if (!s || anim || !puoPianificare() || carta || !id || s.own[id] !== ME) return false;
+    const conRinforzi = rinfTot() - rinfUsati() + (piano.metti[id] || 0) > 0;
+    if (!conRinforzi && disp(id) < 1) return false; // niente da fare qui: il globo gira come sempre
+    gesto = { da: id, x: e.clientX, y: e.clientY, mosso: false, a: null, timer: null };
+    if (conRinforzi) gesto.timer = setTimeout(() => {
+      if (!gesto || gesto.mosso) return;
+      const g = gesto; gesto = null; sopprimiClic = performance.now();
+      if (navigator.vibrate) try { navigator.vibrate(15); } catch { /* facoltativo */ }
+      apriRotella(g.da, g.x, g.y);
+    }, PRESSIONE_LUNGA);
+    return true;
+  }
+  function gestoMuovi(id, e) {
+    if (!gesto) return false;
+    if (!gesto.mosso) {
+      if (Math.hypot(e.clientX - gesto.x, e.clientY - gesto.y) < SOGLIA_TRASCINA()) return true;
+      if (disp(gesto.da) < 1) { clearTimeout(gesto.timer); gesto = null; return false; } // nessuna truppa da muovere
+      gesto.mosso = true; clearTimeout(gesto.timer);
+      sel = gesto.da; hint(L("Lascia su un territorio confinante.", "Release on a bordering territory."));
+    }
+    const a = id && id !== gesto.da && (mondo.adj[gesto.da] || []).includes(id) ? id : null;
+    if (a !== gesto.a) { gesto.a = a; M.refresh(); }
+    return true;
+  }
+  function gestoSu(id, e) {
+    if (!gesto) return false;
+    clearTimeout(gesto.timer);
+    const g = gesto; gesto = null;
+    if (!g.mosso) return false; // tocco semplice: lo gestisce il clic
+    sopprimiClic = performance.now();
+    if (!g.a) { hint(primoAiuto()); render(); return true; }
+    creaOrdine(g.da, g.a);
+    return true;
+  }
+  function gestoAnnulla() { if (gesto) { clearTimeout(gesto.timer); gesto = null; M.refresh(); } }
+  M.gestoImperium = { giu: gestoGiu, muovi: gestoMuovi, su: gestoSu, annulla: gestoAnnulla };
+  function creaOrdine(da, a) {
+    sel = da;
+    let o = piano.ordini.find((x) => x.da === da && x.a === a && !x.para && !x.ponte);
+    if (!o) {
+      if (disp(da) < 1) { hint(L("Non ci sono truppe libere qui.", "No free troops here.")); render(); return; }
+      o = { da, a, n: disp(da) };
+      piano.ordini.push(o);
+    }
+    ordineAttivo = o;
+    const p = previsione(o);
+    hint(p ? p.testo : L(`${o.n} truppe verso ${NT(a)}.`, `${o.n} troops to ${NT(a)}.`));
+    render();
+  }
+  // esito previsto di un ordine (scontri senza dadi: passa chi ha più truppe della difesa visibile). Le carte nascoste
+  // degli altri (mine, milizia, scudi) possono cambiarlo.
+  function previsione(o) {
+    const q = s.own[o.a];
+    if (q === ME) return { classe: "ok", testo: L(`Spostamento: ${o.n} truppe arrivano a ${NT(o.a)}.`, `Move: ${o.n} troops reach ${NT(o.a)}.`) };
+    const att = piano.ordini.filter((x) => x.a === o.a && s.own[x.da] === ME).reduce((t, x) => t + x.n, 0);
+    if (s.v < 2) return { classe: "", testo: L(`Attacco con ${att} truppe contro ${s.tr[o.a]}: decidono i dadi.`, `Attack with ${att} troops against ${s.tr[o.a]}: the dice decide.`) };
+    const dif = (s.tr[o.a] || 0) + (s.postazioni?.[o.a]?.scudo || 0);
+    const somma = att > o.n ? L(" (sommando gli attacchi)", " (combined attacks)") : "";
+    return att > dif
+      ? { classe: "ok", testo: L(`Previsto: conquisti ${NT(o.a)}, ${att} contro ${dif}${somma}. Restano ${att - dif} truppe.`, `Expected: you take ${NT(o.a)}, ${att} against ${dif}${somma}. ${att - dif} troops remain.`) }
+      : { classe: "ko", testo: L(`Previsto: respinto, ${att} contro ${dif}${somma}. Ne servono almeno ${dif + 1}.`, `Expected: repelled, ${att} against ${dif}${somma}. You need at least ${dif + 1}.`) };
+  }
+  // rotella dei rinforzi: pressione lunga su un tuo territorio o "Quanti…" nel pannello
+  function apriRotella(id, x, y) {
+    if (!s || !puoPianificare() || s.own[id] !== ME) return;
+    chiudiRotella();
+    sel = id;
+    const gia = piano.metti[id] || 0, max = rinfTot() - rinfUsati() + gia;
+    if (max < 1) return;
+    const box = el("div", "rotella");
+    box.id = "rotella";
+    box.setAttribute("role", "dialog"); box.setAttribute("aria-label", L(`Rinforzi su ${NT(id)}`, `Reinforcements on ${NT(id)}`));
+    const num = el("b", "rotella-n mono", String(gia));
+    const range = el("input");
+    range.type = "range"; range.min = 0; range.max = max; range.value = gia; range.step = 1;
+    range.setAttribute("aria-label", L("Quante truppe", "How many troops"));
+    range.oninput = () => { num.textContent = range.value; };
+    const ok = bottone(L("Conferma", "Confirm"), () => {
+      const v = Number(range.value);
+      if (v) piano.metti[id] = v; else delete piano.metti[id];
+      chiudiRotella(); hint(L(`${v} rinforzi su ${NT(id)}. Restano ${rinfTot() - rinfUsati()}.`, `${v} reinforcements on ${NT(id)}. ${rinfTot() - rinfUsati()} left.`)); render();
+    });
+    ok.classList.add("primario");
+    const tutti = bottone(L("Tutti", "All"), () => { range.value = max; num.textContent = String(max); });
+    const nessuno = bottone("0", () => { range.value = 0; num.textContent = "0"; });
+    const riga = el("div", "rotella-b"); riga.append(nessuno, tutti, ok);
+    box.append(el("span", "rotella-t", NT(id)), num, range, riga);
+    document.body.append(box);
+    const w = box.offsetWidth, h = box.offsetHeight;
+    const px = x ?? innerWidth / 2, py = y ?? innerHeight / 2;
+    box.style.left = Math.max(8, Math.min(innerWidth - w - 8, px - w / 2)) + "px";
+    box.style.top = Math.max(8, Math.min(innerHeight - h - 8, py - h - 24)) + "px";
+    range.focus({ preventScroll: true });
+    render();
+  }
+  function chiudiRotella() { $("#rotella")?.remove(); }
+  document.addEventListener("pointerdown", (e) => { const r = $("#rotella"); if (r && !r.contains(e.target)) chiudiRotella(); }, true);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") chiudiRotella(); });
+
   // pannello del territorio selezionato: rinforzi e ordini che partono da lì
   function renderSel() {
     const box = $("#selBox");
@@ -470,11 +576,19 @@
     const bonus = POT.continenti(s, mondo, ME).find((c) => c.area === area)?.bonus;
     if (bonus) box.append(el("p", "smsg", `${nomeArea(area)} · +${bonus} ${L("rinforzi con il continente completo", "reinforcements for holding the continent")}`));
     const libere = rinfTot() - rinfUsati();
-    const rb = el("div", "srow");
-    rb.append(el("span", null, L("Rinforzi", "Reinforce")));
-    const add = (n, t) => { const b = el("button", null, t); b.type = "button"; b.disabled = n > 0 ? !libere : !(piano.metti[sel] > 0); b.onclick = () => { const m = n > 0 ? Math.min(n, libere) : Math.max(n, -(piano.metti[sel] || 0)); piano.metti[sel] = (piano.metti[sel] || 0) + m; if (!piano.metti[sel]) delete piano.metti[sel]; render(); }; rb.append(b); };
-    add(-1, "−"); add(1, "+1"); add(5, "+5"); add(999, L("tutti", "all"));
-    box.append(rb);
+    // Andrea 01/12, come Wartime Glory: niente pulsanti +1/+5. Un tocco sul territorio = +1 truppa, tenendo premuto si
+    // sceglie quante con la rotella. Qui restano solo il conto, il "−" per togliere e la rotella per chi non tiene premuto.
+    const messi = piano.metti[sel] || 0;
+    if (libere > 0 || messi > 0) {
+      const rb = el("div", "srow");
+      rb.append(el("span", null, L(`Rinforzi qui: ${messi}`, `Reinforcements here: ${messi}`)));
+      const meno = bottone("−", () => { piano.metti[sel] = messi - 1; if (!piano.metti[sel]) delete piano.metti[sel]; render(); });
+      meno.disabled = !messi; meno.setAttribute("aria-label", L("Togli un rinforzo", "Remove one reinforcement"));
+      const quanti = bottone(L("Quanti…", "How many…"), () => apriRotella(sel));
+      quanti.disabled = !(libere + messi);
+      rb.append(meno, quanti);
+      box.append(rb);
+    }
     const ord = piano.ordini.filter((o) => o.da === sel);
     for (const o of ord) {
       const r = el("div", "srow ord");
@@ -487,14 +601,18 @@
       del.setAttribute("aria-label", L("Togli", "Remove"));
       r.append(n, del);
       box.append(r);
+      const prev = previsione(o);
+      if (prev) box.append(el("p", "smsg previsione " + prev.classe, prev.testo));
       if (ordineAttivo === o) box.append(selettoreTruppe(o));
     }
-    if (!ord.length) box.append(el("p", "smsg", L("Tocca un territorio confinante per attaccarlo o spostarci truppe.", "Tap a bordering territory to attack it or move troops there.")));
+    if (!ord.length) box.append(el("p", "smsg", TOUCH ? L("Trascina il dito fino a un territorio confinante per attaccarlo o spostarci truppe (oppure toccalo).", "Drag your finger to a bordering territory to attack it or move troops there (or tap it).")
+      : L("Trascina fino a un territorio confinante per attaccarlo o spostarci truppe (oppure cliccalo).", "Drag to a bordering territory to attack it or move troops there (or click it).")));
     box.hidden = false;
   }
 
   // clic sulla mappa
   function clic(id) {
+    if (performance.now() - sopprimiClic < 700) return; // il clic che segue un trascinamento o la rotella
     if (!s || !puoPianificare() || !id || s.own[id] === undefined) return;
     const mio = s.own[id] === ME;
     if (carta) {
@@ -1328,7 +1446,12 @@
     const ord = !anim && piano ? piano.ordini.map((o) => ({ ...o, p: ME })) : [];
     for (const o of ord) {
       const a = punto(o.da), b = punto(o.a);
-      if (a && b) freccia(X, a, b, colore(o.p), k, o.para);
+      if (a && b) { freccia(X, a, b, colore(o.p), k, o.para); etichettaFreccia(X, a, b, o.n, k); }
+    }
+    // trascinamento in corso (Andrea 01/12): freccia tratteggiata verso il territorio sotto il dito
+    if (!anim && gesto?.mosso && gesto.a) {
+      const a = punto(gesto.da), b = punto(gesto.a);
+      if (a && b) { X.save(); X.setLineDash([7 / k, 5 / k]); freccia(X, a, b, "#fff1ba", k); X.restore(); etichettaFreccia(X, a, b, Math.max(0, disp(gesto.da)), k); }
     }
     const fine = piatto && innerWidth <= 480;
     X.font = `800 ${(fine ? 10 : 12) / k}px ui-monospace, Consolas, monospace`;
@@ -1354,6 +1477,16 @@
         X.fillRect(it.x + d, it.y + d, lato, lato);
       }
     }
+    X.restore();
+  }
+  // numero di truppe a metà freccia
+  function etichettaFreccia(X, a, b, n, k) {
+    const x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2, t = String(n), r = Math.max(8, t.length * 3.4 + 4) / k;
+    X.save();
+    X.beginPath(); X.arc(x, y, r, 0, Math.PI * 2); X.fillStyle = "#1a1326"; X.fill();
+    X.lineWidth = 1.4 / k; X.strokeStyle = "#fff1ba"; X.stroke();
+    X.font = `800 ${11 / k}px ui-monospace, Consolas, monospace`; X.textAlign = "center"; X.textBaseline = "middle";
+    X.fillStyle = "#fff1ba"; X.fillText(t, x, y + 0.5 / k);
     X.restore();
   }
   function freccia(X, a, b, col, k, para) {
@@ -1453,6 +1586,7 @@
       b.title = cartaTesto(C);
       const prezzo = el("b", "cc mono costo");
       if (blocco) prezzo.append(ICO("lucchetto"), L(`Liv. ${livello}`, `Lv. ${livello}`));
+      else if (!C.costo) prezzo.textContent = L("Gratis", "Free");
       else prezzo.append(ICO("fulmine"), String(C.costo));
       b.append(cartaImg(k), prezzo, el("span", "carta-nome", cartaNome(C)));
       b.onclick = () => {
@@ -1753,6 +1887,13 @@
   G.settings.showNames = "never";
   preparaMondo();
   M.init($("#map"), (id) => clic(id), (id, e) => tip(id, e));
+  {
+    const cvPiatta = $("#map");
+    cvPiatta.addEventListener("pointerdown", (e) => { if (window.GD_GLOBO?.on || e.button) return; if (gestoGiu(M.pick(e.clientX, e.clientY), e)) cvPiatta.setPointerCapture?.(e.pointerId); });
+    cvPiatta.addEventListener("pointermove", (e) => { if (gesto && !window.GD_GLOBO?.on) gestoMuovi(M.pick(e.clientX, e.clientY), e); });
+    cvPiatta.addEventListener("pointerup", (e) => { if (gesto && !window.GD_GLOBO?.on) gestoSu(M.pick(e.clientX, e.clientY), e); });
+    cvPiatta.addEventListener("pointercancel", gestoAnnulla);
+  }
   const testata = $(".top"), messaggio = $("#hint");
   const misuraPannelli = new ResizeObserver(() => {
     document.body.style.setProperty("--pot-top", (Math.ceil(testata.getBoundingClientRect().bottom) + 8) + "px");
