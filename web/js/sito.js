@@ -2993,7 +2993,9 @@
     $("#bMap").addEventListener("click", () => { try { localStorage.setItem("alea.gia", "1"); } catch (e) { /* niente */ } }, { once: true });
     if (!gia) return;
     $("#introAgisci").hidden = true;
-    h1.textContent = L("Bentornato", "Welcome back");
+    // il logo resta; "Bentornato" va nella riga sotto (Andrea 01/12)
+    const saluto = $("#introSaluto");
+    if (saluto) { saluto.textContent = L("Bentornato", "Welcome back"); saluto.hidden = false; }
     p.textContent = curiosita();
     let prima = JSON.stringify(vistoProfilo());
     if (window.AM_UTENTE) window.AM_UTENTE.on(() => { const ora = JSON.stringify(vistoProfilo()); if (ora !== prima && !$("#intro").classList.contains("hidden")) { prima = ora; p.textContent = curiosita(); } });

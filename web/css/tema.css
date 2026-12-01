@@ -1128,3 +1128,8 @@ a.modo:hover, a.modo:focus-visible { border-color: rgba(240, 181, 74, 0.6); outl
 .introaltre .modi-logo { font-size: 15px; letter-spacing: 0.1em; }
 .introaltre .modi-sotto { font-size: 12px; }
 @media (max-width: 480px) { .introaltre .btns { grid-template-columns: 1fr; } }
+
+/* logo vero nella schermata d'ingresso (Andrea 01/12): Alea bianco, Mundi oro, come nella barra in alto */
+.box h1.intro-logo { margin: 12px 0 8px; line-height: 1; }
+.box h1.intro-logo .logo { font-size: clamp(30px, 6vw, 52px); letter-spacing: 0.12em; pointer-events: none; cursor: default; display: inline-block; }
+.box .intro-saluto { margin: 0 0 10px; font: 700 clamp(17px, 2.4vw, 21px)/1.2 var(--sans); color: var(--text); }
