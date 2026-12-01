@@ -317,8 +317,8 @@
   }
 
   function risolviSimultanei(s, mondo, P, condizioni, ev, capitali, R) {
-    const { scudi, bloccati, mine, fermi, falsi, conquiste, incursori, milizia, blitz, perdite, presi, persi } = condizioni;
-    const partenze = [], spostamenti = [];
+    const { scudi, bloccati, fermi, falsi } = condizioni;
+    const partenze = [], spostamenti = [], aria = [], terra = [];
     const proprietari = { ...s.own };
     // Tutte le partenze usano le guarnigioni prima degli spostamenti, per evitare di riusare le truppe appena arrivate.
     P.forEach((pp, p) => {
@@ -335,17 +335,17 @@
           if (!alternative.length) continue;
           a = alternative[Math.floor(R() * alternative.length)];
           q = proprietari[a]; falso.usato = true;
-          ev.push({ k: "deviazione", p, da, prima: ordine.a, a, n });
+          terra.push({ k: "deviazione", p, da, prima: ordine.a, a, n });
           break;
         }
         if (q !== p) {
           const lancio = para && a === ordine.a;
           const k = q != null && inTregua(s, p, q) ? "tregua" : scudi.has(a) ? "scudo" :
             bloccati.has(a) && !lancio && !viaMare(mondo, da, a) ? "blocco" : null;
-          if (k) { ev.push({ k, p, q, da, a, n }); continue; }
+          if (k) { (lancio ? aria : terra).push({ k, p, q, da, a, n, para: !!lancio }); continue; }
           if (lancio && s.postazioni[a]?.contraerea) {
             delete s.postazioni[a].contraerea;
-            ev.push({ k: "intercetta", p: q, t: a });
+            aria.push({ k: "intercetta", p: q, da, t: a });
             continue;
           }
         }
@@ -355,7 +355,24 @@
       }
     });
     ev.push({ k: "partenze", ordini: [...spostamenti, ...partenze].map(({ da, n }) => ({ da, n })) });
+    const aereo = o => !!(o.para || o.ponte);
+    for (const [inAria, segnalazioni] of [[true, aria], [false, terra]]) {
+      ev.push(...segnalazioni);
+      risolviMosse(s, condizioni, ev, capitali, spostamenti.filter(o => aereo(o) === inAria),
+        partenze.filter(o => aereo(o) === inAria));
+    }
+  }
+
+  function risolviMosse(s, condizioni, ev, capitali, spostamenti, partenze) {
+    const { mine, conquiste, incursori, milizia, blitz, perdite, presi, persi } = condizioni;
     for (const o of spostamenti) {
+      if (s.own[o.a] !== o.p) {
+        const rientri = s.own[o.da] === o.p ? [{ da: o.da, n: o.n }] : [];
+        if (rientri.length) s.tr[o.da] += o.n;
+        else registraPerdite(perdite, o.p, o.da, o.n);
+        ev.push({ ...o, k: "blocco", q: s.own[o.a], rientri });
+        continue;
+      }
       const perdute = incursori.has(o.a) ? o.n : 0;
       s.tr[o.a] += o.n - perdute;
       registraPerdite(perdite, o.p, o.a, perdute);
@@ -381,7 +398,7 @@
       }
       registraPerdite(perdite, p, da, perseA);
       registraPerdite(perdite, q, a, perseB);
-      ev.push({ k: "frontale", p, q, da, a, n, m, perseA, perseB });
+      ev.push({ k: "frontale", p, q, da, a, n, m, perseA, perseB, ...(prima[0].para ? { para: true } : {}) });
     }
     const bersagli = new Map();
     for (const o of partenze) {
@@ -403,7 +420,7 @@
         if (q != null && inTregua(s, p, q)) {
           const rientri = fonti.filter((o) => s.own[o.da] === p).map(({ da, n }) => ({ da, n }));
           for (const o of rientri) s.tr[o.da] += o.n;
-          ev.push({ k: "tregua", p, q, da, a, rientri });
+          ev.push({ k: "tregua", p, q, da, a, n: forza, rientri, para: !!fonti[0].para });
           continue;
         }
         let n = forza;

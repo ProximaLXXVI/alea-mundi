@@ -51,6 +51,7 @@ cp("web/potenza.html", "potenza.html");
 cp("web/potenza.webmanifest", "potenza.webmanifest"); // gioco aperto come app dalla schermata Home, senza barre del browser (Andrea 29/11)
 cp("web/css/potenza.css", "css/potenza.css");
 cp("web/js/potenza.js", "js/potenza.js");
+cp("web/js/potenza-truppe.js", "js/potenza-truppe.js");
 cp("web/js/potenza-motore.js", "js/potenza-motore.js");
 cp("web/js/potenza-stile.js", "js/potenza-stile.js");
 cpDir(path.join(ROOT, "web/img/carte"), "img/carte", (f) => f.endsWith(".webp")); // illustrazioni delle 32 carte (Andrea 29/11)
