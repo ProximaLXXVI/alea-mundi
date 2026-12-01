@@ -171,6 +171,7 @@
     // da un microstato perdevano tutto solo se si prendeva quell'isola (vincitori di stagione quasi sempre isole).
     capital(o) {
       const h = this.home(o);
+      if (this.settings.imperiLive || this.state.domini) return h;
       let best = h;
       for (const id of this.ownedBy(o)) if (!best || META[id].pop > META[best].pop) best = id;
       return h && best && META[h].pop >= 0.4 * META[best].pop ? h : best;
@@ -577,6 +578,11 @@
       if (!hold && f.locale) taken = f.posta[r.winner === "a" ? "attacco" : "difesa"];
       else if (r.winner === "a" && !hold) taken = s.takes === "empire" ? this.takeBlock(f.d, f.do) : [f.d];
       else if (!hold && s.defenderTakes) taken = this.repelTake(f);
+      const cap = s.imperiLive && this.home(lose);
+      const crollo = cap && taken.includes(cap) && (f.resa || this.pol(lose).stab < 30)
+        ? this.dominiDi(lose, undefined, cap).map((d) => ({ ...d, ids: d.ids.filter((id) => id !== f.obiettivo) })) : [];
+      const salvati = new Set(crollo.flatMap((d) => d.ids));
+      if (salvati.size) taken = taken.filter((id) => !salvati.has(id));
       const prev = {};
       st.since = st.since || {};
       for (const t of taken) { prev[t] = own[t]; own[t] = win; st.since[t] = st.round; }
@@ -592,6 +598,7 @@
       if (fall) { st.news.unshift({ r: st.round, at: st.total + 1, text: fall.text, o: fall.o, type: fall.type }); this.chron(fall.o, fall.text, fall.type); }
       const S = (o) => (st.stats[o] = st.stats[o] || { w: 0, l: 0, c: 0 });
       S(win).w++; S(lose).l++; S(win).c += taken.length;
+      const istituzioni = crollo.length ? this.crolloDomini(lose, crollo) : [];
       let elim = null;
       if (!this.ownedBy(lose).length) {
         elim = lose; st.eliminated[lose] = { round: st.round, by: win };
@@ -623,6 +630,10 @@
         }
       }
       const dip = E.on && E.diplomacy && window.GD_LORE ? this.onAttack(f, win, taken) : [];
+      for (const e of istituzioni) {
+        st.news.unshift({ r: st.round, at: st.total + 1, ...e });
+        this.chron(e.o, e.text, e.type);
+      }
       const rv = this.rivalry(f, win, elim, nWin0, nElim0);
       if (rv) dip.push(rv);
       for (const e of dip) if (!e.minor) st.news.unshift({ r: st.round, at: st.total + 1, text: e.text, o: e.o, type: e.type });
@@ -640,7 +651,7 @@
       if (elim && ((st.peak && st.peak[elim]) || 0) >= 5) this.chron(win, `Cade ${this.sog(nElim0)} (fino a ${st.peak[elim]} territori), eliminato ${this.prep("da", nWin0)}`, "elim");
       if (taken.length && !elim) this.updateTitle(lose);
       if (taken.length) this.save();
-      return { win, lose, taken, prev, elim, asc, dip, fall, hold: hold || undefined };
+      return { win, lose, taken, prev, elim, asc, dip, fall, istituzioni, hold: hold || undefined };
     },
 
     // rivalità storiche: st.riv["a|b"] = { n: scontri recenti, first, last, on: round in cui è nata, w: vittorie }
@@ -756,7 +767,7 @@
       const cnt = {};
       for (const id in st.owner) cnt[st.owner[id]] = (cnt[st.owner[id]] || 0) + 1;
       for (const o in cnt) if (cnt[o] > (st.peak[o] || 0)) st.peak[o] = cnt[o];
-      for (const e of events || []) if (!e.minor && ["rise", "civil", "coup", "merge", "breach", "fed", "exit"].includes(e.type)) {
+      for (const e of events || []) if (!e.minor && ["rise", "civil", "coup", "merge", "breach", "fed", "exit", "autonomia", "associato", "indipendenza", "blocco"].includes(e.type)) {
         // l'evento racconta già il nome nuovo: via la riga "X diventa Y" scritta da updateTitle
         if (st.chron) for (let i = st.chron.length - 1; i >= 0 && i >= st.chron.length - 30; i--) { const c = st.chron[i]; if (c.k === "nome" && c.n && String(e.text).includes(c.n)) st.chron.splice(i, 1); }
         this.chron(e.o, e.text, e.type, r);
@@ -900,9 +911,9 @@
     },
     // il nome è compatibile con chi governa? (Regno = monarchia; Impero, Zarato, Sultanato = monarchia o regime)
     fits(n, gv) {
-      if (/^(Regno|Regni|Corona|Granducato)\b/i.test(n)) return "MA".includes(gv);
-      if (/^(Impero|Zarato|Sultanato)\b/.test(n)) return "MADG".includes(gv);
-      if (/^(Califfato|Emirat[oi]|Repubblica Islamica|Unione Islamica)\b/i.test(n)) return "IE".includes(gv);
+      if (/^(Regno|Regni|Corona|Granducato)\b/i.test(n)) return "MAVK".includes(gv);
+      if (/^(?:Nuovo )?(Impero|Zarato|Sultanato)\b/.test(n)) return "MADGVKNY".includes(gv);
+      if (/^(Califfato|Emirat[oi]|Repubblica Islamica|Unione Islamica)\b/i.test(n)) return "IEL".includes(gv);
       return true;
     },
     titleFor(o) {
@@ -980,12 +991,28 @@
       if (nat && (nat.fed || nat.kind === "merge") && tier < 2) return null;
       // rivendicazioni storiche secondo chi governa (Nuovo Impero Romano, Unione Sovietica, Grande Serbia…)
       const L = window.GD_LORE;
-      const mine = L && tier < 3 && !(nat && nat.tier === 3) ? L.CLAIMS.filter((c) => c.k === key) : [];
+      const mine = L && (this.settings.imperiLive || (tier < 3 && !(nat && nat.tier === 3))) ? L.CLAIMS.filter((c) => c.k === key) : [];
+      let rivendicazione = null;
       if (mine.length) {
         const id0 = this.ideo(o), MOD = ["lib", "con", "soc"];
         const grp = (i) => (["naz", "mon", "mil"].includes(i) ? "aut" : MOD.includes(i) ? "dem" : null);
-        const nameFor = (c, i) => { const n = i === "com" && gv !== "C" ? null : c.n[i] || (grp(i) && c.n[grp(i)]) || null; return n && this.fits(n, gv) ? n : null; };
-        const flagFor = (c, i) => fl((c.f && (c.f[i] || (grp(i) && c.f[grp(i)]))) || null);
+        const keyFor = (c, i) => {
+          const fam = this.govInfo(gv).fam;
+          const keys = [i, grp(i)];
+          if (this.settings.imperiLive) {
+            if (fam === "dem" || this.isDemGov(gv)) keys.push("dem", "lib", "soc", "con");
+            if (fam === "mon" || fam === "aut") keys.push("mon", "aut", "mil", "naz", "con");
+            if (fam === "isl") keys.push("isl");
+            if (fam === "com") keys.push("com");
+            keys.push(...Object.keys(c.n).filter((k) => /^Grande |^Intermarium$|^India Indivisa$/.test(c.n[k])));
+          }
+          return keys.find((k) => c.n[k] && (k !== "com" || gv === "C") && this.fits(c.n[k], gv));
+        };
+        const nameFor = (c, i) => {
+          if (this.settings.imperiLive && c.id === "brit" && "HZS".includes(gv)) return { H: "Direttorato Britannico", Z: "Rete Britannica", S: "Compagnia Britannica" }[gv];
+          return c.n[keyFor(c, i)] || null;
+        };
+        const flagFor = (c, i) => fl(c.f?.[keyFor(c, i)] || null);
         const ext = ids.filter((x) => x !== key && META[x].parent !== key); // conquiste vere (senza le regioni interne)
         const have = (c) => (c.req && !c.req.every((x) => own.has(x)) ? -1 : c.m === "*" ? ext.length : c.m.filter((x) => own.has(x) && META[x].parent !== key).length);
         const cur = nat && nat.rule && nat.rule.startsWith("c:") ? mine.find((c) => "c:" + c.id === nat.rule) : null;
@@ -993,11 +1020,18 @@
         if (cur && nat.rgov === gv && this.fits(nat.n, gv) && have(cur) >= Math.ceil(cur.need * 0.75) && (nameFor(cur, id0) === nat.n || (MOD.includes(id0) && !nameFor(cur, id0))))
           return { n: nat.n, flag: nat.flag || null, rule: nat.rule, tier: Math.max(tier, 1) };
         let best = null, bh = -1;
-        for (const c of mine) { const h = have(c); if (nameFor(c, id0) && h >= c.need && h > bh) { best = c; bh = h; } }
+        for (const c of mine) {
+          const h = have(c);
+          if (h < c.need) continue;
+          if (nameFor(c, id0) && h > bh) { best = c; bh = h; }
+          if (this.settings.imperiLive && (!rivendicazione || h > rivendicazione.h)) rivendicazione = { c, h };
+        }
         if (best) return { n: nameFor(best, id0), flag: flagFor(best, id0), rule: "c:" + best.id, tier: Math.max(tier, 1) };
       }
       if (tier >= 2) {
-        const area = tier === 2 && this.identityArea(ids, key);
+        const area = (tier === 2 || this.settings.imperiLive) && this.identityArea(ids, key);
+        const intercontinentale = this.settings.imperiLive && cnt >= 15 && !area && this.titoloEsteso(ids, gv);
+        if (intercontinentale) return { n: intercontinentale, flag: null, rule: "estensione:" + intercontinentale, tier };
         const pact = area && (gv === "F" || nat?.fed || nat?.kind === "merge");
         const form = tier === 3 ? "world" : pact ? "pact" : "state";
         const place = area || this.identityPlace(key);
@@ -1005,6 +1039,15 @@
         const signature = key + "|" + place + "|" + (this.state.lead?.[o]?.c || "");
         if (nat?.rule === rule && nat.rgov === gv) return { n: nat.n, flag: null, rule, tier };
         return { n: P.title(gv, form, place, signature), flag: null, rule, tier };
+      }
+      if (rivendicazione) {
+        const { c } = rivendicazione;
+        const terre = ids.filter((id) => id !== key && (c.m === "*" || c.m.includes(id)));
+        const zone = {};
+        for (const id of terre) { const sub = META[id].sub; zone[sub] = (zone[sub] || 0) + 1; }
+        const area = Object.keys(zone).sort((a, b) => zone[b] - zone[a] || a.localeCompare(b))[0];
+        const place = P.SUB[area] || this.identityPlace(key);
+        return { n: P.title(gv, "state", place, c.id), flag: null, rule: "c:" + c.id, tier: 1 };
       }
       // unioni realmente esistite (vince quella con più membri; a parità resta quella attuale)
       let best = null, bc = 0;
@@ -1196,6 +1239,7 @@
         const wars = this.wars(o).length, bad = this.activeMods(o).some((x) => x.m < 1);
         // stabilità: imperi grandi, guerre e sventure la fanno scendere
         let target = (dem ? 66 : 58) + (this.govInfo(gv).stab || 0) - Math.min(14, 2 * Math.sqrt(n - 1)) - 4 * Math.min(wars, 3) - (bad ? 12 : 0);
+        if (this.settings.imperiLive) target -= this.sovraestensione(o, agg[o]);
         if (this.storia()) target += 2 * Math.min(p.won, 4) - 5 * Math.min(p.lost, 6) - (this.activeMods(o).some((x) => x.m > 1) ? -6 : 0); // vittorie e benessere tengono su il governo, le sconfitte lo affondano
         if (this.storia()) {
           p.won *= 0.9; p.lost *= 0.9; // conta la guerra recente, non quella di 50 round fa
@@ -1245,7 +1289,18 @@
       if (r && r.until != null && r.until < this.state.round) return null; // scaduta: la toglie (e la annuncia) rollDiplomacy
       return r || null;
     },
-    setRel(a, b, v) { const st = this.state; st.dip = st.dip || {}; v.since = st.round; st.dip[this.rkey(a, b)] = v; return v; },
+    setRel(a, b, v) {
+      const st = this.state, k = this.rkey(a, b);
+      const prima = st.dip?.[k];
+      st.dip = st.dip || {};
+      if (this.settings.imperiLive && prima?.t === "ally" && v.t === "ally" && this.rel(a, b)) {
+        v.since = prima.since;
+        v.rinnovi = (prima.rinnovi || 0) + 1;
+        if (prima.until == null) delete v.until;
+      } else v.since = st.round;
+      st.dip[k] = v;
+      return v;
+    },
     ostilitaTra(a, b) {
       const voce = this.state.ostilita?.[this.rkey(a, b)];
       return voce ? Math.max(0, voce.valore - 5 * Math.max(0, this.state.round - voce.round)) : 0;
@@ -1300,7 +1355,11 @@
       return [...out].slice(0, 2);
     },
     wars(o) { return this.relsOf(o, "war"); },
-    blocks(a, b) { const r = this.rel(a, b); return !!r && r.t !== "war"; },
+    blocks(a, b) {
+      const r = this.rel(a, b);
+      if (r) return r.t !== "war";
+      return !!(this.settings.imperiLive && this.bloccoDi(a)?.membri.includes(b));
+    },
     atWar(a, b) { const r = this.rel(a, b); return !!r && r.t === "war"; },
     compat(x, y) {
       if (x === y) return true;
@@ -1325,7 +1384,8 @@
       r.n = (r.n || 0) + 1; r.last = st.round; r.s = r.s || {}; r.s[win] = (r.s[win] || 0) + taken.length;
       const joined = [];
       const fallen = !this.ownedBy(ao).length || !this.ownedBy(d0).length; // guerra già decisa: nessun intervento
-      const difesa = new Set([...this.allies(d0), ...(this.alleatiDifesa?.(d0) || [])]);
+      const membri = this.settings.imperiLive ? this.bloccoDi(d0)?.membri || [] : [];
+      const difesa = new Set([...this.allies(d0), ...(this.alleatiDifesa?.(d0) || []), ...membri.filter((x) => x !== d0)]);
       for (const al of fallen ? [] : difesa) {
         if (al === ao || st.eliminated[al]) continue;
         const x = this.rel(al, ao);
@@ -1354,7 +1414,14 @@
         ev.push({ type: "war", o: lead, ids: all, minor: false, text: tf });
         this.chron(lead, tf, "war");
       }
-      if (st.finale) { for (const k of Object.keys(d)) { const i = k.indexOf("|"); if (!agg[k.slice(0, i)] || !agg[k.slice(i + 1)] || (r - (d[k].last || d[k].since) >= this.ts(10))) delete d[k]; } return; }
+      if (st.finale) {
+        for (const k of Object.keys(d)) {
+          const [a, b] = k.split("|");
+          const associati = st.associati?.[a] === b || st.associati?.[b] === a;
+          if (!agg[a] || !agg[b] || (!associati && !(d[k].indipendenza >= r) && r - (d[k].last || d[k].since) >= this.ts(10))) delete d[k];
+        }
+        return;
+      }
       for (const k of Object.keys(d)) {
         const x = d[k], i = k.indexOf("|"), a = k.slice(0, i), b = k.slice(i + 1);
         if (!agg[a] || !agg[b]) { delete d[k]; continue; }
@@ -1362,12 +1429,17 @@
         if (x.until != null && x.until < r) {
           delete d[k];
           if (x.t === "ally") {
-            if (this.compat(this.ideo(a), this.ideo(b)) && Math.random() < 0.7) { x.until = r + this.ts(30 + rnd(30)); d[k] = x; } // rinnovata
+            if (this.compat(this.ideo(a), this.ideo(b)) && Math.random() < 0.7) {
+              x.until = r + this.ts(30 + rnd(30));
+              if (this.settings.imperiLive) x.rinnovi = (x.rinnovi || 0) + 1;
+              d[k] = x;
+            }
             else ev.push({ type: "ally", o: a, ids, text: any([`Scade l'alleanza tra ${N(a)} e ${N(b)}`, `Alleanza non rinnovata tra ${N(a)} e ${N(b)}`]) });
           }
           continue;
         }
         if (x.t === "war") {
+          if (x.indipendenza >= r) continue;
           if (r - (x.last || x.since) >= this.ts(10)) { // la guerra si spegne da sola
             delete d[k];
             ev.push({ type: "truce", o: a, ids, text: any([`Cessano le ostilità tra ${N(a)} e ${N(b)}`, `Fronte silenzioso: tregua di fatto tra ${N(a)} e ${N(b)}`]) });
@@ -1385,12 +1457,13 @@
               ev.push({ type: "truce", o: a, ids, text: any([`Armistizio tra ${N(a)} e ${N(b)} dopo ${x.n} battaglie`, `Cessate il fuoco tra ${N(a)} e ${N(b)}`]) });
             }
           }
-        } else if (x.t === "ally" && !this.compat(this.ideo(a), this.ideo(b)) && Math.random() < 0.25) {
+        } else if (x.t === "ally" && this.state.associati?.[a] !== b && this.state.associati?.[b] !== a && !this.compat(this.ideo(a), this.ideo(b)) && Math.random() < 0.25) {
           delete d[k];
           ev.push({ type: "ally", o: a, ids, text: any([`${N(a)} e ${N(b)} rompono l'alleanza: regimi incompatibili`, `Alleanza sciolta tra ${N(a)} e ${N(b)}: divergenze ideologiche`]) });
         }
       }
       if (this.federate(ev, used, agg)) return;
+      if (this.settings.imperiLive && this.unioneRegionaleLive(ev, used, agg)) return;
       // nuove alleanze: vicini con governi compatibili e un nemico o una minaccia in comune
       if (Math.random() < 0.3 * f) {
         const cands = Object.keys(agg).filter((o) => !used.has(o));
@@ -1399,15 +1472,20 @@
           if (this.allies(a).length >= 3) continue;
           const ia = this.ideo(a), nbs = this.neighbors(a, agg), wa = new Set(this.wars(a)), opts = [];
           for (const b of nbs) {
-            if (this.rel(a, b) || !this.compat(ia, this.ideo(b)) || this.allies(b).length >= 3) continue;
+            if (this.blocks(a, b) || this.atWar(a, b) || !this.compat(ia, this.ideo(b)) || this.allies(b).length >= 3) continue;
             let c = this.wars(b).find((x) => wa.has(x)) || null;
             if (!c) { const nb2 = this.neighbors(b, agg); for (const y of nbs) if (y !== b && nb2.has(y) && agg[y].length >= 5 && agg[y].length >= 2 * Math.max(agg[a].length, agg[b].length)) c = y; }
             if (c && !this.blocks(a, c) && !this.blocks(b, c)) opts.push([b, c]);
+            else if (this.settings.imperiLive && agg[a].length >= 4 && agg[b].length >= 4
+              && this.govInfo(this.gov(a)).fam === this.govInfo(this.gov(b)).fam
+              && (!this.bloccoDi(a) || !this.bloccoDi(b))) opts.push([b, null]);
           }
           if (!opts.length) continue;
           const [b, c] = opts[rnd(opts.length)];
-          this.setRel(a, b, { t: "ally", until: r + this.ts(30 + rnd(30)) });
-          ev.push({ type: "ally", o: a, ids: [...agg[a], ...agg[b]], text: any([`${N(a)} e ${N(b)} si alleano contro ${this.sog(N(c))}`, `Patto di difesa tra ${N(a)} e ${N(b)} contro ${this.sog(N(c))}`]) });
+          this.setRel(a, b, { t: "ally", until: r + (c ? this.ts(30 + rnd(30)) : 35 + rnd(12)) });
+          const text = c ? any([`${N(a)} e ${N(b)} si alleano contro ${this.sog(N(c))}`, `Patto di difesa tra ${N(a)} e ${N(b)} contro ${this.sog(N(c))}`])
+            : `${N(a)} e ${N(b)} firmano un patto di difesa`;
+          ev.push({ type: "ally", o: a, ids: [...agg[a], ...agg[b]], text });
           break;
         }
       }
@@ -1422,6 +1500,7 @@
         if (x.t !== "ally" || r - x.since < this.ts(20)) continue;
         const i = k.indexOf("|"), a = k.slice(0, i), b = k.slice(i + 1);
         if (!agg[a] || !agg[b] || used.has(a) || used.has(b)) continue;
+        if (st.associati?.[a] === b || st.associati?.[b] === a) continue;
         (adj[a] = adj[a] || []).push(b); (adj[b] = adj[b] || []).push(a);
       }
       const seen = new Set();
@@ -1596,6 +1675,11 @@
       // Eventi che fanno nascere nazioni: limitati da un "credito" che cresce con le eliminazioni in battaglia,
       // così la partita converge sempre verso un vincitore.
       const mkAgg = () => { const g = {}; for (const id in own) (g[own[id]] = g[own[id]] || []).push(id); return g; };
+      if (this.settings.imperiLive) {
+        for (const o of this.owners()) if (!st.domini || this.ownedBy(o).length >= 15) this.updateTitle(o, "init");
+        this.aggiornaDomini(ev, mkAgg());
+        for (const e of ev) { used.add(e.o); if (e.from) used.add(e.from); }
+      }
       // impero in disordine dopo una conquista troppo grande (vedi apply)
       if (st.unrest) for (const o in st.unrest) if (st.unrest[o] < st.round || !this.ownedBy(o).length) delete st.unrest[o];
       const unrest = (o) => !!(st.unrest && st.unrest[o]);
@@ -1774,6 +1858,7 @@
         this.updateTitle(last.o, true);
         if (this.name(last.o) !== before) ev.push({ type: "exit", ids: rest, o: last.o, from: o, text: any([`${before} si scioglie: torna ${this.name(last.o)}`, `Dissolta l'unione ${before}: torna ${this.name(last.o)}`]) });
       }
+      if (this.settings.imperiLive) this.aggiornaBlocchi(ev, mkAgg());
       // notizie minori (paesi piccoli): finiscono nel registro ma non nell'Ultim'ora
       for (const e of ev) if (e.minor == null) e.minor = ["boom", "crisis", "election", "govcrisis", "coup", "ally", "peace", "truce"].includes(e.type) && !(e.o && this.ownedBy(e.o).length && this.isSig(e.o));
       return ev;

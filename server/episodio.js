@@ -225,7 +225,7 @@ async function main() {
       if (diretta.completo && diretta.finestre > 0 && diretta.scontri === 0) G.calmRound?.();
     }
     const unito = LIVE15 ? genera.chiudiLive15(G) : null;
-    if (unito) return sfondamenti.map((x) => ({ text: x.testo, o: x.o, type: "war", ids: x.ids || [x.t] })).concat(unito);
+    if (unito) return sfondamenti.flatMap((x) => [{ text: x.testo, o: x.o, type: "war", ids: x.ids || [x.t] }, ...(x.istituzioni || [])]).concat(unito);
     eventiLanci = [];
     for (const { lancio, negoziato } of eventiOstilita) {
       if (lancio) { eventiLanci.push(...LANCI.applicaAlTurno(G, [lancio], INT)); continue; }
@@ -240,7 +240,7 @@ async function main() {
     impatti = INT.risolviAttacchi(G, attacchi);
     const eventiBattaglie = sfondamenti.flatMap((x) => {
       const conquista = { text: x.testo, o: x.o, type: "war", ids: x.ids || [x.t] };
-      return x.trasferimento ? [conquista, x.trasferimento] : [conquista];
+      return [conquista, ...(x.trasferimento ? [x.trasferimento] : []), ...(x.istituzioni || [])];
     });
     return [...eventiBattaglie, ...eventiLanci, ...impatti.eventi, ...fatti.eventi, ...proposte.eventi];
   }, dopoTurno: () => esitiDifeseTurno.push(...INT.valutaDifese(G)) });
@@ -284,7 +284,7 @@ async function main() {
   const quote = fine ? null : quoteStagione(G);
   const vincitore = fine ? { o: fine.vincitore, f: G.founder(fine.vincitore), nome: fine.nome } : null;
   if (fine) {
-    albo.push({ stagione: partita.stagione, vincitore: fine.nome, o: fine.vincitore, f: vincitore.f, round: fine.round, fine: ora.toISOString(), tipo: fine.tipo, podio: fine.podio ? fine.podio.map((p) => p.nome) : undefined });
+    albo.push({ stagione: partita.stagione, vincitore: fine.nome, blocco: fine.blocco, o: fine.vincitore, f: vincitore.f, round: fine.round, fine: ora.toISOString(), tipo: fine.tipo, podio: fine.podio ? fine.podio.map((p) => p.nome) : undefined });
     scrivi("albo.json", albo);
   }
   // crescita degli ultimi 48 turni (un giorno): i pronostici si valutano anche se lo spettatore torna ore dopo

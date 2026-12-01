@@ -782,6 +782,11 @@
   }
   // ---------- bollettino di guerra: ogni 105 round (una settimana di episodi) ----------
   const SETT = 105;
+  const eventiIstituzionali = new Set(["autonomia", "associato", "indipendenza", "blocco"]);
+  const nomeBlocco = (s) => EN ? s.split(" · ").map(EN.nome).join(" · ") : s;
+  const suffissoBlocco = (s) => s ? " · " + nomeBlocco(s) : "";
+  Object.assign(KIT, { autonomia: "Autonomia", associato: "Stato associato", indipendenza: "Indipendenza", blocco: "Blocchi" });
+  Object.assign(KEN, { autonomia: "Autonomy", associato: "Associated state", indipendenza: "Independence", blocco: "Blocs" });
   function bollettino() {
     if (!ep || ep.fine || !G.state.hist) return null;
     const k = Math.floor(ep.round[1] / SETT);
@@ -803,7 +808,8 @@
       .sort((x, y) => cnt[y.o] * (CW[y.c] || 1) * (y.pl ? 1.5 : 1) - cnt[x.o] * (CW[x.c] || 1) * (x.pl ? 1.5 : 1)).slice(0, 3);
     const ch = (G.state.chron || []).filter((c) => c.r > r0 && c.r <= r1);
     const n = (kk, re) => ch.filter((c) => c.k === kk && (!re || re.test(c.t))).length;
-    return { k, r0, r1, sale, crolla, lead, coal: n("coal", /^(Grande|Nasce)/), piani: n("plan"), fredde: n("eq") };
+    const istituzioni = ch.filter((c) => eventiIstituzionali.has(c.k)).slice(-4).reverse();
+    return { k, r0, r1, sale, crolla, lead, istituzioni, coal: n("coal", /^(Grande|Nasce)/), piani: n("plan"), fredde: n("eq") };
   }
   async function showBollettino(bo) {
     $("#boK").textContent = bo.giorno ? L(`GIORNO ${bo.k} DELLA STAGIONE · ANNI ${anno(bo.r0 + 1)}–${anno(bo.r1)}`, `DAY ${bo.k} OF THE SEASON · YEARS ${anno(bo.r0 + 1)}–${anno(bo.r1)}`) : L(`SETTIMANA ${bo.k} · ANNI ${anno(bo.r0 + 1)}–${anno(bo.r1)}`, `WEEK ${bo.k} · YEARS ${anno(bo.r0 + 1)}–${anno(bo.r1)}`);
@@ -814,6 +820,11 @@
     $("#boCrolla").replaceChildren(...(bo.crolla.length ? bo.crolla.map((x) => row(x, false)) : [el("li", null, "—")]));
     $("#boLead").replaceChildren(...(bo.lead.length ? bo.lead.map((x) => { const li = el("li"); li.append(B(x.n), ` (${carTxt(x.c, x.g)})`, el("small", null, G.name(x.o) + " · " + terr(G.ownedBy(x.o).length) + (x.pl ? " · " + L(`vuole dominare ${PIANO[x.pl][0]}`, `wants to dominate ${PIANO[x.pl][1]}`) : ""))); return li; }) : [el("li", null, "—")]));
     $("#boNum").textContent = L(`Coalizioni nate: ${bo.coal} · piani di conquista annunciati: ${bo.piani} · guerre fredde: ${bo.fredde}`, `Coalitions formed: ${bo.coal} · conquest plans announced: ${bo.piani} · cold wars: ${bo.fredde}`);
+    if (bo.giorno && bo.istituzioni.length) {
+      const lista = el("ul", "bo-istituzioni");
+      for (const c of bo.istituzioni) lista.append(el("li", null, T(c.t)));
+      $("#boNum").append(lista);
+    }
     const top = bo.sale[0], giu = bo.crolla[0];
     return mostraBo(L(`Alea Mundi, ${bo.giorno ? `giorno ${bo.k}` : `settimana ${bo.k}`}: ${top ? `sale ${G.name(top[0])} (+${top[1]})` : "mondo fermo"}${giu ? `, crolla ${G.name(giu[0])} (${giu[1]})` : ""}.`, `Alea Mundi, ${bo.giorno ? `day ${bo.k}` : `week ${bo.k}`}: ${top ? `${NP(top[0])} rises (+${top[1]})` : "a quiet world"}${giu ? `, ${NP(giu[0])} falls (${giu[1]})` : ""}.`));
   }
@@ -853,16 +864,16 @@
   async function leggiAlbo() { try { albo = await (await fetch("dati/albo.json", { cache: "no-store" })).json(); } catch (e) { albo = albo || []; } return Array.isArray(albo) ? albo : []; }
   async function showFinale(x) {
     const nm = (n) => (EN ? EN.P(n) : n);
-    const fi = { tipo: x.tipo, nome: x.vincitore || x.nome, podio: (x.podio || []).map((n) => ({ nome: typeof n === "string" ? n : n.nome })) };
+    const fi = { tipo: x.tipo, nome: x.nome || x.vincitore, podio: (x.podio || []).map((n) => ({ nome: typeof n === "string" ? n : n.nome })) };
     $("#boK").textContent = L(`FINE DELLA STAGIONE ${x.stagione}`, `END OF SEASON ${x.stagione}`) + (x.round ? L(` · ${x.round} ANNI`, ` · ${x.round} YEARS`) : "");
     $("#boH").textContent = fineTitolo(fi);
     $("#boA").textContent = L("Podio", "Podium"); $("#boB").textContent = L("Spettatori più influenti", "Most influential viewers"); $("#boC").textContent = L("Albo d'oro", "Hall of fame");
     const li = (a, b) => { const x0 = el("li"); x0.append(B(a)); if (b) x0.append(el("small", null, b)); return x0; };
     const pod = fi.podio.length ? fi.podio : [{ nome: fi.nome }];
-    $("#boSale").replaceChildren(...pod.slice(0, 3).map((p) => li(nm(p.nome))));
+    $("#boSale").replaceChildren(...pod.slice(0, 3).map((p, i) => li(nm(p.nome), i === 0 && x.blocco ? nomeBlocco(x.blocco) : null)));
     $("#boCrolla").replaceChildren(li("…"));
     const lista = (await leggiAlbo()).slice(-5).reverse();
-    $("#boLead").replaceChildren(...(lista.length ? lista.map((a) => li(L(`Stagione ${a.stagione}`, `Season ${a.stagione}`), nm(a.vincitore) + (a.tipo === "pace" ? L(" · pace", " · peace") : a.tipo === "equilibrio" ? L(" · equilibrio", " · balance") : a.tipo === "scadenza" ? L(" · ai punti", " · on points") : ""))) : [li("—")]));
+    $("#boLead").replaceChildren(...(lista.length ? lista.map((a) => li(L(`Stagione ${a.stagione}`, `Season ${a.stagione}`), nm(a.vincitore) + suffissoBlocco(a.blocco) + (a.tipo === "pace" ? L(" · pace", " · peace") : a.tipo === "equilibrio" ? L(" · equilibrio", " · balance") : a.tipo === "scadenza" ? L(" · ai punti", " · on points") : ""))) : [li("—")]));
     $("#boNum").textContent = L("Le scommesse sul vincitore sono pagate. Il mondo riparte da capo con la stagione nuova.", "Bets on the winner are paid out. The world starts over with the new season.") + partenzaStagione(x.stagione);
     api("classifica").then((cl) => { const c = (cl && cl.classifica) || []; $("#boCrolla").replaceChildren(...(c.length ? c.slice(0, 3).map((r) => li(r.nome, `${r.influenza || 0} ✦`)) : [li("—")])); });
     return mostraBo(L(`Alea Mundi, fine della stagione ${x.stagione}: ${fineTitolo(fi)}.`, `Alea Mundi, end of season ${x.stagione}: ${fineTitolo(fi)}.`));
@@ -874,6 +885,39 @@
     if (d.getTime() < Date.now() - 15 * 60000) return "";
     const ora = d.toLocaleTimeString(LOC, { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Rome" });
     return " " + L(`La stagione ${n + 1} parte alle ${ora} (ora italiana).`, `Season ${n + 1} starts at ${ora} (Italian time).`);
+  }
+  function mostraBlocchi() {
+    const dialog = el("dialog", "blocchi-dialog"), header = el("header");
+    const title = el("h2", null, L("Blocchi", "Blocs"));
+    title.id = "blocchi-titolo";
+    dialog.setAttribute("aria-labelledby", title.id);
+    const chiudi = el("button", null, L("Chiudi", "Close"));
+    chiudi.type = "button";
+    chiudi.onclick = () => dialog.close();
+    header.append(title, chiudi);
+    dialog.append(header);
+    dialog.onclose = () => dialog.remove();
+    const totali = counts(), somma = (b) => b.membri.reduce((n, o) => n + (totali[o] || 0), 0);
+    const blocchi = (G.state?.blocchi || []).slice().sort((a, b) => somma(b) - somma(a));
+    if (!blocchi.length) dialog.append(el("p", "muted", L("Nessun blocco attivo.", "No active blocs.")));
+    for (const b of blocchi) {
+      const card = el("section", "blocco-card");
+      card.style.setProperty("--blocco", b.colore);
+      card.append(el("h3", null, nomeBlocco(b.nome)), el("p", "muted", terr(somma(b))));
+      const lista = el("ul");
+      for (const o of b.membri.filter((x) => totali[x]).sort((a, z) => (a === b.capo ? -1 : z === b.capo ? 1 : totali[z] - totali[a]))) {
+        const li = el("li"), btn = el("button", null, cap(G.name(o)));
+        btn.type = "button";
+        btn.prepend(flagImg(o));
+        btn.onclick = () => { dialog.close(); openScheda(o); };
+        li.append(btn, el("small", null, (o === b.capo ? L("Capofila · ", "Lead member · ") : "") + terr(totali[o])));
+        lista.append(li);
+      }
+      card.append(lista);
+      dialog.append(card);
+    }
+    document.body.append(dialog);
+    dialog.showModal();
   }
   let boOcc = false;
   setInterval(async () => {
@@ -909,6 +953,7 @@
     const voce = (ico, it, en, fn) => { const b = el("button", stat === menu ? null : "mtile", L(it, en)); b.type = "button"; b.prepend(ICO(ico)); b.onclick = () => { const x = $("#bMenu"); if (x && x.getAttribute("aria-expanded") === "true") x.click(); setTimeout(fn, 250); }; stat.append(b); };
     if (menu) {
       voce("giornale", "Bollettino del giorno", "Daily bulletin", async () => { const bo = bollettinoGiorno(); if (!bo) return toastMio(L("Il primo bollettino arriva dopo il primo giorno della stagione.", "The first bulletin comes after the first day of the season.")); boOcc = true; await showBollettino(bo); boOcc = false; });
+      voce("mappa", "Blocchi", "Blocs", mostraBlocchi);
       voce("coppa", "Albo d'oro", "Hall of fame", async () => { const a = await leggiAlbo(); if (!a.length) return toastMio(L("Nessuna stagione ancora finita: il primo nome dell'albo è ancora da scrivere.", "No season has ended yet: the first name is still to be written.")); boOcc = true; await showFinale(a[a.length - 1]); boOcc = false; });
     }
   }
@@ -1692,8 +1737,9 @@
     for (const [k, nome] of [["a", f.na], ["d", f.nd]]) {
       const fattori = m.quadro.fattori?.[k];
       if (!fattori) continue;
-      const formula = [fmtN(fattori.base), ...(fattori.coalizione ? [fmtN(1.08)] : []), ...(fattori.colpi ? [fmtN(fattori.colpi)] : [])].join(" × ");
-      const cause = [fattori.coalizione && L("coalizione", "coalition"), fattori.colpi && L("danni subiti", "damage taken")].filter(Boolean);
+      const formula = [fattori.base, fattori.coalizione && 1.08, fattori.colpi, fattori.lontano, fattori.blocco && 1.06].filter(Boolean).map(fmtN).join(" × ");
+      const cause = [fattori.coalizione && L("coalizione", "coalition"), fattori.colpi && L("danni subiti", "damage taken"),
+        fattori.lontano && L("distanza dalla capitale", "distance from the capital"), fattori.blocco && L("difesa del blocco", "bloc defence")].filter(Boolean);
       calcolo.append(el("p", null, `${cap(nome)} · ${formula} = ${fmtN(k === "a" ? m.quadro.ma : m.quadro.md)}${cause.length ? " (" + cause.join(", ") + ")" : ""}`));
     }
     calcolo.append(el("p", null, L("La quota lorda divide la probabilità di un esito decisivo per la probabilità di vittoria del lato scelto.",
@@ -2049,6 +2095,36 @@
       M.setSpot?.(o, t);
       M.focus(t ? [t] : G.ownedBy(o), REDUCE ? 1 : 700, { ...spazio, mantieniZoom: !!t, dominio: !t && ids.length > 1 });
     };
+    const blocco = st.blocchi?.find((b) => b.membri.includes(o));
+    if (blocco) {
+      const b = el("button", "scheda-blocco", nomeBlocco(blocco.nome));
+      b.type = "button";
+      b.style.setProperty("--blocco", blocco.colore);
+      b.onclick = mostraBlocchi;
+      tPan.push(b);
+    }
+    const domini = (st.domini?.[o] || []).filter((d) => d.ids.some((t) => st.owner[t] === o));
+    if (domini.length) {
+      const lista = el("ul", "domini-lista");
+      const rischi = { alto: L("Alto", "High"), medio: L("Medio", "Medium"), basso: L("Basso", "Low") };
+      for (const d of domini.slice().sort((a, b) => b.autonomia - a.autonomia)) {
+        const li = el("li"), cap = d.ids.find((id) => id === d.cap && st.owner[id] === o) || d.ids.find((id) => st.owner[id] === o);
+        const b = el("button", null, EN ? EN.nome(d.nome) : d.nome);
+        b.type = "button";
+        b.onclick = () => inquadra(cap);
+        const autonomia = Math.floor(d.autonomia);
+        const misura = el("meter");
+        misura.max = 100;
+        misura.value = autonomia;
+        misura.setAttribute("aria-label", L("Autonomia", "Autonomy"));
+        li.append(b, el("small", "muted", nomeT(cap)), misura,
+          el("small", null, L(`Autonomia ${autonomia}% · rischio ${rischi[d.rischio].toLowerCase()}`, `Autonomy ${autonomia}% · ${rischi[d.rischio].toLowerCase()} risk`)));
+        lista.append(li);
+      }
+      const dettagli = sezione(L("Domini", "Dominions"), lista);
+      dettagli.open = true;
+      tPan.push(dettagli);
+    }
     // territori raggruppati per continente, i gruppi più grandi prima
     const CONT = { Europe: ["Europa", "Europe"], Asia: ["Asia", "Asia"], Africa: ["Africa", "Africa"], "North America": ["Nord America", "North America"], "South America": ["Sud America", "South America"], Oceania: ["Oceania", "Oceania"] };
     const perCont = new Map();
