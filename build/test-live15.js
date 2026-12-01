@@ -20,19 +20,19 @@ const base = {
   classica: { potenze, patti: [], passo: DIR.PASSO_LIVE, stagione: "S02" },
 };
 
-// --- 1. cadenza: uno scontro ogni 15 minuti, stesse chiavi da 30 secondi ---
-assert.equal(DIR.CADENZA_LIVE, 15 * 60e3);
-assert.equal(DIR.passoDi(base), 30);
+// --- 1. cadenza: uno scontro ogni 3 minuti, stesse chiavi da 30 secondi ---
+assert.equal(DIR.CADENZA_LIVE, 3 * 60e3); // 5 battaglie ogni 15 minuti (Andrea 01/12)
+assert.equal(DIR.passoDi(base), DIR.PASSO_LIVE);
 assert.equal(DIR.passoDi({ classica: { potenze } }), DIR.PASSO_CLASSICO); // salvataggi vecchi: al minuto
 const k0 = 60 * 1000; // k multiplo di 30
 assert.equal(DIR.prossimoK(k0 - 1, base), k0);
-assert.equal(DIR.prossimoK(k0, base), k0 + 30);
+assert.equal(DIR.prossimoK(k0, base), k0 + DIR.PASSO_LIVE);
 assert.equal(DIR.inizio(DIR.prossimoK(k0, base)) - DIR.inizio(k0), DIR.CADENZA_LIVE);
-for (let k = k0 + 1; k < k0 + 30; k++) assert(DIR.risolvi({ turno, k, mondo: base }).vuoto, "slot senza scontro " + k);
+for (let k = k0 + 1; k < k0 + DIR.PASSO_LIVE; k++) assert(DIR.risolvi({ turno, k, mondo: base }).vuoto, "slot senza scontro " + k);
 assert.throws(() => DIR.risolvi({ turno, k: k0, mondo: base }), /seme privato/);
 assert.throws(() => DIR.risolvi({ turno, k: k0, mondo: base, segreto: "corto" }), /seme privato/);
 const r0 = DIR.risolvi({ turno, k: k0, mondo: base, segreto: SEGRETO });
-assert.equal(r0.passo, 30);
+assert.equal(r0.passo, DIR.PASSO_LIVE);
 assert.equal(r0.id, "S02-" + k0);
 assert.deepEqual(DIR.risolvi({ turno, k: k0, mondo: base, segreto: SEGRETO }), r0, "stesso seme → stesso esito");
 
@@ -76,7 +76,7 @@ for (const m of [0, 10, 20, 35, 60, 180, 2000, 100000]) assert.equal(DIR.bonusSo
 assert.equal(DIR.bonusSostegno(20), 5); assert.equal(DIR.bonusSostegno(60), 10);
 assert(DIR.bonusSostegno(100 * 200) < DIR.P.SOSTEGNO_TETTO, "100 spettatori al massimo: bonus sempre sotto il tetto");
 const fr = ant.fronte, chiave = [fr.a, fr.d, fr.ta, fr.td].join("|");
-const aiuti = [{ n: 1, k: k0, fronte: chiave, lato: "d", costo: 15 }, { n: 2, k: k0, fronte: chiave, lato: "d", costo: 25 }, { n: 3, k: k0 + 30, fronte: chiave, lato: "a", costo: 50 }];
+const aiuti = [{ n: 1, k: k0, fronte: chiave, lato: "d", costo: 15 }, { n: 2, k: k0, fronte: chiave, lato: "d", costo: 25 }, { n: 3, k: k0 + DIR.PASSO_LIVE, fronte: chiave, lato: "a", costo: 50 }];
 const conS = { a: 0, d: 0, pari: 0 };
 for (let i = 0; i < 20000; i++) {
   const r = DIR.risolvi({ turno: i % 2 ? turno : "S02E061", k: k0, mondo: base, segreto: SEGRETO + "/" + i, aiuti });
@@ -89,7 +89,7 @@ for (const x of ["a", "d"]) assert(Math.abs(conS[x] / 20000 - prS[x]) < 0.015, `
 // --- 4. confini: ogni scontro su territori confinanti dei due imperi, mappa aggiornata scontro dopo scontro ---
 let prev = null, own = { ...base.mappa };
 for (let j = 0; j < 200; j++) {
-  const k = k0 + j * 30;
+  const k = k0 + j * DIR.PASSO_LIVE;
   const a = DIR.anteprimaClassica({ turno, prev, k, mondo: base });
   if (!a) break;
   const r = DIR.risolvi({ turno, prev, k, mondo: base, segreto: SEGRETO });

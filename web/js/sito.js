@@ -1191,7 +1191,7 @@
     setInterval(lampoBattito, 250); // diretta veloce: uno scontro ogni 15 secondi
     setInterval(() => { registraAzioniDiretta(); corsaAggiorna(); }, 5000); setTimeout(() => { registraAzioniDiretta(); corsaAggiorna(); }, 1500);
     window.GD_SITO.lampo = () => ({ giocato: LP.giocato, dati: LP.dati, busy: LP.busy }); // per le prove (build/test-diretta.js)
-    window.GD_SITO.liveQuindici = () => ultimo?.diretta?.cadenza === 900000 || LP.dati?.quindici === true;
+    window.GD_SITO.liveQuindici = () => ultimo?.diretta?.cadenza >= 180000 || LP.dati?.quindici === true; // battaglie fisse: 3 minuti dal 01/12
     window.GD_SITO.azioniLive = () => ({ r: LP.dati, ora: oraS(), sostieni: sostieniProssimaBattaglia, aggiorna: lampoCarica });
   }
   // un momento senza animazione: cambia il mondo e lascia la riga nel registro
@@ -3075,8 +3075,9 @@
     try {
       ultimo = await getJSON("dati/ultimo.json");
       if (!/^episodi\/S\d{2}E\d{3}\.json$/.test(String(ultimo.file))) throw new Error("percorso episodio non valido");
-      if (ultimo.diretta?.cadenza === 900000) $("#introP").textContent = L("Ogni 15 minuti due potenze si sfidano. Guarda lo scontro o punta le tue monete sulla vittoria. Le stesse monete servono per le carte in Imperium Mundi.",
-        "Two powers battle every 15 minutes. Watch or bet your coins on a winner. Use those same coins for cards in Imperium Mundi.");
+      const minuti = Math.round((ultimo.diretta?.cadenza || 0) / 60000);
+      if (minuti >= 3) $("#introP").textContent = L(`Ogni ${minuti} minuti due potenze si sfidano. Guarda lo scontro o punta le tue monete sulla vittoria. Le stesse monete servono per le carte in Imperium Mundi.`,
+        `Two powers battle every ${minuti} minutes. Watch or bet your coins on a winner. Use those same coins for cards in Imperium Mundi.`);
       if (ultimo.live && window.GD_GENERA && window.GD_GENERA.regoleLive) {
         window.GD_GENERA.regoleLive(G);
         if (ultimo.diretta?.classica) window.GD_GENERA.regoleDirettaClassica(G);

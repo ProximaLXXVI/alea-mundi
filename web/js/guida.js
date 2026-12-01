@@ -45,12 +45,12 @@
   ];
   const passiLive15 = [
     PASSI[0],
-    { ...PASSI[1], titolo: L("Una battaglia ogni 15 minuti", "One battle every 15 minutes") },
-    { ...PASSI[2], testo: L("In Agisci puoi sostenere una potenza nei primi cinque minuti oppure cambiare la probabilità di un fronte futuro.",
-      "In Act, you can back either side in the first five minutes or change a future front’s probability.") },
+    { ...PASSI[1], titolo: L("Una battaglia ogni 3 minuti", "One battle every 3 minutes") },
+    { ...PASSI[2], testo: L("In Agisci puoi sostenere una potenza nel primo minuto oppure cambiare la probabilità di un fronte futuro.",
+      "In Act, you can back either side in the first minute or change a future front’s probability.") },
     { mira: [".mercato-live"], titolo: L("Puntate facoltative", "Optional bets"),
-      testo: L("Dopo i sostegni si fissano le quote. Hai dieci minuti per puntare sulla potenza che secondo te vincerà. In caso di pareggio, riprendi la posta.",
-        "Odds are locked after the support window. You have ten minutes to bet on the power you think will win. A draw returns your stake.") },
+      testo: L("Dopo i sostegni si fissano le quote. Hai due minuti per puntare sulla potenza che secondo te vincerà. In caso di pareggio, riprendi la posta.",
+        "Odds are locked after the support window. You have two minutes to bet on the power you think will win. A draw returns your stake.") },
     { titolo: L("Le tue monete", "Your coins"),
       testo: L("Le monete del Live servono anche per giocare le carte in Singleplayer e Multiplayer. Guadagni monete anche giocando i turni.",
         "Live coins also pay for cards in Singleplayer and Multiplayer. You can earn coins by playing turns too.") },
