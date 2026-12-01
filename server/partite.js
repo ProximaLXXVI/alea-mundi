@@ -114,7 +114,12 @@ async function avvia(DB, room, ora) {
   const giocatori = await Promise.all(umani.map(async ({ id, posto, nome, casa, bandiera }) => ({ nome, casa, bandiera,
     carte: (await leggiMazzo(DB, id, LIV.livello(xpDi.get(posto)), room)).carte })));
   while (giocatori.length < room.posti) giocatori.push({ nome: `Bot ${giocatori.length + 1}`, bot: true });
-  const partita = POT.nuova(mondo, giocatori, { modo: room.modo, seed: nuovoSeme(), risiko: true, truppeIniz: 1 });
+  // bot al livello di chi gioca (Andrea 01/12): in Singleplayer il livello del giocatore, in Multiplayer la media dei
+  // livelli in stanza; con "tutte le carte per tutti" anche i bot le hanno tutte
+  const lv = umani.map(({ posto }) => LIV.livello(xpDi.get(posto)));
+  const livelloBot = Math.round(lv.reduce((a, b) => a + b, 0) / Math.max(1, lv.length));
+  const partita = POT.nuova(mondo, giocatori, { modo: room.modo, seed: nuovoSeme(), risiko: true, truppeIniz: 1,
+    carteBot: LIV.carteMazzo(livelloBot, !!room.tutte) });
   for (const [i, m] of umani.entries()) {
     partita.pl[i].preset = m.preset;
   }
@@ -130,12 +135,12 @@ async function avanza(DB, room, ora) {
   const partita = JSON.parse(room.partita);
   const inviati = await ordini(DB, room);
   const perPosto = new Map(inviati.map((x) => [x.posto, x]));
-  const inAttesa = partita.pl.some((p) => !p.fuori && !p.bot && !perPosto.has(p.i));
+  const inAttesa = partita.pl.some((p) => !p.fuori && !p.bot && !p.abbandono && !perPosto.has(p.i));
   if (inAttesa && (room.chiude == null || room.chiude > ora)) return room;
   const mondo = JSON.parse(room.mondo);
   const piani = partita.pl.map((p) => {
     if (p.fuori) return null;
-    if (p.bot) return POT.bot(partita, mondo, p.i);
+    if (p.bot || p.abbandono) return POT.bot(partita, mondo, p.i); // abbandono: gioca un bot al suo posto (Andrea 01/12)
     const inviato = perPosto.get(p.i);
     if (partita.v < 2) p.energia = inviato?.budget || 0;
     return inviato ? JSON.parse(inviato.piano) : null;
@@ -218,7 +223,7 @@ async function http(ctx, via, { json, giocatore }) {
   }
   if (post && via === "crea") {
     if (!["solo", "multi"].includes(b.tipo) || !["rapida", "classica"].includes(b.modo) ||
-        !Number.isInteger(b.posti) || b.posti < 2 || b.posti > 6 || ![0, 60, 90].includes(b.secondi)) return errore("configurazione");
+        !Number.isInteger(b.posti) || b.posti < 2 || b.posti > 6 || ![0, 60, 90, 120].includes(b.secondi)) return errore("configurazione");
     const asset = await ASSETS.fetch(new Request(new URL("/js/potenza-mondo.json", url)));
     if (!asset.ok) return errore("mappa", 503);
     const g = await giocatore(ctx, id, true);
@@ -251,11 +256,45 @@ async function http(ctx, via, { json, giocatore }) {
       FROM pot_stanze s WHERE s.codice = ? AND s.fase = 'attesa'
       AND (SELECT COUNT(*) FROM pot_membri WHERE codice = s.codice) < s.posti`)
       .bind(id, p.nome, p.casa, p.bandiera, p.preset, codice).run();
+    // chi rientra in una stanza ancora in attesa aggiorna nome, paese e bandiera (Andrea 01/12: restava quello del primo ingresso)
+    await DB.batch([
+      DB.prepare(`UPDATE pot_membri SET nome = ?, casa = ?, bandiera = ?, preset = ? WHERE codice = ? AND id = ?
+        AND EXISTS (SELECT 1 FROM pot_stanze WHERE codice = ? AND fase = 'attesa')`)
+        .bind(p.nome, p.casa, p.bandiera, p.preset, codice, id, codice),
+      DB.prepare("UPDATE pot_stanze SET versione = versione + 1 WHERE codice = ? AND fase = 'attesa'").bind(codice),
+    ]);
     const v = await vista(DB, await stanza(DB, codice), id);
     return v ? json(v) : errore("posti", 409);
   }
   const membro = await DB.prepare("SELECT posto FROM pot_membri WHERE codice = ? AND id = ?").bind(codice, id).first();
   if (!membro) return errore("stanza", 404);
+  // uscita dalla stanza in attesa (Andrea 01/12: prima restavi nell'elenco degli altri). I posti si ricompattano
+  // (il posto è l'indice della potenza in partita), il ruolo di capo passa al primo rimasto, la stanza vuota sparisce.
+  if (post && via === "esci") {
+    // a partita iniziata: un bot prende il comando della potenza (Andrea 01/12). Nome e bandiera restano.
+    if (room.fase === "partita") {
+      const partita = JSON.parse(room.partita);
+      if (!partita.pl[membro.posto] || partita.pl[membro.posto].fuori) return json({ ok: true });
+      partita.pl[membro.posto].abbandono = partita.turno;
+      const fatto = await salvaAspetto(DB, room, partita);
+      if (!fatto.meta?.changes) return errore("turno", 409);
+      await avanza(DB, await stanza(DB, codice), ora);
+      return json({ ok: true });
+    }
+    if (room.fase !== "attesa") return json({ ok: false });
+    const fuori = "NOT EXISTS (SELECT 1 FROM pot_membri WHERE codice = ? AND id = ?)";
+    await DB.batch([
+      DB.prepare(`DELETE FROM pot_membri WHERE codice = ? AND id = ? AND EXISTS (SELECT 1 FROM pot_stanze WHERE codice = ? AND fase = 'attesa')`)
+        .bind(codice, id, codice),
+      DB.prepare(`UPDATE pot_membri SET posto = posto + 100 WHERE codice = ? AND posto > ? AND ${fuori}`).bind(codice, membro.posto, codice, id),
+      DB.prepare(`UPDATE pot_membri SET posto = posto - 101 WHERE codice = ? AND posto >= 100 AND ${fuori}`).bind(codice, codice, id),
+      DB.prepare(`UPDATE pot_stanze SET capo = COALESCE((SELECT id FROM pot_membri WHERE codice = ? ORDER BY posto LIMIT 1), capo),
+        versione = versione + 1 WHERE codice = ? AND fase = 'attesa' AND ${fuori}`).bind(codice, codice, codice, id),
+      DB.prepare(`DELETE FROM pot_stanze WHERE codice = ? AND fase = 'attesa' AND NOT EXISTS (SELECT 1 FROM pot_membri WHERE codice = ?)`)
+        .bind(codice, codice),
+    ]);
+    return json({ ok: true });
+  }
   if (post && via === "aspetto") {
     if (!room.partita || !Array.isArray(b.tavolozze) || b.tavolozze.length !== room.posti) return errore("richiesta");
     const partita = JSON.parse(room.partita);

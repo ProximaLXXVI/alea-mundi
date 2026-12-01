@@ -67,6 +67,15 @@
     ["rinforzi", "ponte", "diga", "condottiero", "predicatore", "raid", "artiglieria", "ospedale"],
     ["paracadutisti", "blitz", "scudo", "economia", "mine", "reduci", "diserzione", "diga"],
   ];
+  // mazzo di un bot fra le carte del livello di chi gioca (Andrea 01/12: i bot avevano carte dei livelli 8-12, come
+  // Centrale e Diga, e quindi più energia). Tiene il tema di uno dei mazzi qui sopra e completa con le altre carte.
+  function mazzoBot(disponibili, k) {
+    const ok = disponibili.filter((c) => Object.hasOwn(CARTE, c));
+    const tema = MAZZI_BOT[k % MAZZI_BOT.length].filter((c) => ok.includes(c));
+    const resto = ok.filter((c) => !tema.includes(c));
+    const giro = resto.map((_, j) => resto[(j + k * 3) % resto.length]);
+    return [...tema, ...giro].slice(0, 8);
+  }
   const OPZ = { turni: 10, energiaIniz: 10, energiaTurno: 10, energiaMax: 60, truppeIniz: 8, paraMax: 8, ponteMax: 10 };
   // collegamento via mare: i vicini che non sono "di terra" (mondo.terra, scritto da build/web-build.js). Senza l'elenco
   // (stanze create prima) non si sa e il blocco navale non ha effetto.
@@ -84,7 +93,7 @@
 
   // mondo: ids dei territori, adj = { id: [vicini] }, meta = { id: { pop, sub } } (sub = area geografica, per i bonus)
   function nuova(mondo, giocatori, opz = {}) {
-    const { seed: seme, ...opzioni } = opz;
+    const { seed: seme, carteBot, ...opzioni } = opz;
     const o = { ...OPZ, ...opzioni };
     const seed = seme || Math.floor(Math.random() * 2 ** 31) || 1;
     const R = rng(seed);
@@ -95,7 +104,7 @@
       tr[id] = p < 5e6 ? 1 : p < 40e6 ? 2 : p < 150e6 ? 3 : 4; // neutrali: più gente, più difesa (ma deboli: le potenze si incontrano presto)
     }
     const pl = giocatori.map((g, i) => ({ i, nome: g.nome, bandiera: g.bandiera || null, bot: !!g.bot, casa: null, energia: o.energiaIniz, fuori: false, sab: 0, ricariche: {},
-      carte: (g.carte || (g.bot ? MAZZI_BOT[(i + seed) % MAZZI_BOT.length] : Object.keys(CARTE).slice(0, 8))).slice() }));
+      carte: (g.carte || (g.bot ? (carteBot ? mazzoBot(carteBot, i + seed) : MAZZI_BOT[(i + seed) % MAZZI_BOT.length]) : Object.keys(CARTE).slice(0, 8))).slice() }));
     // territori di partenza: quello scelto, oppure a caso tra i più popolosi, lontano dagli altri
     const big = mondo.ids.filter((id) => mondo.adj[id] && mondo.adj[id].length).sort((a, b) => mondo.meta[b].pop - mondo.meta[a].pop).slice(0, 70);
     const dist = distanze(mondo);
@@ -326,9 +335,10 @@
         const { da, ponte, para } = ordine;
         let a = ordine.a, q = proprietari[a];
         if (proprietari[da] !== p || (ponte && q !== p)) continue;
-        if (q !== p && fermi.has(da)) continue;
         const n = Math.min(ordine.n, s.tr[da] - 1);
         if (n < 1) continue;
+        // Tiratore scelto: l'attacco non parte, ma ora si vede nel replay (Andrea 01/12: prima spariva senza messaggio)
+        if (q !== p && fermi.has(da)) { terra.push({ k: "fermo", p, q, da, a, n }); continue; }
         for (const falso of falsi) {
           if (q === p || falso.usato || falso.t !== da) continue;
           const alternative = (mondo.adj[da] || []).filter((id) => id !== a && proprietari[id] !== falso.p).sort();
@@ -435,7 +445,9 @@
         if (fortino) s.postazioni[a].scudo = Math.max(0, fortino - n);
         if (milizia.has(a)) milizia.set(a, Math.max(0, milizia.get(a) - controTruppe));
         const evento = { k: "attacco", p, q, da, a, n, difesa, resta: preso ? n - difesa : 0,
-          restaD: preso ? 0 : difesaPersistente, fonti: fonti.map(({ da, n }) => ({ da, n })), para: fonti.some((o) => o.para), preso };
+          restaD: preso ? 0 : difesaPersistente, fonti: fonti.map(({ da, n }) => ({ da, n })), para: fonti.some((o) => o.para), preso,
+          // da cosa è fatta la difesa, per spiegare l'esito (Andrea 01/12)
+          ...(fortino ? { fortino } : {}), ...(milizia.get(a) ? { milizia: milizia.get(a) } : {}), ...(forza !== n ? { mine: forza - n } : {}) };
         ev.push(evento);
         registraPerdite(perdite, q, a, dif - evento.restaD);
         let perseAttacco = forza - evento.resta;
@@ -739,7 +751,7 @@
       const prima = p.energia;
       p.energia = Math.min(s.opz.energiaMax, prima + credito + 5 * dighe);
       crediti.push({ p: p.i, energia: p.energia - prima, conquista: nuovo ? Math.max(0, Math.min(credito, p.energia - prima) - s.opz.energiaTurno) : 0,
-        continenti: aree(s, mondo, p.i).map(({ area, bonus }) => ({ area, bonus })) });
+        ...(dighe ? { dighe } : {}), continenti: aree(s, mondo, p.i).map(({ area, bonus }) => ({ area, bonus })) });
     }
     for (const t of prossimoSab) if (s.pl[t]) s.pl[t].sab = s.turno + 1;
     s.tregue = s.tregue.filter((t) => t.fino > s.turno);
@@ -929,5 +941,5 @@
     return piano;
   }
 
-  return { CARTE, CARTE_V1, catalogo, BONUS, OPZ, nuova, valida, turno, rinforzi, aree, continenti, progressoObiettivo, bot, classifica, creditoTurno, contaCapitali, terrDi, distanze, fronte, inTregua, rng, viaMare, haMare, permessa, ricarica, disponibile, bersaglioValido };
+  return { CARTE, CARTE_V1, catalogo, BONUS, OPZ, mazzoBot, nuova, valida, turno, rinforzi, aree, continenti, progressoObiettivo, bot, classifica, creditoTurno, contaCapitali, terrDi, distanze, fronte, inTregua, rng, viaMare, haMare, permessa, ricarica, disponibile, bersaglioValido };
 });

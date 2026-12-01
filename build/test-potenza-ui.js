@@ -67,7 +67,7 @@ async function verificaRisoluzione(browser, viewport, globo) {
     await pagina.waitForFunction((globo) => GD_POTUI.vista().globo === globo &&
       (globo ? GD_POTUI.vista().gettoniGlobo.length > 0 : GD_POTUI.vista().gettoniPiatti.length === 42), {}, globo);
     const camera = await pagina.evaluate(() => GD_POTUI.vista().cameraPiatta);
-    await pagina.evaluate(() => { window.oraReale = Date.now; Date.now = () => window.oraReale() + 51000; });
+    await pagina.evaluate(() => { window.oraReale = Date.now; Date.now = () => window.oraReale() + 111000; }); // turno di 2 minuti (Andrea 01/12)
     await pagina.waitForSelector("#hTimer.poco");
     assert.match(await pagina.$eval("#hTimer", (e) => e.textContent), /^0:0[0-9]$/);
     await pagina.evaluate(() => { Date.now = window.oraReale; });
@@ -195,9 +195,17 @@ function salvaConFormatoPrecedente(codice) {
     await azione(solo.pagina, "#bInizia", "crea");
     await verificaPartita(solo.pagina, 0, "AM19");
     await verificaViste(solo.pagina, "AM19", 390);
-    await solo.pagina.click("#hPotenze");
-    assert.equal(await solo.pagina.$eval("#hPotenze", (n) => n.getAttribute("aria-expanded")), "true");
-    await solo.pagina.click("#hPotenze");
+    // potenze in colonna in basso a destra con la sola bandiera; un tocco mostra nome e territori (Andrea 01/12)
+    assert.equal(await solo.pagina.$eval("#potList .pn", (n) => getComputedStyle(n).display), "none");
+    const colonna = await solo.pagina.$eval("#potList", (n) => { const r = n.getBoundingClientRect(); return { destra: innerWidth - r.right, basso: innerHeight - r.bottom }; });
+    assert.ok(colonna.destra < 30 && colonna.basso < 120, JSON.stringify(colonna));
+    await solo.pagina.click("#potList .prow");
+    assert.match(await solo.pagina.$eval("#hint", (n) => n.textContent), /territori/);
+    // carte nel cassetto a sinistra: chiuso all'inizio, si apre con la linguetta
+    assert.equal(await solo.pagina.$eval("#carte", (n) => getComputedStyle(n).visibility), "hidden");
+    await solo.pagina.click("#bCarte");
+    await solo.pagina.waitForFunction(() => getComputedStyle(document.querySelector("#carte")).visibility === "visible");
+    await solo.pagina.click("#bCarte");
     await solo.pagina.evaluate(() => GD_POTUI.clic("AM19"));
     assert.match(await solo.pagina.$eval("#selBox", (e) => e.textContent), /Italia/);
     await pronto(solo.pagina);
