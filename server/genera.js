@@ -199,9 +199,12 @@
     // Andrea 01/12: la pace generale dura 10 turni (prima ~35: il Live restava fermo per 17 ore)
     if (G.POT) Object.assign(G.POT, { FINE_MAX: Infinity, PACE_N: Infinity, EQ_MIN: 2, PACE_GEN: genera.LIVE15.PACE_GEN });
   };
-  // fine della stagione Live (Andrea 01/12): vince subito chi tiene il 60% dei territori; altrimenti dopo 7 giorni
+  // fine della stagione Live (Andrea 01/12): una stagione dura un'ora (prima 7 giorni). Vince subito chi tiene il 75%
+  // dei territori (prima 60%); altrimenti allo scadere dell'ora
   // vince chi ne ha di più, con il podio dei primi tre. Resta la vittoria con tutto il mondo (chiudiSeUnico).
-  genera.LIVE15 = { GIORNI: 7, DOMINIO: 0.6, PACE_GEN: 10 };
+  // DURATA in ms; MARGINE: i turni del mondo partono ogni mezz'ora con qualche minuto di scarto, così la stagione
+  // si chiude al secondo turno dopo l'inizio e non al terzo
+  genera.LIVE15 = { DURATA: 60 * 60e3, MARGINE: 10 * 60e3, DOMINIO: 0.75, PACE_GEN: 10 };
   genera.chiudiLive15 = function (G, ora = Date.now()) {
     const unito = genera.chiudiSeUnico(G);
     if (unito) return unito;
@@ -216,7 +219,7 @@
     if (cnt[primo] >= L.DOMINIO * T) {
       kind = "dominio";
       text = `${N(primo)} domina il mondo con ${cnt[primo]} territori su ${T}: la stagione è finita`;
-    } else if (st.started && ora - st.started >= L.GIORNI * 864e5) {
+    } else if (st.started && ora - st.started >= L.DURATA - L.MARGINE) {
       kind = "scadenza";
       text = `Fine della stagione: vince ${N(primo)} con ${cnt[primo]} territori, davanti a ${podio.slice(1).map((o) => `${N(o)} (${cnt[o]})`).join(" e ")}`;
     } else return null;
