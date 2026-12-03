@@ -452,6 +452,12 @@ async function valuta(ctx, g, u) {
   return { ep: p.ep, o: p.o, n: p.n, crescita: gn, punti: pt, giusto };
 }
 
+async function totaliScommesse(DB, u) {
+  if (!Number.isInteger(u?.stagione) || u.stagioneFinita) return [];
+  const { results } = await DB.prepare("SELECT o, SUM(posta) AS p FROM scommesse WHERE stagione = ? AND esito IS NULL GROUP BY o").bind(u.stagione).all();
+  return results || [];
+}
+
 // scommessa sulla stagione finita: vince se ha vinto l'impero scelto o un impero nato dallo stesso paese (es. la Francia
 // diventata "Federazione Mondiale"); paga posta × quota. Il vincitore è in ultimo.json (stagione appena finita) o nell'albo.
 async function chiudiScommessa(ctx, g, u) {
@@ -1113,6 +1119,12 @@ export async function onRequest(ctx) {
         RETURNING blocchi`).bind(oggi(ora - 1), Math.floor((ora - 1) / PRESENZA.BLOCCO), b.id, PRESENZA.MAX_BLOCCHI).first();
       return json({ ok: true, premio: totale?.blocchi % PRESENZA.SCATTO === 0 ? PRESENZA.PREMIO : 0 });
     }
+    if (request.method === "GET" && via === "scommesse") {
+      const u = await ultimo(ctx);
+      const totali = (await totaliScommesse(DB, u)).filter(({ o }) => Object.hasOwn(u?.quote || {}, o));
+      totali.sort((a, b) => b.p - a.p || a.o.localeCompare(b.o));
+      return json({ stagione: u?.stagione ?? null, paesi: totali.slice(0, 6) });
+    }
     if (request.method === "GET" && via === "coda") {
       const u = await ultimo(ctx);
       await segnaEseguiti(DB, u);
@@ -1120,10 +1132,9 @@ export async function onRequest(ctx) {
       // con il nome di chi agisce: le reazioni dei paesi lo citano (Andrea 23/11)
       const { results } = await DB.prepare("SELECT i.n, i.tipo, i.a, i.b, i.c, i.piano, i.volo, i.missione, i.monete, i.id, g.nome FROM interventi i LEFT JOIN giocatori g ON g.id = i.id WHERE i.stato = 'coda' ORDER BY (i.volo IS NULL), (i.piano IS NULL), i.n LIMIT 40").all();
       // totali puntati per paese nella stagione in corso: rafforzano il paese (Andrea 01/12)
-      const { results: tot } = u && Number.isInteger(u.stagione) && !u.stagioneFinita
-        ? await DB.prepare("SELECT o, SUM(posta) AS p FROM scommesse WHERE stagione = ? AND esito IS NULL GROUP BY o").bind(u.stagione).all() : { results: [] };
+      const tot = await totaliScommesse(DB, u);
       return json({ coda: results.map((x) => (x.piano == null ? { n: x.n, tipo: x.tipo, a: x.a, b: x.b, ...(x.c ? { c: x.c } : {}), ...(x.missione ? { missione: true } : {}), ...(x.monete ? { monete: x.monete } : {}), nome: nomeDi(x.id, x.nome), ...(x.volo ? { volo: JSON.parse(x.volo) } : {}) } : { n: x.n, tipo: x.tipo, a: x.a, b: x.b, piano: x.piano })),
-        scommesse: Object.fromEntries((tot || []).map((x) => [x.o, x.p])) });
+        scommesse: Object.fromEntries(tot.map((x) => [x.o, x.p])) });
     }
     if (request.method === "GET" && via === "classifica") {
       const { results } = await DB.prepare("SELECT id, nome, punti, giuste, influenza, xp FROM giocatori ORDER BY influenza DESC, punti DESC LIMIT 20").all();
@@ -1153,7 +1164,7 @@ export async function onRequest(ctx) {
       const att = u ? await DB.prepare("SELECT o, n FROM pronostici WHERE id = ? AND ep = ?").bind(id, u.id).first() : null;
       const { results: miei } = await DB.prepare("SELECT n, tipo, a, b, c, stato, esito, creato, json_extract(volo, '$.id') AS volo FROM interventi WHERE id = ? ORDER BY n DESC LIMIT 5").bind(id).all();
       const coda = await DB.prepare("SELECT COUNT(*) AS c FROM interventi WHERE stato = 'coda'").first();
-      const sc = u ? await DB.prepare("SELECT o, n, posta, quota, stagione FROM scommesse WHERE id = ? AND stagione = ? AND esito IS NULL").bind(id, u.stagione).first() : null;
+      const sc = u ? await DB.prepare("SELECT o, f, n, posta, quota, stagione FROM scommesse WHERE id = ? AND stagione = ? AND esito IS NULL").bind(id, u.stagione).first() : null;
       const sopra = await DB.prepare("SELECT COUNT(*) AS c FROM giocatori WHERE influenza > ? OR (influenza = ? AND punti > ?)").bind(me.influenza || 0, me.influenza || 0, me.punti).first();
       const tutti = await DB.prepare("SELECT COUNT(*) AS c FROM giocatori").first();
       const quando = quandoDi(u);
