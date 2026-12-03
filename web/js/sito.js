@@ -3099,17 +3099,32 @@
     const scelte = nuove.map((x) => ({ ...x, p: PESA_GIRO[x.c.k] || 1 })).sort((a, b) => b.p - a.p || b.i - a.i).slice(0, 6).sort((a, b) => a.i - b.i).map((x) => x.c);
     return { tutte: nuove.length, scelte };
   }
+  // Andrea 03/12: il giro di 6 notizie "non diceva niente". Ora un solo riquadro con 3 frasi: il tuo paese e la puntata,
+  // il cambiamento più grosso (il globo va lì), chi comanda adesso.
+  function frasiRientro(scelte) {
+    const st = G.state, c = counts(), out = [];
+    const U = window.AM_UTENTE, io = U && U.io, sc = io && io.scommessa;
+    const terr = (n) => L(`${n} ${n === 1 ? "territorio" : "territori"}`, `${n} ${n === 1 ? "territory" : "territories"}`);
+    let uno = "";
+    if (mioOk()) { const o = st.owner[mio]; uno = L(`Il paese che segui sta con ${G.sog(G.name(o))} (${terr(c[o] || 0)}).`, `The country you follow is with ${NP(o)} (${terr(c[o] || 0)}).`); }
+    if (sc) { const nm = EN ? EN.nome(sc.n) : sc.n; uno += (uno ? " " : "") + L(`La tua puntata: ${nm}, quota ${dec(String(sc.quota))}.`, `Your bet: ${nm}, odds ${sc.quota}.`); }
+    if (uno) out.push(uno);
+    const top = scelte.map((x, i) => ({ x, i, p: PESA_GIRO[x.k] || 1 })).sort((a, b) => b.p - a.p || b.i - a.i)[0];
+    const ids = top ? (top.x.ids || (top.x.o != null ? G.ownedBy(top.x.o) : [])) : [];
+    if (top) out.push(T(top.x.t, top.x));
+    const ord = Object.keys(c).sort((a, b) => c[b] - c[a]), big = ord[0], sec = ord[1];
+    if (big) out.push(sec ? L(`Comanda ${G.sog(G.name(big))} con ${terr(c[big])}, poi ${G.sog(G.name(sec))} con ${c[sec]}.`, `${cap(NP(big))} leads with ${terr(c[big])}, then ${NP(sec)} with ${c[sec]}.`)
+      : L(`Comanda ${G.sog(G.name(big))} con ${terr(c[big])}.`, `${cap(NP(big))} leads with ${terr(c[big])}.`));
+    return { tx: out.join(" "), ids, k: top ? top.x.k : "mio" };
+  }
   async function giroNovita(nv) {
     if (!dir || dir.occ) return;
-    dir.occ = true; giroOn = true; giroStop = false; // i momenti in diretta aspettano la fine del giro
+    dir.occ = true; giroOn = true; giroStop = false; // i momenti in diretta aspettano la fine del riquadro
     document.body.classList.add("giro-notizie");
     try {
       await W(700);
-      const n = nv.scelte.length;
-      for (let i = 0; i < n && !giroStop; i++) {
-        const c = nv.scelte[i], ids = c.ids || G.ownedBy(c.o);
-        await news({ type: c.k, tx: T(c.t, c), ids, salta: n > 1 && i < n - 1, kk: L(`Mentre eri via · ${i + 1} di ${n}`, `While you were away · ${i + 1} of ${n}`) });
-      }
+      const n = nv.tutte || nv.scelte.length, r = frasiRientro(nv.scelte);
+      if (!giroStop) await news({ type: r.k, tx: r.tx, ids: r.ids, kk: L(`Mentre eri via · ${n} ${n === 1 ? "novità" : "novità"}`, `While you were away · ${n} ${n === 1 ? "update" : "updates"}`) });
     } catch (err) { console.error(err); } finally {
       dir.occ = false; giroOn = false; giroStop = false;
       document.body.classList.remove("giro-notizie");
