@@ -58,6 +58,9 @@ jobs:
 
       - name: Gioca l'episodio
         id: ep
+        env:
+          ALEA_BANDIERE_WORKER: ${{ vars.ALEA_BANDIERE_WORKER }}
+          ALEA_BANDIERE_FONTI: ${{ vars.ALEA_BANDIERE_FONTI }}
         run: |
           if [ "${{ inputs.solo_sito }}" = "true" ]; then echo "pubblica=1" >> "$GITHUB_OUTPUT"; echo "solo il sito: nessun episodio"; exit 0; fi
           # pausa (variabile del repo ALEA_PAUSA = 1, Andrea 17/11): il mondo si ferma durante i lavori, il sito si pubblica lo stesso

@@ -14,6 +14,7 @@ const { caricaMotore } = require("./motore");
 const P = require("./patch");
 const genera = require("./genera");
 const { bandiereEpisodio, pulisci } = require("./bandiere");
+const PRE = require("./prepara-bandiere");
 const INT = require("./interventi");
 const DIR = require("./diretta");
 const PROP = require("./proposte");
@@ -199,6 +200,11 @@ async function main() {
     genera.regoleDirettaClassica(G);
   } else genera.regole(G); // economia, somma dei dadi, difensore che respinge (server/genera.js)
 
+  if (LIVE && partita.episodio === 0) {
+    const report = PRE.prepara(DATI, partita.stagione);
+    console.log("Anteprima bandiere della stagione", JSON.stringify(report));
+  }
+
   // i round si giocano con lo stesso codice della modalità libera del sito (server/genera.js)
   const coda = await leggiCoda();
   const diretta = LIVE ? await leggiDiretta() : null;
@@ -257,6 +263,13 @@ async function main() {
   // fronti per la diretta veloce della prossima mezz'ora (dopo il turno: sono quelli del mondo di adesso)
   const mondoLive = LIVE && !fineG ? DIR.mondoClassico(G, LIVE15 ? { passo: DIR.PASSO_LIVE, stagione: id.slice(0, 3) } : {}) : undefined;
   if (sfondamenti.length) console.log(`sfondamenti della diretta: ${sfondamenti.map((x) => x.o + "→" + x.t).join(", ")}`);
+  if (LIVE) {
+    const attesa = PRE.codaPerEpisodio(G, episodio, DATI);
+    // Il primo episodio è già preceduto dalla preparazione. Nei turni successivi si ritenta a piccoli gruppi.
+    if (partita.episodio > 1 && process.env.ALEA_BANDIERE_WORKER && attesa.length) {
+      PRE.elabora(DATI, attesa.slice(0,3));
+    }
+  }
   // bandiere composte degli stati nati in partita, disegnate qui (il sito non scarica le figure araldiche)
   try { episodio.bandiere = bandiereEpisodio(G, P, episodio, DATI); } catch (e) { console.log("bandiere composte non disegnate:", e.message); }
 

@@ -6,6 +6,7 @@ const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
 const crypto = require("crypto");
+const PRE = require("./prepara-bandiere");
 
 const JS = path.join(__dirname, "..", "js");
 const OUTF = path.join(__dirname, "..", "build", "out-flags");
@@ -45,12 +46,18 @@ function chiave(G, id) {
 // disegna le bandiere composte di tutti gli imperi che compaiono nell'episodio (stato iniziale e dopo ogni passo).
 // Scrive i file in <dati>/bandiere/ e restituisce { chiave: "bandiere/xxx.svg" } da mettere nell'episodio.
 function bandiereEpisodio(G, P, ep, DATI) {
-  const keep = G.state, out = {}, todo = new Map();
-  const raccogli = () => { for (const o of G.owners()) { const c = chiave(G, o); if (c && !todo.has(c.k)) todo.set(c.k, c); } };
-  try {
-    G.state = P.clone(ep.inizio); G.buildAdj(); raccogli();
-    for (const p of ep.passi) { P.apply(G.state, p.patch); if (p.k === "fineRound" || (p.out?.taken?.length || p.altroFronte?.out.taken.length)) G.buildAdj(); raccogli(); }
-  } finally { G.state = keep; G.buildAdj(); }
+  const out = {}, todo = new Map(), index = PRE.indice(DATI);
+  PRE.visita(G, ep, () => {
+    for (const o of G.owners()) {
+      const name = G.name(o);
+      if (!G.nation(o) || G.isOrigName(name) || G.nation(o).ns) continue;
+      const identity = PRE.chiave(name, G.gov(o));
+      const img = PRE.bandieraInArchivio(DATI, identity, index);
+      if (img) { out["a|" + identity] = img; continue; }
+      const c = chiave(G, o);
+      if (c && !todo.has(c.k)) todo.set(c.k, c);
+    }
+  });
   if (!todo.size) return out;
   const C = generatore(), dir = path.join(DATI, "bandiere");
   fs.mkdirSync(dir, { recursive: true });
@@ -72,7 +79,7 @@ function pulisci(DATI, usate) {
   const dir = path.join(DATI, "bandiere");
   if (!fs.existsSync(dir)) return;
   const ok = new Set(Object.values(usate).map((x) => path.basename(x)));
-  for (const f of fs.readdirSync(dir)) if (!ok.has(f)) fs.unlinkSync(path.join(dir, f));
+  for (const f of fs.readdirSync(dir)) if (/^[0-9a-f]{16}\.svg$/.test(f) && !ok.has(f)) fs.unlinkSync(path.join(dir, f));
 }
 
 module.exports = { bandiereEpisodio, pulisci, key };
