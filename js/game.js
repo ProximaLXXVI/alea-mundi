@@ -1186,7 +1186,7 @@
       }
       if (tier >= 2) {
         const area = (tier === 2 || this.settings.imperiLive) && this.identityArea(ids, key);
-        const intercontinentale = this.settings.imperiLive && cnt >= 15 && !area && this.titoloEsteso(ids, gv);
+        const intercontinentale = this.settings.imperiLive && cnt >= 15 && !area && this.titoloEsteso(ids, gv, this.home(o));
         if (intercontinentale) return { n: intercontinentale, flag: null, rule: "estensione:" + intercontinentale, tier };
         const pact = area && (gv === "F" || nat?.fed || nat?.kind === "merge");
         const form = tier === 3 ? "world" : pact ? "pact" : "state";

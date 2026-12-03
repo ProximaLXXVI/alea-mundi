@@ -1,39 +1,57 @@
-// Prova di Agisci a due paesi (Andrea 18/11): finto profilo con punti, azione "Incidente di confine" e "Missile"
-// scelti dall'elenco (stesso percorso del tocco sul globo), fino alla conferma. Non chiama l'API. Serve web-serve acceso.
-// Uso: node build/test-agisci.js [larghezza=1600] [altezza=900]
-const path = require("path"), puppeteer = require("puppeteer-core");
-const Wd = +(process.argv[2] || 1600), Hd = +(process.argv[3] || 900);
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+// Genera dati Live con node server/episodio.js --live15, poi esegui node build/web-build.js.
+// Accendi node build/live-serve.mjs 8380. Uso: node build/test-agisci.js [larghezza=1600] [altezza=900].
+const assert = require("node:assert/strict");
+const puppeteer = require("puppeteer-core");
+const width = Number(process.argv[2] || 1600), height = Number(process.argv[3] || 900);
+const url = process.env.URL || "http://127.0.0.1:8380/";
+
 (async () => {
-  const b = await puppeteer.launch({ executablePath: "C:/Program Files/Google/Chrome/Application/chrome.exe", headless: "new" });
-  const p = await b.newPage();
-  await p.setViewport({ width: Wd, height: Hd, isMobile: Wd < 700, hasTouch: Wd < 700, deviceScaleFactor: 1 });
-  const errs = [];
-  p.on("pageerror", (e) => errs.push("pageerror: " + e.message));
-  const shot = (n) => p.screenshot({ path: path.join(__dirname, "shots", `agisci-${Wd}-${n}.png`) });
-  await p.goto(process.env.URL || "http://localhost:8377/", { waitUntil: "networkidle0" });
-  await p.waitForFunction(() => !document.querySelector("#bMap").disabled, { timeout: 20000 });
-  await p.click("#bMap");
-  await wait(1500);
-  await p.evaluate(() => { window.AM_UTENTE = { id: "prova", io: { punti: 5000, nome: "Prova" }, api: async () => ({ ok: true }), load: async () => {}, on() {} }; document.querySelector("#bAgisci").classList.remove("hidden"); });
-  for (const [azione, n] of [["Incidente di confine", "incidente"], ["Missile", "missile"]]) {
-    await p.click("#bAgisci"); await wait(400);
-    const ok = await p.evaluate((t) => { const c = [...document.querySelectorAll(".agcard")].find((x) => x.querySelector("b").textContent === t); if (!c) return "carta assente"; if (c.disabled) return "carta disabilitata"; c.click(); return "ok"; }, azione);
-    console.log(azione, "carta:", ok);
-    await wait(400);
-    console.log(" barra:", await p.evaluate(() => { const x = document.querySelector(".agmira"); return x && !x.classList.contains("hidden") ? x.textContent : "(nascosta)"; }));
-    await shot(n + "-1");
-    await p.evaluate(() => [...document.querySelectorAll(".agmira .agmb")][0].click()); // Elenco
-    await wait(300);
-    for (let i = 0; i < 2; i++) {
-      const r = await p.evaluate((i) => { const rows = [...document.querySelectorAll("#agBox .aglist .agrow")]; if (!rows.length) return "nessuna riga"; const x = rows[Math.min(rows.length - 1, 3 + i * 7)]; const t = x.textContent; x.click(); return `${rows.length} righe, scelto ${t}`; }, i);
-      console.log(" passo", i + 1, r);
-      await wait(300);
+  const browser = await puppeteer.launch({ executablePath: "C:/Program Files/Google/Chrome/Application/chrome.exe", headless: true });
+  try {
+    const pagina = await browser.newPage();
+    const errori = [], invii = [];
+    pagina.on("pageerror", (e) => errori.push(e.message));
+    pagina.on("request", (r) => {
+      if (r.method() === "POST" && new URL(r.url()).pathname === "/api/diretta/fronti") invii.push(r.url());
+    });
+    await pagina.setViewport({ width, height, isMobile: width < 700, hasTouch: width < 700 });
+    await pagina.goto(url, { waitUntil: "load" });
+    await pagina.waitForFunction(() => window.GD_SITO?.liveQuindici?.() && !document.querySelector("#bMap").disabled);
+    await pagina.click("#bMap");
+    // Profilo di prova. Confini e probabilità vengono dall'API locale.
+    await pagina.evaluate(() => {
+      AM_UTENTE.pronto = () => true;
+      AM_UTENTE.io = { ...AM_UTENTE.io, punti: 5000 };
+    });
+    for (const [azione, titolo] of [["incidente", "Incidente di confine"], ["negoziati", "Negoziati"]]) {
+      await pagina.click("#bAgisci");
+      await pagina.click(`#agBox [data-azione="${azione}"]`);
+      const selettore = "#agBox .agfronte:not(:disabled):not([hidden])";
+      await pagina.waitForSelector(selettore, { visible: true });
+      const fronti = await pagina.$$eval(selettore, (righe) => righe.map((riga) => ({
+        nomi: riga.querySelector("b").textContent,
+        probabilita: riga.querySelector("small").textContent.split(" · ")[0],
+      })));
+      const fronte = fronti.find(({ probabilita }) => {
+        const [prima, dopo] = probabilita.split(" → ").map((p) => parseFloat(p.replace(",", ".")));
+        return azione === "incidente" ? dopo > prima : dopo < prima;
+      });
+      assert.ok(fronte, `Nessuna variazione di probabilità per ${titolo}`);
+      await pagina.type("#agBox input[type=search]", fronte.nomi);
+      assert.equal(await pagina.$$eval(selettore, (righe) => righe.length), 1);
+      await pagina.click(selettore);
+      await pagina.waitForSelector("#confermaAlea[open]", { visible: true });
+      assert.equal(await pagina.$eval("#confermaAlea h2", (h) => h.textContent), titolo);
+      assert.ok((await pagina.$eval("#confermaAlea p", (p) => p.textContent)).includes(fronte.nomi));
+      assert.match(await pagina.$eval("#confermaAlea button.principale", (b) => b.textContent), /\d+ monete/);
+      await pagina.click("#confermaAlea button:not(.principale)");
+      await pagina.waitForSelector("#confermaAlea", { hidden: true });
+      await pagina.click("#agBox .mex");
     }
-    console.log(" conferma:", await p.evaluate(() => { const c = document.querySelector("#agBox"); return c.dataset ? [...c.querySelectorAll(".agrow")].map((r) => r.textContent).join(" / ") + " | " + c.querySelector(".agok").textContent : ""; }));
-    await shot(n + "-2");
-    await p.keyboard.press("Escape"); await wait(300);
+    assert.deepEqual(invii, []);
+    assert.deepEqual(errori, []);
+    console.log(`Agisci a ${width} px: incidente e negoziati, ricerca del fronte e annullamento della conferma.`);
+  } finally {
+    await browser.close();
   }
-  console.log(errs.length ? errs.join("\n") : "nessun errore");
-  await b.close();
-})();
+})().catch((e) => { console.error(e); process.exitCode = 1; });

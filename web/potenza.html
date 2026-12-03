@@ -73,9 +73,13 @@
     <div class="k mono" id="sK">LA TUA POTENZA</div>
     <h1 id="sH">Fonda la tua potenza e conquista il mondo</h1>
     <p id="sP">Piazza i rinforzi, dai gli ordini e gioca le carte. Tutte le potenze pianificano insieme.</p>
-    <label class="fld"><span id="lNome">Nome della potenza</span><input id="fNome" maxlength="32" autocomplete="off" placeholder="Impero di Atlantide"></label>
-    <div class="fld"><span id="lBand">Bandiera</span><div class="preset" id="fPreset"></div>
-      <label class="upl"><input type="file" id="fFile" accept="image/png,image/jpeg,image/webp,image/svg+xml"><span id="lUpl">Carica la tua bandiera</span></label><span id="fFlagStatus" role="status"></span></div>
+    <label class="fld setup-name"><span id="lNome">Nome della potenza</span><input id="fNome" maxlength="32" autocomplete="off" placeholder="Impero di Atlantide"></label>
+    <div class="fld setup-flags"><span id="lBand">Bandiera</span><div class="preset" id="fPreset"></div>
+      <div class="btns flag-actions">
+        <label class="upl"><input type="file" id="fFile" accept="image/png,image/jpeg,image/webp,image/svg+xml"><span id="lUpl">Carica la tua bandiera</span></label>
+        <button type="button" id="bRimuoviBandiera" hidden>Rimuovi bandiera</button>
+      </div>
+      <span id="fFlagStatus" role="status"></span></div>
     <div class="row2">
       <label class="fld"><span id="lCasa">Paese di partenza</span><select id="fCasa"></select></label>
       <label class="fld"><span id="lBot">Avversari (bot)</span><select id="fBot"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select></label>
