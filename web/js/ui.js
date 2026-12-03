@@ -119,29 +119,33 @@
   }
   const importoLive = (n) => n.toLocaleString(EN ? "en-GB" : "it-IT") + L(" monete", " coins");
   const oraLive = (at) => new Date(at).toLocaleTimeString(EN ? "en-GB" : "it-IT", { hour: "2-digit", minute: "2-digit" });
-  const percentoFronte = (f) => (f * 100).toLocaleString(EN ? "en-GB" : "it-IT", { maximumFractionDigits: 3 }) + "%";
+
+  function applicaAttesa(b, tipo) {
+    const stato = U()?.io?.timeout?.[tipo] ?? U()?.io?.disponibilita?.[tipo] ??
+      U()?.io?.azioni?.find((x) => x.tipo === tipo && x.pronta !== undefined);
+    if (stato?.pronta !== false) return;
+    const round = stato.prontaTra;
+    b.disabled = true;
+    b.append(el("small", "agattesa", round > 0 ? L(`Disponibile tra ${round} round`, `Available in ${round} rounds`) :
+      L("In attesa", "On cooldown")));
+  }
 
   function pulsantiLive(ctx) {
     const griglia = el("div", "aggrid");
     const T = INTV.TIPI.potenziamento, D = INTV.TIPI.crisi;
     const azioni = [
-      ["potenziamento", L("Sostieni", "Support"), L("Aumenta la forza per 5 round.", "Boost strength for 5 rounds."), T.min + "–" + importoLive(T.max)],
+      ["potenziamento", L("Sostegno", "Support"), L("Aumenta la forza per 5 round.", "Boost strength for 5 rounds."), T.min + "–" + importoLive(T.max)],
       ["crisi", NOME.crisi, L("Riduce la forza del 15% per 5 round.", "Reduce strength by 15% for 5 rounds."), importoLive(D.costo)],
-      ["incidente", NOME.incidente, L("Aumenta la probabilità di uno scontro.", "Make a battle more likely."), importoLive(INTV.COSTO_FRONTE_LIVE)],
-      ["negoziati", L("Negoziati", "Negotiations"), L("Riduce la probabilità di uno scontro.", "Make a battle less likely."), importoLive(INTV.COSTO_FRONTE_LIVE)],
       ["guerra", L("Guerra immediata", "Immediate war"), L("Forza lo scontro con un confinante e blocca la partenza per 5 round.", "Force a battle with a neighbour and lock the starting territory for 5 rounds."), importoLive(INTV.TIPI.guerra.costo)],
     ];
-    const prossimo = window.GD_SITO?.azioniLive?.().r?.prossimo;
-    if (prossimo?.sostegniAperti && [prossimo.fronte.a, prossimo.fronte.d].includes(ctx.o)) {
-      azioni.splice(1, 0, ["sostegno", L("Sostieni in battaglia", "Back in battle"), L("Rafforza il paese nello scontro annunciato.", "Boost the country in its announced battle."), (prossimo.min || prossimo.costo) + "–" + importoLive(prossimo.max || prossimo.costo)]);
-    }
     const disponibili = [...azioniMappa.values()].filter((a) =>
-      ["missili", "diplomazia", "paese"].includes(a.gruppo) && a.id !== "crisi" && a.quando(ctx));
-    for (const a of disponibili) azioni.push([a.id, a.titolo(ctx), a.anteprima(ctx).effetto, importoLive(a.costo(ctx))]);
+      ["crisi", "nucleare", "contraerea", "proposta-alleanza", "interrompi-alleanza"].includes(a.id) && a.quando(ctx));
+    for (const a of disponibili.filter((a) => a.id !== "crisi")) azioni.push([a.id, a.titolo(ctx), a.anteprima(ctx).effetto, importoLive(a.costo(ctx))]);
     for (const [tipo, nome, effetto, prezzo] of azioni) {
       const b = el("button", "agcard " + natura(tipo));
       b.type = "button"; b.dataset.azione = tipo;
       b.append(el("b", null, nome), el("small", null, effetto), el("small", "agcosto", prezzo));
+      applicaAttesa(b, tipo);
       b.onclick = () => {
         ritornoFocus = b;
         const azione = tipo === "crisi" ? azioniMappa.get(tipo) : disponibili.find((a) => a.id === tipo);
@@ -261,94 +265,6 @@
       contenuto.append(lista, messaggio);
       return;
     }
-    if (tipo === "sostegno") {
-      const prima = sito.azioniLive?.();
-      const r = await prima?.aggiorna() || prima?.r;
-      if (!visibile()) return;
-      contenuto.removeAttribute("aria-busy");
-      const p = r?.prossimo;
-      const lato = p?.fronte?.a === ctx.o ? "a" : p?.fronte?.d === ctx.o ? "d" : null;
-      if (!lato || !p.sostegniAperti || p.apre <= sito.azioniLive().ora) {
-        contenuto.append(info(L("Sostegni chiusi per questo paese.", "Support is closed for this country.")));
-        return;
-      }
-      const mio = r.mieiAiuti?.find((x) => x.k === p.k);
-      if (mio) { contenuto.append(info(L("Hai già sostenuto una potenza in questo scontro.", "You already backed a side in this battle."))); return; }
-      const monete = el("input");
-      monete.type = "number"; monete.min = p.min || p.costo; monete.max = p.max || p.costo; monete.step = 1;
-      monete.inputMode = "numeric"; monete.value = p.costo;
-      const importo = el("label", "live-importo", L("Monete", "Coins"));
-      importo.append(monete);
-      const ok = el("button", "agok", L("Sostieni", "Back")); ok.type = "button";
-      ok.onclick = async () => {
-        if (!monete.reportValidity()) return;
-        if (!u?.pronto()) { u?.richiedi(() => ok.click()); return; }
-        const n = Number(monete.value);
-        if (!await u.conferma(nome, G.name(ctx.o) + " · " + importoLive(n), L("Conferma", "Confirm")) || !visibile()) return;
-        ok.disabled = true;
-        const riuscito = await sito.azioniLive().sostieni(p, r.turno, lato, n);
-        if (riuscito && visibile()) contenuto.replaceChildren(info(L("Sostegno inviato.", "Support sent.")));
-        else ok.disabled = false;
-      };
-      contenuto.append(info(L("Monete più alte aumentano il bonus solo per questo scontro.", "More coins add a bigger bonus for this battle.")), importo, ok);
-      return;
-    }
-    const v = await u?.api("diretta/fronti?o=" + encodeURIComponent(ctx.o));
-    if (!visibile()) return;
-    contenuto.removeAttribute("aria-busy");
-    if (!v?.fronti?.length) { contenuto.append(info(L("Nessun fronte disponibile per il sorteggio successivo.", "No eligible front for the following draw."))); return; }
-    contenuto.append(info(L(`Sorteggio delle ${oraLive(v.at)} · ${v.costo} monete · stima sui confini attuali.`,
-      `Draw at ${oraLive(v.at)} · ${v.costo} coins · estimate based on current borders.`)));
-    const cerca = el("input", "agcerca");
-    cerca.type = "search"; cerca.placeholder = L("Cerca una potenza", "Find a power");
-    cerca.setAttribute("aria-label", cerca.placeholder);
-    const lista = el("div", "aglist"), msg = el("p", "agmsg");
-    msg.setAttribute("role", "status");
-    const conferma = async (f, testo) => {
-      if (!u?.pronto()) { u?.richiedi(() => conferma(f, testo)); return; }
-      if ((u.io?.punti || 0) < v.costo) { msg.textContent = L("Monete insufficienti.", "Not enough coins."); return; }
-      const ok = await u.conferma(nome, L(`${testo}. Se il fronte sparisce, recuperi le monete.`, `${testo}. If the front disappears, your coins are refunded.`),
-        L(`Conferma · ${v.costo} monete`, `Confirm · ${v.costo} coins`));
-      if (!ok || !visibile()) return;
-      lista.inert = true;
-      const r = await u.api("diretta/fronti", { id: u.id, tipo, fronte: f.chiave, k: v.k, turno: v.turno, versione: v.versione, prima: f.attuale, dopo: f[tipo] });
-      if (!visibile()) return;
-      if (r?.ok) {
-        await u.load();
-        if (!visibile()) return;
-        const stati = {
-          attesa: L("Azione confermata.", "Action confirmed."),
-          applicato: L("Effetto applicato al sorteggio.", "Effect applied to the draw."),
-          rimborsato: L("Monete rimborsate.", "Coins refunded."),
-        };
-        contenuto.replaceChildren(info(stati[r.stato] || stati.attesa));
-      } else if (["aggiornato", "aggiornato_o_saldo", "scaduto", "limite"].includes(r?.errore)) {
-        await u.load();
-        u.toast(L("La selezione è cambiata. Controlla le probabilità e il saldo.", "The selection changed. Check the probabilities and your balance."));
-        if (visibile()) apriAzioneLive(tipo, nome, ctx);
-      } else {
-        lista.inert = false;
-        msg.textContent = r?.errore === "duplicato" ? L("Hai già scelto un’azione per questo sorteggio.", "You already chose an action for this draw.")
-          : L("Azione non disponibile. Riprova.", "Action unavailable. Try again.");
-      }
-    };
-    for (const f of [...v.fronti].sort((a, b) => b.attuale - a.attuale)) {
-      const nomi = [f.a, f.d].map((o) => G.name(o)).join(" · ");
-      const odds = `${percentoFronte(f.attuale)} → ${percentoFronte(f[tipo])}`;
-      const tensione = !Number.isFinite(f.ostilita) ? "" : L("Ostilità", "Hostility") + ` ${f.ostilita}%` +
-        (tipo === "negoziati" ? ` → ${f.ostilitaDopoNegoziati}%` : "");
-      const b = el("button", "agrow agfronte");
-      b.type = "button"; b.dataset.nomi = nomi.toLocaleLowerCase(); b.disabled = f.n >= v.max;
-      const dettagli = [odds, tensione].filter(Boolean).join(" · ");
-      b.append(el("b", null, nomi), el("small", null, b.disabled ? L("Limite raggiunto", "Limit reached") : dettagli));
-      b.onclick = () => conferma(f, `${nomi} · ${dettagli}`);
-      lista.append(b);
-    }
-    cerca.oninput = () => {
-      const q = cerca.value.trim().toLocaleLowerCase();
-      for (const b of lista.children) b.hidden = !b.dataset.nomi.includes(q);
-    };
-    contenuto.append(cerca, lista, msg);
   }
 
   const costo = (k) => (ATT(k) ? INTV.ATTACCHI[k].costo : INTV.TIPI[k].costo);
@@ -571,7 +487,9 @@
 
   function apriContesto(ctx, azioneId, destinazione) {
     if (!ctx?.stato || ctx.o == null || window.GD_SITO?.libera?.()) return false;
-    const disponibili = [...azioniMappa.values()].filter((x) => x.quando(ctx));
+    const disponibili = [...azioniMappa.values()].filter((x) => x.quando(ctx) &&
+      (!window.GD_SITO?.liveQuindici?.() || !["incidente", "mediazione", "alleanza", "opposizione", "ricostruzione",
+        "missile", "scudo", "proposta-coalizione", "proposta-patto", "proposta-unione"].includes(x.id)));
     if (!disponibili.length) return false;
     const diretta = azioneId && disponibili.find((a) => a.id === azioneId);
     if (diretta && !diretta.bersagli) { confermaContesto(ctx, diretta, []); return true; }

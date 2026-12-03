@@ -826,7 +826,7 @@ async function diretta(ctx, via, DB, url) {
     if (!quindici || u.stagioneFinita) return json({ errore: "chiuso" }, 409);
     return await guerraForzata(DB, u, await direttaAvanza(DB, u, ora), request, url);
   }
-  if ((request.method === "GET" || request.method === "POST") && via === "diretta/fronti") {
+  if (request.method === "GET" && via === "diretta/fronti") {
     if (!quindici || u.stagioneFinita) return json({ errore: "chiuso" }, 409);
     return await azioneFronte(DB, u, await direttaAvanza(DB, u, ora), ora, request, url);
   }
@@ -1071,7 +1071,7 @@ async function proposte(ctx, via, DB, url) {
   }
   if (request.method === "POST" && via === "proposta") {
     const b = await corpo(request);
-    const T = b && Object.prototype.hasOwnProperty.call(PROP.TIPI, b.tipo) ? PROP.TIPI[b.tipo] : null;
+    const T = b?.tipo === "alleanza" ? PROP.TIPI.alleanza : null;
     if (!b || !ID_RE.test(String(b.id || "")) || !T || !/^[A-Za-z0-9_-]{8,40}$/.test(String(b.chiave || ""))) return json({ errore: "richiesta non valida" }, 400);
     const gia = await DB.prepare("SELECT * FROM proposte WHERE chiave = ?").bind(String(b.chiave)).first();
     if (gia) return gia.id === b.id ? json({ ok: true, proposta: vistaProposta(gia), ripetuta: true }) : json({ errore: "richiesta non valida" }, 400);
@@ -1337,6 +1337,8 @@ export async function onRequest(ctx) {
           .bind(b.id, u.id, scelto.o, scelto.n, JSON.stringify(candidati.map((x) => x.o))).run();
         return json({ ok: true });
       }
+      if (["incidente", "negoziati", "mediazione", "alleanza", "opposizione", "ricostruzione", "missile", "scudo"].includes(b.tipo))
+        return json({ errore: "azione non disponibile" }, 400);
       const T = Object.hasOwn(INT.TIPI, b.tipo) ? INT.TIPI[b.tipo] : null, terr = /^[A-Za-z0-9_-]{1,12}$/;
       if (b.missione === true) {
         const o = g.paese && u.mappa?.[g.paese], a = o && u.confini?.[o];
@@ -1449,7 +1451,7 @@ export async function onRequest(ctx) {
       if (!g || !u) return json({ errore: "giocatore o turno sconosciuto" }, 400);
       if (!u.live || !Number.isInteger(u.round) || u.stagioneFinita) return json({ errore: "le azioni a tempo funzionano solo nel mondo live, a stagione in corso" }, 400);
       if (via === "attacco") {
-        const T = Object.prototype.hasOwnProperty.call(INT.ATTACCHI, b.tipo) ? INT.ATTACCHI[b.tipo] : null;
+        const T = b.tipo === "attentato" ? INT.ATTACCHI.attentato : null;
         if (!T || !/^[A-Za-z0-9_-]{1,12}$/.test(String(b.a || "")) || (b.da != null && (!/^[A-Za-z0-9_-]{1,12}$/.test(String(b.da)) || String(b.da) === String(b.a)))) return json({ errore: "azione non valida" }, 400);
         // attentato: solo su un volo presidenziale trapelato e non ancora atterrato (ultimo.json, server/interventi.js)
         if (T.viaggio) { const v = (Array.isArray(u.viaggi) ? u.viaggi : []).find((y) => y && String(y.a) === String(b.a) && String(y.da) === String(b.da)); if (!v || v.scopo === "deviazione" || Date.now() > new Date(v.arriva).getTime()) return json({ errore: "nessun volo presidenziale in corso su questa rotta" }, 400); }
@@ -1531,7 +1533,7 @@ export async function onRequest(ctx) {
       if (!g || !u || !Number.isInteger(u.round) || u.stagioneFinita) return json({ errore: "piani solo a stagione in corso" }, 400);
       if (via === "piano") {
         const tipi = Array.isArray(b.tipi) ? b.tipi.map(String) : null, cp = tipi ? INT.costoPiano(tipi) : null;
-        if (!cp || !/^[A-Za-z0-9_-]{1,12}$/.test(String(b.a || ""))) return json({ errore: "piano non valido: da 2 a 4 azioni diverse, tutte a favore o tutte contro" }, 400);
+        if (!cp || tipi.some((t) => ["incidente", "mediazione", "alleanza", "opposizione", "ricostruzione", "missile", "scudo"].includes(t)) || !/^[A-Za-z0-9_-]{1,12}$/.test(String(b.a || ""))) return json({ errore: "piano non valido: da 2 a 4 azioni diverse, tutte a favore o tutte contro" }, 400);
         const quota = Number(b.quota), min = Math.ceil(cp.costo * INT.PIANO.MIN_QUOTA);
         if (!Number.isInteger(quota) || quota < min || quota > cp.costo) return json({ errore: `la tua quota va da ${min} a ${cp.costo} punti` }, 400);
         const aperti = await DB.prepare("SELECT COUNT(*) AS c FROM piani WHERE id = ? AND stato = 'aperto'").bind(b.id).first();

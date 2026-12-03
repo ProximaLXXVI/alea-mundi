@@ -149,23 +149,11 @@
         .bind(u?.stagione || 0, ora).all();
       return json({ ora, lanci: results.map((x) => vista(x, id)), scudi });
     }
-    if (request.method !== "POST" || !["lanci", "lanci/difendi", "lanci/scudo", "lanci/rinforza"].includes(via)) return json({ errore: "non trovato" }, 404);
+    if (request.method !== "POST" || !["lanci", "lanci/difendi", "lanci/rinforza"].includes(via)) return json({ errore: "non trovato" }, 404);
 
     const b = await corpo(request);
     if (!b || !ID.test(String(b.id || "")) || !await giocatore(ctx, b.id, false)) return json({ errore: "profilo non valido" }, 400);
     if (!u?.live || u.stagioneFinita || !u.mappa || !Number.isInteger(u.round)) return json({ errore: "turno live non disponibile" }, 409);
-
-    if (via === "lanci/scudo") {
-      const T = INT.TIPI.scudo, o = b.o;
-      if (!PAESI.test(o || "") || !Object.values(u.mappa).includes(o)) return json({ errore: "paese sconosciuto" }, 400);
-      const fino = ora + T.round * 30 * MINUTO;
-      const r = await DB.prepare(`INSERT INTO lanci_live_scudi (id,o,stagione,costo,creato,fino) SELECT ?,?,?,?,?,?
-        WHERE (SELECT punti FROM giocatori WHERE id = ?) >= ? AND NOT EXISTS (
-          SELECT 1 FROM lanci_live_scudi WHERE stagione = ? AND o = ? AND fino > ?
-        )`).bind(b.id, o, u.stagione, T.costo, ora, fino, b.id, T.costo, u.stagione, o, ora).run();
-      if (!r.meta.changes) return json({ errore: "scudo già attivo o punti insufficienti" }, 409);
-      return json({ ok: true, o, fino, stato: "accettato" });
-    }
 
     if (via === "lanci/difendi" || via === "lanci/rinforza") {
       const n = Number(b.n), pt = Number(b.punti), lato = via === "lanci/difendi" ? "dif" : "att";
@@ -182,7 +170,7 @@
     }
 
     const { tipo, da, a } = b;
-    if (!["missile", "nucleare"].includes(tipo) || typeof da !== "string" || typeof a !== "string" ||
+    if (tipo !== "nucleare" || typeof da !== "string" || typeof a !== "string" ||
         !PAESI.test(da) || !PAESI.test(a) || !Object.hasOwn(u.mappa, da) || !Object.hasOwn(u.mappa, a) ||
         !u.mappa[da] || !u.mappa[a] || u.mappa[da] === u.mappa[a]) return json({ errore: "lanciatore o bersaglio non valido" }, 400);
     const fonte = u.mappa[da], bersaglio = u.mappa[a], T = INT.ATTACCHI[tipo];
