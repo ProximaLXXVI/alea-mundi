@@ -299,7 +299,10 @@ try {
   // sostegno cumulativo (Andrea 25/11): nessun tetto di spettatori, importo a scelta tra min e max
   ok((await aiuta({ ...scelta, id: Bb, monete: 5 }))[0] === 400 && (await aiuta({ ...scelta, id: Bb, monete: 500 }))[0] === 400 &&
     saldo(Bb) === 100, "importo fuori dai limiti rifiutato senza addebito");
-  ok((await aiuta({ ...scelta, id: C, monete: 150 }))[0] === 409 && saldo(C) === 100, "monete insufficienti: nessun addebito");
+  // Andrea 03/12: al massimo 100 monete a testa; per provare il saldo insufficiente C scende a 50
+  sql.prepare("UPDATE giocatori SET punti = 50 WHERE id = ?").run(C);
+  ok((await aiuta({ ...scelta, id: C, monete: 100 }))[0] === 409 && saldo(C) === 50, "monete insufficienti: nessun addebito");
+  sql.prepare("UPDATE giocatori SET punti = 100 WHERE id = ?").run(C);
   const altri = await Promise.all([[Bb, 45], [C, 15], [D, undefined]].map(([id, monete]) => aiuta({ ...scelta, id, monete })));
   ok(altri.every(([status]) => status === 200) && saldo(Bb) === 55 && saldo(C) === 85 && saldo(D) === 80,
     "tutti gli spettatori possono sostenere, ciascuno con il suo importo");
@@ -419,8 +422,8 @@ try {
   const p = prima.prossimo;
   const aiuta = (id = E) => api("diretta/sostegno-classico", { id, k: p.k, turno: prima.turno, fronte: p.chiave, lato: "a" });
   const punta = (id, lato, data = p.id, posta = 20) => api("diretta/punta", { id, mercato: data, lato, posta });
-  ok(!prima.mercato && p.sostegniAperti && p.apre === p.at - DIR.CADENZA_LIVE * 2 / 3 && (await punta(C, "a"))[0] === 409,
-    "primo terzo dell'attesa riservato ai sostegni");
+  ok(!prima.mercato && p.sostegniAperti && p.apre === p.at - DIR.CADENZA_LIVE / 2 && (await punta(C, "a"))[0] === 409,
+    "prima metà dell'attesa riservata ai sostegni");
   const sostegni = await Promise.all([aiuta(), aiuta()]);
   ok(sostegni.every(([st]) => st === 200) && saldoStanze(E) === 80, "sostegno concorrente addebitato una sola volta");
   oraMercato = p.apre;
@@ -442,7 +445,7 @@ try {
   const [, bEsito] = await api("diretta?id=" + Bb);
   const tiro = aEsito.scontri.find((x) => x.k === slotMercato).tiro;
   ok(tiro.sostegno.a.n === 1 && tiro.sostegno.d.n === 0 &&
-    tiro.ta === +(tiro.pa * m.quadro.ma * 1.05).toFixed(2), "i sostegni fissati nelle quote sono quelli usati nel verdetto");
+    tiro.ta === +(tiro.pa * m.quadro.ma * (1 + DIR.bonusSostegno(20) / 100)).toFixed(2), "i sostegni fissati nelle quote sono quelli usati nel verdetto");
   const vince = tiro.vince;
   const atteso = (lato) => vince == null ? 20 : vince === lato ? Math.floor(20 * Math.round(m.stime.quote[lato] * 100) / 100) : 0;
   ok(aEsito.ultimaPuntata.incasso === atteso("a") && bEsito.ultimaPuntata.incasso === atteso("d") &&

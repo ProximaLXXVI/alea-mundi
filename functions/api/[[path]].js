@@ -45,7 +45,7 @@ const BENVENUTO = 1000; // punti di partenza (Andrea 23/11: 1000; il 22/11 erano
 const REGALO = { k: "benvenuto5000", punti: 5000 }; // regalo una tantum ai giocatori già iscritti (Andrea 22/11)
 const NUOVI_PER_IP = 5; // codici nuovi al giorno dallo stesso indirizzo (contro chi ne crea a migliaia)
 const ID_RE = /^[0-9a-f]{32}$/;
-const POSTA_MIN = 10, POSTA_MAX = 500; // punti per scommessa
+const POSTA_MIN = 10, POSTA_MAX = 2000; // punti per scommessa sulla stagione (Andrea 03/12, prima 500)
 const GIORNALIERO = 50; // punti per ogni giorno in cui si torna sul sito (giorno italiano; Andrea 23/11: da 5 a 50, "più semplice guadagnare")
 // pronostici live (Andrea 23/11): chi guadagna più territori nel prossimo turno (mezz'ora). Giusto = 100 + 25 per ogni
 // pronostico giusto di fila prima di questo (massimo +100); cresciuto ma non primo = 25
@@ -609,11 +609,11 @@ async function effettiDiretta(DB, u, conDanni = true) {
   };
 }
 
-// sostegni nel primo terzo dell'attesa tra due scontri, poi le puntate (15 minuti: 5 + 10; 3 minuti: 1 + 2)
-const COSTO_FRONTE = INT.COSTO_FRONTE_LIVE, MAX_FRONTE = 3, durataSostegni = (cadenza) => Math.round(cadenza / 3);
+// sostegni nella prima metà dell'attesa tra due scontri, poi le puntate (Andrea 03/12: 3 minuti = 1:30 + 1:30)
+const COSTO_FRONTE = INT.COSTO_FRONTE_LIVE, MAX_FRONTE = 3, durataSostegni = (cadenza) => Math.round(cadenza / 2);
 // sostegno cumulativo (Andrea 25/11): importo a scelta tra min e max, nessun tetto di spettatori per lato
 const regoleSostegno = () => ({ costo: DIR.P.SOSTEGNO_COSTO, min: DIR.P.SOSTEGNO_MIN, max: DIR.P.SOSTEGNO_MAX_MONETE,
-  bonus: DIR.P.SOSTEGNO_CLASSICO, tetto: DIR.P.SOSTEGNO_TETTO, mezzo: DIR.P.SOSTEGNO_MEZZO });
+  bonus: DIR.P.SOSTEGNO_CLASSICO, tetto: DIR.P.SOSTEGNO_TETTO, perMoneta: DIR.P.SOSTEGNO_PER_MONETA });
 const stagioneLive = (u) => u.id.slice(0, 3);
 const aprePuntate = (p) => p.at - p.cadenza + durataSostegni(p.cadenza);
 async function pressioniLive(DB, stagione, da, a = da) {

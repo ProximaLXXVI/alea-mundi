@@ -26,15 +26,16 @@
     MAX_TURNO: 40,      // conquiste al massimo per turno (mezz'ora) su tutto il mondo: freno di sicurezza
     SOSTEGNO_COSTO: 20, // punti gratuiti per un sostegno
     SOSTEGNO_MAX: 3,    // sostegni in attesa per lato di un fronte
-    SOSTEGNO_CLASSICO: 5, // percentuale di un sostegno da 20 monete (riferimento mostrato nel sito)
+    SOSTEGNO_CLASSICO: 0.6, // percentuale di un sostegno da 20 monete (riferimento mostrato nel sito)
     // Andrea 25/11: sostegno cumulativo, tutti gli spettatori possono sostenere e ciascuno sceglie quante monete mettere.
-    // Bonus del lato = TETTO × monete / (monete + MEZZO): 20 monete +5%, 60 +10%, 180 +15%, mai oltre +20%.
-    SOSTEGNO_MIN: 10, SOSTEGNO_MAX_MONETE: 200, SOSTEGNO_TETTO: 20, SOSTEGNO_MEZZO: 60,
+    // Andrea 03/12: tetto +15% raggiungibile solo in tanti. Ogni moneta vale +0,03%, al massimo 100 monete a testa (+3%):
+    // servono almeno 5 sostenitori pieni sullo stesso lato, nessuno ci arriva da solo.
+    SOSTEGNO_MIN: 10, SOSTEGNO_MAX_MONETE: 100, SOSTEGNO_TETTO: 15, SOSTEGNO_PER_MONETA: 0.03,
     RECUPERO: 120,      // scontri recuperati al massimo in una volta (un.ora); prima si riparte puliti
     LONTANO_KM: 3000,   // il secondo fronte proposto, se c'è, sta lontano dal primo
   };
   // percentuale aggiunta al punteggio di un lato dalle monete di sostegno raccolte (stessa formula in server/quote-live.js)
-  const bonusSostegno = (m) => (m > 0 ? +(P.SOSTEGNO_TETTO * m / (m + P.SOSTEGNO_MEZZO)).toFixed(1) : 0);
+  const bonusSostegno = (m) => (m > 0 ? +Math.min(P.SOSTEGNO_TETTO, m * P.SOSTEGNO_PER_MONETA).toFixed(1) : 0);
   // Andrea 26/11: sorpresa. Il più debole vince sempre almeno il 12% delle volte; chi vince per sorpresa resiste e non
   // conquista (la stagione non rallenta). Stessi conti di server/quote-live.js (probabilita): tre dadi a testa, punti
   // arrotondati a due decimali → q = probabilità del colpo di fortuna, tirato dopo i dadi dello scontro.

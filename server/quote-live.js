@@ -17,10 +17,10 @@
   // conquistare). Stessa regola in server/diretta.js (risolviClassica): prima del confronto dei dadi, con probabilità q
   // vince il più debole; q = (SORPRESA − p) / (1 − p), così la sua probabilità totale è esattamente SORPRESA.
   const SORPRESA = 0.12;
-  const SOSTEGNO = 5; // percentuale di un sostegno da 20 monete, come P.SOSTEGNO_CLASSICO in server/diretta.js
+  const SOSTEGNO = 0.6; // percentuale di un sostegno da 20 monete, come P.SOSTEGNO_CLASSICO in server/diretta.js
   // sostegno cumulativo (Andrea 25/11): sa/sd sono le monete raccolte da ciascun lato; stessa formula di DIR.bonusSostegno
-  const TETTO = 20, MEZZO = 60;
-  const bonus = (m) => (m > 0 ? +(TETTO * m / (m + MEZZO)).toFixed(1) : 0);
+  const TETTO = 15, PER_MONETA = 0.03; // Andrea 03/12: +0,03% a moneta, tetto +15%
+  const bonus = (m) => (m > 0 ? +Math.min(TETTO, m * PER_MONETA).toFixed(1) : 0);
 
   // somma di tre dadi: valori 3..18 e numero di casi su 216
   const SOMME = (() => {
