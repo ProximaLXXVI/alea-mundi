@@ -1533,10 +1533,10 @@
     const firma = JSON.stringify([p.k, p.chiave, p.monete, p.conta, mio?.lato, mio?.costo, aiutoInInvio, sostPosta, window.AM_UTENTE?.io?.punti]);
     if (pbox.dataset.firma === firma) return;
     pbox.dataset.firma = firma;
-    const min = p.min || p.costo, max = p.max || p.costo, tetto = p.tetto || 20, mezzo = p.mezzo || 60;
+    const min = p.min || p.costo, max = p.max || p.costo, tetto = p.tetto || 15, perMoneta = p.perMoneta || 0.03;
     if (sostPosta == null || sostPosta < min || sostPosta > max) sostPosta = Math.min(max, Math.max(min, p.costo || 20));
-    // stessa formula del server: tetto × monete / (monete + mezzo)
-    const bonus = (m) => (m > 0 ? +(tetto * m / (m + mezzo)).toFixed(1) : 0);
+    // stessa formula del server (Andrea 03/12): +0,03% a moneta, tetto +15%
+    const bonus = (m) => (m > 0 ? +Math.min(tetto, m * perMoneta).toFixed(1) : 0);
     const pc = (x) => dec(String(x));
     const nomeDi = (k) => cap(k === "a" ? f.na : f.nd);
     // testa
@@ -1552,8 +1552,8 @@
       return d;
     };
     const vs = el("div", "pvs"); vs.append(lato("a"), el("div", "pvsx", "VS"), lato("d"));
-    const kids = [testa, vs, el("p", "pnota", L(`Le monete di tutti gli spettatori si sommano: più monete, più forza nello scontro (fino a +${tetto}%).`,
-      `Every viewer’s coins add up: more coins, more strength in the battle (up to +${tetto}%).`))];
+    const kids = [testa, vs, el("p", "pnota", L(`Le monete di tutti si sommano. Ognuno può dare al massimo +${pc(+(max * perMoneta).toFixed(1))}%: per arrivare a +${tetto}% servono più sostenitori.`,
+      `Everyone’s coins add up. Each viewer can add at most +${pc(+(max * perMoneta).toFixed(1))}%: reaching +${tetto}% takes several backers.`))];
     if (mio) {
       const ok = el("div", "pfatta");
       ok.append(el("span", "pic", "✓"), el("div", null, L(`Hai sostenuto ${nomeDi(mio.lato)} con ${mio.costo} monete`, `You backed ${nomeDi(mio.lato)} with ${mio.costo} coins`)),
@@ -1564,7 +1564,7 @@
       const imp = el("div", "pimp");
       imp.append(el("div", "pk", L("Quante monete", "Coins")));
       const rapidi = el("div", "prapidi");
-      for (const v of [10, 20, 50, 100, 200].filter((v) => v >= min && v <= max).slice(-4)) {
+      for (const v of [10, 25, 50, 100, 200].filter((v) => v >= min && v <= max).slice(-4)) {
         const b = el("button", v === sostPosta ? "on" : null, String(v)); b.type = "button"; b.setAttribute("aria-pressed", String(v === sostPosta));
         b.onclick = () => { sostPosta = v; renderProssimaBattaglia(); };
         rapidi.append(b);
@@ -1589,6 +1589,55 @@
       kids.push(scelte, el("p", "pvinci", L("Il bonus vale solo per questa battaglia. Dopo si aprono le puntate.", "The bonus counts for this battle only. Betting opens next.")));
     }
     pbox.replaceChildren(...kids);
+  }
+
+  // Andrea 03/12: la battaglia in tre passi chiari. Barra in alto con i passi e il conto alla rovescia
+  // (Sorteggio → Sostieni → Scommetti → Battaglia) e i due paesi del sorteggio con i confini rosso (attacca) e blu
+  // (difende) sul globo dal momento dell'annuncio; il globo li inquadra una volta, se non stai esplorando altrove.
+  let passiBar = null, annuncioVisto = null;
+  function renderPassi() {
+    const r = LP.dati, p = r?.quindici ? r.prossimo : null, ora = oraS();
+    const attivo = !!(p && r.turno === ep?.id && !libera && !assenza && guardando());
+    // durante uno scontro in onda il globo mostra quello (M.annuncioOwners cede il passo al fronte vero)
+    M.setAnnuncio?.(attivo && p.at > ora ? { a: p.fronte.a, d: p.fronte.d } : null);
+    if (attivo && p.k !== annuncioVisto && p.at > ora) {
+      annuncioVisto = p.k;
+      const pf = window.GD_FX?.puntiConfine?.(p.fronte.ta, p.fronte.td)?.filter(Boolean);
+      const libero = schedaO == null && Date.now() - toccata > 12000 && LP.inOnda == null;
+      if (libero && pf?.length === 2 && window.GD_GLOBO?.on) {
+        const dist = window.d3.geoDistance(...pf);
+        window.GD_GLOBO.versoCoordinate(pf, REDUCE ? 1 : 900, dist < 0.026 ? Math.min(10, 0.13 / Math.max(dist, 0.013)) : undefined);
+      }
+    }
+    if (!passiBar && !attivo) return;
+    if (!passiBar) {
+      passiBar = el("div", "passi-bar"); passiBar.setAttribute("role", "status"); passiBar.setAttribute("aria-live", "off");
+      document.body.append(passiBar);
+    }
+    passiBar.hidden = !attivo;
+    if (passiBar.hidden) return;
+    const f = p.fronte;
+    const fase = p.at <= ora ? 3 : ora < p.apre ? 1 : 2;
+    const resta = (t) => mmss(Math.max(0, Math.ceil((t - ora) / 1000)));
+    const nomi = [L("Sorteggio", "Draw"), L("Sostieni", "Back"), L("Scommetti", "Bet"), L("Battaglia", "Battle")];
+    const firma = JSON.stringify([fase, f?.a, f?.d, fase === 1 ? resta(p.apre) : fase === 2 ? resta(p.at) : ""]);
+    if (passiBar.dataset.firma === firma) return;
+    passiBar.dataset.firma = firma;
+    const riga = el("div", "passi");
+    nomi.forEach((n, i) => {
+      const s = el("span", "passo" + (i < fase ? " fatto" : i === fase ? " ora" : ""));
+      s.append(el("b", null, i < fase ? "✓" : String(i + 1)), el("span", null, n));
+      if (i === fase && fase === 1) s.append(el("em", null, resta(p.apre)));
+      if (i === fase && fase === 2) s.append(el("em", null, resta(p.at)));
+      riga.append(s);
+    });
+    const kids = [riga];
+    if (f) {
+      const chi = el("div", "passi-chi");
+      chi.append(flagImg(f.a, "pflag"), el("b", "rosso", cap(f.na)), el("span", null, L(" contro ", " vs ")), el("b", "blu", cap(f.nd)), flagImg(f.d, "pflag"));
+      kids.push(chi);
+    }
+    passiBar.replaceChildren(...kids);
   }
 
   async function sostieniProssimaBattaglia(p, turno, lato, monete = p.costo) {
@@ -1995,6 +2044,7 @@
     // patto difensivo, coalizione e unione con più invitati: li registra web/js/ui.js (Codex, proposta-*)
   }
   function lampoBattito() {
+    renderPassi();
     renderProssimaBattaglia();
     renderMercatoLive();
     if (!dir || libera || !ep || !ep.live || assenza || document.hidden) return;

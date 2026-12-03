@@ -861,7 +861,7 @@ void main(){
     CY = cyVa && !reduce ? CY + (cyT - CY) * 0.14 : cyT;
     CX = cyVa && !reduce ? CX + (cxT - CX) * 0.14 : cxT;
     const R = R0 * zoom, proj = proiezione(), path = d3.geoPath(proj, X);
-    const fw = M.fightOwners ? M.fightOwners() : null;
+    const fw = (M.fightOwners && M.fightOwners()) || (M.annuncioOwners && M.annuncioOwners()) || null;
     if (gl) {
       if (bgR !== R + "|" + Math.round(CY) + "|" + Math.round(CX)) { sfondo(BX, R * alza()); bgR = R + "|" + Math.round(CY) + "|" + Math.round(CX); }
       disegnaGL();
@@ -890,7 +890,7 @@ void main(){
       const inFw = (o) => fw && (o === fw[0] || o === fw[1]);
       if (hovO != null && hovO !== spot && !inFw(hovO)) evidenzia(hovO, "rgba(255,255,255,0.95)", "rgba(255,255,255,0.12)", 2);
       if (spot != null && !spotTerritorio && !inFw(spot)) evidenzia(spot, "#ffd36b", "rgba(255,211,107,0.16)", 3);
-      if (fw) { bordo(fw[0], "#ff9466", 2.4); bordo(fw[1], "#62d9e0", 2.4); }
+      if (fw) { bordo(fw[0], "#ff4b4b", 2.4); bordo(fw[1], "#4d8dff", 2.4); }
       evidenziaTerritorio(proj, path);
       if (risVista && G.risorse) { colpi = []; risorseGlobo(proj, R); }
       if (livelli.satelliti) satelliti(now);
@@ -985,7 +985,7 @@ void main(){
       else { X.fillStyle = fe.dom || fe.avg || "#6a8a5a"; X.fill(); }
       X.beginPath(); path(e.geo);
       const inF = fw && (e.o === fw[0] || e.o === fw[1]);
-      X.strokeStyle = inF ? (e.o === fw[0] ? "#ff9466" : "#62d9e0") : e.o === spot && !spotTerritorio ? "#ffd36b" : colori.get(e.o) || "rgba(10,20,30,0.75)";
+      X.strokeStyle = inF ? (e.o === fw[0] ? "#ff4b4b" : "#4d8dff") : e.o === spot && !spotTerritorio ? "#ffd36b" : colori.get(e.o) || "rgba(10,20,30,0.75)";
       X.lineWidth = inF || (e.o === spot && !spotTerritorio) ? 2.4 : 0.7; X.lineJoin = "round"; X.stroke();
     }
     const sh = X.createRadialGradient(cx - R * 0.4, cy - R * 0.4, R * 0.2, cx, cy, R * 1.02);

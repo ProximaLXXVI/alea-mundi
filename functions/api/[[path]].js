@@ -609,11 +609,11 @@ async function effettiDiretta(DB, u, conDanni = true) {
   };
 }
 
-// sostegni nel primo terzo dell'attesa tra due scontri, poi le puntate (15 minuti: 5 + 10; 3 minuti: 1 + 2)
-const COSTO_FRONTE = INT.COSTO_FRONTE_LIVE, MAX_FRONTE = 3, durataSostegni = (cadenza) => Math.round(cadenza / 3);
+// sostegni nella prima metà dell'attesa tra due scontri, poi le puntate (Andrea 03/12: 3 minuti = 1:30 + 1:30)
+const COSTO_FRONTE = INT.COSTO_FRONTE_LIVE, MAX_FRONTE = 3, durataSostegni = (cadenza) => Math.round(cadenza / 2);
 // sostegno cumulativo (Andrea 25/11): importo a scelta tra min e max, nessun tetto di spettatori per lato
 const regoleSostegno = () => ({ costo: DIR.P.SOSTEGNO_COSTO, min: DIR.P.SOSTEGNO_MIN, max: DIR.P.SOSTEGNO_MAX_MONETE,
-  bonus: DIR.P.SOSTEGNO_CLASSICO, tetto: DIR.P.SOSTEGNO_TETTO, mezzo: DIR.P.SOSTEGNO_MEZZO });
+  bonus: DIR.P.SOSTEGNO_CLASSICO, tetto: DIR.P.SOSTEGNO_TETTO, perMoneta: DIR.P.SOSTEGNO_PER_MONETA });
 const stagioneLive = (u) => u.id.slice(0, 3);
 const aprePuntate = (p) => p.at - p.cadenza + durataSostegni(p.cadenza);
 async function pressioniLive(DB, stagione, da, a = da) {

@@ -452,8 +452,11 @@
         strokeBorders(X, hl, pxs);
       }
       const { A, D, bA, bD } = fo();
-      if (D != null && D !== A) glowOwner(X, D, "#62d9e0", 2.4, 14, k, bD);
-      if (A != null) glowOwner(X, A, "#ff9466", 2.4, 14, k, bA);
+      if (D != null && D !== A) glowOwner(X, D, "#4d8dff", 2.4, 14, k, bD);
+      if (A != null) glowOwner(X, A, "#ff4b4b", 2.4, 14, k, bA);
+    } else if (annuncio && spot == null) {
+      glowOwner(X, annuncio.d, "#4d8dff", 2.4, 14, k);
+      glowOwner(X, annuncio.a, "#ff4b4b", 2.4, 14, k);
     } else if (spot != null) {
       X.setTransform(1, 0, 0, 1, 0, 0);
       X.fillStyle = "rgba(3,12,20,0.66)"; X.fillRect(0, 0, w, h);
@@ -696,7 +699,7 @@
       if (sp) ctx.drawImage(sp, x - r - 2, y - r - 2, r * 2 + 4, r * 2 + 4);
       else if (vcol) { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fillStyle = vcol[own[id]] || "#3d4b55"; ctx.fill(); }
       ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.strokeStyle = id === hover || (hoverO != null && own[id] === hoverO) ? "#fff" : inFight ? (own[id] === fw.A ? "#ff9466" : "#62d9e0") : "rgba(255,255,255,0.75)";
+      ctx.strokeStyle = id === hover || (hoverO != null && own[id] === hoverO) ? "#fff" : inFight ? (own[id] === fw.A ? "#ff4b4b" : "#4d8dff") : "rgba(255,255,255,0.75)";
       ctx.lineWidth = inFight ? 2.5 : 1.2;
       ctx.stroke();
       ctx.globalAlpha = 1;
@@ -775,6 +778,15 @@
   // ---------------- effetti ----------------
   M.setFight = function (f) { fight = f; sceneVer++; M.render(); };
   M.fightOwners = () => (fight ? [GD.game.state.owner[fight.a], GD.game.state.owner[fight.d]] : null); // attaccante e difensore dello scontro in corso (sito: vista globo)
+  // battaglia annunciata (Andrea 03/12): dal sorteggio ai dadi i due imperi hanno già i confini rosso (attacco) e blu
+  // (difesa). x = { a, d } imperi; null spegne. Durante lo scontro vale il fronte vero (fight).
+  let annuncio = null;
+  M.setAnnuncio = function (x) {
+    const k = x ? x.a + "|" + x.d : null;
+    if (k === (annuncio && annuncio.k)) return;
+    annuncio = x ? { a: x.a, d: x.d, k } : null; sceneVer++; M.render();
+  };
+  M.annuncioOwners = () => (!fight && annuncio ? [annuncio.a, annuncio.d] : null);
   // riflettore (sito, Andrea 14/11): un impero in luce, il resto del mondo in ombra; null lo spegne
   let spot = null;
   M.setSpot = function (o) { if (spot !== o) { spot = o == null ? null : o; sceneVer++; M.render(); } };

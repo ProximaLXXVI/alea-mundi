@@ -338,8 +338,8 @@
         return;
       }
       // sostegno cumulativo (Andrea 25/11): importo a scelta, il bonus del lato cresce con le monete di tutti
-      contenuto.append(info(L(`Più monete, più bonus (fino a +${p.tetto || 20}%) · fino alle ${oraLive(p.apre)}`,
-        `More coins, more bonus (up to +${p.tetto || 20}%) · until ${oraLive(p.apre)}`)));
+      contenuto.append(info(L(`Più monete, più bonus (fino a +${p.tetto || 15}%) · fino alle ${oraLive(p.apre)}`,
+        `More coins, more bonus (up to +${p.tetto || 15}%) · until ${oraLive(p.apre)}`)));
       contenuto.append(info([["a", f.na], ["d", f.nd]].map(([lato, potenza]) =>
         `${potenza} +${p.bonusLati?.[lato] ?? 0}% (${p.conta?.[lato] || 0})`).join(" · ")));
       const monete = el("input");
