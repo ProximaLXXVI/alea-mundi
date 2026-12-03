@@ -97,7 +97,14 @@ assert(scioglimento[0].text.startsWith("Si scioglie "));
 
 assert.equal(G.titoloEsteso(["GBR", "BRA"], "H"), "Direttorato Atlantico");
 assert.equal(G.titoloEsteso(["JPN", "CHL"], "Z"), "Rete Pacifica");
-assert.equal(G.titoloEsteso(["KEN", "IND"], "S"), "Compagnia dell'Oceano Indiano");
+const atlantico = ["ITA", "HRV", "ALB", "PRT", "ESP", "FRA", "IRL", "GBR", "BRA", "GLP", "GUF"];
+assert.equal(G.titoloEsteso(atlantico, "F", "ITA"), "Comunità dell'Europa Meridionale");
+assert.equal(G.titoloEsteso(atlantico, "S", "ITA"), "Compagnia dell'Europa Meridionale");
+assert.equal(G.titoloEsteso(atlantico, "F", "PRT"), "Commonwealth Atlantico");
+assert.equal(G.titoloEsteso(["PRT", "GBR", "BRA", "CHL", "PER", "ECU", "BOL", "HUN", "AUT", "SVK", "SRB", "MKD", "CZE"], "F", "PRT"),
+  "Comunità dell'Europa Meridionale");
+assert.equal(G.titoloEsteso(["CAN", "QUE", "GBR", "FRA", "IRL", "PRT"], "F", "CAN"), "Comunità del Nord America");
+assert.equal(G.titoloEsteso(["SOM", "KEN", "TZA", "IND", "LKA", "MDV"], "S", "SOM"), "Compagnia dell'Oceano Indiano");
 const N = mondo(Object.fromEntries(["GBR", "CAN", "AUS", "NZL", "IND", "BRA", "ARG", "URY", "FRA", "ESP", "DEU", "AGO", "KEN", "CUB", "MEX", "PRT"].map((id) => [id, "GBR"])));
 N.state.nations.GBR = { n: "Gran Bretagna", gov: "H", home: "GBR" };
 assert.equal(N.titleFor("GBR").n, "Direttorato Britannico");
@@ -111,7 +118,7 @@ assert.match(en.P("Compagnia dell'Oceano Indiano"), /Company of the Indian Ocean
 const continenti = ["GBR", "KEN", "IND", "USA", "BRA", "AUS"];
 for (const [i, a] of continenti.entries()) for (const b of continenti.slice(i + 1)) {
   for (const gov of "RFMAIECDGOVKTLBNYPHZSWU") {
-    const nome = G.titoloEsteso([a, b], gov);
+    const nome = G.titoloEsteso([a, b], gov, a);
     assert(en.known(nome), "Forma inglese del titolo " + nome);
   }
 }

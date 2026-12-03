@@ -45,7 +45,14 @@
     { n: L("Rosa dei venti", "Compass rose"), locked: true, s: svg(`<rect width="300" height="200" fill="#1a1a2e"/><path d="M150 25 L163 87 L225 100 L163 113 L150 175 L137 113 L75 100 L137 87Z" fill="#d9d9e6"/><path d="M150 60 L157 93 L190 100 L157 107 L150 140 L143 107 L110 100 L143 93Z" fill="#c1272d"/>`) },
     { n: L("Monte e sole", "Mountain and sun"), locked: true, s: svg(`<rect width="300" height="200" fill="#7fb7e6"/><circle cx="210" cy="70" r="28" fill="#ffd36b"/><path d="M0 200 L110 60 L170 140 L210 100 L300 200Z" fill="#2f4858"/><path d="M110 60 L132 88 L118 84 L102 92 L95 80Z" fill="#fff"/>`) },
   ];
-  let bandiera = PRESET[0].s, presetSel = 0, caricamentoBandiera = 0;
+  const chiaveBandiera = "alea.potenza.bandiera";
+  const bandieraRaster = (src) => src?.length <= 390000 && /^data:image\/(?:png|webp);base64,[A-Za-z0-9+/]+=*$/.test(src);
+  let bandieraCaricata = null;
+  try {
+    const salvata = localStorage.getItem(chiaveBandiera);
+    if (bandieraRaster(salvata)) bandieraCaricata = salvata;
+  } catch { /* la bandiera resta disponibile nella pagina */ }
+  let bandiera = bandieraCaricata || PRESET[0].s, presetSel = bandieraCaricata ? -1 : 0, caricamentoBandiera = 0;
 
   // ---------- mondo: territori, confini, aree ----------
   const mappa = window.GD_POT_MAPPA;
@@ -2108,6 +2115,15 @@
     $("#bRiprendi").hidden = !codiceValido.test(ultimoCodice());
     hint("");
   }
+  function scegliBandiera(i) {
+    caricamentoBandiera = 0;
+    $("#fFile").value = "";
+    $("#fFlagStatus").textContent = "";
+    presetSel = i;
+    bandiera = i < 0 ? bandieraCaricata : PRESET[i].s;
+    setup();
+    $("#fPreset [aria-pressed=true]").focus();
+  }
   function setup() {
     const pr = $("#fPreset"); pr.replaceChildren();
     const sbloccate = LV.stato(LV.SOGLIE[mioLivello ?? 0]).bandiere;
@@ -2120,22 +2136,32 @@
         : L(`${p.n}: si sblocca con una donazione libera (presto)`, `${p.n}: unlocked with a free donation (soon)`);
       b.setAttribute("aria-pressed", String(i === presetSel));
       b.disabled = chiusa;
-      b.onclick = () => {
-        caricamentoBandiera = 0;
-        $("#fFile").value = "";
-        $("#fFlagStatus").textContent = "";
-        presetSel = i; bandiera = p.s;
-        setup();
-      };
+      b.onclick = () => scegliBandiera(i);
       pr.append(b);
     });
-    if (presetSel < 0) { const b = el("button", "pf"); b.type = "button"; b.setAttribute("aria-pressed", "true"); const im = el("img"); im.src = bandiera; im.alt = L("La tua bandiera", "Your flag"); b.append(im); pr.append(b); }
+    if (bandieraCaricata) {
+      const b = el("button", "pf");
+      b.id = "bBandieraCaricata";
+      b.type = "button";
+      b.setAttribute("aria-pressed", String(presetSel < 0));
+      const im = el("img"); im.src = bandieraCaricata; im.alt = L("La tua bandiera", "Your flag");
+      b.append(im); pr.append(b);
+      b.onclick = () => scegliBandiera(-1);
+    }
+    $("#bRimuoviBandiera").hidden = !bandieraCaricata;
     const sc = $("#fCasa");
     if (!sc.options.length) {
       sc.append(new Option(L("A caso", "Random"), ""));
       [...mappa.mondo.ids].sort((a, b) => NT(a).localeCompare(NT(b), EN ? "en" : "it")).forEach((id) => sc.append(new Option(NT(id), id)));
     }
   }
+  $("#bRimuoviBandiera").onclick = () => {
+    bandieraCaricata = null;
+    scegliBandiera(Math.max(0, presetSel));
+    try { localStorage.removeItem(chiaveBandiera); } catch {
+      $("#fFlagStatus").textContent = L("Il browser non può cancellare la copia salvata.", "The browser could not clear the saved copy.");
+    }
+  };
   // Il file resta un'immagine anche nel caso di SVG e viene ricodificato prima dell'invio.
   $("#fFile").addEventListener("change", async ({ target }) => {
     const file = target.files?.[0], status = $("#fFlagStatus");
@@ -2170,11 +2196,16 @@
       let immagine = cv.toDataURL("image/webp", 0.9);
       // Alcuni browser esportano PNG quando manca il codificatore WebP.
       if (immagine.length > 390000) { disegna(270); immagine = cv.toDataURL("image/png"); }
-      if (!["data:image/png;base64,", "data:image/webp;base64,"].some((tipo) => immagine.startsWith(tipo))) throw new Error("formato bandiera");
-      bandiera = immagine;
+      if (!bandieraRaster(immagine)) throw new Error("formato bandiera");
+      bandiera = bandieraCaricata = immagine;
       presetSel = -1;
       setup();
-      status.textContent = L("Bandiera caricata.", "Flag uploaded.");
+      try {
+        localStorage.setItem(chiaveBandiera, immagine);
+        status.textContent = L("Bandiera caricata.", "Flag uploaded.");
+      } catch {
+        status.textContent = L("Bandiera caricata. Il browser non può salvarla tra le partite.", "Flag uploaded. The browser could not save it for future games.");
+      }
     } catch {
       if (caricamentoBandiera === richiesta) status.textContent = L("L’immagine non si apre. Prova un altro file.", "The image could not be opened. Try another file.");
     } finally {
@@ -2234,7 +2265,7 @@
     set("#hSaldoLabel", "Balance");
     set("#subT", "YOUR POWER"); set("#sK", "YOUR POWER"); set("#sH", "Found your power and conquer the world");
     set("#sP", "Place reinforcements, issue orders and play cards. All powers plan together.");
-    set("#lNome", "Name of your power"); set("#lBand", "Flag"); set("#lUpl", "Upload your flag"); set("#lCasa", "Starting country"); set("#lBot", "Opponents (bots)");
+    set("#lNome", "Name of your power"); set("#lBand", "Flag"); set("#lUpl", "Upload your flag"); set("#bRimuoviBandiera", "Remove flag"); set("#lCasa", "Starting country"); set("#lBot", "Opponents (bots)");
     set("#lModo", "Game"); set("#lTempo", "Time per turn"); set("#bInizia", "Start the game"); set("#bIndietro", "Back to Live"); $("#bModi").setAttribute("aria-label", "Modes"); set("#bCarte", "Cards");
     set("#stLive", "Back to Live"); set("#fineLive", "Back to Live");
     set("#sNote", "For now against bots, on your device. Coming soon: rooms with friends."); set("#bRivincita", "Rematch"); set("#bNuova", "New power"); set("#bPronto", "Ready ▶");

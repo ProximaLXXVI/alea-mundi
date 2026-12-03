@@ -40,21 +40,78 @@
     return coppia ? [...coppia, null] : ["dei Due Continenti", "dei Due Continenti", null];
   }
   const famigliaTitoli = (g) => "HZS".includes(g) ? "fut" : P.govInfo(g).fam;
-  G.titoloEsteso = function (ids, gov) {
+  // Classifica i porti del gioco, tenendo distinti i bacini chiusi e le coste dei territori su due oceani.
+  const soloPacificoAmeriche = new Set("ALA CAL SLV NIC ECU PER CHL".split(" "));
+  const atlanticoOltremare = new Set("SPM BMU MTQ GLP GUF VIR VGB CYM TCA SXM MAF FLK SHN".split(" "));
+  // Sedi per cui l'aeroporto principale del gioco è in un'altra città.
+  const sedi = {
+    AUS: [149.13, -35.28], BRA: [-47.92, -15.87], CAN: [-75.70, 45.42], NGA: [7.49, 9.06],
+    PAK: [73.05, 33.69], TZA: [35.75, -6.16], USA: [-77.04, 38.91], ZAF: [28.19, -25.75],
+  };
+  function bacino(id, [lon, lat]) {
+    const c = cont(id);
+    if (amer(c)) {
+      if (id === "QUE") return lon > -68 ? "Atlantico" : null; // esclude i porti fluviali del San Lorenzo
+      if (id === "COL") return lat < 7 ? "Pacifico" : "Atlantico";
+      if (id === "PAN") return lat < 9.1 ? "Pacifico" : "Atlantico";
+      if (id === "CRI") return lon < -84 ? "Pacifico" : "Atlantico";
+      if (id === "GTM") return lat < 14.5 ? "Pacifico" : "Atlantico";
+      if (id === "MEX") return lon < -100 ? "Pacifico" : "Atlantico";
+      return soloPacificoAmeriche.has(id) || lon < -110 ? "Pacifico" : "Atlantico";
+    }
+    if (atlanticoOltremare.has(id) || c === "Europe" && lon >= -55 && lon < 12 && (lat > 46 || lon < -5.6)) return "Atlantico";
+    if (c === "Africa") {
+      if (lon < -5.5 || lat < 20 && lon < 20) return "Atlantico";
+      if (lat < 13 && lon > 25) return "Indiano";
+    }
+    if (c === "Oceania") {
+      if (id === "WAU" || id === "AUS" && lon < 142) return "Indiano";
+      return "Pacifico";
+    }
+    if (id === "PYF" || c === "Asia" && lon > 104 && lat < 62 || id === "RUS" && lon > 125) return "Pacifico";
+    if (c === "Asia" && (lon >= 60 && lon < 102 && lat < 26 || ["OMN", "YEM"].includes(id) && lat < 25)) return "Indiano";
+    return null;
+  }
+  function affaccio(ids, cap, oceano) {
+    const aeroporti = window.GD_AEROPORTI?.[cap];
+    const sede = sedi[cap] || (Array.isArray(aeroporti?.[0]) ? aeroporti[0] : aeroporti) || window.GD_CENTRI?.[cap];
+    if (!sede) return false;
+    const posseduti = new Set(ids);
+    const integrato = (id) => posseduti.has(META[id].parent) ? META[id].parent : id;
+    const territori = new Set(ids.map(integrato)), litorali = new Set();
+    let capitaleVicina = false;
+    for (const id of ids) {
+      const porti = (window.GD_PORTI?.[id] || []).filter((porto) => bacino(id, porto) === oceano);
+      if (!porti.length) continue;
+      litorali.add(integrato(id));
+      if (porti.some((porto) => distanzaCoordinate(sede, porto) <= 350)) capitaleVicina = true;
+    }
+    return capitaleVicina && litorali.size >= Math.max(3, Math.ceil(territori.size / 4));
+  }
+  G.titoloEsteso = function (ids, gov, cap) {
     const area = estensione(ids);
     if (!area) return null;
     const [m, f, mare] = area, fam = famigliaTitoli(gov);
-    if (fam === "fut") return gov === "S" ? "Compagnia " + (mare || f) : gov === "Z" ? "Rete " + f : "Direttorato " + m;
+    if (gov === "S" || fam === "dem" && mare) {
+      if (mare && affaccio(ids, cap, m)) return gov === "S" ? "Compagnia " + mare : "Commonwealth " + m;
+      const sub = META[cap]?.sub;
+      const luogo = sub === "Southern Europe" ? "dell'Europa Meridionale"
+        : META[cap] ? P.SUB[sub] || P.CONT[cont(cap)] || this.identityPlace(cap) : f;
+      return (gov === "S" ? "Compagnia " : "Comunità ") + luogo;
+    }
+    if (fam === "fut") return gov === "Z" ? "Rete " + f : "Direttorato " + m;
     if (fam === "mon") return "Impero " + m;
     if (fam === "aut") return "Stato Imperiale " + m;
-    if (fam === "dem") return mare ? "Commonwealth " + m : "Comunità " + f;
+    if (fam === "dem") return "Comunità " + f;
     return "Dominio " + m;
   };
 
   const rad = Math.PI / 180;
   function distanza(a, b) {
     const x = window.GD_CENTRI?.[a], y = window.GD_CENTRI?.[b];
-    if (!x || !y) return 0;
+    return x && y ? distanzaCoordinate(x, y) : 0;
+  }
+  function distanzaCoordinate(x, y) {
     const d = Math.sin((x[1] - y[1]) * rad / 2) ** 2 + Math.cos(x[1] * rad) * Math.cos(y[1] * rad) * Math.sin((x[0] - y[0]) * rad / 2) ** 2;
     return 12742 * Math.asin(Math.sqrt(Math.min(1, d)));
   }

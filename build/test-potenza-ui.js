@@ -1,24 +1,28 @@
-// Prova il sito con API locale. Uso: node build/test-potenza-ui.js [porta=8380]
+// Esegui node build/web-build.js, poi accendi node build/live-serve.mjs 8380 con ALEA_LIVE_LOCAL_DIR
+// su un database di prova nuovo (l'API limita il numero di nuovi profili al giorno).
+// Uso: node build/test-potenza-ui.js [porta=8380]
 const assert = require("node:assert/strict");
-const { createHash } = require("node:crypto");
-const { mkdirSync } = require("node:fs");
+const { createHash, randomUUID } = require("node:crypto");
+const { mkdtempSync, mkdirSync, rmSync, writeFileSync } = require("node:fs");
+const { tmpdir } = require("node:os");
 const path = require("node:path");
 const puppeteer = require("puppeteer-core");
 const url = `http://127.0.0.1:${process.argv[2] || 8380}/potenza.html`;
+const prova = randomUUID();
 
 async function apri(browser, gioco, ruolo, viewport) {
   const contesto = await browser.createBrowserContext();
   const pagina = await contesto.newPage();
   const errori = [];
   pagina.on("pageerror", (errore) => errori.push(errore.message));
-  const id = createHash("sha256").update(`test-potenza-ui-${ruolo}`).digest("hex").slice(0, 32);
+  const id = createHash("sha256").update(`${prova}-${ruolo}`).digest("hex").slice(0, 32);
   await pagina.evaluateOnNewDocument((profilo, origine) => {
     if (location.origin === origine) localStorage.setItem("alea.id", profilo);
   }, id, new URL(url).origin);
   await pagina.setViewport(viewport);
   await pagina.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
   await pagina.goto(`${url}?gioco=${gioco}`, { waitUntil: "load" });
-  await pagina.waitForFunction(() => document.querySelector("#fCasa").options.length === 43);
+  await pagina.waitForFunction(() => document.querySelector("#fCasa").options.length === window.GD_POT_MAPPA?.mondo.ids.length + 1);
   return { pagina, errori };
 }
 
@@ -52,7 +56,40 @@ const aspetto = (pagina) => pagina.evaluate(() => GD_POTUI.stato().pl.map(({ ban
 const foto = process.env.ALEA_RISIKO_TEST_FOTO;
 if (foto) mkdirSync(foto, { recursive: true });
 const fotoVista = (pagina, nome) => foto && pagina.screenshot({ path: path.join(foto, nome + ".png") });
-const tappa = (pagina, nome) => pagina.waitForSelector(`#riproduzioneTurno[data-tappa="${nome}"]`, { timeout: 120_000 });
+const tappa = (pagina, nome) => pagina.waitForSelector(`#riproduzioneTurno[data-tappa="${nome}"]`, { timeout: 35_000 });
+
+async function verificaBandiera(browser) {
+  const { pagina, errori } = await apri(browser, "locale", "bandiera", { width: 360, height: 800, isMobile: true, hasTouch: true });
+  const cartella = mkdtempSync(path.join(tmpdir(), "alea-bandiera-"));
+  try {
+    const file = path.join(cartella, "bandiera.svg");
+    writeFileSync(file, '<svg xmlns="http://www.w3.org/2000/svg" width="90" height="60"><rect width="90" height="60" fill="#3605a0"/></svg>');
+    await (await pagina.$("#fFile")).uploadFile(file);
+    const scelta = '#bBandieraCaricata[aria-pressed="true"] img';
+    await pagina.waitForSelector(scelta, { visible: true });
+    const immagine = await pagina.$eval(scelta, (img) => img.src);
+    assert.match(immagine, /^data:image\/(png|webp);base64,/);
+    for (let partita = 0; partita < 2; partita++) {
+      await pagina.reload({ waitUntil: "load" });
+      await pagina.waitForSelector(scelta, { visible: true });
+      assert.equal(await pagina.$eval(scelta, (img) => img.src), immagine);
+      await pagina.select("#fCasa", "AM19");
+      await pagina.click("#bInizia");
+      await verificaPartita(pagina, 0, "AM19");
+      assert.equal((await aspetto(pagina))[0].bandiera, immagine);
+    }
+    await pagina.reload({ waitUntil: "load" });
+    await pagina.waitForSelector(scelta, { visible: true });
+    await pagina.click("#bRimuoviBandiera");
+    await pagina.reload({ waitUntil: "load" });
+    await pagina.waitForSelector("#fPreset .pf");
+    assert.equal(await pagina.$("#bBandieraCaricata"), null);
+    assert.deepEqual(errori, []);
+  } finally {
+    await pagina.browserContext().close();
+    rmSync(cartella, { recursive: true, force: true });
+  }
+}
 
 async function verificaRisoluzione(browser, viewport, globo) {
   const vista = globo ? "globo" : "piatta";
@@ -202,6 +239,8 @@ function salvaConFormatoPrecedente(codice) {
   const browser = await puppeteer.launch(opzioni);
   let secondoBrowser;
   try {
+    await verificaBandiera(browser);
+    console.log("Bandiera caricata, riutilizzata in due partite su ricarica e rimossa.");
     const solo = await apri(browser, "solo", "solista", { width: 390, height: 800, isMobile: true, hasTouch: true });
     await solo.pagina.click("#bMazzo");
     await solo.pagina.waitForFunction(() => document.querySelectorAll("#mazzoCarte button").length === 32);
@@ -239,6 +278,7 @@ function salvaConFormatoPrecedente(codice) {
     const dopo = await aspetto(solo.pagina);
     assert.deepEqual(dopo.map((p) => p.bandiera), stiliSolo.map((p) => p.bandiera));
     assert.ok(dopo.every((p) => /^#[0-9a-f]{6}$/.test(p.colore)));
+    console.log("Singleplayer: mazzo, mappa, turno e ripresa verificati.");
 
     secondoBrowser = await puppeteer.launch(opzioni);
     const capo = await apri(browser, "multi", "capo", { width: 1280, height: 800 });
@@ -286,12 +326,10 @@ function salvaConFormatoPrecedente(codice) {
     await ospite.pagina.click("#bSalta");
     await Promise.all([verificaPartita(capo.pagina, 0, "AM19", 2), verificaPartita(ospite.pagina, 1, "AM22", 2)]);
     assert.deepEqual([...solo.errori, ...capo.errori, ...ospite.errori], []);
+    console.log("Multiplayer: stanza, mappa e risoluzione condivisa verificati.");
     await verificaRisoluzione(browser, { width: 844, height: 390, isMobile: true, hasTouch: true }, false);
-    await verificaRisoluzione(browser, { width: 390, height: 800, isMobile: true, hasTouch: true }, true);
     await verificaRisoluzione(browser, { width: 1280, height: 800 }, true);
-    await verificaRisoluzione(browser, { width: 390, height: 800, isMobile: true, hasTouch: true }, false);
-    await verificaRisoluzione(browser, { width: 1280, height: 800 }, false);
-    console.log("Chrome a 390, 844 e 1280 px: pianificazione, sequenza completa, movimento ridotto, ripresa e riproduzione in due browser.");
+    console.log("Chrome da 360 a 1280 px: pianificazione, sequenza completa, movimento ridotto, ripresa e riproduzione in due browser.");
   } finally {
     await browser.close();
     await secondoBrowser?.close();

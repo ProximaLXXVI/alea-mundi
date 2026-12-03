@@ -61,22 +61,29 @@
 .pot .srow b { min-width: 2ch; text-align: center; }
 .pot .smsg { margin: 7px 0 0; }
 
-.pot .setbox { width: min(620px, 100%); }
-.pot .setup-nav { justify-content: flex-start; margin: 0 0 12px; }
+.pot #setup .setbox { width: min(640px, 100%); padding: clamp(16px, 3vw, 24px); }
+.pot #setup :is(h1, #sP) { max-width: none; }
+.pot #setup h1 { font-size: clamp(22px, 3.2vw, 34px); margin-block: 6px; }
+.pot #setup #sP { font-size: 14px; margin-block: 0 14px; }
+.pot .setbox :is(input, select) { box-sizing: border-box; }
+.pot .setbox .btns :is(button, a), .pot .setbox .upl { min-height: 44px; }
+.pot .setbox .setup-nav { justify-content: flex-start; margin: 0 0 8px; }
+.pot #setup .setbox > .btns:has(#bInizia) { margin-top: 6px; }
 .pot .setup-nav a { gap: 6px; padding: 7px 10px; font-size: 13px; }
 .pot .fld { display: grid; gap: 6px; margin: 0 0 12px; color: var(--muted); font: 600 13px var(--sans); text-align: left; }
 .pot :is(.fld input:not([type="file"]), .fld select) { width: 100%; min-width: 0; min-height: 42px; padding: 8px 10px;
   font: 500 16px var(--sans); color: var(--text); background: rgba(0, 0, 0, 0.25); border: 1px solid var(--line); border-radius: 12px; }
 .pot .fld option { color: var(--text); background: var(--bg); }
 .pot .row2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.pot .preset { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 6px; }
-.pot .pf { position: relative; padding: 3px; border-radius: 8px; border: 2px solid var(--line); background: rgba(255, 255, 255, 0.04); cursor: pointer; }
+.pot .preset { display: grid; grid-template-columns: repeat(auto-fill, minmax(49px, 1fr)); gap: 6px; }
+.pot .setbox .flag-actions { justify-content: flex-start; margin: 0; gap: 6px; }
+.pot .pf { position: relative; min-height: 44px; min-width: 0; padding: 3px; border-radius: 8px; border: 2px solid var(--line); background: rgba(255, 255, 255, 0.04); cursor: pointer; }
 .pot .pf img { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: contain; border-radius: 3px; }
 .pot .pf[aria-pressed="true"] { border-color: var(--brass); }
 .pot .pf.lock img { filter: grayscale(0.65) brightness(0.55); }
 .pot .pf .lk { position: absolute; right: 4px; bottom: 3px; font-size: 13px; }
 .pot .pf:disabled { cursor: default; }
-.pot .upl { justify-self: start; display: inline-flex; align-items: center; min-height: 40px; padding: 4px 9px;
+.pot .upl { box-sizing: border-box; display: inline-flex; align-items: center; padding: 8px 12px;
   border: 1px solid var(--line); border-radius: 10px; color: var(--brass); cursor: pointer; }
 .pot .upl input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .pot #fFlagStatus:empty, .pot .note[role="status"]:empty { display: none; }
@@ -118,8 +125,24 @@
   .pot .row2 { column-gap: 8px; row-gap: 0; }
 }
 @media (max-width: 360px) {
+  .pot .preset { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .pot #setup .fld { margin-bottom: 10px; }
   .pot .logo { font-size: 12px; }
   .pot .risiko-comandi a .ico { display: none; }
+}
+@media (min-width: 700px) and (orientation: landscape) and (max-height: 500px) {
+  .pot #setup .setbox { width: min(810px, 100%); padding: 16px 24px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px; }
+  .pot #setup .setup-nav { grid-row: 1; grid-column: 1; margin: 0; }
+  .pot #setup .k { grid-row: 1; grid-column: 2; justify-self: end; align-self: center; }
+  .pot #setup :is(h1, #sP) { grid-column: 1 / -1; }
+  .pot #setup h1 { font-size: 24px; }
+  .pot #setup #sP { margin-bottom: 8px; }
+  .pot #setup .fld { gap: 4px; margin-bottom: 8px; }
+  .pot #setup .fld :is(input:not([type="file"]), select) { height: 44px; padding-block: 4px; }
+  .pot .setbox > .setup-flags { grid-column: 2; grid-row: 4 / span 2; align-content: start; }
+  .pot .setbox > :is(.setup-name, .row2, .online-accesso) { grid-column: 1; }
+  .pot #setup .setbox > .btns:has(#bInizia) { grid-column: 2; grid-row: 6; align-self: end; justify-content: flex-start; margin: 0 0 8px; }
+  .pot .setbox .preset { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 }
 
 /* carte non ancora sbloccate dal livello del profilo (Andrea 25/11) */

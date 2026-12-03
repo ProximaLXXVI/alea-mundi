@@ -338,6 +338,18 @@
   const born = (s) => (s ? `: ${P(s)} is proclaimed` : "");
   const R = [];
   const rule = (re, fn) => R.push([new RegExp("^" + re + "$"), fn]);
+  rule(`Riapre la rotta navale (.+?): finiti gli scontri tra (.+)`, (m) => `Sea route ${route(m[1])} reopens as fighting between ${list(m[2])} ends`);
+  rule(`Il fronte si spegne: torna a passare la rotta (.+)`, (m) => `Fighting subsides: route ${route(m[1])} reopens`);
+  rule(`Rotta (.+?) deviata al largo della guerra tra (.+)`, (m) => `Route ${route(m[1])} is rerouted offshore to avoid fighting between ${list(m[2])}`);
+  rule(`Le navi della rotta (.+?) cambiano strada: si combatte tra (.+)`, (m) => `Ships on route ${route(m[1])} divert as fighting breaks out between ${list(m[2])}`);
+  rule(`Rotta (.+?) chiusa: passa in mezzo alla guerra tra (.+)`, (m) => `Route ${route(m[1])} closes because it crosses the war zone between ${list(m[2])}`);
+  rule(`Niente navi sulla rotta (.+?) finché combattono (.+)`, (m) => `Ships stay off route ${route(m[1])} while ${list(m[2])} are fighting`);
+  rule(`(.+?) dichiara guerra a(?: |l |llo |lla |ll'|i |gli |lle )${ART}(.+?): la rotta (.+?) deve riaprire`, (m) => `${P(m[1])} declares war on ${P(m[2])} to reopen route ${route(m[3])}`);
+  rule(`Per riaprire la rotta (.+?), (.+?) attacca ${ART}(.+)`, (m) => `To reopen route ${route(m[1])}, ${P(m[2])} attacks ${P(m[3])}`);
+  rule(`(.+?) si schiera con ${ART}(.+?) contro ${ART}(.+?): vuole riaprire la rotta (.+)`, (m) => `${P(m[1])} sides with ${P(m[2])} against ${P(m[3])} to reopen route ${route(m[4])}`);
+  rule(`Rotta (.+?) chiusa: (.+?) sostiene ${ART}(.+?) nella guerra contro ${ART}(.+)`, (m) => `Route ${route(m[1])} is closed: ${P(m[2])} backs ${P(m[3])} in the war against ${P(m[4])}`);
+  rule(`Mediazione ${DI}(.+?): armistizio tra (.+?) per riaprire la rotta (.+)`, (m) => `Mediation by ${P(m[1])}: an armistice between ${list(m[2])} to reopen route ${route(m[3])}`);
+  rule(`(.+?) impone il cessate il fuoco a (.+?): la rotta (.+?) riparte`, (m) => `${P(m[1])} imposes a ceasefire on ${list(m[2])}, reopening route ${route(m[3])}`);
   // eventi del mondo (js/eventi.js)
   rule(`Terremoto devastante di magnitudo ([0-9.]+) (?:in |nel |nella |nello |nei |negli |nelle |nell')(.+?): città distrutte, tratte ferme`, (m) => `Devastating magnitude ${m[1]} earthquake in ${P(m[2])}: cities destroyed, routes halted`);
   rule(`Terremoto di magnitudo ([0-9.]+) (?:in |nel |nella |nello |nei |negli |nelle |nell')(.+?): crolli e vittime`, (m) => `Magnitude ${m[1]} earthquake in ${P(m[2])}: collapses and casualties`);
@@ -500,7 +512,8 @@
   rule(`Intervento degli spettatori: ispettori internazionali ${IN}(.+?): niente testate nucleari per (\\d+) round`, (m) => `Viewers' intervention: international inspectors in ${P(m[1])}: no nuclear warheads for ${m[2]} rounds`);
   rule(`(.+?): adottata una nuova bandiera`, (m) => P(m[1]) + ": a new flag is adopted");
   rule(`(.+?): ripristinata la bandiera precedente`, (m) => P(m[1]) + ": the previous flag is restored");
-  rule(`Il movimento radicale prende il potere (?:in|nel|nello|nella|nei|negli|nelle|nell\x27)\\s*(.+?): nasce (.+)`, (m) => "The radical movement takes power in " + P(m[1]) + ": " + P(m[2]) + " is founded");
+  rule(`Il movimento radicale prende il potere ${IN}(.+?): nasce (.+)`, (m) => "The radical movement takes power in " + P(m[1]) + ": " + P(m[2]) + " is founded");
+  rule(`Cambio di regime ${IN}(.+?): nasce (.+)`, (m) => `Regime change in ${P(m[1])}: ${P(m[2])} is founded`);
   rule(`Intervento degli spettatori: (colpo di stato .+|guerra civile .+)`, (m) => { const esito = frase(cap(m[1])); return esito ? `Viewers' intervention: ${esito}` : null; });
   // Andrea 23/11: esiti delle tre mosse sul volo.
   rule(`Volo presidenziale verso (.+?): scorta rinforzata \\((\\d+) ai dadi\\)`, (m) => `Presidential flight to ${P(m[1])}: escort reinforced (${m[2]} from the dice)`);
