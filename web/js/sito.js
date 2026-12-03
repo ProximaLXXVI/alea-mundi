@@ -1731,7 +1731,7 @@
     if (puntaPop.classList.contains("hidden")) return;
     const pbox = puntaPop.firstChild, tempo = pbox.querySelector(".ptempo");
     if (tempo) tempo.textContent = aperto ? L(`chiude tra ${mmss(resta)}`, `closes in ${mmss(resta)}`) : L("chiuse", "closed");
-    const firma = JSON.stringify([m.id, aperto, m.mia?.stato, m.mia?.posta, r.ultimaPuntata?.mercato, mercatoInInvio, puntaPosta, m.stime.quote]);
+    const firma = JSON.stringify([m.id, aperto, m.mia?.stato, m.mia?.posta, r.ultimaPuntata?.mercato, mercatoInInvio, puntaPosta, m.stime.quote, window.AM_UTENTE?.io?.punti]);
     if (pbox.dataset.firma === firma) return;
     pbox.dataset.firma = firma;
     const f = m.quadro.fronte, pa = m.stime.prob.a, pd = m.stime.prob.d;
@@ -1767,11 +1767,18 @@
       const imp = el("div", "pimp");
       imp.append(el("div", "pk", L("Quanto punti", "Stake")));
       const rapidi = el("div", "prapidi");
-      for (const v of [10, 50, 100, 250].filter((v) => v >= m.min && v <= m.max)) {
+      // Andrea 03/12: tasto del massimo; se non hai abbastanza monete mette tutto il saldo
+      const saldoP = window.AM_UTENTE?.io?.punti;
+      const massimo = saldoP == null ? m.max : Math.max(m.min, Math.min(m.max, saldoP));
+      for (const v of [10, 100, 500].filter((v) => v >= m.min && v < m.max)) {
         const b = el("button", v === puntaPosta ? "on" : null, String(v)); b.type = "button"; b.setAttribute("aria-pressed", String(v === puntaPosta));
         b.onclick = () => { puntaPosta = v; renderMercatoLive(); };
         rapidi.append(b);
       }
+      const bMax = el("button", puntaPosta === massimo ? "on" : null, L(`Max ${m.max}`, `Max ${m.max}`)); bMax.type = "button";
+      bMax.setAttribute("aria-pressed", String(puntaPosta === massimo));
+      bMax.onclick = () => { puntaPosta = massimo; renderMercatoLive(); };
+      rapidi.append(bMax);
       const riga = el("label", "pmano"), inp = el("input");
       inp.type = "number"; inp.min = m.min; inp.max = m.max; inp.step = 1; inp.inputMode = "numeric"; inp.value = puntaPosta;
       inp.onchange = () => { const v = Math.round(Number(inp.value)); puntaPosta = Math.min(m.max, Math.max(m.min, Number.isFinite(v) ? v : m.min)); renderMercatoLive(); };
@@ -2752,7 +2759,7 @@
     }
     const Q = ultimo && ultimo.quote;
     if (!Q || (ultimo && ultimo.stagioneFinita)) { out.push(el("p", "spmsg", ultimo && ultimo.stagioneFinita ? L("Le scommesse riaprono con la prossima stagione.", "Bets reopen with the next season.") : L("Le scommesse aprono con il prossimo episodio.", "Bets open with the next episode."))); return out; }
-    const [pMin, pMax] = io.posta || [10, 500];
+    const [pMin, pMax] = io.posta || [10, 2000];
     out.push(el("p", null, L(`Punta da ${pMin} a ${pMax} punti su un impero: restano bloccati fino alla fine della stagione. Accanto a ogni impero la quota (×) e i territori: più è piccolo, più paga. Una scommessa a stagione.`, `Stake ${pMin} to ${pMax} points on an empire: they stay locked until the season ends. Next to each empire: odds (×) and territories. The smaller it is, the more it pays. One bet per season.`)));
     const sel = el("select"); sel.setAttribute("aria-label", L("Impero", "Empire"));
     const lista = Object.keys(Q).sort((a, b) => Q[a].q - Q[b].q);

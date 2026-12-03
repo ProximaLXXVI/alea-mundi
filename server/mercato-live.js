@@ -1,5 +1,5 @@
 const XP = require("./esperienza.js");
-const POSTA_MIN = 10, POSTA_MAX = 500;
+const POSTA_MIN = 10, POSTA_MAX = 2000; // Andrea 03/12: puntate alte possibili, per pochi (prima 500)
 const schemaPerDb = new WeakMap();
 
 function schema(DB) {
