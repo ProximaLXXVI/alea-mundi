@@ -565,3 +565,5 @@ body:is(.giro-notizie, :has(#news:not(.hidden))) .passi-bar { display: none; }
 .esito-puntata .pesito { padding: 12px 14px; }
 .esito-puntata .pesito .pv { font-size: 22px; }
 @media (max-width: 600px) { .esito-puntata { bottom: calc(env(safe-area-inset-bottom, 0px) + 160px); } }
+/* la guida iniziale sta in basso al centro: finché è aperta la barra dei passi si fa da parte (Andrea 03/12) */
+body:has(.gcard) .passi-bar { display: none; }
