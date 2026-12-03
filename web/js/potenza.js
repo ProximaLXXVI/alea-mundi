@@ -19,7 +19,10 @@
   const urlPartita = new URL(location.href);
   const tipoOnline = ["solo", "multi"].includes(urlPartita.searchParams.get("gioco")) ? urlPartita.searchParams.get("gioco") : null;
   // ☰: pop-up con le tre modalità, quella in corso in grigio (Andrea 29/11)
-  $("#bModi").onclick = () => window.GD_MODI.apri({ attuale: tipoOnline === "multi" ? "multi" : "solo" });
+  $("#bModi").onclick = () => {
+    apriMenu();
+    window.GD_MODI.apri({ attuale: tipoOnline === "multi" ? "multi" : "solo" });
+  };
   let sala = null, manoInviata = false, richiestaSala = false, serverOff = 0;
   // livello del profilo (Andrea 25/11): carte e bandiere sbloccate. null = non ancora noto
   const LV = window.AM_LIVELLI;
@@ -218,9 +221,8 @@
     preload().then(() => M.rebuild());
     $("#setup").classList.add("hidden"); $("#fine").classList.add("hidden");
     $("#pStanza").classList.add("hidden");
-    for (const x of ["#hud", "#bPronto", "#potList", "#carte", "#bCarte", "#bOrdini"]) $(x).hidden = false;
+    for (const x of ["#hud", "#bPronto", "#potList", "#bCarte", "#bOrdini"]) $(x).hidden = false;
     document.body.classList.add("in-partita");
-    listaCapitali.hidden = true; hCapitali.setAttribute("aria-expanded", "false");
     if (s.fine) fine();
     else nuovoTurno();
     M.focus([s.pl[ME].casa, ...mondo.adj[s.pl[ME].casa]], 1200, { top: 90, bottom: 140, maxZoom: 6 });
@@ -234,7 +236,7 @@
   function nuovoTurno() {
     piano = { metti: {}, ordini: [], carte: [] };
     sel = null; carta = null; ordineAttivo = null;
-    apriOrdini(false);
+    apriMenu();
     const spareggio = s.modo !== "capitali" && haLimite() && s.turno > s.turni;
     $("#hTurnoLabel").textContent = spareggio ? L("Supplementare", "Overtime") : L("Turno", "Turn");
     $("#hTurno").textContent = spareggio ? String(s.turno - s.turni) : haLimite() ? `${s.turno}/${s.turni}` : String(s.turno);
@@ -346,7 +348,7 @@
   function mostraObiettivo() {
     $("#obiettivoPassi").replaceChildren(...testoObiettivo(ME).map((t) => el("p", null, t)));
   }
-  $("#hObiettivo").onclick = () => { mostraObiettivo(); $("#obiettivo").showModal(); };
+  $("#hObiettivo").onclick = () => { apriMenu(); mostraObiettivo(); $("#obiettivo").showModal(); };
   $("#obiettivoChiudi").onclick = () => $("#obiettivo").close();
   function classificaPartita() {
     const classifica = POT.classifica(s);
@@ -359,13 +361,29 @@
   };
 
   const hCapitali = $("#hCapitali"), listaCapitali = $("#listaCapitali");
-  hCapitali.onclick = () => {
-    listaCapitali.hidden = !listaCapitali.hidden;
-    hCapitali.setAttribute("aria-expanded", String(!listaCapitali.hidden));
-  };
+  const pannelli = [
+    ["#bCarte", "#carte"],
+    ["#bOrdini", "#pOrdini"],
+    ["#hCapitali", "#listaCapitali"],
+  ];
+  function apriMenu(destinazione) {
+    chiudiRotella();
+    for (const [comando, pannello] of pannelli) {
+      const aperto = pannello === destinazione;
+      $(pannello).hidden = !aperto;
+      $(comando).setAttribute("aria-expanded", String(aperto));
+    }
+    if (destinazione === "#pOrdini") renderOrdini();
+  }
+  for (const [comando, pannello] of pannelli) {
+    $(comando).onclick = () => apriMenu($(pannello).hidden ? pannello : null);
+  }
   function renderCapitali() {
     hCapitali.hidden = s.modo !== "capitali";
-    if (hCapitali.hidden) { listaCapitali.hidden = true; return; }
+    if (hCapitali.hidden) {
+      if (!listaCapitali.hidden) apriMenu();
+      return;
+    }
     const n = POT.contaCapitali(s, ME);
     hCapitali.textContent = L(`Capitali ${n}/2`, `Capitals ${n}/2`);
     listaCapitali.replaceChildren(el("p", "prow", L("Mantieni due capitali per un turno intero. Al turno 18 contano prima le capitali, poi i territori e le truppe.", "Hold two capitals for a full turn. At turn 18, capitals count first, then territories and troops.")));
@@ -412,6 +430,8 @@
       if (ricarica) descrizione.append(el("small", "ricarica", L(`Ricarica ${ricarica}`, `Cooldown ${ricarica}`)));
       b.append(cartaImg(k), prezzo, descrizione);
       b.onclick = () => {
+        apriMenu();
+        $("#bCarte").focus({ preventScroll: true });
         if (usata) { // annulla la carta già giocata
           piano.carte = piano.carte.filter((c) => c.c !== k);
           piano.ordini = piano.ordini.filter((o) => !cartaOrdine(k, o));
@@ -441,21 +461,9 @@
     if (B === "ponte") return sel ? L(`Scegli un tuo territorio lontano da ${NT(sel)} dove far arrivare le truppe.`, `Choose one of your territories far from ${NT(sel)} to fly the troops to.`) : L("Prima scegli il tuo territorio da cui partono le truppe, poi quello di arrivo.", "First choose your territory the troops leave from, then the destination.");
     return sel ? L(`Scegli un territorio a due passi da ${NT(sel)}.`, `Choose a territory two steps from ${NT(sel)}.`) : L("Prima scegli un tuo territorio da cui partire, poi il bersaglio a due passi.", "First choose one of your territories to launch from, then the target two steps away.");
   }
-  // Telefono in verticale (Andrea 29/11): carte in un cassetto che si apre col pulsante "Carte" e si chiude
-  // dopo la scelta, suggerimento che sparisce da solo: la mappa resta libera.
   const verticale = matchMedia("(max-width: 760px) and (orientation: portrait)");
-  function cassettoCarte(v) {
-    document.body.classList.toggle("carte-aperte", v);
-    $("#bCarte").setAttribute("aria-expanded", String(v));
-  }
-  // Andrea 01/12: su tutti gli schermi le carte stanno in un cassetto che esce da sinistra con la linguetta "Carte";
-  // si chiude dopo la scelta o toccando fuori, così la mappa resta libera
-  $("#bCarte").onclick = () => cassettoCarte(!document.body.classList.contains("carte-aperte"));
-  $("#carte").addEventListener("click", (e) => {
-    if (e.target.closest(".carta:not(:disabled)")) setTimeout(() => cassettoCarte(false), 180);
-  });
   document.addEventListener("pointerdown", (e) => {
-    if (document.body.classList.contains("carte-aperte") && !e.target.closest("#carte, #bCarte")) cassettoCarte(false);
+    if (!$("#carte").hidden && !e.target.closest("#carte, #bCarte")) apriMenu();
   }, true);
   let hintTimer;
   function hint(t, ico, potenza) {
@@ -505,11 +513,6 @@
     b.type = "button"; b.onclick = azione;
     return b;
   };
-  function apriOrdini(aperto) {
-    $("#pOrdini").hidden = !aperto;
-    $("#bOrdini").setAttribute("aria-expanded", String(aperto));
-    if (aperto) renderOrdini();
-  }
   function togliOrdine(o) {
     piano.ordini = piano.ordini.filter((x) => x !== o);
     if (ordineAttivo === o) ordineAttivo = null;
@@ -535,7 +538,7 @@
     if (box.hidden) return;
     const head = el("div", "sh"), titolo = el("h2", "", L("Ordini", "Orders"));
     titolo.id = "titOrdini";
-    const chiudi = bottone("×", () => { apriOrdini(false); $("#bOrdini").focus(); });
+    const chiudi = bottone("×", () => { apriMenu(); $("#bOrdini").focus(); });
     chiudi.className = "sx"; chiudi.setAttribute("aria-label", L("Chiudi ordini", "Close orders"));
     head.append(titolo, chiudi);
     box.replaceChildren(head);
@@ -566,7 +569,6 @@
     try { localStorage.removeItem(chiaveSala); } catch { /* memoria non disponibile */ }
     lasciaSala();
   }
-  $("#bOrdini").onclick = () => apriOrdini($("#pOrdini").hidden);
 
   function selettoreTruppe(o) {
     const max = Math.min(o.n + disp(o.da), o.para ? POT.OPZ.paraMax : o.ponte ? POT.OPZ.ponteMax : Infinity);
@@ -639,6 +641,7 @@
   function gestoAnnulla() { if (gesto) { clearTimeout(gesto.timer); gesto = null; M.refresh(); } }
   M.gestoImperium = { giu: gestoGiu, muovi: gestoMuovi, su: gestoSu, annulla: gestoAnnulla };
   function creaOrdine(da, a) {
+    apriMenu();
     sel = da;
     let o = piano.ordini.find((x) => x.da === da && x.a === a && !x.para && !x.ponte);
     if (!o) {
@@ -673,10 +676,10 @@
   // rotella dei rinforzi: pressione lunga su un tuo territorio o "Quanti…" nel pannello
   function apriRotella(id, x, y) {
     if (!s || !puoPianificare() || s.own[id] !== ME) return;
-    chiudiRotella();
     sel = id;
     const gia = piano.metti[id] || 0, max = rinfTot() - rinfUsati() + gia;
     if (max < 1) return;
+    apriMenu();
     const box = el("div", "rotella");
     box.id = "rotella";
     box.setAttribute("role", "dialog"); box.setAttribute("aria-label", L(`Rinforzi su ${NT(id)}`, `Reinforcements on ${NT(id)}`));
@@ -768,6 +771,7 @@
   function clic(id) {
     if (performance.now() - sopprimiClic < 700) return; // il clic che segue un trascinamento o la rotella
     if (!s || !puoPianificare() || !id || s.own[id] === undefined) return;
+    apriMenu();
     const mio = s.own[id] === ME;
     if (carta) {
       const C = catalogo()[carta], B = C.bersaglio;
@@ -1382,7 +1386,7 @@
     }
     for (const id of Object.keys(prima.condottieri)) aggiungiSegnalino(id, "condottiero");
     clearInterval(timer);
-    sel = null; carta = null; ordineAttivo = null; apriOrdini(false); cassettoCarte(false); hint("");
+    sel = null; carta = null; ordineAttivo = null; apriMenu(); hint("");
     document.querySelectorAll("dialog[open]").forEach((d) => d.close());
     document.body.classList.add("turno-in-corso");
     $("#bVeloce").setAttribute("aria-pressed", "false");
@@ -1508,7 +1512,7 @@
     }
     if ($("#obiettivo").open) $("#obiettivo").close();
     $("#fine").classList.remove("hidden");
-    $("#bPronto").hidden = true; $("#bOrdini").hidden = true; apriOrdini(false); hint("");
+    $("#bPronto").hidden = true; $("#bCarte").hidden = true; $("#bOrdini").hidden = true; apriMenu(); hint("");
   }
 
   // ---------- viste, gettoni e bersagli ----------
@@ -2109,9 +2113,9 @@
     $("#pStanza").classList.add("hidden");
     $("#fine").classList.add("hidden");
     $("#setup").classList.remove("hidden");
-    apriOrdini(false);
-    for (const x of ["#hud", "#bPronto", "#potList", "#listaCapitali", "#carte", "#selBox", "#hPotenze", "#hObiettivo", "#bCarte", "#bOrdini"]) $(x).hidden = true;
-    document.body.classList.remove("in-partita"); cassettoCarte(false);
+    apriMenu();
+    for (const x of ["#hud", "#bPronto", "#potList", "#selBox", "#hPotenze", "#hCapitali", "#hObiettivo", "#bCarte", "#bOrdini"]) $(x).hidden = true;
+    document.body.classList.remove("in-partita");
     $("#bRiprendi").hidden = !codiceValido.test(ultimoCodice());
     hint("");
   }
@@ -2250,7 +2254,7 @@
       if (e.key === "Enter") { e.preventDefault(); saltaTurno(); }
       return;
     }
-    if (e.key === "Escape" && s && piano) { carta = null; sel = null; apriOrdini(false); hint(primoAiuto()); render(); }
+    if (e.key === "Escape" && s && piano) { carta = null; sel = null; apriMenu(); hint(primoAiuto()); render(); }
     if (e.key === "Enter" && !document.querySelector("dialog[open]") && !e.target.closest("button, input, select, textarea, a") &&
       s && !s.fine && $("#setup").classList.contains("hidden")) pronto();
   });

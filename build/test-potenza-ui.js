@@ -256,12 +256,27 @@ function salvaConFormatoPrecedente(codice) {
     assert.ok(colonna.destra < 30 && colonna.basso < 120, JSON.stringify(colonna));
     await solo.pagina.click("#potList .prow");
     assert.match(await solo.pagina.$eval("#hint", (n) => n.textContent), /territori/);
-    // carte nel cassetto a sinistra: chiuso all'inizio, si apre con la linguetta
-    assert.equal(await solo.pagina.$eval("#carte", (n) => getComputedStyle(n).visibility), "hidden");
-    await solo.pagina.click("#bCarte");
-    await solo.pagina.waitForFunction(() => getComputedStyle(document.querySelector("#carte")).visibility === "visible");
-    await solo.pagina.click("#bCarte");
+    // Carte e Ordini si alternano alla scheda del territorio, che conserva la selezione.
     await solo.pagina.evaluate(() => GD_POTUI.clic("AM19"));
+    await solo.pagina.waitForSelector("#selBox", { visible: true });
+    assert.equal(await solo.pagina.$eval("#carte", (n) => n.hidden), true);
+    await solo.pagina.click("#bCarte");
+    await solo.pagina.waitForSelector("#carte", { visible: true });
+    await solo.pagina.waitForSelector("#selBox", { hidden: true });
+    const posizioneCarte = await solo.pagina.$eval("#carte", (n) => {
+      const lista = n.getBoundingClientRect(), pulsante = document.querySelector("#bCarte").getBoundingClientRect();
+      return {
+        inBassoASinistra: lista.left === pulsante.left && lista.bottom <= pulsante.top && innerHeight - pulsante.bottom < 30,
+        scorreInOrizzontale: n.scrollWidth > n.clientWidth,
+      };
+    });
+    assert.deepEqual(posizioneCarte, { inBassoASinistra: true, scorreInOrizzontale: true });
+    await solo.pagina.click("#bOrdini");
+    await solo.pagina.waitForSelector("#pOrdini", { visible: true });
+    await solo.pagina.waitForSelector("#carte", { hidden: true });
+    await solo.pagina.waitForSelector("#selBox", { hidden: true });
+    await solo.pagina.click("#bOrdini");
+    await solo.pagina.waitForSelector("#selBox", { visible: true });
     assert.match(await solo.pagina.$eval("#selBox", (e) => e.textContent), /Italia/);
     await pronto(solo.pagina);
     await tappa(solo.pagina, "turno");

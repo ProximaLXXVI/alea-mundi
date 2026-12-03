@@ -36,8 +36,6 @@
 .pot .pn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pot .pt { color: var(--muted); font-size: 12px; }
 
-.pot .carte { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--gut) + env(safe-area-inset-bottom));
-  display: flex; gap: 6px; z-index: 3; max-width: calc(100% - 2 * var(--gut)); overflow-x: auto; padding: 6px; }
 .pot .carta { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; flex: 0 0 auto; min-width: 96px; min-height: 44px;
   cursor: pointer; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.04); color: var(--text); border-radius: 12px; padding: 8px 10px; font: 600 13px var(--sans); }
 .pot .carta .cc { color: var(--brass); font-size: 11px; }
@@ -116,7 +114,6 @@
   .pot .prow { grid-template-columns: 4px 24px minmax(0, 1fr); font-size: 12px; gap: 5px; }
   .pot .prow .pt { display: none; }
   .pot .pflag { width: 24px; height: 16px; }
-  .pot .carte { max-width: calc(100% - 2 * var(--gut)); }
   .pot .carta { min-width: 84px; padding: 6px 8px; font-size: 12px; }
   .pot .hint { bottom: calc(92px + env(safe-area-inset-bottom)); font-size: 13px; }
   .pot .box { padding: 16px; }
@@ -174,10 +171,6 @@
 .pot #mazzo .btns { position: sticky; bottom: -20px; padding: 9px 0; background: var(--bg); }
 
 @media (min-width: 761px) {
-  .pot .carte { left: var(--gut); top: var(--pot-top, 80px); bottom: auto; transform: none; width: clamp(148px, 16vw, 212px);
-    flex-direction: column; max-height: calc(100dvh - var(--pot-top, 80px) - 12px); overflow: auto; }
-  .pot .carte .carta { flex-direction: row; justify-content: start; text-align: left; min-width: 0; }
-  .pot .selbox { left: calc(var(--gut) + clamp(148px, 16vw, 212px) + 8px); width: min(280px, 28vw); }
   .pot .hint { bottom: calc(var(--gut) + 55px + env(safe-area-inset-bottom)); }
 }
 @media (max-width: 760px) {
@@ -186,9 +179,6 @@
   .pot #potList { top: var(--pot-top, 96px); bottom: auto; z-index: 5; width: min(220px, 66%); }
   .pot .prow { grid-template-columns: 4px 24px minmax(0, 1fr) auto; }
   .pot .prow .pt { display: block; }
-  .pot .carte { bottom: calc(var(--gut) + 51px + env(safe-area-inset-bottom)); width: max-content; }
-  .pot .carte .carta { min-width: 90px; min-height: 50px; }
-  .pot .carte .carta-dati { flex-direction: column; }
   .pot .hint { bottom: calc(var(--gut) + 125px + env(safe-area-inset-bottom)); }
   .pot :is(#hPotenze, #hObiettivo) { font-size: 11px; }
 }
@@ -215,14 +205,7 @@
 .pot .carta.bloccata .cc.costo { background: rgba(12, 6, 21, 0.85); color: var(--muted); border: 1px solid var(--line); font-size: 11px; }
 .pot .mazzo-griglia { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
 .pot .mazzo-griglia .carta { width: auto; }
-@media (min-width: 761px) {
-  /* colonna di sinistra: due carte per riga */
-  .pot .carte { display: grid; grid-template-columns: repeat(2, 1fr); align-content: start; gap: 6px; }
-  .pot .carte .carta { width: auto; }
-}
 @media (max-width: 760px) {
-  .pot .carte .carta { width: 66px; border-radius: 8px; }
-  .pot .carte .carta .carta-nome { font-size: 9px; }
   .pot .carte .carta .carta-dati { padding: 10px 2px 3px; }
   .pot .carte .carta .cc.costo { min-width: 24px; height: 20px; padding: 0 5px; font-size: 12px; top: 3px; left: 3px; }
   .pot .carte .carta .cc.costo svg { width: 10px; height: 10px; }
@@ -249,14 +232,10 @@
     max-height: calc(100dvh - var(--pot-top) - 8px); overflow: auto; padding: 4px; }
   .pot .prow { font-size: 12px; padding: 3px 5px; gap: 6px; }
   .pot .pflag { width: 22px; height: 15px; }
-  .pot .carte { display: flex; flex-direction: column; width: 62px; padding: 3px; gap: 3px;
-    max-height: calc(100dvh - var(--pot-top) - 8px); }
-  .pot .carte .carta { width: 54px; border-radius: 7px; }
-  .pot .carte .carta .carta-nome { font-size: 8px; }
   .pot .carte .carta .carta-dati { padding: 8px 1px 2px; }
   .pot .carte .carta .cc.costo { min-width: 20px; height: 17px; padding: 0 4px; font-size: 10px; top: 2px; left: 2px; }
   .pot .carte .carta .cc.costo svg { width: 9px; height: 9px; }
-  .pot .selbox { left: calc(var(--gut) + 70px); width: 230px; max-height: calc(100dvh - var(--pot-top) - 60px); padding: 8px; }
+  .pot .selbox { width: 230px; max-height: calc(100dvh - var(--pot-top) - 60px); padding: 8px; }
   .pot .zoomb { top: var(--pot-top); }
   .pot .zoomb button { width: 38px; height: 38px; }
   .pot .hint { bottom: calc(var(--gut) + 44px); max-width: min(420px, calc(100% - 200px)); font-size: 11px; padding: 4px 9px; }
@@ -271,32 +250,20 @@
 .pot .carta .cc.costo { line-height: 1; }
 .pot .carta .cc.costo svg { display: block; flex: none; }
 
-/* telefono: carte sempre in griglia a due colonne a sinistra, misurate sullo schermo (Andrea 29/11) */
 @media (max-width: 760px), (orientation: landscape) and (max-height: 500px) {
-  .pot { --cw: clamp(48px, 15vw, 64px); }
-  .pot .carte { display: grid; grid-template-columns: repeat(2, var(--cw)); align-content: start; gap: 4px; padding: 4px;
-    left: var(--gut); top: var(--pot-top, 96px); bottom: auto; transform: none; width: auto;
-    max-height: calc(100dvh - var(--pot-top, 96px) - 70px - env(safe-area-inset-bottom)); overflow: auto; }
-  .pot .carte .carta { width: var(--cw); min-width: 0; min-height: 0; border-radius: 7px; }
-  .pot .carte .carta .carta-nome { font-size: clamp(8px, 2.3vw, 10px); }
   .pot .carte .carta .carta-dati { padding: 8px 1px 3px; }
   .pot .carte .carta .cc.costo { min-width: 0; height: 17px; padding: 0 5px; gap: 2px; font-size: 11px; top: 3px; left: 3px; }
   .pot .carte .carta .cc.costo svg { width: 9px; height: 9px; }
-  .pot .selbox { left: calc(var(--gut) + 2 * var(--cw) + 20px); right: calc(var(--gut) + 48px); width: auto; }
   .pot .hint { bottom: calc(var(--gut) + 56px + env(safe-area-inset-bottom)); }
 }
 @media (orientation: landscape) and (max-height: 500px) {
-  /* quattro file di carte nell'altezza disponibile */
-  .pot { --cw: min(64px, calc((100dvh - var(--pot-top) - 36px) / 4 * 0.75)); }
-  .pot .carte { max-height: calc(100dvh - var(--pot-top) - 8px); }
   .pot .selbox { right: auto; width: 230px; }
 }
 
 /* zoom anche sulla cartina fisica (Andrea 01/12); le risorse restano solo sul globo */
 .pot.vista-piatta .zoomb #bRisorse { display: none; }
 
-/* telefono in verticale: mappa libera (Andrea 29/11). Barra su una riga, carte nel cassetto, suggerimento che sparisce */
-.pot #bCarte { display: none; }
+/* Telefono in verticale: barra su una riga e suggerimento che sparisce. */
 .pot #hint { transition: opacity 0.4s; }
 .pot #hint.sparito { opacity: 0; }
 @media (max-width: 760px) and (orientation: portrait) {
@@ -307,15 +274,6 @@
   .pot.in-partita .hud .seg small { font-size: 8px; letter-spacing: 0.06em; }
   .pot.in-partita .hud .seg b { font-size: 15px; }
   .pot.in-partita { --pot-top: 62px; }
-  .pot .carte { display: none; }
-  .pot.carte-aperte .carte { display: grid; --cw: clamp(64px, 21vw, 86px); top: auto; left: var(--gut);
-    bottom: calc(var(--gut) + 56px + env(safe-area-inset-bottom)); max-height: calc(100dvh - var(--pot-top) - 70px); z-index: 6; }
-  .pot.carte-aperte .carte .carta .carta-nome { font-size: 10px; }
-  .pot #bCarte:not([hidden]) { display: inline-flex; align-items: center; justify-content: center; gap: 6px; position: fixed; z-index: 5;
-    left: var(--gut); bottom: calc(var(--gut) + env(safe-area-inset-bottom)); min-height: 45px; padding: 9px 14px;
-    border: 1px solid var(--line); border-radius: var(--r); background: var(--glass); box-shadow: var(--glass-shadow);
-    color: var(--brass); font: 700 15px var(--sans); cursor: pointer; }
-  .pot #bCarte[aria-expanded="true"] { border-color: var(--brass); background: rgba(240, 181, 74, 0.16); }
   .pot #bPronto { left: auto; right: var(--gut); transform: none; }
   .pot .selbox { left: var(--gut); right: calc(var(--gut) + 48px); }
   .pot .hint { bottom: calc(var(--gut) + 56px + env(safe-area-inset-bottom)); font-size: 12px; padding: 6px 10px;
@@ -424,12 +382,7 @@
 .pot .previsione.ko { color: #ff9e8f; }
 #map, #globo { touch-action: none; }
 
-/* Andrea 01/12, come Wartime Glory: potenze in colonna in basso a destra con la sola bandiera, fuori dalla mappa
-   (la vista piatta lascia lo spazio con M.spazioDestro); carte in un cassetto che esce da sinistra con la linguetta "Carte". */
-.pot { --cw: 78px; }
-@media (max-width: 760px) and (orientation: portrait) { .pot { --cw: clamp(62px, 20vw, 80px); } }
-@media (orientation: landscape) and (max-height: 500px) { .pot { --cw: min(60px, calc((100dvh - var(--pot-top) - 40px) / 4 * 0.75)); } }
-.pot { --cassetto: calc(2 * var(--cw) + 20px); }
+/* Potenze in basso a destra, fuori dalla mappa piatta grazie a M.spazioDestro. */
 
 .pot.in-partita #potList { display: flex; flex-direction: column; gap: 5px; left: auto; right: var(--gut); top: auto; bottom: var(--gut);
   width: auto; max-height: calc(100dvh - var(--pot-top, 80px) - 70px); overflow: auto; padding: 0; z-index: 5;
@@ -450,27 +403,39 @@
   .pot.in-partita #potList .pflag { width: 30px; height: 20px; }
 }
 
-.pot.in-partita .carte { display: grid; grid-template-columns: repeat(2, var(--cw)); align-content: start; gap: 6px; padding: 6px;
-  position: fixed; left: 0; right: auto; top: var(--pot-top, 80px); bottom: calc(var(--gut) + 58px + env(safe-area-inset-bottom));
-  width: auto; max-width: none; max-height: none; overflow: auto; z-index: 7; border-left: 0; border-radius: 0 var(--r) var(--r) 0;
-  transform: translateX(calc(-100% - 4px)); visibility: hidden; transition: transform 0.22s ease, visibility 0.22s; }
-.pot.in-partita.carte-aperte .carte { transform: none; visibility: visible; --cw: inherit; }
-.pot.in-partita .carte .carta { width: var(--cw); min-width: 0; border-radius: 8px; }
-.pot.in-partita .carte .carta .carta-nome { font-size: 10px; }
-.pot.in-partita #bCarte:not([hidden]) { display: flex; align-items: center; justify-content: center; position: fixed; z-index: 7;
-  left: 0; right: auto; bottom: auto; top: 50%; transform: translateY(-50%);
-  writing-mode: vertical-rl; width: 34px; min-width: 0; min-height: 0; padding: 14px 6px; gap: 0;
-  border: 1px solid var(--brass); border-left: 0; border-radius: 0 10px 10px 0; background: var(--glass); box-shadow: var(--glass-shadow);
-  color: var(--brass); font: 800 13px var(--sans); letter-spacing: 0.14em; text-transform: uppercase; cursor: pointer; transition: left 0.22s ease; }
-.pot.in-partita.carte-aperte #bCarte { left: var(--cassetto); background: rgba(240, 181, 74, 0.16); }
-.pot.in-partita .selbox:not(#pOrdini) { left: calc(var(--gut) + 40px); }
-.pot.in-partita .hint { bottom: calc(var(--gut) + 58px + env(safe-area-inset-bottom)); }
-@media (orientation: landscape) and (max-height: 500px) {
-  .pot.in-partita .carte { bottom: var(--gut); }
-  .pot.in-partita .selbox:not(#pOrdini) { left: calc(var(--gut) + 40px); }
-  .pot.in-partita .hint { bottom: calc(var(--gut) + 44px); }
+/* Le carte scorrono in una fila sopra il loro pulsante, in basso a sinistra. */
+.pot.in-partita {
+  --pannelli-sx: max(var(--gut), env(safe-area-inset-left));
+  --pannelli-dx: max(var(--gut), env(safe-area-inset-right));
+  --pannelli-spazio: calc(100% - var(--pannelli-sx) - var(--pannelli-dx) - 48px);
+  --carte-fondo: calc(var(--gut) + env(safe-area-inset-bottom));
+  --carte-pulsante: 44px;
+  --carte-larghezza: clamp(66px, 18vw, 78px);
 }
-@media (prefers-reduced-motion: reduce) { .pot.in-partita .carte, .pot.in-partita #bCarte { transition: none; } }
+.pot.in-partita #carte {
+  position: fixed; left: var(--pannelli-sx); bottom: calc(var(--carte-fondo) + var(--carte-pulsante) + 6px);
+  display: flex; gap: 6px; padding: 6px; box-sizing: border-box;
+  max-width: var(--pannelli-spazio); overflow: auto hidden; overscroll-behavior-x: contain; scrollbar-width: thin; z-index: 7;
+}
+.pot.in-partita #carte .carta { width: var(--carte-larghezza); border-radius: 8px; }
+.pot.in-partita #carte .carta-nome { max-width: 100%; font-size: 10px; overflow-wrap: anywhere; }
+.pot.in-partita #bCarte {
+  position: fixed; left: var(--pannelli-sx); bottom: var(--carte-fondo); display: inline-flex;
+  min-height: var(--carte-pulsante); align-items: center; padding: 0 14px; z-index: 7;
+  border: 1px solid var(--line); border-radius: var(--r); background: var(--glass); box-shadow: var(--glass-shadow);
+  color: var(--brass); font: 700 14px var(--sans); cursor: pointer;
+}
+.pot.in-partita #bCarte[aria-expanded="true"] { border-color: var(--brass); background: rgba(240, 181, 74, 0.16); }
+.pot.in-partita #selBox { left: var(--pannelli-sx); right: auto; width: min(320px, var(--pannelli-spazio)); }
+.pot.in-partita :is(#pOrdini, #listaCapitali) { right: calc(var(--pannelli-dx) + 48px); max-width: var(--pannelli-spazio); }
+.pot.in-partita :is(#selBox, #pOrdini, #listaCapitali) { box-sizing: border-box; }
+.pot.in-partita:has(#carte:not([hidden]), #pOrdini:not([hidden]), #listaCapitali:not([hidden]), #rotella) :is(#selBox, #tip),
+.pot.in-partita:has(#carte:not([hidden])) #hint { display: none; }
+.pot.in-partita .hint { bottom: calc(var(--carte-fondo) + 56px); }
+@media (orientation: landscape) and (max-height: 500px) {
+  .pot.in-partita { --carte-larghezza: clamp(62px, 18dvh, 72px); }
+  .pot.in-partita #selBox { width: min(270px, var(--pannelli-spazio)); }
+}
 
 /* effetti sui territori, esito previsto con rischio e rapporto dell'ultimo turno (Andrea 01/12) */
 .pot .smsg.effetto b { color: var(--brass); font-weight: 700; }
