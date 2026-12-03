@@ -530,9 +530,9 @@ button > .ico, a > .ico, .metoast > .ico, .hint > .ico, b > .ico, span > .ico { 
 .domini-lista meter { width: 100%; }
 .bo-istituzioni { margin: 8px 0 0; padding-inline-start: 18px; text-align: start; }
 
-/* Andrea 03/12: la battaglia in tre passi. Barra in alto al centro: passi con conto alla rovescia e i due paesi del
+/* Andrea 03/12: la battaglia in tre passi. Barra in basso al centro (prima in alto copriva le notizie): passi con conto alla rovescia e i due paesi del
    sorteggio (rosso attacca, blu difende, come i confini sul globo) */
-.passi-bar { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 78px); left: 50%; transform: translateX(-50%); z-index: 7;
+.passi-bar { position: fixed; bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); left: 50%; transform: translateX(-50%); z-index: 7;
   display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 14px; max-width: calc(100vw - 32px);
   border: 1px solid rgba(240, 181, 74, 0.35); border-radius: 14px; background: var(--glass, rgba(20, 29, 49, 0.88));
   box-shadow: var(--glass-shadow, 0 8px 24px rgba(0, 0, 0, 0.4)); color: #e8e3d6; font: 600 13px/1.2 var(--sans); pointer-events: none; }
@@ -548,8 +548,20 @@ button > .ico, a > .ico, .metoast > .ico, .hint > .ico, b > .ico, span > .ico { 
 .passi-chi .rosso { color: #ff6b6b; }
 .passi-chi .blu { color: #6fa3ff; }
 @media (max-width: 600px) {
-  .passi-bar { top: calc(env(safe-area-inset-top, 0px) + 156px); padding: 6px 10px; font-size: 11.5px; }
+  .passi-bar { bottom: calc(env(safe-area-inset-bottom, 0px) + 84px); padding: 6px 10px; font-size: 11.5px; }
   .passi .passo { padding: 2px 5px; gap: 4px; }
   .passi .passo:not(.ora) > span { display: none; }
   .passi-chi { font-size: 13px; }
 }
+/* una notizia a schermo (anche "Mentre eri via", che aspetta "continua") ha la precedenza sulla barra dei passi:
+   prima la copriva e il contorno della notizia restava acceso senza che si vedesse perché (Andrea 03/12) */
+body:is(.giro-notizie, :has(#news:not(.hidden))) .passi-bar { display: none; }
+
+/* esito della puntata (Andrea 03/12): dopo i dadi, grande e al centro in basso; un tocco lo chiude */
+.esito-puntata { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 110px); transform: translateX(-50%); z-index: 9;
+  width: min(440px, calc(100vw - 32px)); padding: 6px; border-radius: 16px; background: var(--glass, rgba(20, 29, 49, 0.95));
+  border: 1px solid rgba(240, 181, 74, 0.45); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5); cursor: pointer; font-size: 16px; }
+.esito-puntata.hidden { display: none; }
+.esito-puntata .pesito { padding: 12px 14px; }
+.esito-puntata .pesito .pv { font-size: 22px; }
+@media (max-width: 600px) { .esito-puntata { bottom: calc(env(safe-area-inset-bottom, 0px) + 160px); } }
