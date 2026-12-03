@@ -114,6 +114,8 @@
       if (c && c.flag) return c.flag;
       const lf = this.libFlag(id);
       if (lf) return lf;
+      const archived = this.bandieraArchiviata?.(id);
+      if (archived) return archived;
       const n = this.nation(id);
       if (GD.flagComp && this.composesFlag(id)) { const cf = this.compFlag(id); if (cf) return cf; }
       if (n && n.flag) {

@@ -83,11 +83,12 @@
   let hasLegacyBand = false;
   function setBandiere(e) {
     for (const [k, p] of Object.entries(e?.bandiere || {})) {
-      if (typeof p !== "string" || !/^bandiere\/[0-9a-f]{16}\.svg$/.test(p)) continue;
+      if (typeof p !== "string" || !/^(?:bandiere\/[0-9a-f]{16}\.svg|archivio-bandiere\/png\/[0-9a-f]{64}\.png)$/.test(p)) continue;
       BAND[k] = "dati/" + p;
-      if (k.split("|").length <= 4) hasLegacyBand = true;
+      if (!k.startsWith("a|") && k.split("|").length <= 4) hasLegacyBand = true;
     }
   }
+  G.bandieraArchiviata = (id) => BAND["a|" + G.identityKey(nameIt(id)) + "|" + G.gov(id)];
   if (!GD.flagLib) GD.flagLib = { size: () => 0, get: () => null };
   if (!GD.flagComp) GD.flagComp = {};
   // prima la bandiera disegnata dal server; se manca (stati nati nella modalità libera) la disegna il generatore dell'app,

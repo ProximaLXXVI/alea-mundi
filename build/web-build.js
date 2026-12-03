@@ -101,9 +101,10 @@ if (fs.existsSync(path.join(DATI, "ultimo.json"))) {
   // bandiere composte usate dall'episodio (disegnate dal server, server/bandiere.js)
   const ep = JSON.parse(fs.readFileSync(path.join(DATI, ult.file), "utf8"));
   let nb = 0;
-  for (const rel of Object.values(ep.bandiere || {})) {
-    if (!/^bandiere\/[0-9a-f]{16}\.svg$/.test(rel) || !fs.existsSync(path.join(DATI, rel))) continue;
-    fs.mkdirSync(path.join(DIST, "dati", "bandiere"), { recursive: true });
+  const { validoPercorso } = require("../server/prepara-bandiere");
+  for (const rel of new Set(Object.values(ep.bandiere || {}))) {
+    if (!validoPercorso(rel) || !fs.existsSync(path.join(DATI, rel))) continue;
+    fs.mkdirSync(path.dirname(path.join(DIST, "dati", rel)), { recursive: true });
     fs.copyFileSync(path.join(DATI, rel), path.join(DIST, "dati", rel)); nb++;
   }
   console.log(`bandiere composte dell'episodio: ${nb}`);
