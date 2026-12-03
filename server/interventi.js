@@ -360,6 +360,17 @@
           else ev = { type: "viewer", o, ids: [iv.a], minor: true, text: `Spedizione degli spettatori ${IN}: niente di utile, si torna a mani vuote` };
         }
       }
+      else if (iv.k != null && (iv.tipo === "potenziamento" || iv.tipo === "crisi")) {
+        // La diretta applica l'effetto sulle cinque battaglie a partire dallo slot k.
+        // Il bollettino registra l'azione per storico e accrediti.
+        o = iv.oa;
+        if (o != null && G.ownedBy(o).length) {
+          const nome = G.name(o), bonus = Math.round(bonusSostegno(iv.monete) * 100);
+          ev = { type: "viewer", o, ids: G.ownedBy(o), text: iv.tipo === "potenziamento" ?
+            `${pre}sostegno ${G.prep("a", nome)}: forza +${bonus}% per 5 round` :
+            `${pre}disordini ${G.prep("in", nome)}: forza −15% per 5 round` };
+        }
+      }
       else if (iv.tipo === "potenziamento") {
         // sostegno pagato a monete: niente limite per impero né reazioni dei leader, effetto per 5 round
         o = own[iv.a];
@@ -618,6 +629,7 @@
   const LANCIA = { conq: 0.95, para: 0.85, opp: 0.65, prud: 0.35, paci: 0.08 };
   const LANCIA_M = { conq: 0.97, para: 0.9, opp: 0.8, prud: 0.55, paci: 0.2 }; // un missile si lancia più volentieri
   const CARN = { conq: "il conquistatore", para: "il paranoico", opp: "l'opportunista", prud: "il prudente", paci: "il pacifista" };
+  const CONTRAEREA = TIPI.scudo.costo;
   const MAX_ATTACCHI = 10, MAX_SU_BERSAGLIO = 3, RINFORZO = [5, 100]; // attivi al massimo; punti per ogni rinforzo o difesa
   function reazioneNucleare(G, aggressore, bersaglio, eventi) {
     if (G.ownedBy(aggressore).length >= 2 && G.forceCoalition?.(aggressore, eventi)) return;
@@ -783,7 +795,7 @@
     return { pieno, costo: Math.round(pieno * (1 - PIANO.SCONTO[tipi.length])), sconto: PIANO.SCONTO[tipi.length], favore: PIANO.FAVORE.includes(tipi[0]) };
   }
   const COSTO_FRONTE_LIVE = 20;
-  const api = { MOSSE_VOLO, mosseVolo, idVolo, opzioniEscalation, candidatiPronostico, confiniDifesa, valutaDifese, PREMIO_CONFINE, PIANO, costoPiano, pianificaViaggi, TIPI, SCAGLIONI, bonusSostegno, monetePotenziamento, bonusScommesse, applicaScommesse, ETICHETTA_SCOMMESSE, MAX_EPISODIO, MAX_GIOCATORE, MAX_BERSAGLIO, REAZIONE, probReazione, applica, ATTACCHI, MAX_ATTACCHI, MAX_SU_BERSAGLIO, RINFORZO, risolviAttacchi, reazioneNucleare, COSTO_FRONTE_LIVE };
+  const api = { MOSSE_VOLO, mosseVolo, idVolo, opzioniEscalation, candidatiPronostico, confiniDifesa, valutaDifese, PREMIO_CONFINE, PIANO, costoPiano, pianificaViaggi, TIPI, SCAGLIONI, bonusSostegno, monetePotenziamento, bonusScommesse, applicaScommesse, ETICHETTA_SCOMMESSE, MAX_EPISODIO, MAX_GIOCATORE, MAX_BERSAGLIO, REAZIONE, probReazione, applica, ATTACCHI, CONTRAEREA, MAX_ATTACCHI, MAX_SU_BERSAGLIO, RINFORZO, risolviAttacchi, reazioneNucleare, COSTO_FRONTE_LIVE };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.GD_INTERVENTI = api;
 })(typeof window !== "undefined" ? window : this);

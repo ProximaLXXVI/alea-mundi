@@ -445,7 +445,7 @@
       // missili e testate (Andrea 22/11: "molto più veri"): volo dal paese che lancia, impatto o intercettazione in volo;
       // la testata finisce col fungo atomico. Episodi vecchi senza "lancio": impatto da fuori campo, fungo subito
       const la = e.lancio && typeof e.lancio === "object" ? e.lancio : null;
-      if (window.GD_FX && ids[0]) {
+      if (window.GD_FX && ids[0] && !e.aereo) {
         if (la && (la.k === "missile" || la.k === "nucleare")) window.GD_FX.lancio(typeof la.da === "string" ? la.da : null, ids[0], la.k, !!la.ok);
         else if (e.type === "attacco") window.GD_FX.lancio(null, ids[0], "missile", true);
         else if (e.type === "nucleare") window.GD_FX.nucleare(ids[0]);
@@ -1193,6 +1193,9 @@
     setInterval(() => { registraAzioniDiretta(); corsaAggiorna(); }, 5000); setTimeout(() => { registraAzioniDiretta(); corsaAggiorna(); }, 1500);
     window.GD_SITO.lampo = () => ({ giocato: LP.giocato, dati: LP.dati, busy: LP.busy }); // per le prove (build/test-diretta.js)
     window.GD_SITO.liveQuindici = () => ultimo?.diretta?.cadenza >= 180000 || LP.dati?.quindici === true; // battaglie fisse: 3 minuti dal 01/12
+    window.GD_SITO.aggiornaImpatto = (x) => {
+      if (!libera && x.fonte && x.arriva >= Date.parse(ultimo?.at) - 300000 && G.state?.owner[x.a] !== x.fonte) lampoCarica();
+    };
     window.GD_SITO.azioniLive = () => ({ r: LP.dati, ora: oraS(), sostieni: sostieniProssimaBattaglia, aggiorna: lampoCarica });
   }
   // un momento senza animazione: cambia il mondo e lascia la riga nel registro
@@ -1376,6 +1379,7 @@
     const inAttesa = new Set((r.scontri || [])
       .filter((s) => s.k > LP.giocato && (s.k >= corrente - 3 * passo || s.k === LP.inOnda))
       .flatMap((s) => terrePrese(s.sfondamento)));
+    window.GD_FX?.zoneNucleari?.(r.zoneNucleari);
     const cambi = Object.entries(r.presi).filter(([t]) => !inAttesa.has(t));
     if (lampoProprieta(cambi, r.classica)) mondoAggiornato();
   }
@@ -2161,7 +2165,10 @@
     // scheda più asciutta (Andrea 17/11: "troppe informazioni"): tre numeri in vista, il resto nei tab
     num.append(cell(String(contaTerritori(o)), L("territori", "territories")), cell(fmtPop(t.pop), L("abitanti", "people")), cell("×" + fmtN(G.multiplier(o)), L("forza", "strength")));
     // da cosa sale o scende la forza: sostegni, scommesse, disordini... (Andrea 01/12: si vede solo l'aumento della forza)
-    const spinte = (G.activeMods ? G.activeMods(o) : []).map((m) => `${EN ? EN.label(m.label) : m.label} ${m.m >= 1 ? "+" : "−"}${Math.round(Math.abs(m.m - 1) * 100)}%`);
+    const direttaAttuale = LP.dati?.turno === ep?.id ? LP.dati : null;
+    const spinteLive = (direttaAttuale?.modifiche?.[o] || []).map((s) => ({ m: s.m,
+      label: s.tipo === "potenziamento" ? "Sostegno degli spettatori" : "Disordini fomentati" }));
+    const spinte = [...(G.activeMods?.(o) || []), ...spinteLive].map((m) => `${EN ? EN.label(m.label) : m.label} ${m.m >= 1 ? "+" : "−"}${Math.round(Math.abs(m.m - 1) * 100)}%`);
     // Andrea 26/11: scheda a tab (Panoramica · Risorse · Diplomazia · Storia), Azioni come bottone fisso in fondo
     const righeSpinte = spinte.length ? [el("p", "sc-spinte", spinte.join(" · "))] : [];
     const tPan = [], tRis = [], tDip = [], tSto = [];
@@ -2171,6 +2178,17 @@
     firmaScheda = ids.join(",");
     ids.sort((a, b) => ((META[b] && META[b].pop) || 0) - ((META[a] && META[a].pop) || 0));
     const selezionato = id && st.owner[id] === o ? id : null;
+    const zoneNucleari = direttaAttuale?.zoneNucleari;
+    const zona = selezionato && zoneNucleari?.[selezionato];
+    if (zona?.fino > oraS()) {
+      const round = Math.ceil((zona.fino - oraS()) / (LP.dati.ritmo || 180000)) - 1;
+      kids.push(el("p", "sc-spinte", L(
+        `Regione contaminata · ${round} round senza battaglie`,
+        `Contaminated region · ${round} rounds without battles`
+      )));
+    }
+    if (Object.values(zoneNucleari || {}).some((z) => z.o === o && z.dannoFino > oraS()))
+      kids.push(el("p", "sc-spinte", L("Impatto nucleare · forza −30%", "Nuclear impact · strength −30%")));
     if (selezionato) {
       const riga = el("p", "sc-territorio");
       riga.append(L("Selezionato: ", "Selected: "), el("b", null, nomeT(selezionato)));
@@ -2309,7 +2327,13 @@
     // ---------- Diplomazia: un gruppo per rapporto, tutti i paesi con bandiera (tocca per aprirne la scheda) ----------
     const vivi = (a) => a.filter((x) => x !== o && G.ownedBy(x).length);
     const rels = (tt) => vivi(G.relsOf ? G.relsOf(o, tt) : []);
-    const pattiDifensivi = G.alleatiDifesa?.(o) || [];
+    const alleanzeLive = direttaAttuale?.alleanzeLive, patti = new Set(G.alleatiDifesa?.(o) || []);
+    for (const coppia of alleanzeLive?.nuove || []) if (coppia.includes(o)) patti.add(coppia.find((x) => x !== o));
+    for (const coppia of alleanzeLive?.rotture || []) {
+      const [a, b] = coppia.split("|");
+      if (a === o || b === o) patti.delete(a === o ? b : a);
+    }
+    const pattiDifensivi = [...patti];
     const difesa = new Set(pattiDifensivi), fronteComune = new Set(G.membriCoalizione?.(o) || []);
     for (const x of Object.keys(st.coal || {})) {
       if (G.membriCoalizione?.(x).includes(o)) fronteComune.add(x);

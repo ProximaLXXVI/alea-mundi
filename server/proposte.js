@@ -115,7 +115,7 @@
       if (!D[o] || !D[p.da] || o === p.da) return { o, stato: "no", motivo: "Paese indisponibile" };
       if (guerra(p.da, o)) return { o, stato: "no", motivo: "Guerra con il proponente" };
       if (!alleabili(p.da, o)) return { o, stato: "no", motivo: "Governi incompatibili" };
-      if (p.tipo === "alleanza" && !D[p.da].v.includes(o)) return { o, stato: "no", motivo: "Il confine è cambiato" };
+      if (p.tipo === "alleanza" && !(p.vicini || D[p.da].v).includes(o)) return { o, stato: "no", motivo: "Il confine è cambiato" };
       const altri = p.tipo === "alleanza" ? [] : inv.filter((x) => x !== o);
       if (altri.length && altri.every((x) => guerra(o, x))) return { o, stato: "no", motivo: "In guerra con gli altri invitati" };
       const comuni = D[p.da].w.filter((x) => guerra(o, x)).length;

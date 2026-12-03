@@ -171,7 +171,10 @@
   function disegna() {
     if (!box || gesto) return;
     caricaNascosti();
-    const volo = voliAdesso();
+    const volo = voliAdesso(), emergenza = voliNucleari().length > 0;
+    linguetta.classList.toggle("contraerea-live", emergenza);
+    linguetta.querySelector(".adesso-etichetta").textContent = emergenza ?
+      L("Contraerea nucleare", "Nuclear air defence") : L("Notifiche", "Notifications");
     linguetta.hidden = (!attivo && !sospeso) || !!window.GD_SITO?.libera();
     if (linguetta.hidden) { chiudiPannello(); return; }
     const corrente = document.activeElement?.closest("#adesso li");
@@ -223,6 +226,18 @@
       r.append((() => { const t = el("b"); t.append(ICO(x.tipo === "nucleare" ? "nucleare" : x.tipo === "attentato" ? "teschio" : "missile"), x.nome); return t; })(), document.createTextNode((x.da && G.state?.owner[x.da] != null ? ` · ${nomeO(G.state.owner[x.da])}` : "") + ` → ${nomeT(x.a)}` + (o != null ? ` (${nomeO(o)})` : "")));
       const cd = el("span", "cd", x.quando ? conta(x.quando) : "—"); cd.dataset.q = x.quando || "";
       r.append(cd);
+      if (x.aereo) {
+        const bt = el("div", "bt");
+        const segui = tastoVolo(L("Segui l’aereo", "Follow aircraft"), () => seguiLancio(x), "att");
+        const difendi = tastoVolo(L("Contraerea nucleare", "Nuclear air defence") + " · " + window.GD_INTERVENTI.CONTRAEREA,
+          () => compraContraerea(x), "dif");
+        difendi.prepend(ICO("scudo"));
+        window.AM_AZIONI?.applicaAttesa(difendi, "contraerea");
+        bt.append(segui, difendi);
+        li.append(r, bt);
+        aggiungiAvviso(li, "in-corso:" + idLancio(x));
+        continue;
+      }
       const tot = x.att + x.dif, bar = el("div", "bar"), i = el("i");
       i.style.width = `${Math.round((x.att / Math.max(1, tot)) * 100)}%`; bar.append(i);
       bar.title = L(`Attacco ${x.att} · Difesa ${x.dif}: probabilità di colpire ${Math.round((x.att / Math.max(1, tot)) * 100)}%`, `Attack ${x.att} · Defence ${x.dif}: chance to hit ${Math.round((x.att / Math.max(1, tot)) * 100)}%`);
@@ -234,6 +249,13 @@
       aggiungiAvviso(li, "in-corso:" + idLancio(x));
     }
     const es = (dati && dati.esiti) || [];
+    for (const x of (lanciRapidi?.lanci || []).filter((x) => x.aereo && esitoLancio(x)).slice(0, 3)) {
+      const colpito = x.esito === "colpito";
+      const li = el("li", "esito", colpito ?
+        L(`Impatto nucleare su ${nomeT(x.a)}`, `Nuclear impact on ${nomeT(x.a)}`) :
+        L(`Aereo abbattuto prima di raggiungere ${nomeT(x.a)}`, `Aircraft shot down before reaching ${nomeT(x.a)}`));
+      aggiungiAvviso(li, "esito:" + idLancio(x));
+    }
     if (!volo.length && es.length) {
       const x = es[0], li = el("li", "esito");
       if (x.tipo === "attentato") li.textContent = x.esito === "colpito" ? L(`Ultimo attentato (${x.nome}) sul volo verso ${nomeT(x.a)}: riuscito`, `Last assassination attempt (${x.nome}) on the flight to ${nomeT(x.a)}: succeeded`) : L(`Ultimo attentato (${x.nome}) sul volo verso ${nomeT(x.a)}: sventato dalla scorta`, `Last assassination attempt (${x.nome}) on the flight to ${nomeT(x.a)}: foiled by the escort`);
@@ -372,7 +394,7 @@
       fx.vista(destinazione);
       if (!x.da) { fx.lancio(null, x.a, x.tipo, esito === "colpito"); return; }
       const id = "replay:" + (++sequenzaReplay), parte = Date.now(), durata = esito === "intercettato" ? 1600 : 2200;
-      fx.lancio({ id, da: x.da, a: x.a, parte, arriva: parte + 2200, tipo: x.tipo });
+      fx.lancio({ id, da: x.da, a: x.a, parte, arriva: parte + 2200, tipo: x.tipo, aereo: x.aereo });
       setTimeout(() => fx.esitoLancio(id, esito), durata);
       return;
     }
@@ -392,6 +414,12 @@
   function seguiLancio(x) {
     const fx = window.GD_FX, centri = window.GD_CENTRI || {};
     if (!fx) return;
+    if (x.aereo) {
+      const id = idLancio({ ...x, rapido: true });
+      fx.lancio({ ...x, id });
+      fx.seguiAereo?.(id);
+      return;
+    }
     const parte = orarioAzione(x.parte), arriva = orarioAzione(x.arriva ?? x.quando);
     if (centri[x.da] && centri[x.a] && arriva > parte && window.d3) {
       const f = Math.max(0, Math.min(1, (Date.now() - parte) / (arriva - parte)));
@@ -401,8 +429,34 @@
   }
 
 
-  let lanciRapidi = null, richiestaLanci = null, scudiRapidi = new Set(), ultimiEsitiRapidi = new Set();
+  let lanciRapidi = null, richiestaLanci = null, scadenzaLancio, scudiRapidi = new Set(), ultimiEsitiRapidi = new Set();
   const voliAdesso = () => [...(dati?.volo || []), ...(lanciRapidi?.lanci || []).filter((x) => x.stato === "in volo")];
+
+  const voliNucleari = (o) => voliAdesso().filter((x) => x.aereo && x.arriva > Date.now() &&
+    (o == null || G.state?.owner[x.a] === o));
+  function apriContraerea(o) {
+    const voli = voliNucleari(o);
+    if (voli.length === 1) { compraContraerea(voli[0]); return; }
+    if (voli.length) linguetta?.click();
+  }
+  async function compraContraerea(x) {
+    const u = window.AM_UTENTE;
+    if (!u?.pronto()) { u?.richiedi(() => compraContraerea(x)); return; }
+    const costo = window.GD_INTERVENTI.CONTRAEREA;
+    const titolo = L("Contraerea nucleare", "Nuclear air defence");
+    const testo = L(`Abbatti l’aereo diretto su ${nomeT(x.a)}. Costo ${costo} monete.`,
+      `Shoot down the aircraft heading to ${nomeT(x.a)}. Costs ${costo} coins.`);
+    if (!await u.conferma(titolo, testo, L("Abbatti l’aereo", "Shoot down aircraft"))) return;
+    const r = await u.api("lanci/contraerea", { id: u.id, n: x.n });
+    if (r?.ok) {
+      chiudiPannello();
+      window.GD_SITO?.closeScheda?.();
+      seguiLancio(x);
+      u.toast(L("Contraerea attivata.", "Air defence deployed."), "scudo");
+      u.load();
+    } else u.toast(L("Volo concluso o monete insufficienti.", "Flight ended or insufficient coins."), "scudo");
+    aggiornaLanciRapidi();
+  }
 
   function aggiornaLanciRapidi() {
     if (richiestaLanci) return richiestaLanci;
@@ -412,15 +466,23 @@
       const delta = Date.now() - r.ora, compensato = Number.isFinite(delta) ? delta : 0;
       lanciRapidi = { lanci: r.lanci.map((x) => ({
         ...x, rapido: true, quando: new Date(x.arriva + compensato).toISOString(), parte: x.parte + compensato,
-        arriva: x.arriva + compensato, nome: NOMI_IMPATTI[x.tipo],
+        arriva: x.arriva + compensato, abbattuto: x.abbattuto && x.abbattuto + compensato,
+        nome: x.aereo ? L("Aereo nucleare", "Nuclear aircraft") : NOMI_IMPATTI[x.tipo],
       })) };
+      clearTimeout(scadenzaLancio);
+      const prossimo = Math.min(...voliNucleari().map((x) => x.arriva));
+      if (Number.isFinite(prossimo) && !document.hidden)
+        scadenzaLancio = setTimeout(aggiornaLanciRapidi, Math.max(100, prossimo - Date.now() + 100));
       const attivi = new Set((r.scudi || []).map((s) => s.o));
       for (const o of scudiRapidi) if (!attivi.has(o)) window.GD_FX?.scudo(o, G.state?.scudo?.[o] >= G.state?.round);
       for (const o of attivi) window.GD_FX?.scudo(o, true);
       scudiRapidi = attivi;
       for (const x of lanciRapidi.lanci) {
-        if (x.stato === "in volo") window.GD_FX?.lancio({ id: idLancio(x), da: x.da, a: x.a, tipo: x.tipo, parte: x.parte, arriva: x.arriva });
-        else if (esitoLancio(x)) window.GD_FX?.esitoLancio(idLancio(x), esitoLancio(x));
+        if (x.stato === "in volo" || x.aereo && Date.now() - (x.abbattuto || x.arriva) < 8000)
+          window.GD_FX?.lancio({ id: idLancio(x), da: x.da, a: x.a, tipo: x.tipo, aereo: x.aereo,
+            parte: x.parte, arriva: x.arriva });
+        if (esitoLancio(x)) window.GD_FX?.esitoLancio(idLancio(x), esitoLancio(x), x.abbattuto);
+        if (x.aereo && x.esito === "colpito" && !x.applicato) window.GD_SITO?.aggiornaImpatto?.(x);
       }
       const miei = new Set(lanciRapidi.lanci.filter((x) => x.mio && x.stato !== "in volo").map((x) => x.n));
       if ([...miei].some((n) => !ultimiEsitiRapidi.has(n))) window.AM_UTENTE?.load();
@@ -906,6 +968,6 @@
     document.addEventListener("visibilitychange", () => { if (!document.hidden) aggiorna(); });
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", avvia); else avvia();
-  window.GD_ADESSO = { aggiorna, righeInviti, ridisegna: disegna, registraNotizia, apriVolo, aggiornaLanciRapidi, prossimoAggiornamento,
+  window.GD_ADESSO = { aggiorna, righeInviti, voliNucleari, apriContraerea, seguiLancio, ridisegna: disegna, registraNotizia, apriVolo, aggiornaLanciRapidi, prossimoAggiornamento,
     lanciRapidi: () => !!lanciRapidi, scudoRapido: (o) => scudiRapidi.has(o) };
 })();

@@ -83,8 +83,17 @@ async function toccaPaese(pagina, territorio, potenza) {
       id: b.dataset.azione, informazioni: [...b.querySelectorAll("small")].filter((s) => getComputedStyle(s).display !== "none").map((s) => s.textContent),
     })));
     if (!prima) {
-      assert.ok(schedaAzioni.every(({ id }) =>
-        ["potenziamento", "crisi", "guerra", "nucleare", "contraerea", "proposta-alleanza", "interrompi-alleanza"].includes(id)));
+      assert.deepEqual(schedaAzioni.map(({ id }) => id).filter((id) => id !== "contraerea").sort(),
+        ["crisi", "guerra", "interrompi-alleanza", "nucleare", "potenziamento", "proposta-alleanza"]);
+      const inAttesa = await pagina.evaluate(() => {
+        AM_UTENTE.io.timeout = { potenziamento: { pronta: false, prontaTra: 3 } };
+        const b = document.createElement("button");
+        AM_AZIONI.applicaAttesa(b, "potenziamento");
+        delete AM_UTENTE.io.timeout;
+        return [b.disabled, b.textContent];
+      });
+      assert.equal(inAttesa[0], true);
+      assert.match(inAttesa[1], /3 round/);
     }
     await scatto("scheda");
     for (const id of ["potenziamento", "crisi", "guerra", "nucleare"]) {
@@ -127,12 +136,13 @@ async function toccaPaese(pagina, territorio, potenza) {
       await scatto("bersaglio");
       await toccaPaese(pagina, capBersaglio, bersaglio);
       await pagina.waitForSelector(azionePaese + " .agok", { visible: true });
+      if (!prima) await scatto("anteprima-nucleare");
       const titolo = lingua === "it" ? /Missile|Nucleare/ : /Missile|Nuclear/;
       assert.match(await pagina.$eval(azionePaese + " h2", (h) => h.textContent), titolo);
       await pagina.click(azionePaese + " .agmb");
       await pagina.waitForSelector(scheda, { visible: true });
     }
-    if (!prima && await pagina.$(scheda + ' [data-azione="proposta-alleanza"]')) {
+    if (!prima) {
       await clickAzione("proposta-alleanza");
       const vicini = azionePaese + " .agalleato";
       await pagina.waitForSelector(vicini, { visible: true });
@@ -141,6 +151,7 @@ async function toccaPaese(pagina, territorio, potenza) {
       const prezzo = () => pagina.$eval(azionePaese + " .agok", (b) => Number(b.textContent.match(/\d+/)[0]));
       assert.equal(await prezzo(), 50);
       if (righe.length >= 2) { await righe[1].click(); assert.equal(await prezzo(), 60); }
+      await scatto("inviti");
       await pagina.click(azionePaese + " .agok");
       await pagina.waitForSelector(azionePaese + " .aghead .coin", { visible: true });
       await pagina.click(azionePaese + " .agmb");
@@ -148,7 +159,7 @@ async function toccaPaese(pagina, territorio, potenza) {
     }
     assert.deepEqual(invii, []);
     assert.deepEqual(errori, []);
-    console.log("Scheda paese a " + width + " px (" + lingua + "). Costi, effetti, ricerca, conferma e annullamento verificati.");
+    console.log("Scheda paese a " + width + " px (" + lingua + "). Costi, effetti, selezione, conferma e annullamento verificati.");
   } finally {
     await browser.close();
   }

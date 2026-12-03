@@ -121,11 +121,13 @@
   const oraLive = (at) => new Date(at).toLocaleTimeString(EN ? "en-GB" : "it-IT", { hour: "2-digit", minute: "2-digit" });
 
   function applicaAttesa(b, tipo) {
-    const stati = U()?.io?.timeout ?? U()?.io?.disponibilita;
-    const stato = stati?.[tipo] ?? stati?.[{
-      "proposta-alleanza": "alleanza", "interrompi-alleanza": "interrompi",
-    }[tipo]] ??
-      U()?.io?.azioni?.find((x) => x.tipo === tipo && x.pronta !== undefined);
+    const io = U()?.io, stati = io?.timeout ?? io?.disponibilita;
+    const nomeAPI = { potenziamento: "sostegno", crisi: "disordini",
+      "proposta-alleanza": "alleanza", "interrompi-alleanza": "interrompi" }[tipo] ?? tipo;
+    const azioni = io?.azioni;
+    const stato = stati?.[tipo] ?? stati?.[nomeAPI] ?? (Array.isArray(azioni)
+      ? azioni.find((x) => [tipo, nomeAPI].includes(x.tipo) && x.pronta !== undefined)
+      : azioni?.[tipo] ?? azioni?.[nomeAPI]);
     if (stato?.pronta !== false) return;
     const round = stato.prontaTra;
     b.disabled = true;
@@ -144,6 +146,11 @@
     const disponibili = [...azioniMappa.values()].filter((a) =>
       ["crisi", "nucleare", "contraerea", "proposta-alleanza", "interrompi-alleanza"].includes(a.id) && a.quando(ctx));
     for (const a of disponibili.filter((a) => a.id !== "crisi")) azioni.push([a.id, a.titolo(ctx), a.anteprima(ctx).effetto, importoLive(a.costo(ctx))]);
+    if (window.GD_ADESSO?.voliNucleari(ctx.o).length) azioni.push([
+      "contraerea", L("Contraerea nucleare", "Nuclear air defence"),
+      L("Abbatte un aereo nucleare mentre è in volo.", "Shoot down a nuclear aircraft in flight."),
+      importoLive(INTV.CONTRAEREA),
+    ]);
     for (const [tipo, nome, effetto, prezzo] of azioni) {
       const b = el("button", "agcard " + natura(tipo));
       b.type = "button"; b.dataset.azione = tipo;
@@ -151,6 +158,10 @@
       applicaAttesa(b, tipo);
       b.onclick = () => {
         ritornoFocus = b;
+        if (tipo === "contraerea") {
+          window.GD_ADESSO?.apriContraerea(ctx.o);
+          return;
+        }
         const azione = tipo === "crisi" ? azioniMappa.get(tipo) : disponibili.find((a) => a.id === tipo);
         if (azione?.bersagli) selezionaContesto(ctx, azione);
         else if (azione) confermaContesto(ctx, azione, []);
@@ -208,7 +219,7 @@
         if (!monete.reportValidity()) return;
         const n = Number(monete.value);
         if ((u.io?.punti || 0) < n) { messaggio.textContent = L("Monete insufficienti.", "Not enough coins."); return; }
-        const conferma = await u.conferma(nome, L(`${n} monete a ${G.name(o)}. La forza sale dal prossimo turno del mondo.`, `${n} coins to ${G.name(o)}. Strength rises from the next world turn.`),
+        const conferma = await u.conferma(nome, L(`${n} monete a ${G.name(o)}. La forza sale dal prossimo scontro per cinque round.`, `${n} coins to ${G.name(o)}. Strength rises for five rounds from the next battle.`),
           L(`Conferma · ${n} monete`, `Confirm · ${n} coins`));
         if (!conferma || !visibile()) return;
         ok.disabled = true;
@@ -216,7 +227,7 @@
         if (!visibile()) return;
         if (r?.ok) {
           await u.load();
-          if (visibile()) contenuto.replaceChildren(info(L(`Sostegno confermato. La forza ${G.pa ? G.pa("di", G.name(o)) : "di " + G.name(o)} sale al prossimo turno del mondo.`, `Support confirmed. ${G.name(o)} gets stronger at the next world turn.`)));
+          if (visibile()) contenuto.replaceChildren(info(L(`Sostegno confermato. La forza ${G.pa ? G.pa("di", G.name(o)) : "di " + G.name(o)} sale dal prossimo scontro.`, `Support confirmed. ${G.name(o)} gets stronger from the next battle.`)));
         } else { ok.disabled = false; messaggio.textContent = L("Sostegno non disponibile: controlla il saldo e riprova.", "Support unavailable: check your balance and try again."); }
       };
       aggiorna();
@@ -272,8 +283,8 @@
 
   const costo = (k) => (ATT(k) ? INTV.ATTACCHI[k].costo : INTV.TIPI[k].costo);
   const prossimoAggiornamento = () => window.GD_ADESSO?.prossimoAggiornamento?.() ?? L("al prossimo aggiornamento del mondo", "at the next world update");
-  const azioneRapida = (k) => ["missile", "nucleare", "scudo"].includes(k) && window.GD_ADESSO?.lanciRapidi?.();
-  const usaScudo = (k) => k === "missile" || k === "nucleare";
+  const azioneRapida = (k) => k === "nucleare" || ["missile", "scudo"].includes(k) && window.GD_ADESSO?.lanciRapidi?.();
+  const usaScudo = (k) => k === "missile";
   function avvisoScudo(avviso, o) {
     const attivo = o != null && (window.GD_ADESSO?.scudoRapido?.(o) || G.state?.scudo?.[o] >= G.state?.round);
     avviso.hidden = !attivo;
@@ -284,7 +295,7 @@
     if (k === "mercenari" && window.GD_SITO?.direttaClassica()) return L("Mercenari: rinforzo temporaneo fino al successivo aggiornamento.", "Mercenaries: temporary reinforcement until the following update.");
     if (azioneRapida(k) && ATT(k)) return k === "missile" ?
       L("Il leader decide al lancio. Se accetta, il missile arriva in tre minuti.", "The leader decides at launch. If accepted, the missile arrives in three minutes.") :
-      L("Serve uranio. Se il leader accetta, la testata arriva in sei–otto minuti.", "Requires uranium. If the leader accepts, the warhead arrives in six to eight minutes.");
+      L("Aereo sul bersaglio in 5 minuti, con conquista all’impatto.", "A plane reaches the target in 5 minutes and takes the region on impact.");
     const T = ATT(k) ? INTV.ATTACCHI[k] : INTV.TIPI[k];
     return T ? (EN ? T.en : T.it) : "";
   };
@@ -545,11 +556,13 @@
     const sito = window.GD_SITO;
     if (azione.bersagli.lista) { selezionaAlleanze(ctx, azione, iniziali); return; }
     if (!sito?.mira) return;
+    const regione = azione.id === "nucleare";
     const scelti = iniziali.slice(), multipli = !!azione.bersagli.multipli;
     const max = multipli ? Math.max(1, Number(azione.bersagli.max) || 1) : 1;
     if (!bar) { bar = el("div", "agmira hidden"); bar.setAttribute("role", "status"); document.body.append(bar); }
     const titolo = el("strong", null, azione.titolo(ctx));
     const testo = el("span", "agmt", multipli ? L("Tocca i paesi da invitare", "Tap the countries to invite") : L("Tocca l’altro paese", "Tap the other country"));
+    if (regione) testo.textContent = L("Tocca la regione da colpire", "Tap the target region");
     const elenco = el("span", "agmbs");
     const avanti = el("button", "agmb", L("Continua", "Continue"));
     const annulla = el("button", "agmb", L("Annulla", "Cancel"));
@@ -575,7 +588,10 @@
     sito.mira((id) => {
       const o = id && G.state.owner[id];
       if (o == null || o === ctx.o) { testo.textContent = L("Scegli un paese diverso", "Choose a different country"); return; }
-      if (!multipli) { scelti.splice(0, scelti.length, o); termina(); return; }
+      if (!multipli) {
+        if (regione) datiProposta(ctx).bersaglioNucleare = id;
+        scelti.splice(0, scelti.length, o); termina(); return;
+      }
       const i = scelti.indexOf(o);
       if (i >= 0) scelti.splice(i, 1);
       else if (scelti.length < max) scelti.push(o);
@@ -622,8 +638,9 @@
         if (esito.proposta?.tipo === "alleanza") {
           messaggio.after(window.GD_ADESSO?.righeInviti(esito.proposta) || document.createTextNode(""));
         }
-        const fine = el("button", "agok", L("Torna al globo", "Back to the globe"));
-        fine.type = "button"; fine.onclick = chiudi;
+        const fine = el("button", "agok", esito.aereo ? L("Segui l’aereo", "Follow aircraft") : L("Torna al globo", "Back to the globe"));
+        fine.type = "button";
+        fine.onclick = () => { chiudi(); if (esito.aereo) window.GD_ADESSO?.seguiLancio(esito); };
         ok.replaceWith(fine); annulla.remove(); modifica.remove(); fine.focus();
         U()?.load(); window.GD_ADESSO?.aggiorna();
       } catch (errore) {
@@ -637,7 +654,13 @@
       if (u.pronto()) invia();
       else u.richiedi(invia);
     };
-    const dettagliAnteprima = [el("p", "agsub", paesi.map((o) => G.name(o)).join(" · ")), el("p", "agsub", effetto)];
+    const bersaglio = azione.id === "nucleare" && dettagli.bersaglioNucleare;
+    const nomi = bersaglio ? nomeTerr(dettagli.id || capOf(ctx.o)) + " → " + nomeTerr(bersaglio) : paesi.map((o) => G.name(o)).join(" · ");
+    const dettagliAnteprima = [el("p", "agsub", nomi), el("p", "agsub", effetto)];
+    if (bersaglio) dettagliAnteprima.push(el("p", "agsub", L(
+      "La regione passa al paese di partenza e resta contaminata per 40 round. L’impero colpito perde il 30% della forza per 10 round e i confinanti diventano ostili.",
+      "The launch country takes the region, which remains contaminated for 40 rounds. The target empire loses 30% strength for 10 rounds and its neighbours turn hostile."
+    )));
     if (usaScudo(azione.id)) {
       const scudo = el("p", "agmsg");
       avvisoScudo(scudo, scelti[0]);
@@ -794,7 +817,7 @@
     if (window.GD_SITO?.liveQuindici?.()) { destinazione.replaceChildren(pulsantiLive(ctx)); return; }
     if (!apriContesto(ctx, null, destinazione)) destinazione.replaceChildren(el("p", "muted", L("Nessuna azione disponibile.", "No actions available.")));
   }
-  window.AM_AZIONI = Object.assign(window.AM_AZIONI || {}, { registra, apri: apriContesto, nellaScheda });
+  window.AM_AZIONI = Object.assign(window.AM_AZIONI || {}, { registra, apri: apriContesto, nellaScheda, applicaAttesa });
 
   window.addEventListener("alea:tocco-globo", (event) => {
     if (!window.GD_SITO?.diretta?.() || window.GD_SITO?.libera?.()) return;
@@ -824,7 +847,7 @@
         const q = r && ROTTA(k) ? [ctx.stato.owner[r.a], ctx.stato.owner[r.b]] : [ctx.o, T.due && k !== "alleanza" ? ctx.d : null].filter((o) => o != null);
         const bersaglio = dettagli?.scelti?.[0];
         let effetto = desc(k);
-        if (T.ostilita && bersaglio != null) {
+        if (k !== "nucleare" && T.ostilita && bersaglio != null) {
           const prima = G.ostilitaTra(ctx.o, bersaglio);
           const colpito = Math.min(100, prima + T.ostilita.colpito), intercettato = Math.min(100, prima + T.ostilita.intercettato);
           effetto += L(` Ostilità registrata ${prima}% → ${colpito}% all’impatto o ${intercettato}% dopo l’intercetto.`,
@@ -837,7 +860,8 @@
         const v = dettagliMappa.get(ctx), u = U();
         const a = capOf(ctx.o), secondo = scelti[0] ?? ctx.d, b = secondo == null ? null : capOf(secondo);
         const payload = { id: u.id, tipo: k, a: k === "crisi" ? a : v?.id || a };
-        if (ATT(k)) { payload.da = T.ostilita ? a : v?.id || a; payload.a = b; }
+        if (k === "nucleare") { payload.da = v?.id || a; payload.a = v?.bersaglioNucleare || b; }
+        else if (ATT(k)) { payload.da = T.ostilita ? a : v?.id || a; payload.a = b; }
         else if (ROTTA(k)) payload.a = String(v.rotta.id);
         else if (T.due) payload.b = b;
         if (!payload.a || (ATT(k) && !payload.da) || (T.due && !payload.b))
@@ -853,6 +877,8 @@
         }
         const res = await u.api(ATT(k) ? "attacco" : "intervento", payload);
         if (!res?.ok) throw new Error(res?.errore || L("Azione non riuscita", "Action failed"));
+        if (k === "crisi" && window.GD_SITO?.liveQuindici?.())
+          return { ...res, stato: "accettato", dettaglio: L("Disordini dal prossimo scontro per 5 round.", "Unrest starts at the next battle and lasts 5 rounds.") };
         return { ...res, stato: res.stato || "in attesa", dettaglio: L(`In coda. Elaborazione ${prossimoAggiornamento()}.`, `Queued. Processing ${prossimoAggiornamento()}.`) };
       },
     });

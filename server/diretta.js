@@ -165,13 +165,14 @@
   const coppiaClassica = (a, d) => a < d ? a + "|" + d : d + "|" + a;
   const CALO_NEGOZIATI = 20;
   function confiniClassici(mondo, effetti, presi) {
-    const own = { ...mondo.mappa, ...presi }, potenze = mondo.classica.potenze;
+    const own = { ...mondo.mappa, ...presi, ...effetti?.cambiNucleari }, potenze = mondo.classica.potenze;
     const vietati = new Set(mondo.classica.patti || []);
     for (const g of effetti?.alleati || []) for (const a of g) for (const d of g) vietati.add(coppiaClassica(a, d));
     for (const k of effetti?.rotture || []) vietati.delete(k);
     for (const k of effetti?.guerre || []) vietati.delete(k); // guerra forzata dagli spettatori: i patti non contano più
     const scelta = new Map();
     const aggiungi = (M, a, d, ta, td) => {
+      if (effetti?.zoneNucleari?.[ta] || effetti?.zoneNucleari?.[td]) return;
       let vic = M.get(a);
       if (!vic) { vic = new Map(); M.set(a, vic); }
       let fronti = vic.get(d);
@@ -352,7 +353,8 @@
     const contro = vince === "d", da = contro ? a : d, o = contro ? d : a, t = contro ? ta : td;
     const terre = Object.keys(own).filter((id) => own[id] === da);
     const resa = terre.length > 1 && potenze[da].stab <= 35 && Math.abs(pa - pd) >= 10 && R() < 0.02;
-    const ids = resa ? terre.filter((id) => id === t || mondo.classica.lontani?.[id]?.o !== da) : [t];
+    const ids = resa ? terre.filter((id) => !effetti?.zoneNucleari?.[id] &&
+      (id === t || mondo.classica.lontani?.[id]?.o !== da)) : [t];
     for (const id of ids) presi[id] = o;
     riga.sfondamento = { t, o, da, contro, ids, resa: resa || undefined, a: ta, d: td, tiro: riga.tiro, classica: true };
     // Live: chi prende l'ultimo territorio giocabile unisce il mondo; il motore chiude la stagione al turno (genera.chiudiSeUnico)
@@ -518,6 +520,7 @@
       }
       const ostilita = G.ostilitaAttiva?.();
       if (ostilita && Object.keys(ostilita).length) classica.ostilita = ostilita;
+      if (G.state.zoneNucleari) classica.zoneNucleari = G.state.zoneNucleari;
       classica.lanciApplicati = Object.entries(G.state.lanciBreviApplicati || {}).filter(([, r]) => r >= G.state.round - 3)
         .map(([n]) => Number(n));
     }
