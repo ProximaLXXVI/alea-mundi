@@ -1321,11 +1321,12 @@
     lampoVoto();
     renderProssimaBattaglia();
     renderMercatoLive();
+    // Andrea 03/12: l'esito della puntata arrivava prima dei dadi (toast piccolo e saldo aggiornato). Ora resta in attesa
+    // finché la battaglia non è andata in onda, poi esce in un riquadro grande (esitoPuntataInOnda, da lampoBattito)
     const puntata = r.ultimaPuntata;
     if (puntata && puntata.mercato !== LP.ultimaPuntataVista && r.ora - puntata.at < 1800000) {
       LP.ultimaPuntataVista = puntata.mercato;
-      if (!puntaPop || puntaPop.classList.contains("hidden")) U?.toast(testoIncasso(puntata)); // a pop-up aperto c'è la scheda dell'esito
-      U?.load();
+      LP.esitoInAttesa = puntata;
     }
     const rimborsi = (r.mieiAiuti || []).filter((x) => x.stato === "rimborsato" && r.ora - x.k * r.slot < 180000 &&
       x.k > (LP.ultimoRimborso || 0));
@@ -1614,7 +1615,8 @@
       passiBar = el("div", "passi-bar"); passiBar.setAttribute("role", "status"); passiBar.setAttribute("aria-live", "off");
       document.body.append(passiBar);
     }
-    passiBar.hidden = !attivo;
+    // mentre una battaglia è in onda c'è il suo riquadro: la barra della prossima si fa da parte (due sfide insieme confondono)
+    passiBar.hidden = !attivo || LP.inOnda != null;
     if (passiBar.hidden) return;
     const f = p.fronte;
     const fase = p.at <= ora ? 3 : ora < p.apre ? 1 : 2;
@@ -1694,6 +1696,27 @@
     const v = el("b", "pv", p.stato === "vinta" ? `+${p.incasso - p.posta}` : p.stato === "rimborsata" ? "±0" : `−${p.posta}`);
     box.append(ic, txt, v);
     return box;
+  }
+  // la battaglia della puntata è già andata in onda? (k dello scontro dall'ora di inizio)
+  const kPuntata = (p) => Math.round(p.at / lpSlot());
+  const puntataInOnda = (p) => LP.giocato >= kPuntata(p) && LP.inOnda !== kPuntata(p);
+  let esitoBox = null;
+  function esitoPuntataInOnda() {
+    const p = LP.esitoInAttesa;
+    if (!p) return;
+    // se la battaglia non va in onda (scheda nascosta, recupero in silenzio) l'esito esce comunque dopo un minuto
+    if (!puntataInOnda(p) && oraS() - p.at < 60000) return;
+    LP.esitoInAttesa = null;
+    window.AM_UTENTE?.load();
+    if (!esitoBox) {
+      esitoBox = el("div", "esito-puntata hidden"); esitoBox.setAttribute("role", "status");
+      esitoBox.onclick = () => esitoBox.classList.add("hidden");
+      document.body.append(esitoBox);
+    }
+    esitoBox.replaceChildren(schedaEsito(p));
+    esitoBox.classList.remove("hidden");
+    clearTimeout(esitoBox.t);
+    esitoBox.t = setTimeout(() => esitoBox.classList.add("hidden"), 7000);
   }
   function chiudiPunta() { if (puntaPop) puntaPop.classList.add("hidden"); puntaBtn?.setAttribute("aria-expanded", "false"); }
   function apriPunta() {
@@ -1809,7 +1832,7 @@
         `Confirmed support · ${cap(f.na)} +${pc(m.quadro.sa || 0)}% · ${cap(f.nd)} +${pc(m.quadro.sd || 0)}%`)));
     }
     const piede = el("div", "ppiede");
-    if (r.ultimaPuntata) piede.append(schedaEsito(r.ultimaPuntata));
+    if (r.ultimaPuntata && puntataInOnda(r.ultimaPuntata)) piede.append(schedaEsito(r.ultimaPuntata));
     if (r.ultimaPuntata?.stato === "persa" && aperto && !m.mia) {
       const qmax = Math.max(m.stime.quote.a || 0, m.stime.quote.d || 0);
       if (qmax) piede.append(el("p", "privinci", L(`Rifatti subito: il prossimo scontro paga fino a ${mostraQuota(qmax)}`, `Win it back: the next battle pays up to ${mostraQuota(qmax)}`)));
@@ -2051,6 +2074,7 @@
     // patto difensivo, coalizione e unione con più invitati: li registra web/js/ui.js (Codex, proposta-*)
   }
   function lampoBattito() {
+    esitoPuntataInOnda();
     renderPassi();
     renderProssimaBattaglia();
     renderMercatoLive();
