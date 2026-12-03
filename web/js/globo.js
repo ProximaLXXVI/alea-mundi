@@ -303,6 +303,26 @@
     emp = { key, list };
     return list;
   }
+  // forma di un blocco con meno punti, solo per i contorni colorati (annuncio e battaglia): un punto ogni ~0,1° (~10 km)
+  // lungo ogni anello, calcolata una volta per blocco (emp si rifà quando cambia la mappa)
+  const TOLL_CONTORNO = 0.1;
+  const cacheFronte = { cv: null, chiave: "" };
+  function semplice(e) {
+    if (e.semp) return e.semp;
+    const anello = (r) => {
+      const out = [r[0]];
+      for (let i = 1; i < r.length - 1; i++) {
+        const q = out[out.length - 1], c = r[i];
+        if (Math.abs(c[0] - q[0]) >= TOLL_CONTORNO || Math.abs(c[1] - q[1]) >= TOLL_CONTORNO) out.push(c);
+      }
+      out.push(r[r.length - 1]);
+      return out.length >= 4 ? out : r;
+    };
+    const g = e.geo.geometry || e.geo, poli = (P) => P.map(anello);
+    const geom = g.type === "Polygon" ? { type: "Polygon", coordinates: poli(g.coordinates) }
+      : g.type === "MultiPolygon" ? { type: "MultiPolygon", coordinates: g.coordinates.map(poli) } : g;
+    return (e.semp = { type: "Feature", properties: {}, geometry: geom });
+  }
   // altezza dei continenti sopra l'oceano (frazione del raggio): la terra si vede sulla sfera 1 + ELEV, quindi bordi,
   // simboli, tratte e clic usano quella scala (combaciano con la terra; navi e porti stanno "sul ciglio", non si nota)
   const ELEV = 0.014;
@@ -861,7 +881,10 @@ void main(){
     CY = cyVa && !reduce ? CY + (cyT - CY) * 0.14 : cyT;
     CX = cyVa && !reduce ? CX + (cxT - CX) * 0.14 : cxT;
     const R = R0 * zoom, proj = proiezione(), path = d3.geoPath(proj, X);
-    const fw = (M.fightOwners && M.fightOwners()) || (M.annuncioOwners && M.annuncioOwners()) || null;
+    // fw = coppia coi confini colorati (battaglia in corso o annunciata); inBattaglia = solo la battaglia vera: rotte, voli e
+    // simboli in modalità battaglia per tutti i 3 minuti dell'annuncio raddoppiavano il costo del disegno (Andrea 03/12: scatti)
+    const fr = (M.fightOwners && M.fightOwners()) || null, inBattaglia = !!fr;
+    const fw = fr || (M.annuncioOwners && M.annuncioOwners()) || null;
     if (gl) {
       if (bgR !== R + "|" + Math.round(CY) + "|" + Math.round(CX)) { sfondo(BX, R * alza()); bgR = R + "|" + Math.round(CY) + "|" + Math.round(CX); }
       disegnaGL();
@@ -880,7 +903,9 @@ void main(){
         }
       }
       // sopra la sfera: bordo dell'impero scelto e del fronte
-      const bordo = (o, col, lw) => { for (const e of imperi()) if (e.o === o) { X.beginPath(); path(e.geo); X.strokeStyle = col; X.lineWidth = lw; X.lineJoin = "round"; X.stroke(); } };
+      // contorno semplificato (Andrea 03/12: "va molto a scatti"): con i confini dell'annuncio accesi sempre, riproiettare
+      // le coste a piena risoluzione di due imperi grandi portava ogni disegno da ~10 a ~23 ms
+      const bordo = (o, col, lw) => { for (const e of imperi()) if (e.o === o) { X.beginPath(); path(semplice(e)); X.strokeStyle = col; X.lineWidth = lw; X.lineJoin = "round"; X.stroke(); } };
       // impero sotto il mouse (bianco) e impero scelto col clic (giallo): velo leggero + bordo con alone (Andrea 22/11)
       const evidenzia = (o, col, velo, lw) => {
         X.beginPath(); for (const e of imperi()) if (e.o === o) path(e.geo);
@@ -890,7 +915,26 @@ void main(){
       const inFw = (o) => fw && (o === fw[0] || o === fw[1]);
       if (hovO != null && hovO !== spot && !inFw(hovO)) evidenzia(hovO, "rgba(255,255,255,0.95)", "rgba(255,255,255,0.12)", 2);
       if (spot != null && !spotTerritorio && !inFw(spot)) evidenzia(spot, "#ffd36b", "rgba(255,211,107,0.16)", 3);
-      if (fw) { bordo(fw[0], "#ff4b4b", 2.4); bordo(fw[1], "#4d8dff", 2.4); }
+      // annuncio (non la battaglia vera): mentre trascini o il globo gira da solo i contorni si nascondono e tornano a
+      // globo fermo, così il movimento resta fluido
+      if (fw && (inBattaglia || !(dragging || anim))) {
+        // i due contorni si ricalcolano solo quando cambia la vista o la mappa; a globo fermo (rotte e bandiere animate) si
+        // riusa l'immagine già pronta (Andrea 03/12: scatti con l'annuncio acceso)
+        const chiave = [fw[0], fw[1], rot[0].toFixed(2), rot[1].toFixed(2), rot[2].toFixed(2), zoom.toFixed(4), Math.round(CX), Math.round(CY), cv.width, cv.height, emp.key].join("|");
+        if (!cacheFronte.cv) cacheFronte.cv = document.createElement("canvas");
+        const C = cacheFronte.cv;
+        if (cacheFronte.chiave !== chiave) {
+          if (C.width !== cv.width || C.height !== cv.height) { C.width = cv.width; C.height = cv.height; }
+          // forma già a punti fitti (semplice): niente ricampionamento adattivo della proiezione, che costava più del tratto
+          const Xc = C.getContext("2d"), pathC = d3.geoPath(proiezione().precision(0), Xc);
+          Xc.setTransform(1, 0, 0, 1, 0, 0); Xc.clearRect(0, 0, C.width, C.height); Xc.setTransform(dpr, 0, 0, dpr, 0, 0);
+          for (const [o, col] of [[fw[0], "#ff4b4b"], [fw[1], "#4d8dff"]]) for (const e of imperi()) if (e.o === o) {
+            Xc.beginPath(); pathC(semplice(e)); Xc.strokeStyle = col; Xc.lineWidth = 2.4; Xc.lineJoin = "round"; Xc.stroke();
+          }
+          cacheFronte.chiave = chiave;
+        }
+        X.save(); X.setTransform(1, 0, 0, 1, 0, 0); X.drawImage(C, 0, 0); X.restore();
+      }
       evidenziaTerritorio(proj, path);
       if (risVista && G.risorse) { colpi = []; risorseGlobo(proj, R); }
       if (livelli.satelliti) satelliti(now);
@@ -919,12 +963,12 @@ void main(){
       M.overlayGlobo(X, puntoId, forma, proietta, !!gl);
     }
     // tratte commerciali sul globo (web/js/rotte.js): navi, aerei, convogli; quelli dietro la Terra non si vedono
-    if (window.GD_ROTTE && window.GD_ROTTE.drawGlobe) { const c = proj.invert([CX, CY]); if (c) window.GD_ROTTE.drawGlobe(X, { proj, c, R, now, fight: !!fw, livelli, selezionato: spot }); }
+    if (window.GD_ROTTE && window.GD_ROTTE.drawGlobe) { const c = proj.invert([CX, CY]); if (c) window.GD_ROTTE.drawGlobe(X, { proj, c, R, now, fight: inBattaglia, livelli, selezionato: spot }); }
     if (!(gl && risVista && G.risorse)) bandierine(proj, R, now, !M.bandieraGlobo && (!gl || !fisica || !terraOk));
     const cVoli = proj.invert([CX, CY]), at = Date.now();
-    if (cVoli) voliLive(X, { proj, c: cVoli, R, now, fight: !!fw, livelli }, at);
+    if (cVoli) voliLive(X, { proj, c: cVoli, R, now, fight: inBattaglia, livelli }, at);
     // simboli (monumenti da vicino, trincee, stretti chiusi, Mondiali): stesse regole della mappa piatta
-    if (window.GD_SIMBOLI) window.GD_SIMBOLI.draw(X, 1, now, !!fw, (ll) => punto(proj, ll), Math.max(1, zoom * 1.4));
+    if (window.GD_SIMBOLI) window.GD_SIMBOLI.draw(X, 1, now, inBattaglia, (ll) => punto(proj, ll), Math.max(1, zoom * 1.4));
     // effetti della battaglia (web/js/battaglia.js): artiglieria, fumo, fuoco, truppe
     if (anteprima.length) {
       X.save(); X.strokeStyle = "#ff9b72"; X.lineWidth = 2.3; X.setLineDash([5, 4]);
