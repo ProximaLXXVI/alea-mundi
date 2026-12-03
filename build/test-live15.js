@@ -36,6 +36,25 @@ assert.equal(r0.passo, 30);
 assert.equal(r0.id, "S02-" + k0);
 assert.deepEqual(DIR.risolvi({ turno, k: k0, mondo: base, segreto: SEGRETO }), r0, "stesso seme → stesso esito");
 
+// Un colpo cambia il peso della coppia. Il preventivo dei negoziati coincide con il peso applicato.
+{
+  const fronte = DIR.coppiaClassica("CHN", "PRK");
+  const stato = { ...base, classica: { ...base.classica, ostilita: { [fronte]: 65 } } };
+  const trova = (mondo, pressioni, effetti) =>
+    DIR.probabilitaFronti({ mondo, pressioni, effetti }).find(f => f.chiave === fronte);
+  const prima = trova(base);
+  const alta = trova(stato);
+  assert(alta.attuale > prima.attuale);
+  assert.equal(alta.ostilita, 65);
+  const trattativa = { n: 1, k: k0, fronte, passo: -1 };
+  const dopo = trova(stato, [trattativa]);
+  assert.equal(dopo.ostilita, 45);
+  assert.equal(dopo.attuale, alta.negoziati);
+  assert.equal(trova(stato, [], { ostilita: { [fronte]: 0 } }).attuale, prima.attuale);
+  const opzioni = { turno, k: k0, mondo: stato, pressioni: [trattativa] };
+  assert.equal(DIR.anteprimaClassica(opzioni).firma, DIR.risolvi({ ...opzioni, segreto: SEGRETO }).firma);
+}
+
 // --- 2. anteprima pubblica = quadro della risoluzione, senza dadi ---
 const ant = DIR.anteprimaClassica({ turno, k: k0, mondo: base });
 assert.equal(ant.id, r0.id);

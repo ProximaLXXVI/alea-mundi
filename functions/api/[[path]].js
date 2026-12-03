@@ -540,7 +540,6 @@ async function effettiDiretta(DB, u, conDanni = true) {
   const negoziati = await negoziatiConclusi(DB, u, DIR.slotDi(Date.now()));
   if (conDanni) {
     try {
-      await LANCI.avanza(DB, Date.now());
       colpi = (await DB.prepare(`SELECT n, tipo, da, a, arriva, stato FROM lanci_live
         WHERE stagione = ? AND stato IN ('colpito', 'intercettato') AND arriva >= ? ORDER BY arriva, n`)
         .bind(u.stagione, dal).all()).results || [];
@@ -569,7 +568,7 @@ async function effettiDiretta(DB, u, conDanni = true) {
   };
 }
 
-const COSTO_FRONTE = 20, MAX_FRONTE = 3, DURATA_SOSTEGNI = 5 * 60e3;
+const COSTO_FRONTE = INT.COSTO_FRONTE_LIVE, MAX_FRONTE = 3, DURATA_SOSTEGNI = 5 * 60e3;
 // sostegno cumulativo (Andrea 25/11): importo a scelta tra min e max, nessun tetto di spettatori per lato
 const regoleSostegno = () => ({ costo: DIR.P.SOSTEGNO_COSTO, min: DIR.P.SOSTEGNO_MIN, max: DIR.P.SOSTEGNO_MAX_MONETE,
   bonus: DIR.P.SOSTEGNO_CLASSICO, tetto: DIR.P.SOSTEGNO_TETTO, mezzo: DIR.P.SOSTEGNO_MEZZO });
@@ -664,9 +663,13 @@ async function direttaAvanza(DB, u, ora) {
     if (prev.k >= kOra) return prev;
   }
   // effetti immediati dall'ultimo turno: missili e testate a segno (lanci brevi), coalizioni e patti appena nati
-  const effettiA = await effettiDiretta(DB, u), mondo = mondoDiretta(u);
+  const mondo = mondoDiretta(u);
   // a pezzi: al massimo 20 scontri per richiesta (piano gratuito di Cloudflare: poca CPU per richiesta); il resto alla prossima
   const kFine = Math.min(kOra, k0 + 19);
+  if (quindici && DIR.prossimoK(k0 - 1, mondo) <= kFine) {
+    try { await LANCI.avanza(DB, DIR.inizio(kFine)); } catch (e) { /* il tavolo dei lanci può non esistere ancora */ }
+  }
+  let effettiA = await effettiDiretta(DB, u);
   const { results: aiuti } = classica && (!quindici || DIR.prossimoK(k0 - 1, mondo) <= kFine)
     ? await DB.prepare("SELECT n, k, turno, fronte, lato, costo FROM diretta_aiuti WHERE k BETWEEN ? AND ? AND stato = 'attesa' ORDER BY n").bind(k0, kFine).all()
     : {};
@@ -690,6 +693,7 @@ async function direttaAvanza(DB, u, ora) {
       const x = await DB.prepare("SELECT riga FROM diretta WHERE k = ?").bind(k).first();
       if (x) riga = JSON.parse(x.riga);
     }
+    if (quindici && riga.pressioni?.length && DIR.prossimoK(k, mondo) <= kFine) effettiA = await effettiDiretta(DB, u);
     prev = riga;
   }
   // sostegni rimasti in attesa da più di 35 minuti (fronte sparito): punti resi, una volta sola

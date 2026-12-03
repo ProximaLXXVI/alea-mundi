@@ -250,7 +250,7 @@
     }));
   }
 
-  const api = { partenza, esitoAllaScadenza, http, applicaAlTurno, storico };
+  const api = { partenza, esitoAllaScadenza, http, avanza, applicaAlTurno, storico };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.GD_LANCI = api;
 })(typeof window !== "undefined" ? window : this);

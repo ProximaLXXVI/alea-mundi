@@ -123,7 +123,16 @@ try {
   G.newGame("storia");
   assert.equal(LANCI.applicaAlTurno(G, [x], INT)[0].type, "difesa");
   assert.ok(G.atWar("ITA", "FRA"));
+  assert.equal(G.ostilitaTra("FRA", "ITA"), 10);
   assert.equal(LANCI.applicaAlTurno(G, [x], INT).length, 0);
+  assert.equal(G.ostilitaTra("ITA", "FRA"), 10);
+  LANCI.applicaAlTurno(G, [{ n: x.n + 1000, tipo: "missile", da: "ITA", a: "FRA", esito: "colpito" }], INT);
+  assert.equal(G.ostilitaTra("ITA", "FRA"), 40);
+  const reazione = LANCI.applicaAlTurno(G, [{ n: x.n + 1001, tipo: "nucleare", da: "ITA", a: "FRA", esito: "colpito" }], INT);
+  assert.equal(G.ostilitaTra("ITA", "FRA"), 100);
+  assert(reazione.length > 1, "l'impatto nucleare deve provocare una reazione diplomatica");
+  G.state.round += 2;
+  assert.equal(G.ostilitaTra("ITA", "FRA"), 90);
 
   const spesa = punti(A);
   U.viaggi = [{ da: "ITA", a: "FRA", arriva: new Date(ora + 300000).toISOString() }];
