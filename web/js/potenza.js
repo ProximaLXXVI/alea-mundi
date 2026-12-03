@@ -131,7 +131,7 @@
     preload().then(() => M.rebuild());
     $("#setup").classList.add("hidden"); $("#fine").classList.add("hidden");
     $("#pStanza").classList.add("hidden");
-    for (const x of ["#hud", "#bPronto", "#potList", "#carte", "#hPotenze"]) $(x).hidden = false;
+    for (const x of ["#hud", "#bPronto", "#bOrdini", "#potList", "#carte", "#hPotenze"]) $(x).hidden = false;
     listaCapitali.hidden = true; hCapitali.setAttribute("aria-expanded", "false");
     if (s.fine) fine();
     else nuovoTurno();
@@ -151,13 +151,17 @@
     $("#hTurno").textContent = spareggio ? String(s.turno - s.turni) : haLimite() ? `${s.turno}/${s.turni}` : String(s.turno);
     const sec = cfgTempo;
     clearInterval(timer);
+    const aggiornaTimer = (r) => {
+      $("#hTimer").textContent = r ?? "∞";
+      $("#hTempo").classList.toggle("poco", r != null && r <= 10);
+    };
+    $("#hTempo").hidden = false;
+    aggiornaTimer(null);
     if (sala) {
-      $("#hTempo").hidden = sala.chiude == null;
       if (sala.chiude != null) {
         const aggiorna = () => {
           const r = Math.max(0, Math.ceil((sala.chiude - (Date.now() + serverOff)) / 1000));
-          $("#hTimer").textContent = r;
-          $("#hTimer").classList.toggle("poco", r <= 10);
+          aggiornaTimer(r);
           if (!r) $("#bPronto").disabled = true;
         };
         aggiorna();
@@ -165,9 +169,9 @@
       }
     } else if (sec) {
       tEnd = Date.now() + sec * 1000;
-      timer = setInterval(() => { const r = Math.max(0, Math.ceil((tEnd - Date.now()) / 1000)); $("#hTimer").textContent = r; $("#hTimer").classList.toggle("poco", r <= 10); if (!r) pronto(); }, 250);
-      $("#hTempo").hidden = false;
-    } else $("#hTempo").hidden = true;
+      aggiornaTimer(sec);
+      timer = setInterval(() => { const r = Math.max(0, Math.ceil((tEnd - Date.now()) / 1000)); aggiornaTimer(r); if (!r) pronto(); }, 250);
+    }
     $("#bPronto").disabled = manoInviata || !!(sala && s.pl[ME].fuori);
     if (s.pl[ME].fuori) {
       hint(L("La tua potenza è stata eliminata: guardi la fine della partita.", "Your power has been eliminated: watching the rest of the game."));
@@ -197,8 +201,46 @@
   const extra = (id) => (piano.metti[id] || 0) + piano.carte.filter((c) => c.t === id)
     .reduce((n, c) => n + (c.c === "rinforzi" ? 5 : c.c === "riservisti" ? 2 * (s.pl[ME].territoriPersi || 0) : 0), 0);
   const disp = (id) => s.tr[id] + extra(id) - 1 - usciti(id);
+  const tettoOrdine = (o) => o.para ? POT.OPZ.paraMax : o.ponte ? POT.OPZ.ponteMax : Infinity;
+  const pianoBloccato = () => anim || manoInviata || richiestaSala || s.fine || s.pl[ME].fuori;
+  function ricalibraOrdini() {
+    const usate = {};
+    piano.ordini = piano.ordini.filter((o) => {
+      const gia = usate[o.da] || 0;
+      o.n = Math.max(0, Math.min(o.n, tettoOrdine(o), s.tr[o.da] + extra(o.da) - 1 - gia));
+      usate[o.da] = gia + o.n;
+      return o.n > 0;
+    });
+  }
+
+  function renderOrdini() {
+    const lista = $("#ordiniElenco");
+    lista.replaceChildren();
+    const aggiungi = (testo, togli) => {
+      const riga = el("li"), b = el("button", null, L("Togli", "Remove"));
+      b.type = "button";
+      b.disabled = !!pianoBloccato();
+      b.setAttribute("aria-label", L(`Togli ${testo}`, `Remove ${testo}`));
+      b.onclick = () => { togli(); render(); };
+      riga.append(el("span", null, testo), b); lista.append(riga);
+    };
+    for (const [id, n] of Object.entries(piano.metti)) aggiungi(`+${n} · ${NT(id)}`, () => { delete piano.metti[id]; });
+    for (const o of piano.ordini) {
+      const speciale = o.para ? cartaNome(catalogo().paracadutisti) : o.ponte ? cartaNome(catalogo().ponte) : "";
+      aggiungi([speciale, `${o.n} · ${NT(o.da)} → ${NT(o.a)}`].filter(Boolean).join(" · "), () => { piano.ordini = piano.ordini.filter((y) => y !== o); });
+    }
+    for (const c of piano.carte) {
+      const t = typeof c.t === "string" ? NT(c.t) : c.t == null ? "" : s.pl[c.t].nome;
+      aggiungi([cartaNome(catalogo()[c.c]), t].filter(Boolean).join(" → "), () => { piano.carte = piano.carte.filter((y) => y !== c); });
+    }
+    $("#ordiniVuoto").hidden = !!lista.children.length;
+  }
+  $("#bOrdini").onclick = () => { if (!s || anim || s.fine) return; renderOrdini(); $("#ordiniTurno").showModal(); };
+  $("#ordiniChiudi").onclick = () => $("#ordiniTurno").close();
 
   function render() {
+    if (!anim && !manoInviata) ricalibraOrdini();
+    if ($("#ordiniTurno").open) renderOrdini();
     renderCapitali();
     $("#hObiettivo").hidden = !s.pl[ME].obiettivo;
     if ($("#obiettivo").open) mostraObiettivo();
@@ -371,11 +413,24 @@
       const r = el("div", "srow ord");
       const q = s.own[o.a];
       r.append((() => { const t = el("span"); t.append(ICO(o.para ? "paracadute" : q === ME ? "freccia" : "spade"), (o.ponte ? L("Ponte aereo → ", "Airlift → ") : "") + NT(o.a)); return t; })());
-      const n = el("b", "mono", String(o.n));
-      const st = (d) => { const b = el("button", null, d > 0 ? "+" : "−"); b.type = "button"; b.onclick = () => { o.n = Math.max(1, Math.min(o.n + d, o.n + disp(sel), o.para ? POT.OPZ.paraMax : o.ponte ? POT.OPZ.ponteMax : 1e9)); render(); }; return b; };
       const del = el("button"); del.append(ICO("chiudi")); del.setAttribute("aria-label", L("Togli", "Remove")); del.type = "button"; del.onclick = () => { piano.ordini = piano.ordini.filter((y) => y !== o); render(); };
-      r.append(st(-1), n, st(1), del);
-      box.append(r);
+      del.disabled = !!pianoBloccato();
+      const limite = Math.max(1, Math.min(tettoOrdine(o), o.n + disp(o.da)));
+      const barra = el("div", "truppeOrdine"); barra.setAttribute("role", "group");
+      barra.setAttribute("aria-label", L(`Truppe verso ${NT(o.a)}`, `Troops to ${NT(o.a)}`));
+      const cambia = (n) => { o.n = Math.max(1, Math.min(limite, Math.floor(Number(n)) || 1)); render(); };
+      const quantita = (n, testo) => {
+        const b = el("button", null, testo); b.type = "button"; b.disabled = !!pianoBloccato();
+        b.setAttribute("aria-pressed", String(o.n === n)); b.onclick = () => cambia(n); barra.append(b);
+      };
+      for (let n = 1; n <= Math.min(5, limite); n++) quantita(n, n);
+      if (limite > 5) {
+        const input = el("input"); input.type = "number"; input.min = 1; input.max = limite;
+        input.value = o.n; input.disabled = !!pianoBloccato(); input.setAttribute("aria-label", L("Numero di truppe", "Number of troops"));
+        input.onchange = () => cambia(input.value); barra.append(input);
+      }
+      quantita(limite, L("Tutte", "All"));
+      r.append(el("b", "mono", o.n), del); box.append(r, barra);
     }
     if (!ord.length) box.append(el("p", "smsg", L("Tocca un territorio confinante per attaccarlo o spostarci truppe.", "Tap a bordering territory to attack it or move troops there.")));
     box.hidden = false;
@@ -430,7 +485,7 @@
     if (!sel) { hint(L("Prima tocca un tuo territorio che confina con questo.", "First tap one of your territories bordering this one.")); return; }
     if (!mondo.adj[sel].includes(id)) { hint(L(`${NT(id)} non confina con ${NT(sel)}. Per saltare un territorio usa i Paracadutisti.`, `${NT(id)} does not border ${NT(sel)}. Use Paratroopers to skip one.`)); return; }
     const gia = piano.ordini.find((o) => o.da === sel && o.a === id);
-    if (gia) { gia.n += Math.max(0, disp(sel)); render(); return; }
+    if (gia) { render(); return; }
     const n = disp(sel);
     if (n < 1) { hint(L("Non ci sono truppe libere: aggiungi rinforzi o togli un altro ordine.", "No free troops: add reinforcements or remove another order.")); return; }
     piano.ordini.push({ da: sel, a: id, n }); hint(""); render();
@@ -444,82 +499,55 @@
     hint(L("Gli ordini partono…", "Orders under way…"));
     renderSel(); renderCarte();
     const piani = s.pl.map((p) => (p.fuori ? null : p.i === ME ? piano : POT.bot(s, mondo, p.i)));
-    const prima = { own: Object.assign({}, s.own), tr: Object.assign({}, s.tr) };
+    const prima = fotoTurno();
     const ev = POT.turno(s, mondo, piani);
     await anima(prima, ev);
     sync(s.own, s.tr); M.rebuild(); anim = false;
     if (s.fine) return fine();
     nuovoTurno();
   }
-  let frecce = []; // ordini in corso, disegnati sulla mappa
-  const wait = (ms) => new Promise((r) => setTimeout(r, skip ? 0 : ms));
-  let skip = false;
-  async function anima(prima, ev) {
-    skip = false;
-    const v = prima, nm = (i) => s.pl[i]?.nome || L("Neutrale", "Neutral");
-    mostra = { own: Object.assign({}, v.own), tr: Object.assign({}, v.tr) };
-    const mio = (e) => e.p === ME || e.q === ME;
-    for (const e of ev) {
-      if (e.k === "carta") {
-        const C = catalogo()[e.c], cn = cartaNome(C);
-        if (e.aggiunte != null) mostra.tr[e.t] += e.aggiunte;
-        else if (s.v < 2 && e.c === "rinforzi") mostra.tr[e.t] += 5;
-        if (s.v < 2 && e.c === "kamikaze") mostra.tr[e.t] = Math.max(1, mostra.tr[e.t] - e.n);
-        if (s.v >= 2 && e.c === "kamikaze" && e.da) mostra.tr[e.da]--;
-        for (const { t, n } of e.colpi || []) mostra.tr[t] -= n;
-        for (const [t, n] of Object.entries(e.recuperi || {})) mostra.tr[t] += n;
-        if (e.ribelle) { mostra.own[e.t] = null; mostra.tr[e.t] = e.ribelle; G.state.owner[e.t] = e.t; M.rebuild(); }
-        if (e.c === "insurrezione" && e.preso) { mostra.own[e.t] = e.p; G.state.owner[e.t] = oid(e.p); M.rebuild(); }
-        if (e.c === "insurrezione" && !e.preso && (e.p === ME || e.q === ME)) { hint(L(`Insurrezione fallita a ${NT(e.t)}.`, `Uprising failed in ${NT(e.t)}.`), "fulmine"); await wait(700); }
-        const dove = typeof e.t === "string" ? NT(e.t) : e.t == null ? null : nm(e.t);
-        if (typeof e.t === "string") { M.pulse(e.t, colore(e.p)); }
-        hint(L(`${cn} di ${nm(e.p)}${dove ? ` · ${dove}` : ""}`, `${cn} by ${nm(e.p)}${dove ? ` · ${dove}` : ""}`), "fulmine", e.p);
-        M.refresh(); await wait(440);
-      } else if (e.k === "rinforzi") {
-        for (const id in e.metti) mostra.tr[id] += e.metti[id];
-      } else if (e.k === "partenze") {
-        for (const o of e.ordini) mostra.tr[o.da] -= o.n;
-      } else if (e.k === "postazione") {
-        mostra.tr[e.t] -= e.n;
-        if (e.convertita) mostra.tr[e.da] += e.n;
-      } else if (e.k === "intercetta") {
-        hint(L(`Contraerea a ${NT(e.t)}`, `Anti-air interception in ${NT(e.t)}`), "scudo"); await wait(400);
-      } else if (e.k === "frontale") {
-        frecce = [{ ...e }, { da: e.a, a: e.da, p: e.q, n: e.m }]; M.refresh();
-        hint(L(`Scontro frontale · ${nm(e.p)} ${e.n} contro ${e.m} ${nm(e.q)}`, `Head-on clash · ${nm(e.p)} ${e.n} vs ${e.m} ${nm(e.q)}`), "spade", e.p); await wait(650);
-      } else if (e.k === "attacco" || e.k === "sposta" || e.k === "scudo" || e.k === "tregua" || e.k === "blocco") {
-        // partenza (le truppe escono tutte insieme: qui una alla volta, per farle vedere)
-        if (s.v < 2) mostra.tr[e.da] = Math.max(1, mostra.tr[e.da] - (e.n || 0));
-        for (const o of e.rientri || []) mostra.tr[o.da] += o.n;
-        frecce = [{ da: e.da, a: e.a, p: e.p, n: e.n }];
-        M.refresh();
-        if (e.k === "sposta") { mostra.tr[e.a] += e.n - (e.perdute || 0); await wait(120); continue; }
-        if (e.k === "blocco") {
-          if (s.v < 2) mostra.tr[e.da] += e.n || 0;
-          if (mio(e)) { hint(L(`Attacco bloccato a ${NT(e.a)}`, `Attack blocked at ${NT(e.a)}`), "scudo"); await wait(550); }
-          continue;
-        }
-        if (e.k === "scudo" || e.k === "tregua") {
-          if (s.v < 2) mostra.tr[e.da] += e.n || 0;
-          if (mio(e)) { hint(e.k === "scudo" ? L(`Lo scudo protegge ${NT(e.a)}: l'attacco ${s.pl[e.p] ? "di " + nm(e.p) : ""} rimbalza.`, `The shield protects ${NT(e.a)}: the attack bounces off.`) : L(`Tregua: ${nm(e.p)} non può attaccare ${NT(e.a)}.`, `Truce: ${nm(e.p)} cannot attack ${NT(e.a)}.`)); await wait(900); }
-          continue;
-        }
-        const chi = e.q == null ? L("neutrale", "neutral") : nm(e.q);
-        const rilevante = mio(e) || e.preso && (e.n >= 6 || e.q != null);
-        if (rilevante) M.flash([e.a], colore(e.p), 900);
-        await wait(rilevante ? (mio(e) ? 650 : 260) : 40);
-        if (e.preso) { mostra.own[e.a] = e.p; mostra.tr[e.a] = e.resta; G.state.owner[e.a] = oid(e.p); if (rilevante) M.rebuild(); }
-        else mostra.tr[e.a] = e.restaD;
-        if (mio(e)) {
-          const txt = e.preso ? L(`${nm(e.p)} conquista ${NT(e.a)} (${chi}): ${e.n} contro ${e.difesa}, restano ${e.resta}`, `${nm(e.p)} takes ${NT(e.a)} (${chi}): ${e.n} vs ${e.difesa}, ${e.resta} left`)
-            : L(`${nm(e.p)} respinto a ${NT(e.a)} (${chi}): ${e.n} contro ${e.difesa}, la difesa tiene con ${e.restaD}`, `${nm(e.p)} repelled at ${NT(e.a)} (${chi}): ${e.n} vs ${e.difesa}, defence holds with ${e.restaD}`);
-          hint(txt, e.para ? "paracadute" : "spade", e.p); await wait(700);
-        }
-      } else if (e.k === "eliminato") {
-        hint(L(`${nm(e.p)} è eliminata`, `${nm(e.p)} is eliminated`), "teschio"); await wait(650);
-      }
+  function fotoTurno() {
+    const segni = {};
+    for (const [id, postazione] of Object.entries(s.postazioni || {})) {
+      segni[id] = Object.fromEntries(Object.entries(postazione)
+        .filter(([k, valore]) => k === "artiglieria" ? valore >= s.turno : !!valore));
     }
-    frecce = [];
+    for (const id of Object.keys(s.condottieri || {})) (segni[id] ||= {}).condottiero = true;
+    return { own: { ...s.own }, tr: { ...s.tr }, segni };
+  }
+  function puntoTurno(id) {
+    if (window.GD_GLOBO.on) {
+      const g = coordinateGlobo.get(id);
+      return g && [g[0], g[1]];
+    }
+    const g = M.labelOf(id);
+    return g && cameraPiatta && [(g[0] - cameraPiatta.x) * cameraPiatta.k, (g[1] - cameraPiatta.y) * cameraPiatta.k];
+  }
+  const riproduzione = window.GD_POT_TURNO.crea({
+    $, el, L, NT, colore, nomeArea, punto: puntoTurno,
+    inquadra(id) {
+      const p = puntoTurno(id);
+      if (p && p[0] >= 16 && p[0] <= innerWidth - 16 && p[1] >= 26 && p[1] <= innerHeight - 26) return false;
+      M.focus([id], 390, { mantieniZoom: true, top: 65, bottom: 90, maxZoom: 3 });
+      return true;
+    },
+    mostra(v, cambiaMappa) {
+      if (cambiaMappa) {
+        G.state.owner = Object.fromEntries(Object.entries(v.own).map(([id, p]) => [id, p == null ? id : oid(p)]));
+      }
+      mostra = v;
+      M.refresh();
+    },
+  });
+  function anima(prima, ev) {
+    for (const id of ["#ordiniTurno", "#obiettivo"]) if ($(id).open) $(id).close();
+    $("#hTempo").hidden = true;
+    hint("");
+    const turno = s.turno - 1;
+    const etichetta = turno > s.turni && s.modo !== "capitali" && haLimite()
+      ? L(`Supplementare ${turno - s.turni}`, `Overtime ${turno - s.turni}`)
+      : L(`Turno ${turno}`, `Turn ${turno}`) + (haLimite() ? `/${s.turni}` : "");
+    return riproduzione.riproduci(prima, ev, s, catalogo(), etichetta);
   }
 
   function fine() {
@@ -558,9 +586,11 @@
     salva(globo) {
       if (!globo && !visitataPiatta) { visitataPiatta = true; M.home(0); }
       try { localStorage.setItem(VISTA, globo ? "globo" : "piatta"); } catch { /* preferenza facoltativa */ }
+      orientaSchermo();
     },
   };
   let gettoniGlobo = [], gettoniPiatti = [], bandierineGlobo = [], cameraPiatta;
+  const coordinateGlobo = new Map();
   const dentro = (r, x, y) => x >= r[0] && x <= r[2] && y >= r[1] && y <= r[3];
   const sovrapposti = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
   const gettoneIn = (gettoni, x, y) => gettoni.reduce((vicino, g) => {
@@ -573,7 +603,12 @@
   M.bandieraGlobo = () => !mostra;
   M.overlayGlobo = (X, punto, traccia) => {
     gettoniGlobo = []; bandierineGlobo = [];
-    disegnaMappa(X, 1, punto, (ids, contorno) => {
+    coordinateGlobo.clear();
+    disegnaMappa(X, 1, (id) => {
+      const q = punto(id);
+      if (q) coordinateGlobo.set(id, q);
+      return q;
+    }, (ids, contorno) => {
       X.beginPath();
       for (const id of ids) traccia(id);
       if (contorno) X.stroke(); else X.fill();
@@ -692,7 +727,7 @@
       }
     }
     if (sel && !anim) { X.lineWidth = 2.2 / k; X.strokeStyle = "#ffefb7"; disegna([sel], true); }
-    const ord = anim ? frecce : piano ? piano.ordini.map((o) => ({ ...o, p: ME })) : [];
+    const ord = !anim && piano ? piano.ordini.map((o) => ({ ...o, p: ME })) : [];
     for (const o of ord) {
       const a = punto(o.da), b = punto(o.a);
       if (a && b) freccia(X, a, b, colore(o.p), k, o.para);
@@ -725,6 +760,20 @@
         X.strokeStyle = "#241b35"; X.lineWidth = 2.4 / k; X.strokeText(t, it.x, it.y + 0.5 / k);
       }
       X.fillStyle = "#fff5eb"; X.fillText(t, it.x + (piatto ? 0 : 4), it.y + 0.5 / k);
+      const post = anim ? mostra.segni?.[it.id] : s.postazioni?.[it.id];
+      const eroe = anim ? !!post?.condottiero : !!s.condottieri?.[it.id];
+      const sigle = { scudo: L("F", "B"), contraerea: "AA", artiglieria: "A", lanciarazzi: "R", diga: "D", predicatore: "P" };
+      const attivi = Object.keys(sigle).filter((c) => post?.[c] && (anim || c !== "artiglieria" || post[c] >= s.turno)).map((c) => sigle[c]);
+      if (eroe) attivi.push("C");
+      if (attivi.length) {
+        const cifra = attivi.length > 1 ? "◆" + attivi.length : attivi[0];
+        X.save();
+        X.font = `800 ${8 / k}px system-ui`;
+        X.fillStyle = "#2b1936"; X.strokeStyle = "#e7b760"; X.lineWidth = 1 / k;
+        X.beginPath(); X.roundRect(it.x - 9 / k, it.y + hh + 2 / k, 18 / k, 11 / k, 4 / k); X.fill(); X.stroke();
+        X.fillStyle = "#ffe2a3"; X.fillText(cifra, it.x, it.y + hh + 8 / k);
+        X.restore();
+      }
     }
     if (!piatto) disegnaBandierine(X, gettoni);
     X.restore();
@@ -901,7 +950,7 @@
       }
       return;
     }
-    const prima = { own: s.own, tr: s.tr }, potenze = s.pl;
+    const prima = fotoTurno(), potenze = s.pl;
     s = dati.partita;
     for (const p of s.pl) {
       p.bandiera ||= potenze[p.i].bandiera;
@@ -963,7 +1012,7 @@
     $("#pStanza").classList.add("hidden");
     $("#fine").classList.add("hidden");
     $("#setup").classList.remove("hidden");
-    for (const x of ["#hud", "#bPronto", "#potList", "#listaCapitali", "#carte", "#selBox", "#hPotenze", "#hObiettivo"]) $(x).hidden = true;
+    for (const x of ["#hud", "#bPronto", "#bOrdini", "#potList", "#listaCapitali", "#carte", "#selBox", "#hPotenze", "#hObiettivo"]) $(x).hidden = true;
     $("#bRiprendi").hidden = !codiceValido.test(ultimoCodice());
     hint("");
   }
@@ -1079,10 +1128,11 @@
   };
   $("#stAvvia").onclick = () => aggiornaSala("avvia", { codice: sala.codice });
   $("#stEsci").onclick = lasciaSala;
-  $("#bPronto").onclick = () => { if (anim) { skip = true; return; } pronto(); };
+  $("#bPronto").onclick = pronto;
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") { carta = null; sel = null; if (s) { hint(primoAiuto()); render(); } }
-    if (e.key === "Enter" && !document.querySelector("dialog[open]") && e.target.tagName !== "BUTTON" && s && !s.fine && $("#setup").classList.contains("hidden")) { if (anim) skip = true; else pronto(); }
+    if (e.key === "Escape" && !anim) { carta = null; sel = null; if (s && !s.fine) { hint(primoAiuto()); render(); } }
+    if (e.key === "Enter" && anim) { e.preventDefault(); riproduzione.interrompi(); return; }
+    if (e.key === "Enter" && !document.querySelector("dialog[open]") && e.target.tagName !== "BUTTON" && s && !s.fine && $("#setup").classList.contains("hidden")) pronto();
   });
 
   // testi in inglese
@@ -1104,7 +1154,42 @@
     for (const q of ["#bMazzo", "#stMazzo", "#mazzoTitolo"]) set(q, "Your deck");
     set("#mazzoSalva", "Save deck"); set("#mazzoChiudi", "Close");
     set("#hPotenze", "Powers"); set("#hObiettivo span", "Objective"); set("#obiettivoTitolo", "Your objective"); set("#obiettivoChiudi", "Close");
+    set("#bOrdini", "Orders"); set("#ordiniTitolo", "Orders"); set("#ordiniChiudi", "Close");
+    set("#ordiniVuoto", "No orders this turn."); set("#bVeloce", "Fast 2×"); set("#bSalta", "Skip");
+    set("#guidaSchermoTitolo", "Full screen on iPhone");
+    set("#guidaSchermoTesto", "In Safari, tap Share → Add to Home Screen. Open Alea Mundi from its new icon to play without the browser bars.");
+    set("#guidaSchermoChiudi", "Close");
   }
+
+  const iPhoneOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const mobileSchermo = TOUCH || /Android/.test(navigator.userAgent);
+  async function orientaSchermo() {
+    if (!mobileSchermo || iPhoneOS) return;
+    try {
+      if (document.fullscreenElement && !window.GD_GLOBO.on) await screen.orientation?.lock?.("landscape");
+      else screen.orientation?.unlock?.();
+    } catch { /* Il browser può non consentire il blocco. */ }
+  }
+  function aggiornaSchermo() {
+    const aperto = !!document.fullscreenElement;
+    const nome = aperto ? L("Esci da schermo intero", "Exit full screen") : L("Schermo intero", "Full screen");
+    document.querySelectorAll("[data-schermo]").forEach((b) => {
+      b.textContent = b.id === "bSchermo" ? "⛶" : nome;
+      b.title = nome; b.setAttribute("aria-label", nome); b.setAttribute("aria-pressed", String(aperto));
+    });
+  }
+  async function cambiaSchermo() {
+    if (iPhoneOS) { $("#guidaSchermo").showModal(); return; }
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen();
+    } catch {
+      const msg = L("Schermo intero non disponibile in questo browser.", "Full screen is unavailable in this browser.");
+      if (s) hint(msg); else $(sala ? "#stStato" : "#pStato").textContent = msg;
+    }
+  }
+  $("#guidaSchermoChiudi").onclick = () => $("#guidaSchermo").close();
+  document.addEventListener("fullscreenchange", () => { aggiornaSchermo(); orientaSchermo(); });
 
   window.GD_POTUI = {
     clic, stato: () => s, piano: () => piano,
@@ -1114,6 +1199,10 @@
   G.settings.showNames = "never";
   preparaMondo();
   M.init($("#map"), (id) => clic(id), (id, e) => tip(id, e));
+  const bSchermo = el("button"); bSchermo.id = "bSchermo"; bSchermo.type = "button"; bSchermo.dataset.schermo = "";
+  $(".zoomb").append(bSchermo);
+  document.querySelectorAll("[data-schermo]").forEach((b) => { b.onclick = cambiaSchermo; });
+  aggiornaSchermo();
   const testata = $(".top"), messaggio = $("#hint");
   const misuraPannelli = new ResizeObserver(() => {
     document.body.style.setProperty("--pot-top", (Math.ceil(testata.getBoundingClientRect().bottom) + 8) + "px");

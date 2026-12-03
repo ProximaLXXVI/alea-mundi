@@ -46,8 +46,10 @@ cp("web/js/en.js", "js/en.js"); // traduttore inglese dei testi del motore
 cp("icon.png", "icon.png");
 // "La tua potenza": la stessa mappa per le nuove partite nel browser e sul server.
 cp("web/potenza.html", "potenza.html");
+cp("web/risiko.webmanifest", "risiko.webmanifest");
 cp("web/css/potenza.css", "css/potenza.css");
 cp("web/js/potenza.js", "js/potenza.js");
+cp("web/js/potenza-turno.js", "js/potenza-turno.js");
 cp("web/js/potenza-motore.js", "js/potenza-motore.js");
 cp("web/js/potenza-stile.js", "js/potenza-stile.js");
 cpDir(path.join(ROOT, "web/img/carte"), "img/carte", (f) => f.endsWith(".webp")); // illustrazioni delle 32 carte (Andrea 29/11)

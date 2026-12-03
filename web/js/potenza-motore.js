@@ -419,6 +419,8 @@
         if (milizia.has(a)) milizia.set(a, Math.max(0, milizia.get(a) - controTruppe));
         const evento = { k: "attacco", p, q, da, a, n, difesa, resta: preso ? n - difesa : 0,
           restaD: preso ? 0 : difesaPersistente, fonti: fonti.map(({ da, n }) => ({ da, n })), para: fonti.some((o) => o.para), preso };
+        evento.perseA = n - evento.resta;
+        evento.perseD = dif - evento.restaD;
         ev.push(evento);
         registraPerdite(perdite, q, a, dif - evento.restaD);
         let perseAttacco = forza - evento.resta;
@@ -435,6 +437,7 @@
         if (eroe) {
           delete s.condottieri[fonte.da];
           s.condottieri[a] = { livello: eroe.livello + 1, arrivo: s.turno };
+          evento.condottieroDa = fonte.da;
           evento.resta += eroe.livello + 1;
         }
         capitali?.delete(a);
@@ -711,11 +714,15 @@
       ordiniSalvataggio(s, mondo, P, scudi, bloccati, ev, capitali, R);
     }
     // 4. fine turno: energia, sabotaggi, vittoria
+    const spesa = s.pl.map((p) => p.energia);
     for (const p of s.pl) if (!p.fuori) {
       const dighe = nuovo ? terrDi(s, p.i).filter((id) => s.postazioni[id]?.diga).length : 0;
       p.energia = Math.min(s.opz.energiaMax, p.energia + creditoTurno(s, p.i) + 5 * dighe);
     }
     for (const t of prossimoSab) if (s.pl[t]) s.pl[t].sab = s.turno + 1;
+    ev.push({ k: "bilancio", energia: s.pl.map((p) => p.energia), prima: spesa,
+      conquiste: s.pl.map((p) => nuovo ? 5 * Math.min(3, p.territoriPresi || 0) : 0),
+      aree: s.pl.map((p) => aree(s, mondo, p.i)), });
     s.tregue = s.tregue.filter((t) => t.fino > s.turno);
     s.log.push({ turno: s.turno, ev: ev.length });
     s.turno++;

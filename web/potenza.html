@@ -9,6 +9,9 @@
 <meta name="color-scheme" content="dark light">
 <link rel="icon" href="icon.png">
 <link rel="apple-touch-icon" href="icon.png">
+<link rel="manifest" href="risiko.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#0b1020">
 <link rel="stylesheet" href="css/sala.css">
 <link rel="stylesheet" href="css/tema.css">
@@ -29,11 +32,19 @@
     <div class="seg" id="hPortafoglio" hidden><small id="hSaldoLabel">Saldo</small><b id="hSaldo">0</b></div>
   </div>
   <div class="btns risiko-comandi">
+    <button type="button" id="bOrdini" aria-controls="ordiniTurno" hidden>Ordini</button>
     <button type="button" id="hPotenze" aria-controls="potList" aria-expanded="false" hidden>Potenze</button>
     <a href="./" id="bCasa" data-ico="casa">Torna al Live</a>
   </div>
 </header>
 <button type="button" class="primary" id="bPronto" hidden>Pronto ▶</button>
+<div id="controlliTurno" class="btns" hidden>
+  <button type="button" id="bVeloce" aria-pressed="false">Veloce 2×</button>
+  <button type="button" id="bSalta">Salta</button>
+</div>
+<canvas id="effettiTurno" aria-hidden="true" hidden></canvas>
+<section id="quadroTurno" aria-live="polite" hidden></section>
+<figure id="cartaTurno" aria-hidden="true" hidden><img alt=""><figcaption></figcaption></figure>
 
 <!-- elenco delle potenze -->
 <aside class="potlist" id="potList" hidden></aside>
@@ -50,7 +61,7 @@
 <!-- creazione della potenza -->
 <div class="overlay" id="setup">
   <div class="box setbox">
-    <div class="btns setup-nav"><a href="./" id="bIndietro" data-ico="casa">Torna al Live</a></div>
+    <div class="btns setup-nav"><a href="./" id="bIndietro" data-ico="casa">Torna al Live</a><button type="button" id="bSchermoSetup" data-schermo></button></div>
     <div class="k mono" id="sK">LA TUA POTENZA</div>
     <h1 id="sH">Fonda la tua potenza e conquista il mondo</h1>
     <p id="sP">Piazza i rinforzi, dai gli ordini e gioca le carte. Tutte le potenze pianificano insieme.</p>
@@ -87,6 +98,7 @@
     <ul id="stMembri"></ul>
     <div class="btns">
       <button type="button" id="stMazzo">Il tuo mazzo</button>
+      <button type="button" id="bSchermoStanza" data-schermo></button>
       <button type="button" id="stAvvia" class="primary">Avvia partita</button>
       <button type="button" id="stEsci">Torna alla scelta</button>
       <a href="./" id="stLive" data-ico="casa">Torna al Live</a>
@@ -106,6 +118,17 @@
   <h2 id="obiettivoTitolo">Il tuo obiettivo</h2>
   <div id="obiettivoPassi"></div>
   <div class="btns"><button type="button" id="obiettivoChiudi">Chiudi</button></div>
+</dialog>
+<dialog id="ordiniTurno" class="box setbox" aria-labelledby="ordiniTitolo">
+  <h2 id="ordiniTitolo">Ordini</h2>
+  <ul id="ordiniElenco"></ul>
+  <p id="ordiniVuoto" hidden>Nessun ordine in questo turno.</p>
+  <div class="btns"><button type="button" id="ordiniChiudi">Chiudi</button></div>
+</dialog>
+<dialog id="guidaSchermo" class="box" aria-labelledby="guidaSchermoTitolo">
+  <h2 id="guidaSchermoTitolo">Schermo intero su iPhone</h2>
+  <p id="guidaSchermoTesto">In Safari, tocca Condividi → Aggiungi alla schermata Home. Apri Alea Mundi dalla nuova icona per giocare senza le barre del browser.</p>
+  <div class="btns"><button type="button" id="guidaSchermoChiudi">Chiudi</button></div>
 </dialog>
 
 <!-- fine partita -->
@@ -138,6 +161,7 @@
 <script src="js/potenza-motore.js"></script>
 <script src="js/potenza-stile.js"></script>
 <script src="js/potenza-mappa.js"></script>
+<script src="js/potenza-turno.js"></script>
 <script src="js/potenza.js"></script>
 </body>
 </html>

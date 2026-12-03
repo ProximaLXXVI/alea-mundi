@@ -31,7 +31,8 @@ async function azione(pagina, pulsante, operazione) {
 }
 
 async function verificaPartita(pagina, posto, casa, turno = 1) {
-  await pagina.waitForFunction((t) => window.GD_POTUI.stato()?.turno === t && !document.querySelector("#hud").hidden, {}, turno);
+  await pagina.waitForFunction((t) => window.GD_POTUI.stato()?.turno === t && !document.querySelector("#hud").hidden &&
+    document.querySelector("#controlliTurno").hidden, {}, turno);
   const visibile = await pagina.evaluate((p) => ({
     capitale: GD_POTUI.stato().pl[p].casa,
     territori: Object.keys(GD_POTUI.stato().own),
@@ -128,6 +129,8 @@ function salvaConFormatoPrecedente(codice) {
     await solo.pagina.evaluate(() => GD_POTUI.clic("AM19"));
     assert.match(await solo.pagina.$eval("#selBox", (e) => e.textContent), /Italia/);
     await pronto(solo.pagina);
+    await solo.pagina.waitForSelector("#bSalta", { visible: true });
+    await solo.pagina.click("#bSalta");
     await verificaPartita(solo.pagina, 0, "AM19", 2);
     const stiliSolo = await aspetto(solo.pagina);
     salvaConFormatoPrecedente(new URL(solo.pagina.url()).searchParams.get("stanza"));
@@ -173,8 +176,23 @@ function salvaConFormatoPrecedente(codice) {
     await capo.pagina.click("#hObiettivo");
     assert.ok(await capo.pagina.$eval("#obiettivoPassi", (n) => n.textContent.includes("/")));
     await capo.pagina.click("#obiettivoChiudi");
+    for (const { pagina } of [capo, ospite]) await pagina.evaluate(() => {
+      const q = document.querySelector("#quadroTurno");
+      window.fasiTurno = [];
+      new MutationObserver(() => {
+        const f = q.dataset.fase;
+        if (f && f !== fasiTurno.at(-1)) fasiTurno.push(f);
+      }).observe(q, { attributes: true, attributeFilter: ["data-fase"] });
+    });
     await Promise.all([pronto(capo.pagina), pronto(ospite.pagina)]);
+    await Promise.all([capo, ospite].map(async ({ pagina }) => {
+      await pagina.waitForSelector("#bVeloce", { visible: true });
+      await pagina.click("#bVeloce");
+    }));
     await Promise.all([verificaPartita(capo.pagina, 0, "AM19", 2), verificaPartita(ospite.pagina, 1, "AM22", 2)]);
+    const fasi = await capo.pagina.evaluate(() => fasiTurno);
+    assert.deepEqual(fasi, await ospite.pagina.evaluate(() => fasiTurno));
+    assert.ok(fasi.includes("classifica") && fasi.includes("fine"));
     assert.deepEqual([...solo.errori, ...capo.errori, ...ospite.errori], []);
     console.log("Chrome a 360 e 1280 px: globo e piatta, bandierine singole, tocco, zoom, ripresa e due browser con lo stesso aspetto.");
   } finally {

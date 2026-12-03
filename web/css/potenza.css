@@ -205,3 +205,65 @@
   .pot .carte .carta .cc.costo svg { width: 10px; height: 10px; }
   .pot .hint { bottom: calc(var(--gut) + 196px + env(safe-area-inset-bottom)); }
 }
+
+.pot #hTempo { background: rgba(241, 187, 82, .09); }
+.pot #hTimer { font-size: 1.23em; font-variant-numeric: tabular-nums; }
+.pot #hTempo.poco { background: rgba(224, 64, 64, .16); }
+.pot #hTempo.poco :is(small, b) { color: #ff8991; }
+.pot .truppeOrdine { display: flex; flex-wrap: wrap; gap: 5px; margin: 2px 0 9px; }
+.pot .truppeOrdine button[aria-pressed="true"] { border-color: var(--brass); color: var(--brass); }
+.pot .truppeOrdine input { width: 58px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); font: 500 16px var(--sans); }
+.pot #ordiniElenco { list-style: none; padding: 0; }
+.pot #ordiniElenco li { display: flex; align-items: center; justify-content: space-between; text-align: left; gap: 12px; padding: 7px 0; border-block-end: 1px solid var(--line); }
+.pot #ordiniElenco button { flex: none; min-height: 38px; }
+.pot #bSchermo { font-size: 20px; }
+
+.pot.risoluzione-attiva #bPronto { visibility: hidden; }
+.pot.risoluzione-attiva :is(#bOrdini, #hObiettivo, #hCapitali, #carte) { pointer-events: none; }
+.pot #controlliTurno { position: fixed; left: 50%; bottom: calc(var(--gut) + env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex;
+  flex-wrap: nowrap; z-index: 12; gap: 8px; margin: 0; white-space: nowrap; }
+.pot #controlliTurno button { min-height: 44px; background: #261a35; color: #fff0d5; border: 1px solid var(--brass); border-radius: 11px;
+  font: 750 14px var(--sans); padding: 7px 13px; cursor: pointer; }
+.pot #controlliTurno button[aria-pressed="true"] { background: var(--brass); color: #281936; }
+.pot #effettiTurno { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 7; }
+.pot #quadroTurno { position: fixed; z-index: 8; left: 50%; top: var(--pot-top, 80px); transform: translateX(-50%); width: max-content;
+  max-width: min(590px, calc(100% - 24px)); padding: 10px 16px; text-align: center; pointer-events: none;
+  background: #241933f5; border: 1px solid #8b715a; border-inline-start: 5px solid var(--enfasi);
+  border-radius: 12px; box-shadow: 0 10px 30px #09050e8c; }
+.pot #quadroTurno h2 { margin: 0; color: #ffe5b4; font: 800 clamp(14px, 2vw, 23px)/1.2 Cinzel, Georgia, serif; }
+.pot #quadroTurno p { margin: 5px 0 0; font: 600 13px/1.3 var(--sans); color: #fff0e5; }
+.pot #quadroTurno:is([data-fase="inizio"], [data-fase="classifica"], [data-fase="fine"]) { top: 48%; transform: translate(-50%, -50%); }
+.pot #quadroTurno[data-fase="inizio"] { padding: 20px 26px; width: min(490px, calc(100% - 24px)); border-inline-start-width: 1px; }
+.pot #quadroTurno[data-fase="inizio"] h2 { font-size: clamp(24px, 5vw, 44px); }
+.pot:has(#quadroTurno[data-fase="inizio"]) > canvas:not(#effettiTurno) { filter: blur(3px) brightness(.75); }
+.pot #quadroTurno table { margin: 10px auto 8px; border-collapse: collapse; text-align: right; color: #f8eadb; font: 600 13px var(--sans); }
+.pot #quadroTurno :is(td, th) { padding: 4px 7px; border-block-end: 1px solid #665069; }
+.pot #quadroTurno tbody th { text-align: left; max-width: 180px; overflow-wrap: anywhere; }
+.pot #quadroTurno button { pointer-events: auto; cursor: pointer; min-height: 36px; min-width: 96px;
+  border: 1px solid var(--brass); background: #352447; color: #fff0d7; border-radius: 9px; }
+.pot #cartaTurno { margin: 0; position: fixed; z-index: 9; pointer-events: none; right: clamp(12px, 8vw, 112px); bottom: 86px;
+  width: clamp(80px, 14vw, 154px); border: 2px solid #dbaf65; border-radius: 12px; overflow: hidden;
+  background: #1c122b; box-shadow: 0 10px 30px #07050bcc; will-change: transform; }
+.pot #cartaTurno img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; }
+.pot #cartaTurno figcaption { padding: 4px 6px; text-align: center; color: #ffe3ad; font: 700 12px Cinzel, Georgia, serif; }
+
+@media (max-width: 480px) {
+  .pot .risiko-comandi { gap: 4px; }
+  .pot .risiko-comandi :is(button, a) { padding-inline: 6px; }
+  .pot #quadroTurno :is(td, th) { padding-inline: 4px; }
+  .pot #cartaTurno { bottom: 140px; right: 14px; width: 94px; }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .pot .top { display: flex; gap: 6px; }
+  .pot .top .seg { padding-inline: 5px; }
+  .pot #hPotenze { display: none; }
+  .pot #potList:not(.aperto) { display: grid; }
+  .pot #potList { top: var(--pot-top, 60px); right: calc(var(--gut) + 49px); bottom: auto; width: clamp(126px, 21vw, 174px); z-index: 3; }
+  .pot .carte { display: grid; grid-template-columns: 1fr; left: max(var(--gut), env(safe-area-inset-left)); top: var(--pot-top, 60px);
+    bottom: max(var(--gut), env(safe-area-inset-bottom)); width: 90px; padding: 5px; max-height: none; transform: none; overflow: auto; }
+  .pot .carte .carta { width: 100%; min-width: 0; }
+  .pot .selbox { top: var(--pot-top, 60px); left: calc(max(var(--gut), env(safe-area-inset-left)) + 96px); right: auto; width: min(31vw, 255px); max-height: 51dvh; }
+  .pot .hint { bottom: calc(62px + env(safe-area-inset-bottom)); max-width: 65vw; }
+  .pot .zoomb { top: var(--pot-top, 60px); }
+  .pot #cartaTurno { width: 90px; bottom: 70px; }
+}
