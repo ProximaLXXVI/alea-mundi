@@ -2874,7 +2874,7 @@
     if (r && r.errore) toastMio(r.errore);
     return false;
   }
-  function toastMio(t) { const x = el("div", "metoast"); x.setAttribute("role", "status"); x.append(ICO("stella"), t); document.body.append(x); setTimeout(() => x.classList.add("via"), 4200); setTimeout(() => x.remove(), 5000); }
+  function toastMio(t) { window.AM_UTENTE?.toast(t, "stella"); }
   // dal profilo: il paese adottato su un altro dispositivo; e cosa si è incassato
   if (window.AM_UTENTE) window.AM_UTENTE.on((io) => {
     const a = io && io.adozione;

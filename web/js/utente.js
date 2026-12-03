@@ -314,35 +314,69 @@
     });
   }
 
-  function toast(t) {
-    const x = el("div", "metoast", t); x.setAttribute("role", "status");
-    document.body.append(x);
-    setTimeout(() => x.classList.add("via"), 3200);
-    setTimeout(() => x.remove(), 4000);
+  const codaAvvisi = [];
+  let spazioAvvisi, timerAvviso, avviso;
+  const scenaOccupata = () => document.hidden || document.body.classList.contains("giro-notizie")
+    || !!document.querySelector("#news:not(.hidden), #fight:not(.hidden), .gcard");
+
+  function mostraAvvisi() {
+    if (scenaOccupata()) {
+      clearTimeout(timerAvviso);
+      timerAvviso = null;
+      avviso?.remove();
+      return;
+    }
+    if (timerAvviso || (!avviso && !codaAvvisi.length)) return;
+    avviso ||= codaAvvisi.shift();
+    spazioAvvisi.append(avviso);
+    timerAvviso = setTimeout(() => {
+      timerAvviso = null;
+      avviso.remove();
+      avviso = null;
+      mostraAvvisi();
+    }, 5000);
   }
 
-  // Andrea 23/11: alla prima apertura conserva gli esiti già presenti senza mostrare avvisi.
+  function toast(t, icona) {
+    if (!spazioAvvisi) {
+      spazioAvvisi = el("div", "meavvisi");
+      spazioAvvisi.setAttribute("role", "status");
+      document.body.append(spazioAvvisi);
+      const osserva = new MutationObserver(mostraAvvisi);
+      osserva.observe(document.body, { childList: true, attributeFilter: ["class"] });
+      for (const e of [document.getElementById("news"), document.getElementById("fight")]) {
+        if (e) osserva.observe(e, { attributeFilter: ["class"] });
+      }
+      document.addEventListener("visibilitychange", mostraAvvisi);
+    }
+    const x = el("div", "metoast");
+    if (icona) x.append(ICO(icona));
+    x.append(t);
+    codaAvvisi.push(x);
+    mostraAvvisi();
+  }
+
+  // Alla prima apertura conserva gli esiti già presenti senza mostrare avvisi.
   const ESITI_VISTI = "alea.esiti.visti";
   const testoEsito = (s) => (EN && window.GD_EN ? window.GD_EN.frase(s) || s : s);
-  const attesaEsiti = new Map();
-  let avvisiEsiti = null, esitiVisti = null;
-  function mostraEsiti() {
-    if (!attesaEsiti.size) return;
-    if (!avvisiEsiti) {
-      avvisiEsiti = el("div", "meesiti");
-      document.body.append(avvisiEsiti);
+  const unisciEsiti = new Intl.ListFormat(LOC);
+  const sostegnoEsito = /^Intervento degli spettatori: sostegno (?:a |al |allo |alla |all['’]|ai |agli |alle )(.+): forza (\+\d+%) per (\d+) round$/;
+  let esitiVisti = null;
+  function mostraEsiti(esiti) {
+    const gruppi = new Map();
+    for (const x of esiti) {
+      const sostegno = x.esito.match(sostegnoEsito);
+      const chiave = sostegno ? "sostegno:" + sostegno[3] : x.tipo;
+      if (!gruppi.has(chiave)) gruppi.set(chiave, { durata: sostegno?.[3], testi: [] });
+      const nome = sostegno?.[1];
+      gruppi.get(chiave).testi.push(sostegno
+        ? (EN && window.GD_EN ? window.GD_EN.nome(nome) || nome : nome) + " (" + sostegno[2] + ")"
+        : testoEsito(x.esito).replace(/^(?:Intervento degli spettatori|Viewers' intervention): /, ""));
     }
-    while (attesaEsiti.size && avvisiEsiti.children.length < 2) {
-      const [n, esito] = attesaEsiti.entries().next().value;
-      attesaEsiti.delete(n);
-      esitiVisti.add(n);
-      salvaEsiti();
-      const t = testoEsito(esito);
-      const avviso = el("div", "metoast", L(`La tua azione: ${t}`, `Your action: ${t}`));
-      avviso.setAttribute("role", "status");
-      avvisiEsiti.append(avviso);
-      setTimeout(() => avviso.classList.add("via"), 5400);
-      setTimeout(() => { avviso.remove(); mostraEsiti(); }, 6000);
+    for (const { durata, testi } of gruppi.values()) {
+      const t = unisciEsiti.format(testi);
+      const titolo = testi.length > 1 ? L("Le tue azioni", "Your actions") : L("La tua azione", "Your action");
+      toast(titolo + ": " + (durata ? L("sostegno a " + t + ", per " + durata + " round", "support for " + t + ", for " + durata + " rounds") : t));
     }
   }
   function leggiEsiti() {
@@ -361,8 +395,11 @@
       return;
     }
     esitiVisti = new Set([...(esitiVisti || []), ...(Array.isArray(salvati) ? salvati : [])].slice(-100));
-    for (const x of esiti) if (!esitiVisti.has(x.n)) attesaEsiti.set(x.n, x.esito);
-    mostraEsiti();
+    const nuovi = esiti.filter((x) => !esitiVisti.has(x.n));
+    if (!nuovi.length) return;
+    for (const x of nuovi) esitiVisti.add(x.n);
+    salvaEsiti();
+    mostraEsiti(nuovi);
   });
 
   // ---------- scheda personale ----------

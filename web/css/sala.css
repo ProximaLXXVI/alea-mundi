@@ -418,11 +418,10 @@ button { font: inherit; color: inherit; }
 .mefly { position: absolute; right: 10px; top: 4px; color: #7ee2a8; font-weight: 700; font-size: 15px; pointer-events: none; animation: mefly 1.8s ease-out forwards; text-shadow: 0 0 10px rgba(126, 226, 168, 0.6); }
 .mefly.meno { color: #ff9a52; text-shadow: 0 0 10px rgba(255, 154, 82, 0.6); }
 @keyframes mefly { 0% { opacity: 0; transform: translateY(0) scale(0.8); } 15% { opacity: 1; transform: translateY(6px) scale(1.15); } 100% { opacity: 0; transform: translateY(34px) scale(1); } }
-.metoast { position: fixed; left: 50%; top: 70px; transform: translateX(-50%); z-index: 20; padding: 10px 16px; border-radius: 99px; background: rgba(9, 16, 28, 0.96); border: 1px solid rgba(255, 211, 107, 0.55); color: #ffd36b; font-size: 14px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); transition: opacity 0.6s; }
-.metoast.via { opacity: 0; }
-/* Andrea 23/11: due avvisi leggibili anche sul telefono e l'esito sotto la riga dell'azione. */
-.meesiti { position: fixed; inset: 116px 12px auto; z-index: 20; display: grid; justify-items: center; gap: 8px; pointer-events: none; }
-.meesiti .metoast { position: static; transform: none; width: fit-content; max-width: min(520px, 100%); box-sizing: border-box; border-radius: 12px; overflow-wrap: anywhere; }
+.meavvisi { position: fixed; inset: 128px auto auto 50%; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 24px); z-index: 20; display: grid; pointer-events: none; }
+@media (max-width: 760px) { .meavvisi { top: calc(var(--sotto-stagione, 154px) + 84px); } }
+.meavvisi:empty, body:is(.giro-notizie, :has(#news:not(.hidden), #fight:not(.hidden), .gcard)) .meavvisi { display: none; }
+.metoast { width: fit-content; max-width: min(520px, 100%); box-sizing: border-box; padding: 10px 16px; border-radius: 12px; background: rgba(9, 16, 28, 0.96); border: 1px solid rgba(255, 211, 107, 0.55); color: #ffd36b; font-size: 14px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); overflow-wrap: anywhere; }
 .melist li:has(.esito-azione), .splist li:has(.esito-azione) { flex-wrap: wrap; row-gap: 4px; }
 .esito-azione { flex: 0 0 100%; font-size: 0.95em; color: var(--muted); overflow-wrap: anywhere; }
 .mebox .box { position: relative; width: min(460px, 100%); }
