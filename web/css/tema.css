@@ -125,12 +125,8 @@ button { font-family: var(--sans); }
 .zoomb button + button { border-top: 1px solid var(--line); }
 .zoomb button:hover, .zoomb button:focus-visible { background: rgba(255, 255, 255, 0.08); outline: none; }
 
-/* ---------- Agisci: in basso a destra ---------- */
-.agisci { position: fixed; right: 20px; bottom: 18px; z-index: 7; display: flex; align-items: center; justify-content: center; gap: 10px; text-align: center;
-  font: 800 19px/1 var(--sans); letter-spacing: 0.12em; text-transform: uppercase; font-style: normal; color: #fff; padding: 17px 34px; border: 0; border-radius: 18px; cursor: pointer;
-  background: var(--fire); box-shadow: var(--fire-glow), inset 0 1px 0 rgba(255, 255, 255, 0.25); text-shadow: 0 1px 2px rgba(0, 0, 0, 0.25); transition: transform 0.1s, filter 0.1s; }
-.agisci:hover, .agisci:focus-visible { filter: brightness(1.08); outline: none; }
-.agisci:active { transform: translateY(2px) scale(0.98); }
+/* ---------- azioni dei paesi ---------- */
+.agbox { z-index: 30; }
 .agbox .box { position: relative; width: min(680px, 100%); }
 .aghead { display: grid; grid-template-columns: 40px 1fr 40px; align-items: center; gap: 10px; margin-bottom: 6px; padding: 0; }
 .aghead h2 { margin: 0; display: flex; align-items: center; justify-content: center; gap: 8px; text-align: center; grid-column: 2; }
@@ -323,7 +319,6 @@ body:has(#bAdesso:not([hidden])) #bCu { display: none; }
   .ctrl #bSpeed, .ctrl .prog, .ctrl #bRoutes { display: none; }
   .zoomb { right: 12px; }
   .zoomb button { width: 40px; height: 40px; font-size: 22px; }
-  .agisci { right: 12px; bottom: 14px; font-size: 16px; padding: 15px 24px; }
   .fight { bottom: 80px; padding: 12px; }
   .vs { grid-template-columns: 1fr 1fr; }
   .card .flag, .card.def .flag { width: 48px; height: 32px; }
@@ -418,8 +413,7 @@ body:has(#bAdesso:not([hidden])) #bCu { display: none; }
 .stepbar { bottom: 18px; width: min(560px, calc(100% - 2 * var(--gut))); padding: 10px 14px; gap: 8px; }
 .stepbar .sbi { font-size: 14px; }
 .stepbar button { padding: 10px 18px; font-size: 13px; }
-/* mentre c'è la battaglia o il passo passo, Agisci e i controlli si spostano sopra la barra (niente sovrapposizioni) */
-body:has(.fight:not(.hidden)) .agisci, body:has(.stepbar:not(.hidden)) .agisci { bottom: 200px; }
+/* mentre c'è la battaglia o il passo passo, i controlli si spostano sopra la barra */
 body:has(.fight:not(.hidden)) .ctrl, body:has(.stepbar:not(.hidden)) .ctrl { bottom: 200px; }
 @media (max-width: 760px) {
   .fight { bottom: 12px; padding: 8px 10px 10px; }
@@ -430,7 +424,6 @@ body:has(.fight:not(.hidden)) .ctrl, body:has(.stepbar:not(.hidden)) .ctrl { bot
   .card .flag, .card.def .flag { width: 34px; height: 23px; }
   .news { top: 120px; }
   .stepbar { bottom: 12px; }
-  body:has(.fight:not(.hidden)) .agisci, body:has(.stepbar:not(.hidden)) .agisci,
   body:has(.fight:not(.hidden)) .ctrl, body:has(.stepbar:not(.hidden)) .ctrl { display: none; }
 }
 
@@ -442,9 +435,6 @@ body:has(.fight:not(.hidden)) .ctrl, body:has(.stepbar:not(.hidden)) .ctrl { bot
 .sc-tab button:hover { color: var(--text); }
 .sc-tab button[aria-selected="true"] { background: var(--brass); color: #1a1300; }
 .sc-azioni .aggrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.sc-fondo { position: sticky; bottom: -16px; margin: 12px -16px -16px; padding: 12px 16px 16px; background: linear-gradient(to top, rgba(9, 16, 28, 1) 70%, rgba(9, 16, 28, 0)); }
-.sc-azbtn { width: 100%; min-height: 46px; border: 0; border-radius: 12px; background: var(--brass); color: #1a1300; font: 700 15px/1 var(--sans); cursor: pointer; }
-.sc-azbtn.back { background: #1a2438; color: var(--text); box-shadow: inset 0 0 0 1px var(--line); }
 .sctit { display: flex; align-items: center; gap: 7px; margin: 14px 0 7px; font: 600 10px/1 var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
 .sc-pane > .sctit:first-child, .sc-terrbox > .sctit:first-child { margin-top: 4px; }
 .sctit .n { margin-left: auto; color: var(--text); opacity: 0.7; letter-spacing: 0; }
@@ -603,7 +593,7 @@ body:has(.fight:not(.hidden)) .cub { display: none; }
 
 /* ---------- telefono, riordino (Andrea 23/11: "guarda come si vede da telefono, dobbiamo sistemare la UI") ----------
    ultima parola su tutte le regole sopra: una sola riga in alto (logo, LIVE, profilo, menu), barra di stato sottile,
-   zoom piccolo che sparisce sotto la scheda, scheda come foglio dal basso, "Adesso" compatto sopra Agisci. */
+   zoom piccolo che sparisce sotto la scheda, scheda come foglio dal basso, "Adesso" compatto. */
 @media (max-width: 760px) {
   .top { flex-wrap: wrap; gap: 6px 8px; padding: calc(8px + env(safe-area-inset-top, 0px)) 12px 6px; }
   .brand { order: 0; gap: 6px; min-width: 0; }
@@ -625,10 +615,9 @@ body:has(.fight:not(.hidden)) .cub { display: none; }
   .scheda { top: auto !important; left: 0 !important; right: 0; bottom: 0 !important; width: 100% !important; max-height: 44vh !important; max-height: 44dvh !important;
     border-radius: 20px 20px 0 0; padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px)); z-index: 20; animation-name: schedasu; }
   .scheda::before { content: ""; display: block; width: 40px; height: 4px; margin: -4px auto 8px; border-radius: 2px; background: rgba(255, 255, 255, 0.25); }
-  body:has(.scheda:not(.hidden)) .zoomb, body:has(.scheda:not(.hidden)) .agisci, body:has(.scheda:not(.hidden)) .cub { display: none; }
+  body:has(.scheda:not(.hidden)) .zoomb, body:has(.scheda:not(.hidden)) .cub { display: none; }
   /* "Adesso" (missili in volo): riga compatta sopra i pulsanti in basso */
-  .agisci, .cub { bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
-  .agisci { padding: 13px 22px; font-size: 15px; }
+  .cub { bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
   .cub { padding: 12px 14px; font-size: 14px; }
 }
 @keyframes schedasu { from { opacity: 0; transform: translateY(40px); } }
@@ -1138,3 +1127,17 @@ a.modo:hover, a.modo:focus-visible { border-color: rgba(240, 181, 74, 0.6); outl
 .agforza b { font-variant-numeric: tabular-nums; }
 .agforza b.su { color: #8fe3a2; }
 .scheda .sc-spinte { margin: 2px 0 8px; font-size: 12.5px; color: var(--muted); text-align: center; }
+
+body:is(.giro-notizie, :has(#news:not(.hidden), #fight:not(.hidden))) #scheda:has(#azPaese:not([hidden])),
+body:has(#azionePaese:not(.hidden)) #scheda,
+body:has(#scheda:not(.hidden) #azPaese:not([hidden])) .passi-bar { visibility: hidden; }
+.agrow.agguerra { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; text-align: left; }
+.agrow.agguerra b { grid-column: 1 / -1; white-space: normal; }
+#azPaese .agcard { min-height: 60px; padding: 8px; gap: 3px; }
+#azPaese .agcard b { font-size: 13px; }
+#azPaese .agcard small { display: block; font-size: 12px; line-height: 1.25; }
+#azPaese .agcosto { color: var(--brass); }
+@media (max-width: 760px) {
+  .scheda:has(#azPaese:not([hidden])) { max-height: 52dvh !important; }
+  .sc-tab button { font-size: 12px; padding-inline: 3px; }
+}
