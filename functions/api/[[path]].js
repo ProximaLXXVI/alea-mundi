@@ -581,7 +581,7 @@ async function effettiDiretta(DB, u, conDanni = true) {
   let forzate = [];
   if (liveQuindici(u) && Number.isInteger(u.round)) {
     try {
-      forzate = (await DB.prepare(`SELECT oa, ob, k FROM interventi WHERE tipo = 'guerra' AND stato <> 'scartato' AND k IS NOT NULL
+      forzate = (await DB.prepare(`SELECT oa, ob, a, b, k FROM interventi WHERE tipo = 'guerra' AND stato <> 'scartato' AND k IS NOT NULL
         AND substr(ep, 1, 3) = ? AND round > ? ORDER BY n`).bind(stagioneLive(u), u.round - INT.TIPI.guerra.attesa).all()).results || [];
     } catch (e) { forzate = []; }
   }
@@ -591,7 +591,7 @@ async function effettiDiretta(DB, u, conDanni = true) {
     for (const g of forzate) {
       if (DIR.inizio(g.k) > t0) continue;
       guerre.push(DIR.coppiaClassica(g.oa, g.ob));
-      if (DIR.inizio(g.k) === t0) scontriForzati.push({ a: g.oa, d: g.ob });
+      if (DIR.inizio(g.k) === t0) scontriForzati.push({ a: g.oa, d: g.ob, ta: g.a, td: g.b });
     }
     const eventi = negoziati.map(n => ({ at: DIR.inizio(n.k), fronte: n.fronte, scarto: -DIR.CALO_NEGOZIATI }));
     const proprietario = id => prev?.presi?.[id] ?? u.mappa?.[id];
@@ -692,7 +692,7 @@ async function azioneFronte(DB, u, ultima, ora, request, url) {
 // sorteggio libero (dopo quello già annunciato, che ha puntate e sostegni aperti); al turno del mondo il motore dichiara
 // la guerra (INT.applica, tipo "guerra"). Poi i due paesi non si possono forzare di nuovo per 5 round.
 const GUERRA = INT.TIPI.guerra;
-function viciniGuerra(u, ultima, o) {
+function viciniGuerra(u, ultima, o, partenza) {
   const mondo = mondoDiretta(u);
   if (!mondo?.classica?.potenze?.[o]) return null;
   const own = { ...u.mappa, ...(ultima?.presi || {}) }, out = new Map();
@@ -700,7 +700,7 @@ function viciniGuerra(u, ultima, o) {
     if (own[ta] !== o) continue;
     for (const td of vicini) {
       const q = own[td];
-      if (q == null || q === o || !mondo.classica.potenze[q] || out.has(q)) continue;
+      if (q == null || q === o || !mondo.classica.potenze[q] || (out.has(q) && (ta !== partenza || out.get(q).ta === partenza))) continue;
       out.set(q, { o: q, n: mondo.classica.potenze[q].n, ta, td });
     }
   }
@@ -720,14 +720,15 @@ async function guerraForzata(DB, u, ultima, request, url) {
   const b = request.method === "POST" ? await corpo(request) : null;
   const o = b ? b.o : url.searchParams.get("o");
   if (typeof o !== "string" || !/^[A-Za-z0-9_-]{1,12}$/.test(o)) return json({ errore: "richiesta" }, 400);
-  const vicini = viciniGuerra(u, ultima, o);
+  const partenza = b?.ta ?? url.searchParams.get("ta");
+  const vicini = viciniGuerra(u, ultima, o, partenza);
   if (!vicini || !ultima) return json({ errore: "chiuso" }, 409);
   const attese = await attesaGuerra(DB, u, [o, ...vicini.map((v) => v.o)]);
   if (!b) return json({ costo: GUERRA.costo, attesa: GUERRA.attesa, bloccato: attese.get(o) || 0,
-    vicini: vicini.map((v) => ({ o: v.o, n: v.n, bloccato: attese.get(v.o) || 0 })) });
+    vicini: vicini.map((v) => ({ ...v, bloccato: attese.get(v.o) || 0 })) });
   if (!ID_RE.test(String(b.id || ""))) return json({ errore: "richiesta" }, 400);
   const v = vicini.find((x) => x.o === b.q);
-  if (!v) return json({ errore: "confine" }, 409);
+  if (!v || (partenza != null && v.ta !== partenza)) return json({ errore: "confine" }, 409);
   if (attese.get(o) || attese.get(v.o)) return json({ errore: "attesa", round: Math.max(attese.get(o) || 0, attese.get(v.o) || 0) }, 409);
   // primo sorteggio libero: dopo lo scontro già annunciato e dopo le altre guerre forzate in attesa
   const mondo = mondoDiretta(u);
@@ -736,12 +737,12 @@ async function guerraForzata(DB, u, ultima, request, url) {
   const presi = new Set((occupati || []).map((x) => x.k));
   while (presi.has(k)) k = DIR.prossimoK(k, mondo);
   const fuori = `NOT EXISTS (SELECT 1 FROM interventi WHERE tipo = 'guerra' AND stato <> 'scartato' AND substr(ep, 1, 3) = ?
-    AND round > ? AND (oa IN (?, ?) OR ob IN (?, ?)))`;
+    AND ((round > ? AND (oa IN (?, ?) OR ob IN (?, ?) OR a = ?)) OR k = ?))`;
   const [esito] = await DB.batch([
     DB.prepare(`INSERT INTO interventi (id, ep, tipo, a, b, stato, creato, oa, ob, round, k)
       SELECT ?, ?, 'guerra', ?, ?, 'coda', ?, ?, ?, ?, ? FROM giocatori WHERE id = ? AND punti >= ? AND ${fuori}`)
       .bind(b.id, u.id, v.ta, v.td, new Date().toISOString(), o, v.o, u.round, k, b.id, GUERRA.costo,
-        stagioneLive(u), u.round - GUERRA.attesa, o, v.o, o, v.o),
+        stagioneLive(u), u.round - GUERRA.attesa, o, v.o, o, v.o, v.ta, k),
     DB.prepare("UPDATE giocatori SET punti = punti - ? WHERE id = ? AND changes() = 1").bind(GUERRA.costo, b.id),
   ]);
   if (!esito.meta?.changes) return json({ errore: "saldo_o_attesa" }, 409);

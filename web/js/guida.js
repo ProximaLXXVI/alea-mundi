@@ -37,17 +37,17 @@
         "Use free points to support a front, start crises and wars, propose coalitions with several countries, launch missiles or build shields."),
     },
     {
-      mira: ["#bAgisci"],
       titolo: L("Panoramica e azioni", "Overview and actions"),
-      testo: L("Tocca un territorio per vedere la sua potenza. Apri Azioni nella scheda oppure usa il pulsante Agisci.",
-        "Tap a territory to see its power. Open Actions in the country panel or use the Act button."),
+      testo: L("Tocca un territorio per aprire la scheda. In Azioni vedi costi ed effetti, in Panoramica trovi i dati del paese.",
+        "Tap a territory to open its panel. Actions shows costs and effects. Overview shows the country’s stats."),
     },
   ];
   const passiLive15 = [
     PASSI[0],
     { ...PASSI[1], titolo: L("Una battaglia ogni 3 minuti", "One battle every 3 minutes") },
-    { ...PASSI[2], testo: L("In Agisci puoi sostenere una potenza nel primo minuto oppure cambiare la probabilità di un fronte futuro.",
-      "In Act, you can back either side in the first minute or change a future front’s probability.") },
+    { ...PASSI[2], testo: L("Tocca la potenza che vuoi sostenere o dalla cui scheda vuoi cambiare la probabilità di un fronte.",
+      "Tap a power to back it or change the odds of a future front from its panel.") },
+    PASSI[4],
     { mira: [".mercato-live"], titolo: L("Puntate facoltative", "Optional bets"),
       testo: L("Dopo i sostegni si fissano le quote. Hai due minuti per puntare sulla potenza che secondo te vincerà. In caso di pareggio, riprendi la posta.",
         "Odds are locked after the support window. You have two minutes to bet on the power you think will win. A draw returns your stake.") },

@@ -1080,7 +1080,7 @@
     document.addEventListener("keydown", (e) => {
       if (e.target.closest && e.target.closest("button") && (e.key === " " || e.key === "Enter")) return;
       if (e.target.closest && e.target.closest("input, textarea, select")) return; // si sta scrivendo (nome, PIN, ricerca)
-      if (!ep) return;
+      if (!ep || $("#confermaAlea[open]")) return;
       if (!$("#intro").classList.contains("hidden")) {
         if ((e.key === " " || e.key === "Enter") && !e.target.closest?.("button, a, summary")) { e.preventDefault(); $("#bMap").click(); }
         return;
@@ -1110,10 +1110,10 @@
   }
   // per la nuova interfaccia (web/js/ui.js): bersagli degli interventi, modalità libera, pannelli del menu
   window.GD_SITO = { bersagli: (t) => bersagli(t), libera: () => libera, openPane: (id) => openPane(id), pane: () => openPaneId, L,
-    openScheda: (o, id) => openScheda(o, id), closeScheda, direttaClassica: () => direttaClassica(), inquadra: (ids) => M.focus(ids, 650, { maxZoom: 6 }),
+    openScheda, closeScheda, direttaClassica: () => direttaClassica(), inquadra: (ids) => M.focus(ids, 650, { maxZoom: 6 }),
     // bandierina sul globo puntata col mouse: scheda senza girare il globo (non durante la mira o lo scontro)
     schedaFerma: (id) => { if (mira || (playing && !waiting)) return; const o = id && G.state.owner[id]; if (o != null && o !== schedaO) openScheda(o, id, { fermo: !direttaClassica() }); }, playing: () => playing, stagione: () => ep && ep.stagione, T, guarda: () => { $("#intro").classList.add("hidden"); $("#summary").classList.add("hidden"); play(); }, diretta: () => !!dir, presente: () => !assenza && !giroOn && !document.hidden, mese: () => meseMondo(), paeseSeguito: () => mio, mira: (fn) => { mira = fn || null; }, inMira: () => !!mira };
-  let mira = null; // Agisci (web/js/ui.js): il prossimo tocco sulla mappa sceglie il bersaglio invece di aprire la scheda
+  let mira = null; // Azioni del paese (web/js/ui.js): il prossimo tocco sulla mappa sceglie il bersaglio invece di aprire la scheda
   // ---------- mondo sempre acceso (Andrea 17/11: "non esisteranno più i round… ogni evento dev'essere randomico") ----------
   // Il server calcola mezz'ora di mondo alla volta, ma ogni momento (scontro, notizia) ha il suo orario a caso
   // (server/episodio.js: passo.t e fineRound.tn, secondi dopo ep.at). All'apertura il mondo è già com'è adesso; poi ogni
@@ -1495,7 +1495,7 @@
   // Andrea 26/11: il sostegno, come la puntata, è un bottone in basso a sinistra ("Sostieni · 2:10") che apre un
   // pop-up da copertina: le due bandiere, il bonus raccolto da ciascun lato, l'importo (tasti rapidi o a mano) e un
   // bottone per lato con l'effetto già scritto. Le due fasi non si sovrappongono: prima i sostegni, poi le puntate.
-  let sostBtn, sostPop, sostPosta = null, aiutoInInvio = false;
+  let sostBtn, sostPop, aiutoInInvio = false;
   function chiudiSostieni() { if (sostPop) sostPop.classList.add("hidden"); sostBtn?.setAttribute("aria-expanded", "false"); }
   function apriSostieni() {
     if (!sostPop) return;
@@ -1532,11 +1532,10 @@
     if (sostPop.classList.contains("hidden")) return;
     const pbox = sostPop.firstChild, tEl = pbox.querySelector(".ptempo");
     if (tEl) tEl.textContent = L(`chiude tra ${tempo}`, `closes in ${tempo}`);
-    const firma = JSON.stringify([p.k, p.chiave, p.monete, p.conta, mio?.lato, mio?.costo, aiutoInInvio, sostPosta, window.AM_UTENTE?.io?.punti]);
+    const firma = JSON.stringify([p.k, p.chiave, p.monete, p.conta, mio?.lato, mio?.costo, aiutoInInvio, window.AM_UTENTE?.io?.punti]);
     if (pbox.dataset.firma === firma) return;
     pbox.dataset.firma = firma;
-    const min = p.min || p.costo, max = p.max || p.costo, tetto = p.tetto || 15, perMoneta = p.perMoneta || 0.03;
-    if (sostPosta == null || sostPosta < min || sostPosta > max) sostPosta = Math.min(max, Math.max(min, p.costo || 20));
+    const max = p.max || p.costo, tetto = p.tetto || 15, perMoneta = p.perMoneta || 0.03;
     // stessa formula del server (Andrea 03/12): +0,03% a moneta, tetto +15%
     const bonus = (m) => (m > 0 ? +Math.min(tetto, m * perMoneta).toFixed(1) : 0);
     const pc = (x) => dec(String(x));
@@ -1562,33 +1561,14 @@
         el("small", null, L("Se il fronte cambia, le monete ti vengono restituite.", "If the front changes, your coins are refunded.")));
       kids.push(ok);
     } else {
-      // importo: tasti rapidi o a mano, da min a max
-      const imp = el("div", "pimp");
-      imp.append(el("div", "pk", L("Quante monete", "Coins")));
-      const rapidi = el("div", "prapidi");
-      for (const v of [10, 25, 50, 100, 200].filter((v) => v >= min && v <= max).slice(-4)) {
-        const b = el("button", v === sostPosta ? "on" : null, String(v)); b.type = "button"; b.setAttribute("aria-pressed", String(v === sostPosta));
-        b.onclick = () => { sostPosta = v; renderProssimaBattaglia(); };
-        rapidi.append(b);
-      }
-      const riga = el("label", "pmano"), inp = el("input");
-      inp.type = "number"; inp.min = min; inp.max = max; inp.step = 1; inp.inputMode = "numeric"; inp.value = sostPosta;
-      inp.onchange = () => { const v = Math.round(Number(inp.value)); sostPosta = Math.min(max, Math.max(min, Number.isFinite(v) ? v : min)); renderProssimaBattaglia(); };
-      riga.append(el("span", null, L("Altro importo", "Other amount")), inp, el("small", null, `max ${max}`));
-      imp.append(rapidi, riga);
-      const saldo = window.AM_UTENTE?.io?.punti;
-      if (saldo != null) imp.append(el("small", "psaldo", L(`Saldo: ${saldo} monete`, `Balance: ${saldo} coins`)));
-      kids.push(imp);
       const scelte = el("div", "pscelte");
-      for (const k of ["a", "d"]) {
-        const prima = p.bonusLati?.[k] ?? bonus(p.monete?.[k] || 0), dopo = bonus((p.monete?.[k] || 0) + sostPosta);
+      for (const [k, o, id] of [["a", f.a, f.ta], ["d", f.d, f.td]]) {
         const b = el("button", "pscegli " + k); b.type = "button";
-        b.append(el("span", null, L(`Sostieni ${nomeDi(k)}`, `Back ${nomeDi(k)}`)), el("b", null, `+${pc(prima)}% → +${pc(dopo)}%`));
-        b.disabled = aiutoInInvio;
-        b.onclick = () => sostieniProssimaBattaglia(p, r.turno, k, sostPosta);
+        b.textContent = G.name(o);
+        b.onclick = () => { chiudiSostieni(); openScheda(o, id, { azioni: true }); };
         scelte.append(b);
       }
-      kids.push(scelte, el("p", "pvinci", L("Il bonus vale solo per questa battaglia. Dopo si aprono le puntate.", "The bonus counts for this battle only. Betting opens next.")));
+      kids.push(scelte);
     }
     pbox.replaceChildren(...kids);
   }
@@ -1651,7 +1631,6 @@
     }
     if (p.at <= oraS()) { U.toast(L("La battaglia è già iniziata.", "The battle has already started.")); return; }
     if (!U.pronto()) { U.richiedi(() => sostieniProssimaBattaglia(p, turno, lato, monete)); return; }
-    // niente seconda finestra di conferma: il bottone dice già chi sostieni e di quanto sale il bonus
     aiutoInInvio = true;
     renderProssimaBattaglia();
     try {
@@ -1671,7 +1650,7 @@
     }
   }
 
-  // Andrea 26/11: la puntata è un bottone in basso a sinistra (dall'altra parte di Agisci) che apre un pop-up da
+  // Andrea 26/11: la puntata è un bottone in basso a sinistra che apre un pop-up da
   // "copertina": le due bandiere una contro l'altra, probabilità, importo (tasti rapidi o a mano fino al massimo),
   // un bottone per lato con la quota, la conferma dentro il pop-up e l'esito dello scontro precedente in una scheda.
   let puntaBtn, puntaPop, puntaPosta = null, mercatoInInvio = false;
@@ -2029,7 +2008,7 @@
     try { c = POT.corsaVittoria()[0]; } catch (e) { c = null; }
     if (!corsaBox) {
       corsaBox = el("button", "corsa"); corsaBox.type = "button"; corsaBox.id = "corsa"; corsaBox.hidden = true;
-      corsaBox.onclick = () => { const x = corsaBox._c; if (x && x.dove && x.dove.length) M.focus(x.dove, 650, { maxZoom: 6 }); if (x && window.AM_AZIONI && x.dove && x.dove[0]) { const o = G.state.owner[x.dove[0]]; if (o != null) window.AM_AZIONI.apri({ o, stato: G.state }); } };
+      corsaBox.onclick = () => { const id = corsaBox._c?.dove?.[0], o = G.state.owner[id]; if (o != null) openScheda(o, id, { azioni: true }); };
       document.body.append(corsaBox);
     }
     if (!c) { corsaBox.hidden = true; return; }
@@ -2388,31 +2367,28 @@
     }
     if (!tSto.length) tSto.push(el("p", "muted", L("La sua storia si scrive round dopo round.", "Its history is written round by round.")));
     // ---------- tab ----------
+    const conAzioni = window.AM_AZIONI?.nellaScheda && !libera && ultimo?.live && !ultimo.stagioneFinita;
     const TABS = [["pan", L("Panoramica", "Overview"), tPan], ["ris", L("Risorse", "Resources"), tRis], ["dip", L("Diplomazia", "Diplomacy"), tDip], ["sto", L("Storia", "History"), tSto]];
-    if (schedaTabO !== o) { schedaTab = "pan"; schedaTabO = o; }
+    if (conAzioni) TABS.unshift(["az", L("Azioni", "Actions"), []]);
+    if (schedaTabO !== o || opz?.azioni) { schedaTab = conAzioni ? "az" : "pan"; schedaTabO = o; }
     const barra = el("div", "sc-tab"); barra.setAttribute("role", "tablist");
     const pannelli = {}, bottoni = {};
     for (const [k, lab, cont] of TABS) {
-      const p = el("div", "sc-pane"); p.setAttribute("role", "tabpanel"); p.append(...cont); pannelli[k] = p;
+      const p = el("div", k === "az" ? "sc-pane sc-azioni" : "sc-pane");
+      if (k === "az") p.id = "azPaese";
+      p.setAttribute("role", "tabpanel"); p.append(...cont); pannelli[k] = p;
       const b = el("button", null, lab); b.type = "button"; b.setAttribute("role", "tab"); bottoni[k] = b;
       b.onclick = () => attiva(k);
       barra.append(b);
     }
-    const conAzioni = window.AM_AZIONI?.nellaScheda && !libera && ultimo?.live && !ultimo.stagioneFinita;
-    const azioni = el("div", "sc-azioni"), fondo = el("div", "sc-fondo"), azBtn = el("button", "sc-azbtn", L("Azioni", "Actions"));
-    azBtn.type = "button"; fondo.append(azBtn);
     function attiva(k) {
-      if (k === "az" && !conAzioni) k = "pan";
+      if (!pannelli[k]) k = "pan";
       schedaTab = k;
       for (const [kk] of TABS) { pannelli[kk].hidden = kk !== k; bottoni[kk].setAttribute("aria-selected", String(kk === k)); }
-      azioni.hidden = k !== "az";
-      azBtn.textContent = k === "az" ? L("Torna alla scheda", "Back to profile") : L("Azioni", "Actions");
-      azBtn.classList.toggle("back", k === "az");
-      if (k === "az") window.AM_AZIONI.nellaScheda(o, id, azioni);
+      if (k === "az") window.AM_AZIONI.nellaScheda(o, id, pannelli.az);
       $("#scheda").scrollTop = 0;
     }
-    azBtn.onclick = () => attiva(schedaTab === "az" ? "pan" : "az");
-    box.replaceChildren(h, num, ...righeSpinte, barra, ...TABS.map(([k]) => pannelli[k]), ...(conAzioni ? [azioni, fondo] : []));
+    box.replaceChildren(h, num, ...righeSpinte, barra, ...TABS.map(([k]) => pannelli[k]));
     attiva(schedaTab);
     $("#scheda").classList.remove("hidden");
     $("#scheda").scrollTop = 0;
@@ -2692,13 +2668,6 @@
     if (libera) kids.push(el("p", null, L("Modalità libera: gli interventi sono gratis e vanno in onda all'inizio dei prossimi round.", "Free play: interventions are free and air at the start of your next rounds.")));
     else if (!io) kids.push(el("p", null, L("Stai guardando come ospite. Con un profilo puoi intervenire e guadagnare punti.", "You are watching as a guest. With a profile you can take action and earn points.")));
     else kids.push(el("p", null, L(`Sei ${io.nome}. Spendi i punti per cambiare la partita: puoi avere fino a ${io.max} interventi in attesa.`, `You are ${io.nome}. Spend points to change the game: you can have up to ${io.max} actions pending.`)));
-    // un solo posto per agire (Andrea 23/11): nel mondo live si agisce da "Agisci"; qui restano punti, interventi e
-    // classifica. Il modulo resta solo per la modalità libera ("Gioca tu")
-    if (!libera) {
-      const ag = el("button", "spok", L("Apri Agisci", "Open Act")); ag.type = "button";
-      ag.onclick = () => { const b = document.getElementById("bAgisci"); if (b) b.click(); };
-      kids.push(ag);
-    }
     const tipi = el("div", "sptipi");
     if (libera) for (const k in INTV.TIPI) {
       const T = INTV.TIPI[k];
@@ -3133,7 +3102,7 @@
     set("#trade .legend span:last-child", "value in billions per year · T shows/hides");
     set("#introK", "LOADING…");
     set("#introP", "Every minute, two neighbouring powers are drawn at random. Three dice each. The winner takes the territory at stake.");
-    $("#introAgisci").replaceChildren("Tap a country on the globe to learn about it. Use ", B("Act"), " to spend free points and intervene.");
+    $("#introAgisci").textContent = "Tap a country on the globe. Use coins in its panel to take action.";
     set("#bWatch", "▶ Replay the latest battles"); set("#bMap", "Watch live"); set("#introB", "Other game modes");
     set("#sumK", "END OF EPISODE"); set("#sumH", "How the world has changed");
     const h3 = document.querySelectorAll("#summary h3"); if (h3[0]) h3[0].textContent = "Most territories"; if (h3[1]) h3[1].textContent = "Key moments";

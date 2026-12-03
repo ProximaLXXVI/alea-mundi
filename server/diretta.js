@@ -249,7 +249,8 @@
       ? pesaFronti(scelta, pressioni, mondo, effetti) : null;
     let a, d;
     // guerra forzata (Andrea 01/12): in questo sorteggio si affrontano i due paesi scelti dallo spettatore
-    const forzato = (effetti?.forzati || []).map(({ a, d }) => scelta.get(a)?.has(d) ? { a, d } : scelta.get(d)?.has(a) ? { a: d, d: a } : null).find(Boolean);
+    const forzato = (effetti?.forzati || []).map(({ a, d, ta, td }) => scelta.get(a)?.has(d) ? { a, d, ta, td }
+      : scelta.get(d)?.has(a) ? { a: d, d: a, ta: td, td: ta } : null).find(Boolean);
     if (forzato) ({ a, d } = forzato);
     else if (pesi?.coppie.size > 1 && (pesi.utili.length || [...pesi.coppie.values()].some(c => c.ostilita > 0))) {
       let residuo = R() * pesi.totale;
@@ -259,7 +260,10 @@
       a = scegli([...scelta.keys()].sort());
       d = scegli([...scelta.get(a).keys()].sort());
     }
-    const [ta, td] = scegli(scelta.get(a).get(d));
+    const confini = scelta.get(a).get(d);
+    const estratto = scegli(confini);
+    const bloccato = forzato && confini.find(([ta, td]) => ta === forzato.ta && td === forzato.td);
+    const [ta, td] = bloccato || estratto;
     const fa = potenze[a], fd = potenze[d];
     const fronte = { k: a + "|" + d, a, d, ta, td, na: fa.n, nd: fd.n, fa: fa.f, fd: fd.f,
       spedizione: mondo.adj[ta]?.includes(td) ? undefined : true };

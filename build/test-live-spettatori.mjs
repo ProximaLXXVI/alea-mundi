@@ -78,10 +78,12 @@ for (const o of potenze) {
   if (st === 200 && v.vicini?.length) { x = o; vista = v; break; }
 }
 ok(!!x && vista.costo === 100 && vista.bloccato === 0, `vicini per la guerra forzata di ${x}: ${vista?.vicini.length}`);
-const y = vista.vicini[0].o;
+const { o: y, ta: partenza, td: arrivo } = vista.vicini[0];
 [, io] = await api("io?id=" + B);
 const primaGuerra = io.punti;
-let [sg, guerra] = await api("diretta/guerra", { id: B, o: x, q: y });
+const [partenzaErrata] = await api("diretta/guerra", { id: B, o: x, q: y, ta: arrivo });
+ok(partenzaErrata === 409, "la partenza deve appartenere alla potenza e confinare con il bersaglio");
+let [sg, guerra] = await api("diretta/guerra", { id: B, o: x, q: y, ta: partenza });
 [, io] = await api("io?id=" + B);
 ok(sg === 200 && guerra.ok && Number.isInteger(guerra.k) && io.punti === primaGuerra - 100, `guerra ${x} contro ${y}: scontro al k ${guerra.k}, 100 monete`);
 const [s2, di] = await api("diretta/guerra", { id: B, o: x, q: y });
@@ -94,12 +96,13 @@ ok(libero.bloccato === 0, "dopo 5 round si può forzare di nuovo");
 U.round -= 5;
 const [, codaGuerra] = await api("coda");
 const g = codaGuerra.coda.find((z) => z.tipo === "guerra");
-ok(g && U.mappa[g.a] === x && U.mappa[g.b] === y, "la guerra arriva al motore con i due territori di confine");
+ok(g?.a === partenza && g?.b === arrivo, "la guerra arriva al motore con i due territori di confine");
 // sorteggio: nello scontro della guerra si affrontano i due paesi, anche se hanno un patto
 const coppia = DIR.coppiaClassica(x, y);
 const mondoPatto = { ...mondo, classica: { ...mondo.classica, patti: [...(mondo.classica.patti || []), coppia] } };
-const forzato = DIR.anteprimaClassica({ turno: U.id, k: guerra.k, mondo: mondoPatto, effetti: { forzati: [{ a: x, d: y }], guerre: [coppia], ostilita: { [coppia]: 100 } } });
+const forzato = DIR.anteprimaClassica({ turno: U.id, k: guerra.k, mondo: mondoPatto, effetti: { forzati: [{ a: x, d: y, ta: partenza, td: arrivo }], guerre: [coppia], ostilita: { [coppia]: 100 } } });
 ok(forzato && DIR.coppiaClassica(forzato.fronte.a, forzato.fronte.d) === coppia, `sorteggio forzato: ${forzato?.fronte.na} contro ${forzato?.fronte.nd}`);
+ok(forzato?.fronte.ta === partenza && forzato?.fronte.td === arrivo, "il sorteggio usa il confine confermato nella scheda");
 const normale = DIR.anteprimaClassica({ turno: U.id, k: guerra.k, mondo: mondoPatto, effetti: {} });
 ok(!normale || DIR.coppiaClassica(normale.fronte.a, normale.fronte.d) !== coppia, "senza guerra forzata il patto tiene fuori la coppia");
 

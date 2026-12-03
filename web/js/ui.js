@@ -1,5 +1,5 @@
 // Nuova interfaccia (Andrea 17/11, spunto GeoGuessr): menu ☰ con i pannelli (Imperi, Registro, Tratte, Storia, Leader,
-// Spettatori, Gioca tu, La tua potenza, lingua) e pulsante verde "Agisci": due tocchi, prima l'azione poi il bersaglio.
+// Spettatori, Gioca tu, La tua potenza, lingua) e azioni nella scheda del paese.
 // Usa window.GD_SITO (sito.js: bersagli, pannelli, modalità libera), window.AM_UTENTE (profilo e API), window.GD_INTERVENTI.
 // Tutto il testo va in pagina con textContent. Stile in web/css/tema.css.
 (function () {
@@ -45,7 +45,7 @@
   function casa() {
     apri(false);
     if (window.GD_SITO && window.GD_SITO.libera()) { location.assign("./"); return; }
-    for (const id of ["summary", "roundCard", "bollettino", "mioBox", "freeBox", "agBox", "meBox"]) { const o = document.getElementById(id); if (o) o.classList.add("hidden"); }
+    for (const id of ["summary", "roundCard", "bollettino", "mioBox", "freeBox", "azionePaese", "meBox"]) { const o = document.getElementById(id); if (o) o.classList.add("hidden"); }
     const sc = document.getElementById("scX"); if (sc && !document.getElementById("scheda").classList.contains("hidden")) sc.click();
     const i = document.getElementById("intro"); i.classList.remove("hidden");
     const b = document.getElementById("bMap"); if (b) b.focus();
@@ -70,7 +70,7 @@
   if (EN) { conIco($("#mFree"), "dado", "Play yourself"); conIco($("#mPot"), "spade", "Your power"); $("#sideBack").setAttribute("aria-label", "Back"); $("#sideX").setAttribute("aria-label", "Close the menu"); }
   titolo();
 
-  // ---------- Agisci: due tocchi ----------
+  // ---------- azioni del paese ----------
   const INTV = window.GD_INTERVENTI || { TIPI: {}, ATTACCHI: {} };
   // nomi delle icone disegnate (web/js/icone.js)
   const ICONA = { missile: "missile", sostegno: "pugno", crisi: "fuoco", sabotaggio: "bomba", tregua: "colomba", contrabbando: "pacco", denuncia: "occhio", fuga: "giornale", opposizione: "megafono", aiuti: "regalo", mercenari: "elmo", mediazione: "stretta", incidente: "fulmine",
@@ -84,131 +84,81 @@
     scudo: L("Scudo antimissile", "Missile shield"), ispettori: L("Ispettori", "Inspectors"), vaccino: L("Vaccino", "Vaccine"), ricostruzione: L("Ricostruzione", "Reconstruction"), alleanza: L("Alleanza imposta", "Forced alliance"),
     spedizione: L("Spedizione", "Expedition"),
   };
-  // azioni raggruppate (Andrea 23/11, analisi del gioco: "24 azioni che si sovrappongono"): 4 gruppi su una pagina, dalla
-  // più economica alla più forte. Tolte dalla scelta quelle doppie (mercenari ≈ sostegno, opposizione ≈ disordini,
-  // tregua ≈ negoziati, fuga di notizie, denuncia): il server le sa ancora eseguire se erano già in coda
-  const MALE_B = ["nucleare", "epidemia", "golpe", "guerracivile", "blocco"];
-  const BENE_B = ["scudo", "ispettori", "vaccino", "ricostruzione", "alleanza"];
-  const ATT = (k) => !!(INTV.ATTACCHI && INTV.ATTACCHI[k]); // azioni a tempo (missile, nucleare)
-  const GRUPPI = [
-    { t: L("Rafforza", "Strengthen"), s: L("aiuta un paese a crescere e a difendersi", "help a country grow and defend itself"), c: "bene", k: ["aiuti", "sostegno", "vaccino", "scudo", "ricostruzione"] },
-    { t: L("Destabilizza", "Destabilise"), s: L("indebolisci un governo da dentro", "weaken a government from within"), c: "male", k: ["crisi", "epidemia", "golpe", "guerracivile"] },
-    { t: L("Guerra e pace", "War and peace"), s: L("accendi o spegni un conflitto: decidono i leader", "start or stop a conflict: the leaders decide"), c: "male", k: ["mediazione", "missile", "incidente", "ispettori", "alleanza", "nucleare"] },
-    { t: L("Commercio", "Trade"), s: L("rotte, contrabbando e blocchi", "routes, smuggling and blockades"), c: "male", k: ["sabotaggio", "contrabbando", "blocco"] },
-    { t: L("Esplora", "Explore"), s: L("cerca giacimenti: se li trovi guadagni punti", "hunt for deposits: find one and earn points"), c: "bene", k: ["spedizione"] },
-  ];
   // Andrea 23/11 ("non so qual è una cosa buona e qual è una cattiva"): ogni azione ha il suo colore. Verde = aiuta il
   // paese, rosso = lo danneggia, blu = diplomazia (accordi, il paese decide), ottone = traffici e affari.
+  const ATT = (k) => !!INTV.ATTACCHI[k];
   const NATURA = {
-    bene: ["aiuti", "sostegno", "vaccino", "scudo", "ricostruzione", "ispettori", "denuncia", "diretta-sostegno", "rinforzo-dif", "protezione"],
-    male: ["crisi", "epidemia", "golpe", "guerracivile", "missile", "nucleare", "incidente", "sabotaggio", "blocco", "opposizione", "fuga", "attentato", "deviazione", "escalation", "rinforzo-att"],
-    dipl: ["alleanza", "mediazione", "tregua", "proposta-coalizione", "proposta-patto", "proposta-unione"],
+    bene: ["potenziamento", "aiuti", "sostegno", "vaccino", "scudo", "ricostruzione", "ispettori", "denuncia", "diretta-sostegno", "rinforzo-dif", "protezione"],
+    male: ["guerra", "crisi", "epidemia", "golpe", "guerracivile", "missile", "nucleare", "incidente", "sabotaggio", "blocco", "opposizione", "fuga", "attentato", "deviazione", "escalation", "rinforzo-att"],
+    dipl: ["negoziati", "alleanza", "mediazione", "tregua", "proposta-coalizione", "proposta-patto", "proposta-unione"],
   };
   const natura = (k) => (NATURA.bene.includes(k) ? "bene" : NATURA.male.includes(k) ? "male" : NATURA.dipl.includes(k) ? "dipl" : "affari");
   const ETICHETTA = { bene: L("Aiuta", "Helps"), male: L("Danneggia", "Harms"), dipl: L("Diplomazia", "Diplomacy"), affari: L("Affari", "Business") };
   const etichetta = (k) => el("i", "agtag " + natura(k), ETICHETTA[natura(k)]);
-  const MALE = ["missile", "incidente", "crisi", "sabotaggio", "contrabbando", "fuga", "opposizione"];
-  const BENE = ["sostegno", "aiuti", "tregua", "mediazione", "mercenari", "denuncia"];
-  const bA = $("#bAgisci");
-  let live = false;
-  fetch("dati/ultimo.json", { cache: "no-store" }).then((r) => r.json()).then((u) => { live = !!(u && u.live && !u.stagioneFinita); }).catch(() => {});
   const U = () => window.AM_UTENTE;
-  const punti = () => (U() && U().io ? U().io.punti : 0);
-  function mostra() { bA.classList.remove("hidden"); }
-  if (U()) U().on(mostra);
-  setInterval(mostra, 3000);
-
+  const punti = () => U()?.io?.punti || 0;
+  let ritornoFocus;
   let box = null, corpo = null;
   function crea() {
-    box = el("div", "overlay hidden agbox"); box.id = "agBox"; box.setAttribute("role", "dialog"); box.setAttribute("aria-label", L("Agisci sul mondo", "Act on the world"));
+    box = el("div", "overlay hidden agbox"); box.id = "azionePaese"; box.setAttribute("role", "dialog"); box.setAttribute("aria-modal", "true"); box.setAttribute("aria-label", L("Azione sul paese", "Country action"));
     const b = el("div", "box");
     const x = el("button", "mex", "×"); x.type = "button"; x.setAttribute("aria-label", L("Chiudi", "Close")); x.onclick = chiudi;
     corpo = el("div");
     b.append(x, corpo); box.append(b);
     box.addEventListener("click", (e) => { if (e.target === box) chiudi(); });
-    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && box && !box.classList.contains("hidden")) { e.stopPropagation(); chiudi(); } }, true);
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && box && !box.classList.contains("hidden") && !$("#confermaAlea[open]")) { e.stopPropagation(); chiudi(); } }, true);
     document.body.append(box);
   }
-  function chiudi() { if (box) box.classList.add("hidden"); bA.focus(); }
-  function apriAgisci() {
-    if (window.GD_SITO && window.GD_SITO.libera()) { apri(true); window.GD_SITO.openPane("spect"); titolo(); return; }
-    if (window.GD_SITO?.liveQuindici?.()) return apriMenuLive();
-    if (!box) crea();
-    passo1(); box.classList.remove("hidden");
-    if (U()) U().load().then(() => { if (box && !box.classList.contains("hidden") && corpo.dataset.passo === "1") passo1(); });
-  };
-  bA.onclick = () => {
-    if (!window.GD_SITO?.libera()) apri(false);
-    const u = U();
-    if (window.GD_SITO?.libera() || u?.pronto()) apriAgisci();
-    else if (u?.stato === "disservizio") {
-      if (!box) crea();
-      box.classList.remove("hidden");
-      const retry = el("button", "agok", L("Riprova", "Try again")); retry.type = "button";
-      retry.onclick = async () => { await u.load(); if (u.stato !== "disservizio") { chiudi(); bA.click(); } };
-      corpo.replaceChildren(el("h2", null, L("Interventi temporaneamente sospesi", "Interventions temporarily paused")), retry);
-    } else u?.richiedi(apriAgisci);
-  };
+  function chiudi() {
+    if (box) box.classList.add("hidden");
+    if (ritornoFocus?.isConnected) ritornoFocus.focus({ preventScroll: true });
+  }
+  function tornaPaese(ctx) {
+    chiudi();
+    window.GD_SITO?.openScheda(ctx.o, dettagliMappa.get(ctx)?.id, { fermo: true, azioni: true });
+  }
   const importoLive = (n) => n.toLocaleString(EN ? "en-GB" : "it-IT") + L(" monete", " coins");
-  const azioniLive = [
-    ["sostegno", L("Sostieni", "Support"), L("Aumenta il punteggio di una potenza prima delle puntate.", "Boost one side's score before betting opens."), L("Importo a scelta", "Choose an amount")],
-    ["incidente", L("Incidente di confine", "Border incident"), L("Aumenta la probabilità che due potenze si affrontino.", "Make a battle between two powers more likely."), importoLive(INTV.COSTO_FRONTE_LIVE)],
-    ["negoziati", L("Negoziati", "Negotiations"), L("Riduce la probabilità che due potenze si affrontino.", "Make a battle between two powers less likely."), importoLive(INTV.COSTO_FRONTE_LIVE)],
-  ];
   const oraLive = (at) => new Date(at).toLocaleTimeString(EN ? "en-GB" : "it-IT", { hour: "2-digit", minute: "2-digit" });
   const percentoFronte = (f) => (f * 100).toLocaleString(EN ? "en-GB" : "it-IT", { maximumFractionDigits: 3 }) + "%";
 
-  function pulsantiLive(ctx, destinazione) {
+  function pulsantiLive(ctx) {
     const griglia = el("div", "aggrid");
-    const disordini = ctx?.o == null ? null : azioniMappa.get("crisi");
-    // Andrea 01/12: dalla scheda di un paese il Sostieni va su quel paese (importo a scelta) e c'è la guerra forzata;
-    // il sostegno alla prossima battaglia resta dal bottone "Sostieni" in basso e dal menu Agisci senza paese
-    const azioni = ctx?.o != null && INTV.TIPI.potenziamento ? [
-      ["potenziamento", L(`Sostieni ${G.name(ctx.o)}`, `Back ${G.name(ctx.o)}`),
-        L("Più monete, più forza per 5 round.", "More coins, more strength for 5 rounds."), L("Importo a scelta", "Choose an amount")],
-      ["guerra", L("Guerra forzata", "Forced war"),
-        L("Scegli un confinante: la guerra parte subito e non si ferma.", "Pick a neighbour: the war starts at once and cannot be stopped."), importoLive(INTV.TIPI.guerra.costo)],
-      ...azioniLive.slice(1),
-    ] : azioniLive.slice();
-    if (disordini?.quando(ctx)) {
-      const effetto = INTV.TIPI.crisi;
-      const calo = Math.round((1 - effetto.m) * 100);
-      azioni.push(["crisi", disordini.titolo(ctx),
-        L(`Forza −${calo}% per ${effetto.round} round`, `Strength −${calo}% for ${effetto.round} rounds`), importoLive(effetto.costo)]);
+    const T = INTV.TIPI.potenziamento, D = INTV.TIPI.crisi;
+    const azioni = [
+      ["potenziamento", L("Sostieni", "Support"), L("Aumenta la forza per 5 round.", "Boost strength for 5 rounds."), T.min + "–" + importoLive(T.max)],
+      ["crisi", NOME.crisi, L("Riduce la forza del 15% per 5 round.", "Reduce strength by 15% for 5 rounds."), importoLive(D.costo)],
+      ["incidente", NOME.incidente, L("Aumenta la probabilità di uno scontro.", "Make a battle more likely."), importoLive(INTV.COSTO_FRONTE_LIVE)],
+      ["negoziati", L("Negoziati", "Negotiations"), L("Riduce la probabilità di uno scontro.", "Make a battle less likely."), importoLive(INTV.COSTO_FRONTE_LIVE)],
+      ["guerra", L("Guerra immediata", "Immediate war"), L("Forza lo scontro con un confinante e blocca la partenza per 5 round.", "Force a battle with a neighbour and lock the starting territory for 5 rounds."), importoLive(INTV.TIPI.guerra.costo)],
+    ];
+    const prossimo = window.GD_SITO?.azioniLive?.().r?.prossimo;
+    if (prossimo?.sostegniAperti && [prossimo.fronte.a, prossimo.fronte.d].includes(ctx.o)) {
+      azioni.splice(1, 0, ["sostegno", L("Sostieni in battaglia", "Back in battle"), L("Rafforza il paese nello scontro annunciato.", "Boost the country in its announced battle."), (prossimo.min || prossimo.costo) + "–" + importoLive(prossimo.max || prossimo.costo)]);
     }
-    if (ctx?.o != null && azioniMappa.get("missile")?.quando(ctx)) {
-      azioni.push(["attacca", L("Attacca un altro paese", "Attack another country"),
-        L("Scegli il tipo di attacco e il bersaglio.", "Choose the attack type and its target."),
-        L("Da ", "From ") + importoLive(INTV.ATTACCHI.missile.costo)]);
-    }
-    for (const [tipo, nome, descrizione, prezzo] of azioni) {
-      const b = el("button", "agcard");
+    const disponibili = [...azioniMappa.values()].filter((a) =>
+      ["missili", "diplomazia", "paese"].includes(a.gruppo) && a.id !== "crisi" && a.quando(ctx));
+    for (const a of disponibili) azioni.push([a.id, a.titolo(ctx), a.anteprima(ctx).effetto, importoLive(a.costo(ctx))]);
+    for (const [tipo, nome, effetto, prezzo] of azioni) {
+      const b = el("button", "agcard " + natura(tipo));
       b.type = "button"; b.dataset.azione = tipo;
-      b.append(el("b", null, nome), el("small", null, descrizione), el("small", "agcosto", prezzo));
+      b.append(el("b", null, nome), el("small", null, effetto), el("small", "agcosto", prezzo));
       b.onclick = () => {
-        if (destinazione) window.GD_SITO?.closeScheda?.();
-        if (tipo === "crisi") confermaContesto(ctx, disordini, []);
+        ritornoFocus = b;
+        const azione = tipo === "crisi" ? azioniMappa.get(tipo) : disponibili.find((a) => a.id === tipo);
+        if (azione?.bersagli) selezionaContesto(ctx, azione);
+        else if (azione) confermaContesto(ctx, azione, []);
         else apriAzioneLive(tipo, nome, ctx);
       };
       griglia.append(b);
     }
     return griglia;
   }
-  function apriMenuLive(ctx) {
-    if (!box) crea();
-    corpo.dataset.passo = "live";
-    const h = el("div", "aghead");
-    h.append(el("h2", null, ctx?.o != null ? G.name(ctx.o) : L("Agisci", "Act")), moneta(punti()));
-    corpo.replaceChildren(h, pulsantiLive(ctx));
-    box.classList.remove("hidden");
-    corpo.querySelector("button")?.focus();
-  }
   async function apriAzioneLive(tipo, nome, ctx) {
     if (!box) crea();
     corpo.dataset.passo = "live-azione";
     const indietro = el("button", "agback", "‹"), h = el("div", "aghead"), contenuto = el("div");
     indietro.type = "button"; indietro.setAttribute("aria-label", L("Indietro", "Back"));
-    indietro.onclick = () => apriMenuLive(ctx);
+    indietro.onclick = () => tornaPaese(ctx);
     h.append(indietro, el("h2", null, nome));
     contenuto.setAttribute("aria-busy", "true");
     corpo.replaceChildren(h, contenuto);
@@ -217,22 +167,6 @@
     const visibile = () => contenuto.isConnected && !box.classList.contains("hidden");
     const sito = window.GD_SITO, u = U();
     const info = (testo) => el("p", "agsub", testo);
-    if (tipo === "attacca") {
-      contenuto.removeAttribute("aria-busy");
-      const griglia = el("div", "aggrid");
-      for (const k of ["missile", "nucleare"]) {
-        const azione = azioniMappa.get(k);
-        if (!azione?.quando(ctx)) continue;
-        const costoAzione = azione.costo(ctx);
-        const b = el("button", "agcard");
-        b.type = "button"; b.dataset.azione = k;
-        b.append(el("b", null, azione.titolo(ctx)), el("small", "agcosto", importoLive(costoAzione)));
-        b.onclick = () => selezionaContesto(ctx, azione);
-        griglia.append(b);
-      }
-      contenuto.append(info(L(`Attacca da ${G.name(ctx.o)}`, `Launch from ${G.name(ctx.o)}`)), griglia);
-      return;
-    }
     const numero = (x) => x.toLocaleString(EN ? "en-GB" : "it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const messaggio = el("p", "agmsg");
     messaggio.setAttribute("role", "status");
@@ -284,7 +218,9 @@
     }
     if (tipo === "guerra") {
       // guerra forzata (Andrea 01/12): immediata, non si ferma; poi 5 round di attesa per i due paesi
-      const v = await u?.api("diretta/guerra?o=" + encodeURIComponent(ctx.o));
+      const partenza = dettagliMappa.get(ctx)?.id;
+      const query = new URLSearchParams({ o: ctx.o, ...(partenza ? { ta: partenza } : {}) });
+      const v = await u?.api("diretta/guerra?" + query);
       if (!visibile()) return;
       contenuto.removeAttribute("aria-busy");
       if (!v?.vicini) { contenuto.append(info(L("Guerra forzata non disponibile adesso.", "Forced war unavailable right now."))); return; }
@@ -297,21 +233,22 @@
         `${G.name(ctx.o)} against a neighbour. The war starts at once, cannot be stopped, and their battle is the next free draw. ${v.costo} coins. Then ${v.attesa} rounds of waiting for both.`)));
       const lista = el("div", "aglist");
       for (const x of v.vicini) {
-        const b = el("button", "agrow");
+        const b = el("button", "agrow agguerra");
         b.type = "button"; b.disabled = !!x.bloccato;
-        b.append(el("b", null, x.n), el("small", null, x.bloccato ? L(`In attesa · ${x.bloccato} round`, `Waiting · ${x.bloccato} rounds`) : L(`Guerra · ${v.costo} monete`, `War · ${v.costo} coins`)));
+        const n = G.name(x.o), confine = nomeTerr(x.ta) + " → " + nomeTerr(x.td);
+        b.append(el("b", null, n), el("small", null, confine), el("small", null, x.bloccato ? L(`In attesa · ${x.bloccato} round`, `Waiting · ${x.bloccato} rounds`) : L(`Guerra · ${v.costo} monete`, `War · ${v.costo} coins`)));
         b.onclick = async () => {
           if (!u?.pronto()) { u?.richiedi(() => b.click()); return; }
           if ((u.io?.punti || 0) < v.costo) { messaggio.textContent = L("Monete insufficienti.", "Not enough coins."); return; }
-          const conferma = await u.conferma(nome, L(`${G.name(ctx.o)} entra in guerra con ${x.n}. Non si può annullare.`, `${G.name(ctx.o)} goes to war with ${x.n}. This cannot be undone.`),
+          const conferma = await u.conferma(nome, confine + " · " + L("Partenza bloccata per 5 round.", "Starting territory locked for 5 rounds."),
             L(`Conferma · ${v.costo} monete`, `Confirm · ${v.costo} coins`));
           if (!conferma || !visibile()) return;
           lista.inert = true;
-          const r = await u.api("diretta/guerra", { id: u.id, o: ctx.o, q: x.o });
+          const r = await u.api("diretta/guerra", { id: u.id, o: ctx.o, q: x.o, ta: x.ta });
           if (!visibile()) return;
           if (r?.ok) {
             await u.load();
-            if (visibile()) contenuto.replaceChildren(info(L(`Guerra dichiarata tra ${G.name(ctx.o)} e ${x.n}. Il loro scontro è alle ${oraLive(r.at)}.`, `War declared between ${G.name(ctx.o)} and ${x.n}. Their battle is at ${oraLive(r.at)}.`)));
+            if (visibile()) contenuto.replaceChildren(info(L(`Guerra dichiarata tra ${G.name(ctx.o)} e ${n}. Il loro scontro è alle ${oraLive(r.at)}.`, `War declared between ${G.name(ctx.o)} and ${n}. Their battle is at ${oraLive(r.at)}.`)));
           } else {
             lista.inert = false;
             messaggio.textContent = r?.errore === "attesa" ? L(`Uno dei due paesi è già in una guerra forzata: riprova tra ${r.round} round.`, `One of the two countries is already in a forced war: try again in ${r.round} rounds.`)
@@ -330,40 +267,33 @@
       if (!visibile()) return;
       contenuto.removeAttribute("aria-busy");
       const p = r?.prossimo;
-      if (!p) { contenuto.append(info(L("Nessuno scontro annunciato.", "No battle announced."))); return; }
-      const f = p.fronte, mio = r.mieiAiuti?.find((x) => x.k === p.k);
-      contenuto.append(info(`${f.na} · ${f.nd}`));
-      if (!p.sostegniAperti || p.apre <= sito.azioniLive().ora) {
-        contenuto.append(info(L("I sostegni per questo scontro sono chiusi.", "Support for this battle is closed.")));
+      const lato = p?.fronte?.a === ctx.o ? "a" : p?.fronte?.d === ctx.o ? "d" : null;
+      if (!lato || !p.sostegniAperti || p.apre <= sito.azioniLive().ora) {
+        contenuto.append(info(L("Sostegni chiusi per questo paese.", "Support is closed for this country.")));
         return;
       }
-      // sostegno cumulativo (Andrea 25/11): importo a scelta, il bonus del lato cresce con le monete di tutti
-      contenuto.append(info(L(`Più monete, più bonus (fino a +${p.tetto || 15}%) · fino alle ${oraLive(p.apre)}`,
-        `More coins, more bonus (up to +${p.tetto || 15}%) · until ${oraLive(p.apre)}`)));
-      contenuto.append(info([["a", f.na], ["d", f.nd]].map(([lato, potenza]) =>
-        `${potenza} +${p.bonusLati?.[lato] ?? 0}% (${p.conta?.[lato] || 0})`).join(" · ")));
+      const mio = r.mieiAiuti?.find((x) => x.k === p.k);
+      if (mio) { contenuto.append(info(L("Hai già sostenuto una potenza in questo scontro.", "You already backed a side in this battle."))); return; }
       const monete = el("input");
       monete.type = "number"; monete.min = p.min || p.costo; monete.max = p.max || p.costo; monete.step = 1;
-      monete.inputMode = "numeric"; monete.value = mio?.costo || p.costo; monete.disabled = !!mio;
+      monete.inputMode = "numeric"; monete.value = p.costo;
       const importo = el("label", "live-importo", L("Monete", "Coins"));
       importo.append(monete);
-      const scelte = el("div", "lampo-azioni");
-      for (const [lato, potenza] of [["a", f.na], ["d", f.nd]]) {
-        const stato = mio?.lato === lato ? L(` · sostenuto · ${mio.costo}`, ` · backed · ${mio.costo}`) : "";
-        const b = el("button", "agmb", potenza + stato);
-        b.type = "button"; b.disabled = !!mio;
-        b.onclick = () => {
-          if (!monete.reportValidity()) return;
-          sito.azioniLive().sostieni(p, r.turno, lato, Number(monete.value)).then(() => {
-            if (visibile()) apriAzioneLive(tipo, nome, ctx);
-          });
-        };
-        scelte.append(b);
-      }
-      contenuto.append(importo, scelte);
+      const ok = el("button", "agok", L("Sostieni", "Back")); ok.type = "button";
+      ok.onclick = async () => {
+        if (!monete.reportValidity()) return;
+        if (!u?.pronto()) { u?.richiedi(() => ok.click()); return; }
+        const n = Number(monete.value);
+        if (!await u.conferma(nome, G.name(ctx.o) + " · " + importoLive(n), L("Conferma", "Confirm")) || !visibile()) return;
+        ok.disabled = true;
+        const riuscito = await sito.azioniLive().sostieni(p, r.turno, lato, n);
+        if (riuscito && visibile()) contenuto.replaceChildren(info(L("Sostegno inviato.", "Support sent.")));
+        else ok.disabled = false;
+      };
+      contenuto.append(info(L("Monete più alte aumentano il bonus solo per questo scontro.", "More coins add a bigger bonus for this battle.")), importo, ok);
       return;
     }
-    const v = await u?.api("diretta/fronti" + (ctx?.o == null ? "" : "?o=" + encodeURIComponent(ctx.o)));
+    const v = await u?.api("diretta/fronti?o=" + encodeURIComponent(ctx.o));
     if (!visibile()) return;
     contenuto.removeAttribute("aria-busy");
     if (!v?.fronti?.length) { contenuto.append(info(L("Nessun fronte disponibile per il sorteggio successivo.", "No eligible front for the following draw."))); return; }
@@ -403,7 +333,7 @@
       }
     };
     for (const f of [...v.fronti].sort((a, b) => b.attuale - a.attuale)) {
-      const nomi = `${f.na} · ${f.nd}`;
+      const nomi = [f.a, f.d].map((o) => G.name(o)).join(" · ");
       const odds = `${percentoFronte(f.attuale)} → ${percentoFronte(f[tipo])}`;
       const tensione = !Number.isFinite(f.ostilita) ? "" : L("Ostilità", "Hostility") + ` ${f.ostilita}%` +
         (tipo === "negoziati" ? ` → ${f.ostilitaDopoNegoziati}%` : "");
@@ -444,205 +374,18 @@
   function moneta(n) { const s = el("span", "coin"); s.append(el("i"), document.createTextNode(String(n))); return s; }
 
 
-  function passo1() {
-    corpo.dataset.passo = "1";
-    const kids = [];
-    const h = el("div", "aghead");
-    h.append(el("h2", null, L("Cosa vuoi fare?", "What will you do?")), moneta(punti()));
-    kids.push(h, el("p", "agsub", L("Scegli un'azione: il mondo reagirà a modo suo.", "Pick an action: the world will react in its own way.")));
-    // piano coordinato (23/11): più azioni insieme sullo stesso paese, con lo sconto, finanziabile a quote
-    if (INTV.PIANO && live) {
-      const pc = el("button", "agcard agpiano"); pc.type = "button";
-      pc.append(icona("piano", "agic"), el("b", null, L("Piano coordinato", "Coordinated plan")), el("small", null, L("2-4 azioni insieme sullo stesso paese, sconto fino al 20%. Paghi almeno il 20%: il resto lo possono mettere gli altri spettatori", "2-4 actions together on one country, up to 20% off. You pay at least 20%: other viewers can chip in the rest")));
-      pc.onclick = pianoMira;
-      kids.push(pc);
-    }
-    for (const gr of GRUPPI) {
-      const lista = gr.k.filter((k) => (ATT(k) ? live : !!INTV.TIPI[k])).sort((a, b) => costo(a) - costo(b));
-      if (!lista.length) continue;
-      const h3 = el("h3", "aggr " + gr.c); h3.append(document.createTextNode(gr.t + " "), el("small", null, gr.s));
-      kids.push(h3);
-      const g = el("div", "aggrid");
-      for (const k of lista) {
-        const c = costo(k), forte = MALE_B.includes(k) || BENE_B.includes(k), b = el("button", "agcard " + natura(k) + (forte ? " forte" : "")); b.type = "button";
-        b.append(etichetta(k), icona(k, "agic"), el("b", null, NOME[k] || k), el("small", null, desc(k)), moneta(c));
-        b.disabled = punti() < c;
-        if (b.disabled) b.title = L(`Servono ${c} punti`, `You need ${c} points`);
-        b.onclick = () => passo2(k);
-        g.append(b);
-      }
-      kids.push(g);
-    }
-    corpo.replaceChildren(...kids);
-  }
-
-  function bersagli(k) {
-    const st = G.state;
-    if (!st) return [];
-    if (ATT(k)) {
-      return window.GD_REGIONI_VISIBILI.territori(GD.META, st.owner).map((id) => { const t = nomeTerr(id), s = G.name(st.owner[id]); return { v: id, t, s: s === t ? "" : s, o: st.owner[id] }; }).sort((a, b) => a.t.localeCompare(b.t, EN ? "en" : "it"));
-    }
-    return (window.GD_SITO ? window.GD_SITO.bersagli(k) : []).map(([v, t]) => { const id = String(v).split("|")[0]; return { v, t, s: "", o: st.owner[id] }; });
-  }
-  // ---------- bersaglio sul globo (Andrea 18/11): scelta l'azione si tocca il paese sulla mappa, poi si conferma.
-  // Così un tocco sbagliato dal telefono non fa partire niente. Missile e testata: prima chi lancia, poi il bersaglio.
-  // Azioni tra due paesi (tregua, negoziati, incidente, alleanza…): due tocchi. "Elenco" resta per chi cerca per nome. ----------
   const nomeTerr = (id) => { const visibile = GD.map.idVisibile(id); const n = G.origName ? G.origName(visibile) : visibile; return EN && window.GD_EN ? window.GD_EN.nome(n) || n : n; };
   const DA = (k) => !!(ATT(k) && INTV.ATTACCHI[k].da); // si sceglie chi lancia
-  const COPPIA = (k) => !ATT(k) && !!(INTV.TIPI[k] && INTV.TIPI[k].due);
-  const LIBERA = (k) => COPPIA(k) && !!INTV.TIPI[k].libera; // due paesi qualsiasi (non solo in guerra)
   const ROTTA = (k) => k === "sabotaggio" || k === "denuncia";
-  const TERR = (k) => k === "spedizione"; // si sceglie un territorio, non un impero
-  // imperi coinvolti da un bersaglio (capitale, coppia "a|b", tratta commerciale)
-  function coinvolti(k, v) {
-    const st = G.state;
-    if (ATT(k) || TERR(k)) return [st.owner[v]];
-    if (ROTTA(k)) { const t = ((st.eco && st.eco.r) || []).find((r) => String(r.id) === String(v)); return t ? [st.owner[t.a], st.owner[t.b], t.hn != null ? st.owner[t.hn] : null] : []; }
-    return String(v).split("|").map((id) => st.owner[id]);
-  }
-  const capOf = (o) => (G.capital ? G.capital(o) : G.ownedBy(o)[0]);
-  // passi della scelta: testo per ogni tocco
-  function passiDi(k) {
-    const male = MALE.includes(k) || MALE_B.includes(k);
-    if (DA(k)) return [L("Tocca il paese da cui parte l'attacco", "Tap the country that launches"), L("Ora tocca il bersaglio", "Now tap the target")];
-    if (COPPIA(k)) return [L("Tocca il primo paese", "Tap the first country"), L("Ora tocca il secondo paese", "Now tap the second country")];
-    if (ROTTA(k)) return [L("Tocca un paese della tratta", "Tap a country on the route")];
-    if (TERR(k)) return [L("Tocca il territorio dove cercare", "Tap the territory to search")];
-    return [male ? L("Tocca il paese da colpire", "Tap the country to strike") : L("Tocca il paese da aiutare", "Tap the country to help")];
-  }
-  // un tocco al passo i (scelti = territori già toccati): null se va bene, altrimenti il motivo
-  function valida(k, i, id, scelti) {
-    const st = G.state, o = id ? st.owner[id] : null;
-    if (o == null) return L("Lì non c'è nessun paese.", "No country there.");
-    if (TERR(k)) return G.cercabili && G.cercabili(id).length ? null : L("Qui la geologia non promette niente di nuovo: prova un altro territorio (vista Risorse).", "Nothing new to find here: try another territory (Resources view).");
-    const prima = scelti.length ? st.owner[scelti[0]] : null;
-    if (i === 1 && o === prima) return L("Scegli un paese diverso dal primo.", "Pick a different country from the first one.");
-    if (DA(k)) return null;
-    if (COPPIA(k)) {
-      if (LIBERA(k)) return null;
-      // tregua, contrabbando: solo paesi in guerra (la lista del sito sa quali coppie valgono)
-      const ok = bersagli(k).some((x) => { const c = coinvolti(k, x.v); return c.includes(o) && (i === 0 || c.includes(prima)); });
-      return ok ? null : i === 0 ? L(`${G.name(o)} non è in guerra con nessuno adesso.`, `${G.name(o)} is not at war with anyone right now.`) : L(`${G.name(prima)} e ${G.name(o)} non sono in guerra.`, `${G.name(prima)} and ${G.name(o)} are not at war.`);
-    }
-    return bersagli(k).some((x) => coinvolti(k, x.v).includes(o)) ? null : L(`Su ${G.name(o)} questa azione adesso non si può usare.`, `This action can't be used on ${G.name(o)} right now.`);
-  }
-  // dai territori toccati ai bersagli da confermare
-  function candidati(k, scelti) {
-    const st = G.state, o = st.owner[scelti[scelti.length - 1]];
-    if (DA(k)) { const [da, a] = scelti; return [{ v: a, da, t: nomeTerr(a), s: L(`lancia ${G.name(st.owner[da])}`, `launched by ${G.name(st.owner[da])}`), o: st.owner[a] }]; }
-    if (COPPIA(k)) {
-      const x = st.owner[scelti[0]], y = o;
-      if (LIBERA(k)) return [{ v: capOf(x) + "|" + capOf(y), t: `${G.name(x)} – ${G.name(y)}`, s: "", o: x }];
-      return bersagli(k).filter((c) => { const q = coinvolti(k, c.v); return q.includes(x) && q.includes(y); });
-    }
-    if (ATT(k)) { const id = scelti[0]; return [{ v: id, t: nomeTerr(id), s: "", o }]; }
-    if (TERR(k)) { const id = scelti[0], RI = G.RISORSE || {}; return [{ v: id, t: nomeTerr(id), s: L("si cerca: ", "searching for: ") + G.cercabili(id).map((x) => (RI[x] ? L(RI[x].it, RI[x].en) : x)).join(", "), o }]; }
-    return bersagli(k).filter((x) => coinvolti(k, x.v).includes(o));
-  }
+  const capOf = (o) => G.capital(o) || G.ownedBy(o)[0];
   let bar = null;
   function miraFine() { if (bar) bar.classList.add("hidden"); if (window.GD_SITO && window.GD_SITO.mira) window.GD_SITO.mira(null); }
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && bar && !bar.classList.contains("hidden")) { e.stopPropagation(); miraFine(); } }, true);
-  function passo2(k, scelti0) {
-    const scelti = scelti0 ? scelti0.slice() : [];
-    if (!(window.GD_SITO && window.GD_SITO.mira)) return passoLista(k, scelti);
-    if (!COPPIA(k) && !DA(k) && !bersagli(k).length) return passoLista(k, scelti);
-    if (!bar) { bar = el("div", "agmira hidden"); bar.setAttribute("role", "status"); document.body.append(bar); }
-    const testi = passiDi(k), txt = el("span", "agmt"), lst = el("button", "agmb", L("Elenco", "List")), no = el("button", "agmb", L("Annulla", "Cancel"));
-    lst.type = no.type = "button";
-    const tit = el("span", "agmh"); tit.append(icona(k, "agic"), el("b", null, NOME[k] || k));
-    const passo = el("small", "agmp");
-    const aggiorna = (msg) => {
-      const i = scelti.length;
-      passo.textContent = testi.length > 1 ? L(`Passo ${i + 1} di ${testi.length}`, `Step ${i + 1} of ${testi.length}`) + (i ? " · " + (DA(k) ? L("lancia ", "launcher: ") : "") + G.name(G.state.owner[scelti[0]]) : "") : "";
-      txt.textContent = (msg ? msg + " " : "") + testi[i];
-    };
-    lst.onclick = () => { miraFine(); passoLista(k, scelti); box.classList.remove("hidden"); };
-    no.onclick = () => { miraFine(); bA.focus(); };
-    const btn = el("span", "agmbs"); btn.append(lst, no);
-    bar.replaceChildren(tit, passo, txt, btn);
-    aggiorna();
-    bar.classList.remove("hidden");
-    chiudi(); // via la finestra: si vede il globo
-    const tocco = (id) => {
-      const err = valida(k, scelti.length, id, scelti);
-      if (err) { aggiorna(err); return; }
-      scelti.push(id);
-      if (window.GD && GD.map && GD.map.flash) GD.map.flash(G.ownedBy(G.state.owner[id]), "#ffd36b", 1800);
-      if (scelti.length < testi.length) { aggiorna(); return; }
-      miraFine();
-      passo3(k, candidati(k, scelti), scelti);
-    };
-    window.GD_SITO.mira(tocco);
-  }
-  // conferma: bandiera e nome del bersaglio (se ce n'è più di uno si sceglie qui), poi il pulsante
-  function passo3(k, cand, scelti) {
-    if (!box) crea();
-    corpo.dataset.passo = "3";
-    const c = costo(k), kids = [];
-    const rifai = () => passo2(k);
-    const h = el("div", "aghead"), back = el("button", "agback", "‹"); back.type = "button"; back.setAttribute("aria-label", L("Cambia paese", "Change country")); back.onclick = rifai;
-    const t = el("h2"); t.append(icona(k, "agic"), document.createTextNode(" " + (NOME[k] || k)));
-    h.append(back, t, moneta(c));
-    kids.push(h, el("p", "agsub", desc(k)));
-    const ok = el("button", "agok"); ok.type = "button";
-    const msg = el("p", "agmsg"); msg.setAttribute("role", "status");
-    let scelto = cand.length === 1 ? cand[0] : null;
-    const scudo = el("p", "agmsg");
-    let verificaScudo = usaScudo(k) && !!window.GD_ADESSO;
-    const etichetta = () => {
-      ok.disabled = !scelto || verificaScudo;
-      ok.replaceChildren(document.createTextNode(scelto ? (ATT(k) ? L("Lancia", "Launch") : L("Conferma", "Confirm")) + " · " : L("Scegli il bersaglio", "Pick the target")));
-      if (scelto) ok.append(moneta(c));
-      if (usaScudo(k)) avvisoScudo(scudo, scelto ? G.state?.owner[scelto.v] ?? scelto.o : null);
-    };
-    const ul = el("div", "aglist"); ul.setAttribute("role", "listbox");
-    const righe = [];
-    if (!cand.length) ul.append(el("p", "agvuoto", L("Nessun bersaglio valido.", "No valid target.")));
-    for (const x of cand) {
-      const r = riga(x); r.setAttribute("aria-selected", String(x === scelto));
-      if (cand.length > 1) r.onclick = () => { scelto = x; for (const y of righe) y.setAttribute("aria-selected", String(y === r)); etichetta(); };
-      righe.push(r); ul.append(r);
-    }
-    const cambia = el("button", "agmb agcambia", (scelti && scelti.length > 1) ? L("Cambia paesi", "Change countries") : L("Cambia paese", "Change country")); cambia.type = "button"; cambia.onclick = rifai;
-    ok.onclick = () => esegui(k, scelto, ok, msg);
-    etichetta();
-    kids.push(el("p", "agsub", cand.length > 1 ? L("Quale?", "Which one?") : L("Confermi?", "Confirm?")), ul);
-    if (usaScudo(k)) kids.push(scudo);
-    kids.push(msg, ok, cambia);
-    corpo.replaceChildren(...kids);
-    box.classList.remove("hidden");
-    if (verificaScudo) window.GD_ADESSO.aggiornaLanciRapidi().finally(() => { verificaScudo = false; etichetta(); });
-    setTimeout(() => (scelto ? ok : righe[0] || cambia).focus(), 50);
-  }
-  function riga(x) {
-    const r = el("button", "agrow"); r.type = "button"; r.setAttribute("role", "option"); r.setAttribute("aria-selected", "false");
-    const src = x.o != null && G.flagSrc ? G.flagSrc(x.o) : null;
-    r.append(window.GD.flagView(src));
-    const tx = el("span", "agt"); tx.append(el("b", null, x.t)); if (x.s) tx.append(el("small", null, x.s)); r.append(tx);
-    return r;
-  }
-  // ---------- piano coordinato: tocco sul paese, poi azioni e quota ----------
-  function pianoMira() {
-    if (!(window.GD_SITO && window.GD_SITO.mira)) return;
-    if (!bar) { bar = el("div", "agmira hidden"); bar.setAttribute("role", "status"); document.body.append(bar); }
-    const txt = el("span", "agmt", L("Tocca il paese del piano", "Tap the country for the plan")), no = el("button", "agmb", L("Annulla", "Cancel")); no.type = "button";
-    no.onclick = () => { miraFine(); bA.focus(); };
-    const tit = el("span", "agmh"); tit.append(icona("piano", "agic"), el("b", null, L("Piano coordinato", "Coordinated plan")));
-    const btn = el("span", "agmbs"); btn.append(no);
-    bar.replaceChildren(tit, txt, btn); bar.classList.remove("hidden");
-    chiudi();
-    window.GD_SITO.mira((id) => {
-      const o = id ? G.state.owner[id] : null;
-      if (o == null) { txt.textContent = L("Lì non c'è nessun paese. Tocca il paese del piano", "No country there. Tap the country for the plan"); return; }
-      miraFine();
-      pianoScegli(capOf(o), o);
-    });
-  }
   function pianoScegli(a, o, scelte0, quota0) {
     if (!box) crea();
     corpo.dataset.passo = "piano";
     const P = INTV.PIANO, scelte = scelte0 ? scelte0.slice() : [], kids = [];
-    const h = el("div", "aghead"), back = el("button", "agback", "‹"); back.type = "button"; back.setAttribute("aria-label", L("Indietro", "Back")); back.onclick = passo1;
+    const h = el("div", "aghead"), back = el("button", "agback", "‹"); back.type = "button"; back.setAttribute("aria-label", L("Indietro", "Back")); back.onclick = () => tornaPaese({ o });
     const t = el("h2"); t.append(icona("piano", "agic"), document.createTextNode(" " + G.name(o)));
     h.append(back, t, moneta(punti()));
     kids.push(h, el("p", "agsub", L("Scegli da 2 a 4 azioni, tutte a favore o tutte contro. Partono insieme e in più spostano la stabilità del governo.", "Pick 2 to 4 actions, all for or all against. They start together and also shift the government's stability.")));
@@ -676,8 +419,11 @@
       ok.textContent = quota >= cp.costo ? L(`Fai partire il piano · ${quota} punti`, `Launch the plan · ${quota} points`) : L(`Apri il piano · metti ${quota}, gli altri ${cp.costo - quota}`, `Open the plan · you put ${quota}, others ${cp.costo - quota}`);
       ok.disabled = punti() < quota;
       ok.onclick = async () => {
+        const u = U();
+        if (!u?.pronto()) { u?.richiedi(() => ok.click()); return; }
+        if (!await u.conferma(L("Piano coordinato", "Coordinated plan"), G.name(o) + " · " + importoLive(quota), L("Conferma", "Confirm"))) return;
         ok.disabled = true;
-        const r = await U().api("piano", { id: U().id, a, tipi: scelte, quota });
+        const r = await u.api("piano", { id: U().id, a, tipi: scelte, quota });
         if (!r || !r.ok) { msg.textContent = L("Non riuscito: ", "Failed: ") + ((r && r.errore) || ""); ok.disabled = false; return; }
         chiudi();
         toast(r.partito ? L(`Piano su ${G.name(o)} finanziato. Parte ${prossimoAggiornamento()}.`, `Plan on ${G.name(o)} funded. It starts ${prossimoAggiornamento()}.`) : L(`Piano su ${G.name(o)} aperto: chiunque può finanziarlo da Adesso, dove trovi la scadenza.`, `Plan on ${G.name(o)} open: anyone can fund it from Now, where you can see the deadline.`), "stretta");
@@ -688,72 +434,6 @@
     } else kids.push(el("p", "agvuoto", L("Scegli almeno 2 azioni.", "Pick at least 2 actions.")));
     corpo.replaceChildren(...kids);
     box.classList.remove("hidden");
-  }
-  async function esegui(k, scelto, ok, msg) {
-    if (!scelto || !U()) return;
-    ok.disabled = true;
-    const id = U().id;
-    let r;
-    if (azioneRapida(k)) {
-      r = await U().api(k === "scudo" ? "lanci/scudo" : "lanci", k === "scudo" ?
-        { id, o: G.state.owner[scelto.v] } : { id, tipo: k, a: scelto.v, da: scelto.da });
-      if (r?.ok) {
-        msg.textContent = r.stato === "rifiutato" ? rifiutoLancio() : testoLancioRapido(r);
-        await U().load();
-        window.GD_ADESSO?.aggiornaLanciRapidi();
-        return;
-      }
-    } else if (ATT(k)) r = await U().api("attacco", scelto.da != null ? { id, tipo: k, a: scelto.v, da: scelto.da } : { id, tipo: k, a: scelto.v });
-    else { const [a, b2] = INTV.TIPI[k].due ? String(scelto.v).split("|") : [String(scelto.v), null]; r = await U().api("intervento", { id, tipo: k, a, b: b2 }); }
-    if (!r || !r.ok) { msg.textContent = L("Non riuscito: ", "Failed: ") + ((r && r.errore) || ""); ok.disabled = false; return; }
-    chiudi();
-    toast(k === "nucleare" ? L(`Programma nucleare contro ${scelto.t} in coda. Il leader decide se lanciare ${prossimoAggiornamento()}.`, `Nuclear programme against ${scelto.t} queued. The leader decides whether to launch ${prossimoAggiornamento()}.`)
-      : k === "missile" ? L(`Missile contro ${scelto.t} in coda. Il leader decide se lanciare ${prossimoAggiornamento()}.`, `Missile against ${scelto.t} queued. The leader decides whether to launch ${prossimoAggiornamento()}.`)
-      : L("Intervento in coda.", "Action queued."), ICONA[k]);
-    U().load();
-    if (window.GD_ADESSO) window.GD_ADESSO.aggiorna();
-  }
-  // elenco con ricerca: sceglie il paese del passo in corso (come un tocco sul globo); per le tratte, la tratta
-  function passoLista(k, scelti0) {
-    if (!box) crea();
-    corpo.dataset.passo = "2";
-    const scelti = scelti0 ? scelti0.slice() : [], c = costo(k), kids = [];
-    const h = el("div", "aghead"), back = el("button", "agback", "‹"); back.type = "button"; back.setAttribute("aria-label", L("Indietro", "Back")); back.onclick = passo1;
-    const t = el("h2"); t.append(icona(k, "agic"), document.createTextNode(" " + (NOME[k] || k)));
-    h.append(back, t, moneta(c));
-    kids.push(h, el("p", "agsub", desc(k)));
-    const testi = passiDi(k);
-    let lista;
-    if (DA(k) || COPPIA(k) || ATT(k)) {
-      // paesi: uno per impero (la capitale), oppure tutti i territori per il bersaglio di un missile
-      const st = G.state;
-      lista = DA(k) && scelti.length === 1 || (ATT(k) && !DA(k))
-        ? bersagli(k)
-        : G.owners().map((o) => ({ v: capOf(o), t: G.name(o), s: "", o })).sort((a, b) => a.t.localeCompare(b.t, EN ? "en" : "it"));
-      lista = lista.filter((x) => !valida(k, scelti.length, x.v, scelti));
-      void st;
-      kids.push(el("p", "agsub", testi[scelti.length].replace(/^Tocca|^Ora tocca/, (m) => (m === "Tocca" ? "Scegli" : "Ora scegli")).replace(/^Tap|^Now tap/, (m) => (m === "Tap" ? "Pick" : "Now pick"))));
-    } else lista = bersagli(k);
-    if (!lista.length) { kids.push(el("p", "agvuoto", INTV.TIPI[k] && INTV.TIPI[k].due ? L("Nessuna guerra in corso adesso.", "No wars right now.") : L("Nessun bersaglio disponibile adesso.", "No target available right now."))); corpo.replaceChildren(...kids); return; }
-    const cerca = el("input", "agcerca"); cerca.type = "search"; cerca.placeholder = L("Cerca…", "Search…"); cerca.setAttribute("aria-label", L("Cerca", "Search")); cerca.autocomplete = "off";
-    const ul = el("div", "aglist"); ul.setAttribute("role", "listbox");
-    const righe = [];
-    const passa = DA(k) || COPPIA(k) || ATT(k);
-    for (const x of lista) {
-      const r = riga(x);
-      r.onclick = () => {
-        if (!passa) return passo3(k, [x], null);
-        const ora = scelti.concat([String(x.v)]);
-        if (ora.length < testi.length) return passoLista(k, ora);
-        passo3(k, candidati(k, ora), ora);
-      };
-      r.dataset.q = (x.t + " " + x.s).toLowerCase();
-      righe.push(r); ul.append(r);
-    }
-    cerca.oninput = () => { const q = cerca.value.trim().toLowerCase(); for (const r of righe) r.hidden = !!q && !r.dataset.q.includes(q); };
-    kids.push(cerca, ul);
-    corpo.replaceChildren(...kids);
-    setTimeout(() => cerca.focus(), 50);
   }
   // ---------- "Mentre eri via" (Andrea 17/11): si entra subito nel mondo; qui si recupera solo quello che interessa ----------
   // Notizie dalla cronaca della partita (G.state.chron: eventi grossi) dopo l'ultima volta che si è aperto l'elenco
@@ -891,11 +571,6 @@
 
   function apriContesto(ctx, azioneId, destinazione) {
     if (!ctx?.stato || ctx.o == null || window.GD_SITO?.libera?.()) return false;
-    if (window.GD_SITO?.liveQuindici?.()) {
-      if (destinazione) destinazione.replaceChildren(pulsantiLive(ctx, destinazione));
-      else apriMenuLive(ctx);
-      return true;
-    }
     const disponibili = [...azioniMappa.values()].filter((x) => x.quando(ctx));
     if (!disponibili.length) return false;
     const diretta = azioneId && disponibili.find((a) => a.id === azioneId);
@@ -916,9 +591,9 @@
         const b = el("button", "agcard " + natura(azione.id));
         b.type = "button";
         b.dataset.azione = azione.id;
-        b.append(etichetta(azione.id), el("b", null, azione.titolo(ctx)), moneta(azione.costo(ctx)));
+        b.append(etichetta(azione.id), el("b", null, azione.titolo(ctx)), el("small", null, azione.anteprima(ctx).effetto), el("small", "agcosto", importoLive(azione.costo(ctx))));
         b.onclick = () => {
-          if (destinazione) window.GD_SITO?.closeScheda?.();
+          ritornoFocus = b;
           if (azione.bersagli) selezionaContesto(ctx, azione);
           else confermaContesto(ctx, azione, []);
         };
@@ -926,7 +601,16 @@
       }
       figli.push(griglia);
     }
-    if (destinazione) { destinazione.replaceChildren(...figli); return true; }
+    if (destinazione) {
+      if (INTV.PIANO) {
+        const b = el("button", "agcard agpiano"); b.type = "button";
+        b.append(el("b", null, L("Piano coordinato", "Coordinated plan")), el("small", null, L("Combina da 2 a 4 azioni e scegli la tua quota.", "Combine 2 to 4 actions and choose your share.")), el("small", "agcosto", L("Costo secondo le azioni", "Cost depends on actions")));
+        b.onclick = () => { ritornoFocus = b; pianoScegli(capOf(ctx.o), ctx.o); };
+        figli.push(b);
+      }
+      destinazione.replaceChildren(...figli);
+      return true;
+    }
     const scheda = el("button", "agmb", L("Scheda del paese", "Country details"));
     scheda.type = "button";
     scheda.onclick = () => { chiudi(); window.GD_SITO?.openScheda(ctx.o); };
@@ -960,11 +644,12 @@
     };
     const termina = () => { miraFine(); confermaContesto(ctx, azione, scelti); };
     avanti.onclick = termina;
-    annulla.onclick = () => { miraFine(); apriContesto(ctx); };
+    annulla.onclick = () => { miraFine(); if (dettagliMappa.get(ctx)?.scheda) tornaPaese(ctx); else apriContesto(ctx); };
     bar.replaceChildren(titolo, testo, elenco, avanti, annulla);
     aggiorna();
     bar.classList.remove("hidden");
     chiudi();
+    sito.closeScheda?.();
     sito.mira((id) => {
       const o = id && G.state.owner[id];
       if (o == null || o === ctx.o) { testo.textContent = L("Scegli un paese diverso", "Choose a different country"); return; }
@@ -990,15 +675,18 @@
     h.append(el("h2", null, titolo), etichetta(azione.id), moneta(costoAzione));
     const messaggio = el("p", "agmsg");
     messaggio.setAttribute("role", "status");
-    const ok = el("button", "agok", L(`Conferma · ${costoAzione} punti`, `Confirm · ${costoAzione} points`));
-    const modifica = el("button", "agmb", azione.bersagli ? L("Cambia paesi", "Change countries") : L("Indietro", "Back"));
-    ok.type = modifica.type = "button";
-    modifica.onclick = () => azione.bersagli ? selezionaContesto(ctx, azione, scelti) : apriContesto(ctx);
+    const ok = el("button", "agok", L("Conferma", "Confirm") + " · " + importoLive(costoAzione));
+    const annulla = el("button", "agmb", L("Annulla", "Cancel"));
+    ok.type = annulla.type = "button";
+    annulla.onclick = () => { if (dettagli.scheda) tornaPaese(ctx); else chiudi(); };
+    const modifica = el("button", "agmb", L("Cambia paesi", "Change countries"));
+    modifica.type = "button"; modifica.hidden = !azione.bersagli;
+    modifica.onclick = () => selezionaContesto(ctx, azione, scelti);
     let invio = false;
     const invia = async () => {
       if (invio) return;
       if (punti() < costoAzione) { messaggio.textContent = L("Punti insufficienti", "Not enough points"); return; }
-      invio = true; ok.disabled = modifica.disabled = true;
+      invio = true; ok.disabled = annulla.disabled = modifica.disabled = true;
       messaggio.textContent = L("Invio in corso", "Sending");
       try {
         const esito = await azione.conferma(ctx, scelti.slice());
@@ -1011,11 +699,11 @@
         messaggio.textContent = esito.dettaglio || stato;
         const fine = el("button", "agok", L("Torna al globo", "Back to the globe"));
         fine.type = "button"; fine.onclick = chiudi;
-        ok.replaceWith(fine); modifica.remove(); fine.focus();
+        ok.replaceWith(fine); annulla.remove(); modifica.remove(); fine.focus();
         U()?.load(); window.GD_ADESSO?.aggiorna();
       } catch (errore) {
         messaggio.textContent = traduci(errore.message) || L("Azione non riuscita", "Action failed");
-        invio = false; ok.disabled = modifica.disabled = false;
+        invio = false; ok.disabled = annulla.disabled = modifica.disabled = false;
       }
     };
     ok.onclick = () => {
@@ -1038,9 +726,9 @@
       dettagliAnteprima.push(window.GD.flagView(bandiera, "flag union-flag",
         L("Anteprima bandiera comune", "Common flag preview")));
     }
-    corpo.replaceChildren(h, ...dettagliAnteprima, messaggio, ok, modifica);
+    corpo.replaceChildren(h, ...dettagliAnteprima, messaggio, annulla, modifica, ok);
     box.classList.remove("hidden");
-    ok.focus();
+    annulla.focus();
   }
 
 
@@ -1102,10 +790,11 @@
     const crisi = (stato.crisi || []).find((x) => x.a === o || x.b === o);
     const d = crisi ? (crisi.a === o ? crisi.b : crisi.a) : undefined;
     const ctx = { o, d, stato };
-    dettagliMappa.set(ctx, { id: stato.owner[id] === o ? id : G.capital(o), crisi });
+    dettagliMappa.set(ctx, { id: stato.owner[id] === o ? id : G.capital(o), crisi, scheda: true });
+    if (window.GD_SITO?.liveQuindici?.()) { destinazione.replaceChildren(pulsantiLive(ctx)); return; }
     if (!apriContesto(ctx, null, destinazione)) destinazione.replaceChildren(el("p", "muted", L("Nessuna azione disponibile.", "No actions available.")));
   }
-  window.AM_AZIONI = Object.assign(window.AM_AZIONI || {}, { registra, apri: apriContesto, mira: passo2, nellaScheda });
+  window.AM_AZIONI = Object.assign(window.AM_AZIONI || {}, { registra, apri: apriContesto, nellaScheda });
 
   window.addEventListener("alea:tocco-globo", (event) => {
     if (!window.GD_SITO?.diretta?.() || window.GD_SITO?.libera?.()) return;
