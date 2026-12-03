@@ -566,3 +566,26 @@ body:is(.giro-notizie, :has(#news:not(.hidden))) .passi-bar { display: none; }
 @media (max-width: 600px) { .esito-puntata { bottom: calc(env(safe-area-inset-bottom, 0px) + 160px); } }
 /* la guida iniziale sta in basso al centro: finché è aperta la barra dei passi si fa da parte (Andrea 03/12) */
 body:has(.gcard) .passi-bar { display: none; }
+
+.scommesse-live { position: fixed; top: 100px; left: 18px; z-index: 6; width: min(250px, 26vw); color: var(--text); font: 600 13px/1.35 var(--sans); }
+.scommesse-live[hidden], body:is(.giro-notizie, :has(#intro:not(.hidden), .scheda:not(.hidden))) .scommesse-live { display: none; }
+.scommesse-linguetta { display: none; }
+.scommesse-contenuto { padding: 10px 12px; border: 1px solid var(--line); border-radius: 14px; background: #151e2c; box-shadow: var(--glass-shadow); }
+.scommesse-contenuto h3 { margin: 0 0 4px; font-size: 13px; color: var(--brass); }
+.scommesse-mia { display: flex; align-items: center; gap: 7px; overflow-wrap: anywhere; }
+.scommesse-mia .flag { width: 24px; height: 16px; flex: none; }
+.scommesse-contenuto small { display: block; color: var(--muted); font-size: 12px; }
+.scommesse-contenuto .scommesse-vincita { margin-bottom: 8px; color: var(--brass); }
+.scommesse-contenuto ol { display: grid; gap: 5px; list-style: none; margin: 0; padding: 0; }
+.scommesse-contenuto li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; column-gap: 8px; }
+.scommesse-contenuto li span { overflow-wrap: anywhere; }
+.scommesse-contenuto li small { grid-row: 2; }
+.scommesse-contenuto li b { grid-column: 2; grid-row: 1; }
+@media (max-width: 760px) {
+  .scommesse-live { width: max-content; left: 50%; transform: translateX(-50%); top: var(--sotto-stagione, 154px); }
+  body:has(#news:not(.hidden), #fight:not(.hidden)) .scommesse-live { display: none; }
+  .scommesse-linguetta { display: block; min-height: 44px; margin: auto; padding: 6px 10px; border: 1px solid var(--line); border-radius: 13px; color: var(--brass); background: #151e2c; font: inherit; cursor: pointer; }
+  .scommesse-linguetta[aria-expanded="false"] + .scommesse-contenuto { display: none; }
+  .scommesse-contenuto { position: absolute; top: calc(100% + 6px); left: 50%; transform: translateX(-50%); width: min(240px, calc(100vw - 32px)); max-height: min(42dvh, 360px); overflow: auto; }
+  body:has(.scommesse-live:not([hidden]) .scommesse-linguetta[aria-expanded="true"]) .prossima-battaglia { display: none; }
+}

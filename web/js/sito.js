@@ -157,6 +157,7 @@
   // ---------- pannelli ----------
   function counts() { return regioni.conteggi(META, G.state.owner); }
   function updateBoard() {
+    renderScommesseLive();
     const rows = ra().slice(0, 5), top = $("#top");
     top.replaceChildren();
     const max = rows.length ? rows[0].count : 1;
@@ -2765,7 +2766,81 @@
   }
 
   // scommessa sul vincitore della stagione: quote dal server (ultimo.json), punti bloccati fino alla fine
-  let scO = null;
+  let scO = null, scommesseLive, classificaScommesse, scommesseInVolo;
+  const formatoMonete = new Intl.NumberFormat(LOC);
+  const moneteScommessa = (n) => formatoMonete.format(n) + L(" monete", " coins");
+  const quotaScommessa = (q) => "×" + dec(String(q));
+
+  async function aggiornaScommesseLive() {
+    if (!ultimo?.live || ultimo.stagioneFinita || libera || document.hidden || scommesseInVolo) return;
+    scommesseInVolo = true;
+    const dati = await api("scommesse");
+    scommesseInVolo = false;
+    if (Array.isArray(dati?.paesi)) classificaScommesse = dati;
+    renderScommesseLive();
+  }
+
+  function renderScommesseLive() {
+    const attiva = ultimo?.live && G.state && !libera;
+    if (!attiva && !scommesseLive) return;
+    if (!scommesseLive) {
+      scommesseLive = el("section", "scommesse-live");
+      scommesseLive.id = "scommesseLive";
+      scommesseLive.setAttribute("aria-label", L("Scommesse sulla stagione", "Season bets"));
+      const linguetta = el("button", "scommesse-linguetta");
+      linguetta.type = "button";
+      linguetta.setAttribute("aria-controls", "scommesseContenuto");
+      linguetta.setAttribute("aria-expanded", "false");
+      linguetta.onclick = () => linguetta.setAttribute("aria-expanded", String(linguetta.getAttribute("aria-expanded") !== "true"));
+      const contenuto = el("div", "scommesse-contenuto");
+      contenuto.id = "scommesseContenuto";
+      scommesseLive.append(linguetta, contenuto);
+      document.body.append(scommesseLive);
+    }
+    scommesseLive.hidden = !attiva;
+    if (!attiva) return;
+    const q = ultimo.quote || {}, s = UT?.io?.scommessa;
+    const mia = s?.stagione === ultimo.stagione && !ultimo.stagioneFinita ? s : null;
+    const candidati = mia ? G.owners().filter((o) => o === mia.o || (mia.f && G.founder(o) === mia.f)) : [];
+    const o = candidati.includes(mia?.o) ? mia.o : candidati.find((o) => q[o]) ?? candidati[0];
+    const paesi = classificaScommesse?.stagione === ultimo.stagione ? classificaScommesse.paesi : [];
+    const altri = paesi.filter((x) => q[x.o] && x.o !== mia?.o && x.o !== o).slice(0, 5);
+    const n = o == null ? 0 : contaTerritori(o);
+    const nome = o == null ? (EN && mia ? EN.nome(mia.n) : mia?.n) : G.name(o);
+    const lingua = L("Scommesse", "Season bets");
+    const firma = JSON.stringify([ultimo.id, classificaScommesse?.stagione, mia, nome, n, q[o]?.q, o == null ? null : G.flagSrc(o), altri.map((x) => [x.o, x.p, q[x.o]])]);
+    if (scommesseLive.dataset.firma === firma) return;
+    scommesseLive.dataset.firma = firma;
+    const [linguetta, contenuto] = scommesseLive.children;
+    linguetta.replaceChildren(mia ? L("La tua puntata", "Your bet") : lingua);
+    const kids = [];
+    if (mia) {
+      const titolo = el("div", "scommesse-mia");
+      titolo.append(flagImg(o ?? (mia.f || mia.o)), el("b", null, nome));
+      kids.push(titolo, el("small", null, terr(n) + " · " + (q[o] ? L("Quota oggi ", "Current odds ") + quotaScommessa(q[o].q) : L("Quota non disponibile", "Odds unavailable"))),
+        el("small", "scommesse-vincita", L("Se vince: ", "Pays if it wins: ") + moneteScommessa(Math.round(mia.posta * mia.quota))));
+    }
+    kids.push(el("h3", null, altri.length ? L("Più puntati", "Most backed") : lingua));
+    if (altri.length) {
+      const lista = el("ol");
+      for (const { o, p } of altri) {
+        const riga = el("li"), nome = EN ? EN.nome(q[o].n) : q[o].n;
+        riga.append(el("span", null, nome), el("small", null, moneteScommessa(p)), el("b", null, quotaScommessa(q[o].q)));
+        lista.append(riga);
+      }
+      kids.push(lista);
+    } else {
+      const stato = ultimo.stagioneFinita ? L("Stagione conclusa", "Season ended")
+        : classificaScommesse?.stagione !== ultimo.stagione ? L("Puntate in aggiornamento", "Updating bets")
+        : mia ? L("Nessuna puntata sugli altri imperi", "No bets on other empires") : L("Nessuna puntata", "No bets yet");
+      kids.push(el("small", null, stato));
+    }
+    contenuto.replaceChildren(...kids);
+  }
+
+  UT?.on(renderScommesseLive);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) aggiornaScommesseLive(); });
+  setInterval(() => { if (dentro()) aggiornaScommesseLive(); }, 60000);
   function scommessaBox() {
     const out = [el("h4", null, L("Chi vince la stagione?", "Who wins the season?"))];
     const x = io.scommessaEsito;
@@ -2805,7 +2880,7 @@
         L(`Punti impegnati fino alla fine della stagione: ${punti}.`, `Points held until the season ends: ${punti}.`), L("Scommetti", "Place bet"))) return;
       ok.disabled = true;
       const r = await api("scommessa", { id: myId, o, posta: punti });
-      if (r && r.ok) { scO = null; await spRender(true); return; }
+      if (r && r.ok) { scO = null; aggiornaScommesseLive(); await spRender(true); return; }
       msg.textContent = L("Non riuscito: ", "Failed: ") + ((r && r.errore) || ""); ok.disabled = false;
     };
     if (io.punti < pMin) { out.push(el("p", "spmsg", L(`Servono almeno ${pMin} punti: fai i pronostici per guadagnarli.`, `You need at least ${pMin} points: make predictions to earn them.`))); return out; }
@@ -3201,6 +3276,7 @@
     M.setHover = () => {};
     $("#scX").onclick = closeScheda;
     updateBoard(); setMeta(); mioBtn();
+    aggiornaScommesseLive();
     loadIo().then(() => { spPunti(); if (openPaneId === "spect") spRender(false); });
     const at = new Date(ep.at), fresh = Date.now() - at.getTime() < 20 * 60 * 1000;
     $("#live").classList.add("on"); $("#liveTxt").textContent = "LIVE"; void fresh; // il mondo è sempre acceso (Andrea 17/11): sempre LIVE

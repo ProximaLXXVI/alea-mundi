@@ -62,6 +62,9 @@ ok((await api("intervento", { id: A, tipo: "guerra", a: paese, b: paese }))[0] =
 const scelto = Object.keys(U.quote)[0];
 [s] = await api("scommessa", { id: B, o: scelto, posta: 200 });
 const [, coda] = await api("coda");
+const [httpScommesse, pubbliche] = await api("scommesse");
+ok(httpScommesse === 200 && pubbliche.stagione === U.stagione && pubbliche.paesi[0]?.o === scelto && pubbliche.paesi[0]?.p === 200,
+  "la classifica pubblica mostra il totale della stagione senza dati dei profili");
 const mio = coda.coda.find((x) => x.tipo === "potenziamento");
 ok(s === 200 && coda.scommesse?.[scelto] === 200, `totale scommesso su ${scelto} nella coda del turno`);
 ok(mio?.monete === 300 && mio.a === paese, "importo del sostegno trasmesso al motore");
