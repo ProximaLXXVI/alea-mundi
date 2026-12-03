@@ -2271,7 +2271,7 @@
     set("#sNote", "For now against bots, on your device. Coming soon: rooms with friends."); set("#bRivincita", "Rematch"); set("#bNuova", "New power"); set("#bPronto", "Ready ▶");
     $("#fModo").options[2].text = "Capitals: capture two and hold them for a turn";
     $("#fModo").options[0].text = "Quick: most territories after 10 turns, tiebreak if tied"; $("#fModo").options[1].text = "Classic: secret objective or most territories after 10 turns";
-    $("#fTempo").options[0].text = "2 minutes"; $("#fTempo").options[1].text = "60 seconds"; $("#fTempo").options[2].text = "90 seconds"; $("#fTempo").options[3].text = "No limit";
+    set('#fTempo option[value="0"]', "No limit");
     $("#fNome").placeholder = "Empire of Atlantis";
     for (const q of ["#bMazzo", "#stMazzo", "#mazzoTitolo"]) set(q, "Your deck");
     set("#mazzoSalva", "Save deck"); set("#mazzoChiudi", "Close");
@@ -2323,7 +2323,7 @@
     if (multi) {
       $("#lBot").textContent = L("Posti in stanza", "Seats in room");
       for (const o of $("#fBot").options) { const n = Number(o.value); o.value = n; o.text = String(n + 1); }
-      $("#fTempo").options[3].remove();
+      $('#fTempo option[value="0"]').remove();
       $("#bInizia").textContent = L("Crea stanza", "Create room");
       $("#pCodice").hidden = false;
       $("#lCodice").textContent = L("Codice stanza", "Room code");
