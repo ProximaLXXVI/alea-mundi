@@ -250,10 +250,20 @@ function salvaConFormatoPrecedente(codice) {
     await azione(solo.pagina, "#bInizia", "crea");
     await verificaPartita(solo.pagina, 0, "AM19");
     await verificaViste(solo.pagina, "AM19", 390);
-    // potenze in colonna in basso a destra con la sola bandiera; un tocco mostra nome e territori (Andrea 01/12)
+    // Bandiere distanziate a destra e sotto lo zoom. Un tocco mostra nome e territori.
     assert.equal(await solo.pagina.$eval("#potList .pn", (n) => getComputedStyle(n).display), "none");
-    const colonna = await solo.pagina.$eval("#potList", (n) => { const r = n.getBoundingClientRect(); return { destra: innerWidth - r.right, basso: innerHeight - r.bottom }; });
-    assert.ok(colonna.destra < 30 && colonna.basso < 120, JSON.stringify(colonna));
+    const colonna = await solo.pagina.$eval("#potList", (n) => {
+      const lista = n.getBoundingClientRect(), zoom = document.querySelector(".zoomb").getBoundingClientRect();
+      const bandiere = [...n.querySelectorAll(".pflag")].map((f) => f.getBoundingClientRect());
+      const prima = bandiere[0], ultima = bandiere.at(-1);
+      return {
+        destra: innerWidth - lista.right,
+        sottoZoom: prima.top > zoom.bottom,
+        distanziate: bandiere.every((f, i) => i === 0 || f.top - bandiere[i - 1].bottom >= 10),
+        centrate: Math.abs(prima.top + ultima.bottom - lista.top - lista.bottom) < 3,
+      };
+    });
+    assert.ok(colonna.destra < 30 && colonna.sottoZoom && colonna.distanziate && colonna.centrate, JSON.stringify(colonna));
     await solo.pagina.click("#potList .prow");
     assert.match(await solo.pagina.$eval("#hint", (n) => n.textContent), /territori/);
     // Carte e Ordini si alternano alla scheda del territorio, che conserva la selezione.

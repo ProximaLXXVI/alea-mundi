@@ -382,12 +382,20 @@
 .pot .previsione.ko { color: #ff9e8f; }
 #map, #globo { touch-action: none; }
 
-/* Potenze in basso a destra, fuori dalla mappa piatta grazie a M.spazioDestro. */
+/* Potenze centrate nello spazio a destra tra i comandi della mappa e il bordo inferiore. */
 
-.pot.in-partita #potList { display: flex; flex-direction: column; gap: 5px; left: auto; right: var(--gut); top: auto; bottom: var(--gut);
-  width: auto; max-height: calc(100dvh - var(--pot-top, 80px) - 70px); overflow: auto; padding: 0; z-index: 5;
-  background: none; border: 0; box-shadow: none; }
-.pot.in-partita #potList .prow { display: block; padding: 0; border-radius: 6px; outline: 0; background: none; cursor: pointer; }
+.pot.in-partita #potList {
+  display: flex; flex-direction: column; justify-content: safe center; align-items: center;
+  gap: clamp(10px, 2.7dvh, 26px); left: auto; right: max(var(--gut), env(safe-area-inset-right));
+  top: calc(var(--pot-top, 80px) + var(--pot-zoom-altezza, 0px) + var(--gut));
+  bottom: calc(var(--gut) + env(safe-area-inset-bottom));
+  width: auto; max-height: none; overflow: hidden auto; padding: 3px; z-index: 5;
+  background: none; border: 0; box-shadow: none; pointer-events: none;
+}
+.pot.in-partita #potList .prow {
+  display: block; flex: none; padding: 0; border-radius: 6px; outline: 0;
+  background: none; cursor: pointer; pointer-events: auto;
+}
 .pot.in-partita #potList :is(.psw, .parita, .pn, .pt) { display: none; }
 .pot.in-partita #potList .pflag { display: block; width: 40px; height: 27px; object-fit: cover; box-sizing: border-box;
   border: 2px solid var(--pc); border-radius: 5px; background: #120d1c; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6); }
@@ -396,10 +404,10 @@
 .pot.in-partita #potList .out .pflag { filter: grayscale(1) brightness(0.45); }
 @media (max-width: 760px) and (orientation: portrait) {
   .pot.in-partita #potList { bottom: calc(var(--gut) + 56px + env(safe-area-inset-bottom)); }
-  .pot.in-partita #potList .pflag { width: 34px; height: 23px; }
+  .pot.in-partita #potList .pflag { width: 36px; height: 24px; }
 }
 @media (orientation: landscape) and (max-height: 500px) {
-  .pot.in-partita #potList { gap: 3px; }
+  .pot.in-partita #potList { gap: clamp(4px, 1.3dvh, 8px); }
   .pot.in-partita #potList .pflag { width: 30px; height: 20px; }
 }
 

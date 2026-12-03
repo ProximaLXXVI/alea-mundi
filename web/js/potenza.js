@@ -328,7 +328,7 @@
       box.append(row);
     }
   }
-  // partecipanti: solo la bandiera, in colonna in basso a destra fuori dalla mappa (Andrea 01/12, come Wartime Glory).
+  // Partecipanti: solo la bandiera, in colonna a destra della mappa.
   // Il nome resta nel suggerimento al passaggio e, con un tocco, nel messaggio in basso.
   $("#potList").setAttribute("aria-label", L("Potenze in gioco", "Powers in play"));
   $("#potList").onclick = (e) => {
@@ -1531,7 +1531,7 @@
   M.zoomBloccato = () => !window.GD_GLOBO?.on && !!gesto;
   M.zoomMassimo = () => 10;
   M.spazioAlto = () => { const t = $(".top"); return t ? Math.ceil(t.getBoundingClientRect().bottom) : 0; };
-  // colonna delle potenze in basso a destra, fuori dalla cartina (Andrea 01/12)
+  // La colonna delle potenze resta fuori dalla cartina.
   M.spazioDestro = () => { const p = $("#potList"); return p && !p.hidden && p.offsetWidth ? Math.ceil(innerWidth - p.getBoundingClientRect().left) + 4 : 0; };
 
   // ---------- schermo intero (Andrea 29/11) ----------
@@ -2298,9 +2298,12 @@
     cvPiatta.addEventListener("pointercancel", gestoAnnulla);
   }
   const testata = $(".top"), messaggio = $("#hint");
+  let comandiMappa;
   const misuraPannelli = new ResizeObserver(() => {
+    if (!comandiMappa && (comandiMappa = $(".zoomb"))) misuraPannelli.observe(comandiMappa, { box: "border-box" });
     document.body.style.setProperty("--pot-top", (Math.ceil(testata.getBoundingClientRect().bottom) + 8) + "px");
     document.body.style.setProperty("--pot-avviso", Math.ceil(messaggio.getBoundingClientRect().height) + "px");
+    if (comandiMappa) document.body.style.setProperty("--pot-zoom-altezza", comandiMappa.offsetHeight + "px");
   });
   misuraPannelli.observe(testata);
   misuraPannelli.observe(messaggio);
