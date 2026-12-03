@@ -168,6 +168,7 @@
     const own = { ...mondo.mappa, ...presi }, potenze = mondo.classica.potenze;
     const vietati = new Set(mondo.classica.patti || []);
     for (const g of effetti?.alleati || []) for (const a of g) for (const d of g) vietati.add(coppiaClassica(a, d));
+    for (const k of effetti?.rotture || []) vietati.delete(k);
     for (const k of effetti?.guerre || []) vietati.delete(k); // guerra forzata dagli spettatori: i patti non contano più
     const scelta = new Map();
     const aggiungi = (M, a, d, ta, td) => {

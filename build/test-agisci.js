@@ -70,7 +70,11 @@ async function toccaPaese(pagina, territorio, potenza) {
       AM_UTENTE.io = { ...AM_UTENTE.io, punti: 5000 };
     });
     assert.equal(await pagina.$("#bAgisci"), null);
-    const { fronti } = await (await fetch(new URL("api/diretta/fronti", url))).json();
+    let fronti;
+    for (let tentativo = 0; tentativo < 6 && !fronti?.length; tentativo++) {
+      ({ fronti } = await (await fetch(new URL("api/diretta/fronti", url))).json());
+    }
+    assert.ok(fronti?.length, "Servono fronti nel mondo di prova");
     const potenza = fronti.find((f) => f.a === "BRA" || f.a === "USA")?.a ?? fronti[0].a;
     const territorio = await pagina.evaluate((o) => GD.game.capital(o), potenza);
     await toccaPaese(pagina, territorio, potenza);
@@ -125,6 +129,20 @@ async function toccaPaese(pagina, territorio, potenza) {
       await pagina.waitForSelector(azionePaese + " .agok", { visible: true });
       const titolo = lingua === "it" ? /Missile|Nucleare/ : /Missile|Nuclear/;
       assert.match(await pagina.$eval(azionePaese + " h2", (h) => h.textContent), titolo);
+      await pagina.click(azionePaese + " .agmb");
+      await pagina.waitForSelector(scheda, { visible: true });
+    }
+    if (!prima && await pagina.$(scheda + ' [data-azione="proposta-alleanza"]')) {
+      await clickAzione("proposta-alleanza");
+      const vicini = azionePaese + " .agalleato";
+      await pagina.waitForSelector(vicini, { visible: true });
+      const righe = await pagina.$$(vicini);
+      await righe[0].click();
+      const prezzo = () => pagina.$eval(azionePaese + " .agok", (b) => Number(b.textContent.match(/\d+/)[0]));
+      assert.equal(await prezzo(), 50);
+      if (righe.length >= 2) { await righe[1].click(); assert.equal(await prezzo(), 60); }
+      await pagina.click(azionePaese + " .agok");
+      await pagina.waitForSelector(azionePaese + " .aghead .coin", { visible: true });
       await pagina.click(azionePaese + " .agmb");
       await pagina.waitForSelector(scheda, { visible: true });
     }

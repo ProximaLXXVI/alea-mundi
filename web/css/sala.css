@@ -589,3 +589,5 @@ body:has(.gcard) .passi-bar { display: none; }
   .scommesse-contenuto { position: absolute; top: calc(100% + 6px); left: 50%; transform: translateX(-50%); width: min(240px, calc(100vw - 32px)); max-height: min(42dvh, 360px); overflow: auto; }
   body:has(.scommesse-live:not([hidden]) .scommesse-linguetta[aria-expanded="true"]) .prossima-battaglia { display: none; }
 }
+
+.agalleato[aria-pressed="true"] { border-color: #83b9fc; background: #294356; }

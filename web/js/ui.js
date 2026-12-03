@@ -88,9 +88,9 @@
   // paese, rosso = lo danneggia, blu = diplomazia (accordi, il paese decide), ottone = traffici e affari.
   const ATT = (k) => !!INTV.ATTACCHI[k];
   const NATURA = {
-    bene: ["potenziamento", "aiuti", "sostegno", "vaccino", "scudo", "ricostruzione", "ispettori", "denuncia", "diretta-sostegno", "rinforzo-dif", "protezione"],
+    bene: ["contraerea", "potenziamento", "aiuti", "sostegno", "vaccino", "scudo", "ricostruzione", "ispettori", "denuncia", "diretta-sostegno", "rinforzo-dif", "protezione"],
     male: ["guerra", "crisi", "epidemia", "golpe", "guerracivile", "missile", "nucleare", "incidente", "sabotaggio", "blocco", "opposizione", "fuga", "attentato", "deviazione", "escalation", "rinforzo-att"],
-    dipl: ["negoziati", "alleanza", "mediazione", "tregua", "proposta-coalizione", "proposta-patto", "proposta-unione"],
+    dipl: ["proposta-alleanza", "interrompi-alleanza", "negoziati", "alleanza", "mediazione", "tregua", "proposta-coalizione", "proposta-patto", "proposta-unione"],
   };
   const natura = (k) => (NATURA.bene.includes(k) ? "bene" : NATURA.male.includes(k) ? "male" : NATURA.dipl.includes(k) ? "dipl" : "affari");
   const ETICHETTA = { bene: L("Aiuta", "Helps"), male: L("Danneggia", "Harms"), dipl: L("Diplomazia", "Diplomacy"), affari: L("Affari", "Business") };
@@ -121,7 +121,10 @@
   const oraLive = (at) => new Date(at).toLocaleTimeString(EN ? "en-GB" : "it-IT", { hour: "2-digit", minute: "2-digit" });
 
   function applicaAttesa(b, tipo) {
-    const stato = U()?.io?.timeout?.[tipo] ?? U()?.io?.disponibilita?.[tipo] ??
+    const stati = U()?.io?.timeout ?? U()?.io?.disponibilita;
+    const stato = stati?.[tipo] ?? stati?.[{
+      "proposta-alleanza": "alleanza", "interrompi-alleanza": "interrompi",
+    }[tipo]] ??
       U()?.io?.azioni?.find((x) => x.tipo === tipo && x.pronta !== undefined);
     if (stato?.pronta !== false) return;
     const round = stato.prontaTra;
@@ -540,6 +543,7 @@
 
   function selezionaContesto(ctx, azione, iniziali = []) {
     const sito = window.GD_SITO;
+    if (azione.bersagli.lista) { selezionaAlleanze(ctx, azione, iniziali); return; }
     if (!sito?.mira) return;
     const scelti = iniziali.slice(), multipli = !!azione.bersagli.multipli;
     const max = multipli ? Math.max(1, Number(azione.bersagli.max) || 1) : 1;
@@ -615,6 +619,9 @@
         }[esito?.stato];
         if (!stato || esito?.ok === false) throw new Error(esito?.errore || L("Azione non riuscita", "Action failed"));
         messaggio.textContent = esito.dettaglio || stato;
+        if (esito.proposta?.tipo === "alleanza") {
+          messaggio.after(window.GD_ADESSO?.righeInviti(esito.proposta) || document.createTextNode(""));
+        }
         const fine = el("button", "agok", L("Torna al globo", "Back to the globe"));
         fine.type = "button"; fine.onclick = chiudi;
         ok.replaceWith(fine); annulla.remove(); modifica.remove(); fine.focus();
@@ -649,6 +656,81 @@
     annulla.focus();
   }
 
+
+  async function selezionaAlleanze(ctx, azione, iniziali) {
+    if (!box) crea();
+    const h = el("div", "aghead"), lista = el("div", "aglist");
+    const indietro = el("button", "agback", "‹"), stato = el("p", "agmsg", L("Caricamento…", "Loading…"));
+    indietro.type = "button";
+    indietro.setAttribute("aria-label", L("Indietro", "Back"));
+    indietro.onclick = () => tornaPaese(ctx);
+    stato.setAttribute("role", "status");
+    h.append(indietro, el("h2", null, azione.titolo(ctx)));
+    corpo.replaceChildren(h, stato, lista);
+    box.classList.remove("hidden");
+    indietro.focus();
+    const v = await U()?.api("proposte/vicini?o=" + encodeURIComponent(ctx.o));
+    if (!lista.isConnected || box.classList.contains("hidden")) return;
+    const multipli = azione.bersagli.multipli;
+    const opzioni = v?.[multipli ? "vicini" : "alleati"];
+    if (!opzioni) { stato.textContent = L("Paesi non disponibili. Riprova.", "Countries unavailable. Try again."); return; }
+    stato.textContent = multipli ? L("Scegli i confinanti da invitare.", "Choose the neighbours to invite.") :
+      L("Scegli l’alleanza da interrompere.", "Choose the alliance to end.");
+    if (!opzioni.length) {
+      stato.textContent = multipli ? L("Nessun confinante da invitare.", "No neighbouring countries to invite.") :
+        L("Nessuna alleanza da interrompere.", "No alliances to end.");
+      return;
+    }
+    const scelti = new Set(iniziali.filter((o) => opzioni.includes(o)));
+    const avanti = el("button", "agok"), righe = new Map(), dati = datiProposta(ctx);
+    avanti.type = "button";
+    const aggiorna = () => {
+      dati.scelti = [...scelti];
+      avanti.disabled = !scelti.size;
+      avanti.textContent = scelti.size ? L("Continua", "Continue") + " · " + importoLive(azione.costo(ctx)) : L("Continua", "Continue");
+      for (const [o, b] of righe) {
+        b.setAttribute("aria-pressed", String(scelti.has(o)));
+        b.disabled = !scelti.has(o) && multipli && scelti.size >= azione.bersagli.max;
+      }
+    };
+    for (const o of [...opzioni].sort((a, b) => G.name(a).localeCompare(G.name(b)))) {
+      const b = el("button", "agrow agalleato", G.name(o));
+      b.type = "button";
+      b.onclick = () => {
+        if (scelti.has(o)) scelti.delete(o);
+        else { if (!multipli) scelti.clear(); scelti.add(o); }
+        aggiorna();
+      };
+      righe.set(o, b);
+      lista.append(b);
+    }
+    avanti.onclick = () => confermaContesto(ctx, azione, [...scelti]);
+    aggiorna();
+    corpo.append(avanti);
+  }
+
+  for (const tipo of ["alleanza", "interrompi"]) {
+    const multipli = tipo === "alleanza", PROP = window.GD_PROPOSTE;
+    registra({
+      id: multipli ? "proposta-alleanza" : "interrompi-alleanza", gruppo: "diplomazia", quando: (ctx) => sulPaese(ctx),
+      titolo: () => multipli ? L("Proponi alleanza", "Propose alliance") : L("Interrompi alleanza", "End alliance"),
+      costo: (ctx) => PROP.costo(tipo, Math.max(1, datiProposta(ctx).scelti?.length || 0)),
+      anteprima: (ctx) => ({ coinvolti: [ctx.o], effetto: multipli ?
+        L("Invita i confinanti a diventare alleati. Ogni governo risponde.", "Invite neighbours to join an alliance. Each government replies.") :
+        L("Scioglie subito l’alleanza con il paese scelto.", "End the alliance with the selected country immediately.") }),
+      bersagli: { lista: true, multipli, max: PROP.TIPI[tipo].max },
+      async conferma(ctx, scelti) {
+        const u = U(), dati = datiProposta(ctx), da = capOf(ctx.o), invitati = scelti.map(capOf);
+        if (!da || invitati.some((o) => !o)) throw new Error(L("Paese non disponibile.", "Country unavailable."));
+        const chiavi = (dati.chiaviProposte ||= new Map()), k = [tipo, da, ...invitati.slice().sort()].join("|");
+        if (!chiavi.has(k)) chiavi.set(k, crypto.randomUUID());
+        const r = await u.api("proposta", { id: u.id, chiave: chiavi.get(k), tipo, da, invitati });
+        if (!r?.ok) throw new Error(L("Azione non disponibile. Controlla il saldo e la selezione.", "Action unavailable. Check your balance and selection."));
+        return { ...r, stato: "accettato", dettaglio: multipli ? L("Inviti inviati.", "Invitations sent.") :
+          L("Alleanza interrotta.", "Alliance ended.") };
+      },
+    });
+  }
 
   // Costi del contratto server/proposte.js. Usa il modulo condiviso quando presente.
   const tariffeProposte = { coalizione: [60, 15, 6], patto: [40, 10, 6], unione: [150, 30, 5] };

@@ -576,7 +576,9 @@ async function effettiDiretta(DB, u, conDanni = true) {
         .bind(u.stagione, dal).all()).results || [];
     } catch (e) { colpi = []; }
   }
-  try { nuovi = (await DB.prepare("SELECT tipo, da, invitati, creato FROM proposte WHERE stato = 'partita' AND tipo IN ('coalizione', 'patto') AND creato >= ?").bind(new Date(da0 - 30 * 60e3).toISOString()).all()).results || []; } catch (e) { nuovi = []; }
+  try {
+    await rispondiProposte(DB, u);
+    nuovi = (await DB.prepare("SELECT tipo, da, invitati, creato, applicata FROM proposte WHERE stato = 'partita' AND tipo IN ('coalizione', 'patto', 'alleanza', 'interrompi') AND substr(ep,1,3) = ? AND creato >= ? ORDER BY n").bind(stagioneLive(u), new Date(da0 - 30 * 60e3).toISOString()).all()).results || []; } catch (e) { nuovi = []; }
   // guerre forzate della stagione ancora attive (Andrea 01/12): dal loro scontro in poi ostilità piena e niente patti
   let forzate = [];
   if (liveQuindici(u) && Number.isInteger(u.round)) {
@@ -608,9 +610,22 @@ async function effettiDiretta(DB, u, conDanni = true) {
       const attuale = ostilita[fronte] ?? u.diretta?.classica?.ostilita?.[fronte] ?? 0;
       ostilita[fronte] = Math.min(100, Math.max(0, attuale + scarto));
     }
-    for (const x of nuovi) { if (Date.parse(x.creato) + DIR.SLOT >= t0) continue; alleati.push([x.da, ...JSON.parse(x.invitati).filter((y) => y.stato === "si").map((y) => y.o)]); }
+    const rotture = new Set(), accordi = new Map();
+    for (const x of nuovi) {
+      if (x.applicata && ["alleanza", "interrompi"].includes(x.tipo)) continue;
+      const creato = Date.parse(x.creato);
+      if (x.tipo === "interrompi" ? creato >= t0 : creato + DIR.SLOT >= t0) continue;
+      const si = JSON.parse(x.invitati).filter((y) => y.stato === "si").map((y) => y.o);
+      if (x.tipo === "coalizione" || x.tipo === "patto") alleati.push([x.da, ...si]);
+      else for (const o of si) {
+        const k = DIR.coppiaClassica(x.da, o);
+        if (x.tipo === "interrompi") { accordi.delete(k); rotture.add(k); }
+        else { rotture.delete(k); accordi.set(k, [x.da, o]); }
+      }
+    }
+    alleati.push(...accordi.values());
     for (const fronte of guerre) ostilita[fronte] = 100;
-    return { m, alleati, ostilita: eventi.length || guerre.length ? ostilita : undefined,
+    return { m, alleati, rotture: [...rotture], ostilita: eventi.length || guerre.length ? ostilita : undefined,
       ...(guerre.length ? { guerre } : {}), ...(scontriForzati.length ? { forzati: scontriForzati } : {}) };
   };
 }
@@ -1041,10 +1056,12 @@ async function segnaProposte(DB, u) {
 async function rispondiProposte(DB, u) {
   if (!u || !u.dip) return;
   const ora = Date.now();
-  const { results } = await DB.prepare("SELECT n, id, tipo, da, invitati, costo, creato FROM proposte WHERE stato = 'attesa' ORDER BY n LIMIT 10").all();
+  const { results } = await DB.prepare("SELECT n, id, tipo, da, invitati, costo, creato FROM proposte WHERE stato = 'attesa' AND substr(ep,1,3) = ? ORDER BY n LIMIT 10").bind(stagioneLive(u)).all();
   for (const x of results || []) {
-    if (!PROP.RAPIDE.includes(x.tipo) || DIR.slotDi(Date.parse(x.creato)) >= DIR.slotDi(ora)) continue;
-    const risposte = PROP.risposteRapide(u.dip, { n: x.n, da: x.da, invitati: JSON.parse(x.invitati).map((y) => y.o) });
+    const partenza = DIR.slotDi(Date.parse(x.creato));
+    const risposta = x.tipo === "alleanza" ? DIR.prossimoK(partenza, mondoDiretta(u)) : partenza + 1;
+    if (!PROP.RAPIDE.includes(x.tipo) || risposta > DIR.slotDi(ora)) continue;
+    const risposte = PROP.risposteRapide(u.dip, { n: x.n, tipo: x.tipo, da: x.da, invitati: JSON.parse(x.invitati).map((y) => y.o) });
     const stato = risposte.some((y) => y.stato === "si") ? "partita" : "fallita";
     const r = await DB.prepare("UPDATE proposte SET stato = ?, invitati = ? WHERE n = ? AND stato = 'attesa'").bind(stato, JSON.stringify(risposte), x.n).run();
     if (r.meta && r.meta.changes && stato === "fallita") await DB.prepare("UPDATE giocatori SET punti = punti + ? WHERE id = ?").bind(Math.floor(x.costo / 2), x.id).run();
@@ -1052,6 +1069,21 @@ async function rispondiProposte(DB, u) {
   }
 }
 const vistaProposta = (x) => ({ n: x.n, tipo: x.tipo, da: x.da, invitati: JSON.parse(x.invitati), stato: x.stato, creato: x.creato });
+async function opzioniAlleanza(DB, u, da) {
+  const d = u.dip?.o?.[da], alleati = new Set(d?.a || []);
+  const { results } = await DB.prepare(`SELECT tipo, da, invitati FROM proposte
+    WHERE tipo IN ('alleanza','interrompi') AND stato = 'partita' AND applicata = 0 AND substr(ep,1,3) = ?
+    ORDER BY n`).bind(stagioneLive(u)).all();
+  for (const r of results || []) {
+    for (const { o, stato } of JSON.parse(r.invitati)) {
+      if (stato !== "si" || (r.da !== da && o !== da)) continue;
+      const altro = r.da === da ? o : r.da;
+      if (r.tipo === "interrompi") alleati.delete(altro);
+      else alleati.add(altro);
+    }
+  }
+  return { alleati: [...alleati], vicini: (d?.v || []).filter((o) => !alleati.has(o)) };
+}
 async function proposte(ctx, via, DB, url) {
   const { request } = ctx;
   await schemaProposte(DB);
@@ -1060,8 +1092,13 @@ async function proposte(ctx, via, DB, url) {
   await rispondiProposte(DB, u);
   if (request.method === "GET" && via === "proposte/coda") {
     // in attesa (unioni: rispondono i governi nel motore) e gia' risposte ma non ancora applicate (risposte rapide)
-    const { results } = await DB.prepare("SELECT n, tipo, da, invitati, stato FROM proposte WHERE (stato = 'attesa' OR (stato = 'partita' AND applicata = 0)) ORDER BY n LIMIT 20").all();
+    const { results } = await DB.prepare("SELECT n, tipo, da, invitati, stato FROM proposte WHERE substr(ep,1,3) = ? AND (stato = 'attesa' OR (stato = 'partita' AND applicata = 0)) ORDER BY n LIMIT 20").bind(stagioneLive(u)).all();
     return json({ coda: (results || []).map((x) => { const inv = JSON.parse(x.invitati); return { n: x.n, tipo: x.tipo, da: x.da, invitati: inv.map((y) => y.o), ...(x.stato === "partita" ? { risposte: inv } : {}) }; }) });
+  }
+  if (request.method === "GET" && via === "proposte/vicini") {
+    const da = url.searchParams.get("o"), paese = u?.dip?.o?.[da];
+    if (!paese || u.stagioneFinita) return json({ errore: "paese non disponibile" }, 400);
+    return json(await opzioniAlleanza(DB, u, da));
   }
   if (request.method === "GET" && via === "proposte") {
     const id = url.searchParams.get("id") || "";
@@ -1071,7 +1108,7 @@ async function proposte(ctx, via, DB, url) {
   }
   if (request.method === "POST" && via === "proposta") {
     const b = await corpo(request);
-    const T = b?.tipo === "alleanza" ? PROP.TIPI.alleanza : null;
+    const T = b?.tipo === "alleanza" || b?.tipo === "interrompi" ? PROP.TIPI[b.tipo] : null;
     if (!b || !ID_RE.test(String(b.id || "")) || !T || !/^[A-Za-z0-9_-]{8,40}$/.test(String(b.chiave || ""))) return json({ errore: "richiesta non valida" }, 400);
     const gia = await DB.prepare("SELECT * FROM proposte WHERE chiave = ?").bind(String(b.chiave)).first();
     if (gia) return gia.id === b.id ? json({ ok: true, proposta: vistaProposta(gia), ripetuta: true }) : json({ errore: "richiesta non valida" }, 400);
@@ -1084,14 +1121,28 @@ async function proposte(ctx, via, DB, url) {
     if (da == null || inv.length < T.min || inv.length > T.max) return json({ errore: `da ${T.min} a ${T.max} paesi invitati, diversi da chi propone` }, 400);
     const g = await giocatore(ctx, b.id, false);
     if (!g) return json({ errore: "profilo sconosciuto" }, 400);
-    const aperte = await DB.prepare("SELECT COUNT(*) AS c FROM proposte WHERE id = ? AND stato = 'attesa'").bind(b.id).first();
-    if (aperte.c >= 2) return json({ errore: "hai già 2 proposte in attesa di risposta" }, 400);
-    const c = PROP.costo(b.tipo, inv.length);
-    const pay = await DB.prepare("UPDATE giocatori SET punti = punti - ? WHERE id = ? AND punti >= ?").bind(c, b.id, c).run();
-    if (!pay.meta || !pay.meta.changes) return json({ errore: "punti insufficienti" }, 400);
-    const invitati = JSON.stringify(inv.map((o) => ({ o, stato: "attesa" })));
-    const r = await DB.prepare("INSERT OR IGNORE INTO proposte (id, chiave, tipo, da, invitati, costo, stato, ep, creato) VALUES (?, ?, ?, ?, ?, ?, 'attesa', ?, ?)").bind(b.id, String(b.chiave), b.tipo, da, invitati, c, u.id, new Date().toISOString()).run();
-    if (!r.meta || !r.meta.changes) { await DB.prepare("UPDATE giocatori SET punti = punti + ? WHERE id = ?").bind(c, b.id).run(); const x = await DB.prepare("SELECT * FROM proposte WHERE chiave = ?").bind(String(b.chiave)).first(); return json({ ok: true, proposta: x && vistaProposta(x), ripetuta: true }); }
+    const opzioni = await opzioniAlleanza(DB, u, da);
+    const rompe = b.tipo === "interrompi";
+    if (!inv.every((o) => (rompe ? opzioni.alleati : opzioni.vicini).includes(o)))
+      return json({ errore: "alleanza o confine non disponibile" }, 409);
+    const c = PROP.costo(b.tipo, inv.length), data = new Date(Date.now()).toISOString();
+    const invitati = JSON.stringify(inv.map((o) => ({ o, stato: rompe ? "si" : "attesa" })));
+    const [r] = await DB.batch([
+      DB.prepare(`INSERT OR IGNORE INTO proposte (id, chiave, tipo, da, invitati, costo, stato, ep, creato)
+        SELECT ?,?,?,?,?,?,?,?,? FROM giocatori WHERE id = ? AND punti >= ?
+        AND (SELECT COUNT(*) FROM proposte WHERE id = ? AND stato = 'attesa' AND substr(ep,1,3) = ?) < 2
+        AND (? = 0 OR NOT EXISTS (SELECT 1 FROM proposte WHERE tipo = 'interrompi' AND substr(ep,1,3) = ?
+          AND applicata = 0 AND ((da = ? AND json_extract(invitati,'$[0].o') = ?) OR
+          (da = ? AND json_extract(invitati,'$[0].o') = ?))))`)
+        .bind(b.id, b.chiave, b.tipo, da, invitati, c, rompe ? "partita" : "attesa", u.id, data,
+          b.id, c, b.id, stagioneLive(u), Number(rompe), stagioneLive(u), da, inv[0], inv[0], da),
+      DB.prepare("UPDATE giocatori SET punti = punti - ? WHERE id = ? AND changes() = 1").bind(c, b.id),
+    ]);
+    if (!r.meta?.changes) {
+      const x = await DB.prepare("SELECT * FROM proposte WHERE chiave = ?").bind(b.chiave).first();
+      return x?.id === b.id ? json({ ok: true, proposta: vistaProposta(x), ripetuta: true }) :
+        json({ errore: "saldo, alleanza o coda non disponibile" }, 409);
+    }
     const x = await DB.prepare("SELECT * FROM proposte WHERE n = ?").bind(r.meta.last_row_id).first();
     return json({ ok: true, punti: g.punti - c, proposta: vistaProposta(x) });
   }
