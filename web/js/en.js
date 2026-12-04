@@ -308,6 +308,8 @@
     "turno live non disponibile": "The live world is unavailable",
     "lanciatore o bersaglio non valido": "Invalid launch country or target",
     "limite di lanci o punti insufficienti": "Launch limit reached or not enough points",
+    "un nucleare al giorno: riprova domani": "One nuclear strike per day: try again tomorrow",
+    "hai già lanciato 7 nucleari in questa stagione": "You have already launched 7 nuclear strikes this season",
     "scudo già attivo o punti insufficienti": "Shield already active or not enough points",
     "volo scaduto, rinforzo presente o punti insufficienti": "The flight has ended, support was already sent, or you need more points",
     "Regime in crisi: guerra per il consenso": "Regime in crisis: war to rally support", "Crisi interna: si cerca un nemico esterno": "Domestic crisis: seeking a foreign enemy",
@@ -449,6 +451,7 @@
   rule(`Il mondo in pace: (\\d+) round senza battaglie`, (m) => `The world at peace: ${m[1]} rounds without battles`);
   rule(`Pace universale: dopo (\\d+) round senza battaglie le potenze depongono le armi`, (m) => `Universal peace: after ${m[1]} rounds without battles the powers lay down their arms`);
   rule(`(.+) domina il mondo con (\\d+) territori su (\\d+): la stagione è finita`, (m) => `${cap(P(m[1]))} dominates the world with ${m[2]} of ${m[3]} territories: the season is over`);
+  rule(`azione disponibile tra (\\d+) round`, (m) => `Action available in ${m[1]} rounds`);
   rule(`Fine della stagione: vince (.+?) con (\\d+) territori, davanti a (.+)`, (m) => `End of season: ${P(m[1])} wins with ${m[2]} territories, ahead of ${m[3].split(" e ").map((x) => x.replace(/^(.+) \((\d+)\)$/, (_, n, c) => `${P(n)} (${c})`)).join(" and ")}`);
   rule(`(.+) domina il mondo: le ultime terre libere si sottomettono`, (m) => `${cap(P(m[1]))} rules the world: the last free lands submit`);
   rule(`Equilibrio delle potenze: (.+) si spartiscono il mondo`, (m) => `Balance of power: ${list(m[1])} divide the world`);

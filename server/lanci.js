@@ -161,7 +161,7 @@
     return Object.entries(u.mappa).some(([id, chi]) => alleati.has(chi) && (BASE_URANIO.has(id) || st.ris?.[id]?.includes("uranio")));
   }
 
-  async function http(ctx, via, { ultimo, corpo, json, giocatore, INT, PREMIO_RINFORZO, INFL }) {
+  async function http(ctx, via, { ultimo, corpo, json, giocatore, INT, PREMIO_RINFORZO, INFL, inAttesa }) {
     const { request, env: { DB } } = ctx, ora = Date.now(), url = new URL(request.url);
     const [u] = await Promise.all([ultimo(ctx), schema(DB)]);
     await avanza(DB, ora);
@@ -186,6 +186,10 @@
     if (via === "lanci/contraerea") {
       const n = b.n, costo = INT.CONTRAEREA;
       if (!Number.isSafeInteger(n) || n <= 0) return json({ errore: "volo non valido" }, 400);
+      const mia = await DB.prepare("SELECT id FROM lanci_live_contraerea WHERE x = ?").bind(n).first();
+      if (mia?.id === b.id) return json({ ok: true, n, ripetuto: true });
+      const fermo = inAttesa && await inAttesa(DB, b.id, u, "contraerea");
+      if (fermo) return fermo;
       const r = await DB.prepare(`INSERT OR IGNORE INTO lanci_live_contraerea (x,id,costo,creato)
         SELECT n, ?, ?, ? FROM lanci_live WHERE n = ? AND stagione = ? AND fonte IS NOT NULL AND stato = 'attivo'
         AND parte <= ? AND arriva > ? AND (SELECT punti FROM giocatori WHERE id = ?) >= ?`)
@@ -233,6 +237,8 @@
       return json({ errore: "regione contaminata", codice: "contaminata" }, 409);
     const st = await statoMondo(ctx, u);
     if (tipo === "nucleare" && !puoNucleare(fonte, st, { ...u, mappa: proprietari })) return json({ errore: "servono uranio disponibile e via libera dagli ispettori" }, 409);
+    const fermo = inAttesa && await inAttesa(DB, b.id, u, "nucleare");
+    if (fermo) return fermo;
     const s = st.scudo?.[bersaglio];
     const inizioProssimo = Date.parse(u.prossimo) || ora + 30 * MINUTO;
     const scudoFino = s >= u.round ? inizioProssimo + (s - u.round) * 30 * MINUTO : 0;

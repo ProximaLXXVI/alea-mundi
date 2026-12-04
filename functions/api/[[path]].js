@@ -732,6 +732,54 @@ async function azioneFronte(DB, u, ultima, ora, request, url) {
   return dopo ? risposta(dopo) : json({ errore: "aggiornato_o_saldo" }, 409);
 }
 
+// ---------- timeout per giocatore (Andrea 03/12) ----------
+// 1 round = 1 battaglia del Live (3 minuti). Ogni azione, dopo l'acquisto, torna disponibile per lo stesso giocatore dopo N
+// round. Il nucleare: uno al giorno (giorno italiano), al massimo 7 a stagione. Si legge dalle tabelle delle azioni della
+// stagione in corso, così a inizio stagione tutto riparte da zero senza azzeramenti.
+const TIMEOUT = { sostegno: 10, disordini: 10, guerra: 5, contraerea: 20, alleanza: 5, interrompi: 5 };
+const NUCLEARI = { giorno: 1, stagione: 7 };
+const roundLive = (ms) => Math.floor(ms / DIR.CADENZA_LIVE);
+const righe = async (q) => { try { return (await q.all()).results || []; } catch (e) { return []; } };
+// ms che mancano alla mezzanotte italiana
+function finoAMezzanotte(ora) {
+  const [d, h] = new Date(ora).toLocaleString("sv", { timeZone: "Europe/Rome" }).split(" ");
+  const [y, m, g] = d.split("-").map(Number), [hh, mm, ss] = h.split(":").map(Number);
+  return Date.UTC(y, m - 1, g + 1) - Date.UTC(y, m - 1, g, hh, mm, ss) - (ora % 1000);
+}
+async function timeoutGiocatore(DB, id, u, ora = Date.now()) {
+  if (!u || !ID_RE.test(String(id || ""))) return null;
+  const S = stagioneLive(u), adesso = roundLive(ora), out = {};
+  const [interventi, prop, contraerea, nucleari] = await Promise.all([
+    righe(DB.prepare(`SELECT tipo, MAX(creato) AS t FROM interventi WHERE id = ? AND substr(ep, 1, 3) = ?
+      AND tipo IN ('potenziamento', 'crisi', 'guerra') AND stato <> 'scartato' GROUP BY tipo`).bind(id, S)),
+    righe(DB.prepare("SELECT tipo, MAX(creato) AS t FROM proposte WHERE id = ? AND substr(ep, 1, 3) = ? GROUP BY tipo").bind(id, S)),
+    righe(DB.prepare(`SELECT MAX(c.creato) AS t FROM lanci_live_contraerea c JOIN lanci_live l ON l.n = c.x
+      WHERE c.id = ? AND l.stagione = ?`).bind(id, u.stagione)),
+    righe(DB.prepare(`SELECT parte FROM lanci_live WHERE id = ? AND stagione = ? AND tipo = 'nucleare'
+      AND fonte IS NOT NULL AND stato <> 'preparazione'`).bind(id, u.stagione)),
+  ]);
+  const ultimi = { contraerea: contraerea[0]?.t || 0 };
+  const nomi = { potenziamento: "sostegno", crisi: "disordini", guerra: "guerra", alleanza: "alleanza", interrompi: "interrompi" };
+  for (const x of [...interventi, ...prop]) if (nomi[x.tipo] && x.t) ultimi[nomi[x.tipo]] = Math.max(ultimi[nomi[x.tipo]] || 0, Date.parse(x.t) || 0);
+  for (const [k, n] of Object.entries(TIMEOUT)) {
+    const tra = ultimi[k] ? roundLive(ultimi[k]) + n - adesso : 0;
+    out[k] = tra > 0 ? { pronta: false, prontaTra: tra } : { pronta: true, prontaTra: 0 };
+  }
+  const giorno = oggi(ora), oggiN = nucleari.filter((x) => oggi(x.parte) === giorno).length, usati = nucleari.length;
+  out.nucleare = usati >= NUCLEARI.stagione ? { pronta: false, prontaTra: 0, motivo: "stagione", usati, max: NUCLEARI.stagione }
+    : oggiN >= NUCLEARI.giorno ? { pronta: false, prontaTra: Math.max(1, Math.ceil(finoAMezzanotte(ora) / DIR.CADENZA_LIVE)), motivo: "giorno", usati, max: NUCLEARI.stagione }
+    : { pronta: true, prontaTra: 0, usati, max: NUCLEARI.stagione };
+  return out;
+}
+// risposta 409 se l'azione è ancora in attesa per questo giocatore, altrimenti null
+async function inAttesa(DB, id, u, azione) {
+  const t = (await timeoutGiocatore(DB, id, u))?.[azione];
+  if (!t || t.pronta) return null;
+  const errore = azione === "nucleare" && t.motivo === "stagione" ? `hai già lanciato ${NUCLEARI.stagione} nucleari in questa stagione`
+    : azione === "nucleare" ? "un nucleare al giorno: riprova domani" : `azione disponibile tra ${t.prontaTra} round`;
+  return json({ errore, codice: "attesa", azione, round: t.prontaTra }, 409);
+}
+
 // ---------- guerra forzata (Andrea 01/12) ----------
 // Dalla scheda di un paese si sceglie un confinante: la guerra è immediata e non si ferma. Il loro scontro è il primo
 // sorteggio libero (dopo quello già annunciato, che ha puntate e sostegni aperti); al turno del mondo il motore dichiara
@@ -776,6 +824,8 @@ async function guerraForzata(DB, u, ultima, request, url) {
   const v = vicini.find((x) => x.o === b.q);
   if (!v || (partenza != null && v.ta !== partenza)) return json({ errore: "confine" }, 409);
   if (attese.get(o) || attese.get(v.o)) return json({ errore: "attesa", round: Math.max(attese.get(o) || 0, attese.get(v.o) || 0) }, 409);
+  const fermo = await inAttesa(DB, b.id, u, "guerra");
+  if (fermo) return fermo;
   // primo sorteggio libero: dopo lo scontro già annunciato e dopo le altre guerre forzate in attesa
   const mondo = mondoDiretta(u);
   let k = DIR.prossimoK(DIR.prossimoK(ultima.k, mondo), mondo);
@@ -1183,6 +1233,8 @@ async function proposte(ctx, via, DB, url) {
     const rompe = b.tipo === "interrompi";
     if (!inv.every((o) => (rompe ? opzioni.alleati : opzioni.vicini).includes(o)))
       return json({ errore: "alleanza o confine non disponibile" }, 409);
+    const fermo = await inAttesa(DB, b.id, u, b.tipo);
+    if (fermo) return fermo;
     const c = PROP.costo(b.tipo, inv.length), data = new Date(Date.now()).toISOString();
     const invitati = JSON.stringify(inv.map((o) => ({ o, stato: rompe ? "si" : "attesa" })));
     const [r] = await DB.batch([
@@ -1218,7 +1270,7 @@ export async function onRequest(ctx) {
     if (via === "proposta" || via === "proposte" || via.startsWith("proposte/")) return await proposte(ctx, via, DB, url);
     if (via === "lanci" || via.startsWith("lanci/")) {
       if (request.method === "POST" && via === "lanci") await schemaDiretta(DB);
-      return await LANCI.http(ctx, via, { ultimo, corpo, json, giocatore, INT, PREMIO_RINFORZO, INFL });
+      return await LANCI.http(ctx, via, { ultimo, corpo, json, giocatore, INT, PREMIO_RINFORZO, INFL, inAttesa });
     }
     if (request.method === "POST" && via === "presenza") {
       const b = await corpo(request), ora = Date.now();
@@ -1294,7 +1346,7 @@ export async function onRequest(ctx) {
       const esperienza = await XP.vista(DB, me);
       return json({ nome: nomeDi(id, me.nome), scelto: !!me.nome, punti: me.punti, influenza: me.influenza || 0, esperienza, bonus: presi, giornaliero: GIORNALIERO, posto: sopra.c + 1, giocatori: tutti.c,
         giuste: me.giuste, serie: me.serie, ep: u && u.id, attesa: att, esito, interventi: miei, coda: coda.c, max: INT.MAX_EPISODIO, tipi: INT.TIPI,
-        azioni,
+        azioni, timeout: u?.live && !u.stagioneFinita ? await timeoutGiocatore(DB, id, u) : null,
         presenza: { punti: PRESENZA.PREMIO, minuti: PRESENZA.BLOCCO * PRESENZA.SCATTO / 60000,
           max: PRESENZA.MAX_BLOCCHI / PRESENZA.SCATTO * PRESENZA.PREMIO, giorno: giornoPresenza,
           guadagnati: Math.floor((presenza?.blocchi || 0) / PRESENZA.SCATTO) * PRESENZA.PREMIO },
@@ -1513,6 +1565,8 @@ export async function onRequest(ctx) {
         if (!u.live || u.stagioneFinita || !terr.test(String(b.a || "")) || u.mappa?.[b.a] == null) return json({ errore: "paese non disponibile", codice: "paese" }, 400);
         const monete = b.tipo === "potenziamento" ? b.monete : T.costo;
         if (b.tipo === "potenziamento" && !INT.monetePotenziamento(monete)) return json({ errore: "importo non valido", codice: "importo" }, 400);
+        const fermo = await inAttesa(DB, b.id, u, b.tipo === "potenziamento" ? "sostegno" : "disordini");
+        if (fermo) return fermo;
         const ora = Date.now(), mondo = mondoDiretta(u);
         let o = u.mappa[b.a], k = null;
         if (liveQuindici(u)) {
