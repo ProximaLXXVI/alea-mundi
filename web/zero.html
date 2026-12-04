@@ -11,14 +11,26 @@
 <!-- Ripartenza da zero (Andrea 04/12): solo il globo, le nazioni e una sfida ogni 3 minuti. Il resto si aggiunge un pezzo alla volta. -->
 <body class="zero">
 <canvas id="map" aria-label="Mappa del mondo"></canvas>
+<div id="zIntro" class="zintro" role="dialog" aria-label="Alea Mundi">
+  <div class="zingriglia"></div><div class="zinscan"></div>
+  <div class="zincentro">
+    <div class="zinsopra">Sala operativa</div>
+    <h1 class="zinlogo"><span class="logo-w">Alea</span> <span class="logo-m">Mundi</span></h1>
+    <div class="zinfilo"></div>
+    <p class="zinmotto">Il mondo si decide ai dadi</p>
+    <div class="zincarica"><div class="zinbarra"><i id="zinBarra"></i></div><div class="zinstato"><span id="zinTesto">Avvio</span><b id="zinPct">0%</b></div></div>
+    <button type="button" id="zinEntra" class="zinentra" hidden>Entra nel gioco</button>
+  </div>
+  <div class="zinpiede">Stagione in corso</div>
+</div>
 <header class="top" aria-hidden="true"><div class="brand"></div><div id="hud"></div></header>
 <div class="zlogo"><span class="logo-w">Alea</span> <span class="logo-m">Mundi</span><time id="zData" class="zdata"></time></div>
 <div id="zSfida" class="zsfida" hidden></div>
 <div id="zVelo" class="zvelo" hidden></div>
 <aside id="zScheda" class="zscheda" aria-label="Scheda della nazione"></aside>
 <div id="zProfilo" class="zprofilo"><button type="button" id="zpAva" class="zpava" title="Cambia immagine">G</button><input type="file" id="zpFile" accept="image/*" hidden><span class="zpliv"><span class="zpnome">Giocatore</span><span class="zplv">Livello <b id="zpLv">1</b></span><span class="zpbar"><i id="zpBar"></i></span></span><span class="zpmon"><span>Monete</span><b id="zpMon">0</b></span></div>
-<div id="zVista" class="zvista" role="group" aria-label="Visuale"><button type="button" data-v="globo">Globo</button><button type="button" data-v="mappa">Mappa</button></div>
-<div id="zLab" class="zlab"><b>LAB</b><button type="button" id="zOra">Sfida ora</button></div>
+<div id="zVista" class="zvista" role="group" aria-label="Visuale"><button type="button" data-v="globo">Globo</button><button type="button" data-v="mappa">Mappa</button><button type="button" class="strato" data-s="risorse" aria-pressed="false">Risorse</button></div>
+<div id="zLab" class="zlab"><b>LAB</b><button type="button" id="zOra">Sfida ora</button><button type="button" id="zEvento">Evento ora</button><button type="button" id="zFine">Fine stagione</button><button type="button" id="zProvaFine">Prova finale</button><button type="button" id="zNuovo">Nuovo giocatore</button></div>
 <script src="js/vendor/d3.min.js"></script>
 <script src="js/vendor/topojson-client.min.js"></script>
 <script src="js/data.js"></script>
@@ -54,6 +66,11 @@
 <script src="js/icone.js"></script>
 <script src="js/globo.js"></script>
 <script src="js/livelli.js"></script>
+<script src="js/capitali-foto.js"></script>
+<script src="js/capitali.js"></script>
+<script src="js/militari.js"></script>
 <script src="js/zero.js"></script>
+<script src="js/notizie-foto.js"></script>
+<script src="js/tg.js"></script>
 </body>
 </html>

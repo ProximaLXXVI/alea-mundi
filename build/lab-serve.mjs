@@ -6,6 +6,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
+import crypto from "node:crypto";
+import { execFile } from "node:child_process";
 
 // ---- orologio virtuale, lo stesso per server e pagina ----
 const DataVera = Date, adessoVero = () => DataVera.now();
@@ -67,6 +69,23 @@ http.createServer(async (req, res) => {
       }
       res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
       return res.end(JSON.stringify(stato()));
+    }
+    // voce del TG (Andrea 05/12: voci neurali Microsoft gratuite, come il sito): mp3 fatto con edge-tts, tenuto in cache
+    if (url.pathname === "/__lab/voce") {
+      const VOCI = { f: "it-IT-IsabellaNeural", m: "it-IT-GiuseppeMultilingualNeural" };
+      const TONI = { negativo: ["-5%", "-4Hz"], positivo: ["+6%", "+2Hz"], neutro: ["+3%", "+0Hz"] };
+      const testo = (url.searchParams.get("t") || "").slice(0, 600), voce = VOCI[url.searchParams.get("g")] || VOCI.f, [rate, pitch] = TONI[url.searchParams.get("tono")] || TONI.neutro;
+      if (!testo) { res.writeHead(400); return res.end(); }
+      const dir = path.join(CART, "voce"); fs.mkdirSync(dir, { recursive: true });
+      const out = path.join(dir, crypto.createHash("sha1").update([voce, rate, pitch, testo].join("|")).digest("hex").slice(0, 16) + ".mp3");
+      if (!fs.existsSync(out)) {
+        const tmp = out + "." + process.pid + Math.random().toString(36).slice(2) + ".tmp";
+        await new Promise((ok) => execFile(process.env.PYTHON || "python", ["-m", "edge_tts", "--voice", voce, "--rate=" + rate, "--pitch=" + pitch, "--text", testo, "--write-media", tmp], { timeout: 60000 }, () => ok()));
+        if (fs.existsSync(tmp) && fs.statSync(tmp).size > 0) fs.renameSync(tmp, out);
+      }
+      if (!fs.existsSync(out)) { res.writeHead(502); return res.end(); }
+      res.writeHead(200, { "content-type": "audio/mpeg", "cache-control": "max-age=86400" });
+      return res.end(fs.readFileSync(out));
     }
     if (url.pathname.startsWith("/api/")) {
       const body = req.method === "POST" ? await corpo(req) : undefined;

@@ -1172,3 +1172,32 @@ body:has(#scheda:not(.hidden) #azPaese:not([hidden])) .passi-bar { visibility: h
 .gbuco[style*="box-shadow: none"] { border-width: 2px; }
 /* tutorial nuovo: il Live vero sparisce mentre gira la simulazione */
 body.guida-sim :is(#fight, .fight, .passi-bar, .punta-btn, .meavvisi, .mercato-live, #news, #scommesseLive, .stepbar) { display: none !important; }
+
+/* ---------- TG più realistico (Andrea 05/12) ---------- */
+.tgtv { border-radius: 4px; }
+.tgtv::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 45%, transparent 62%, rgba(0, 0, 0, 0.32)); }
+.tgwin { border-radius: 0.2cqi; box-shadow: 0 0 0 0.3cqi #fff, 0 1.5cqi 4cqi rgba(0, 0, 0, 0.6); }
+.tgwin::before { content: "COLLEGAMENTO"; position: absolute; left: 0; top: 0; z-index: 1; background: #d81f2a; color: #fff; font: 800 1.1cqi/1 var(--sans); letter-spacing: 0.14em; padding: 0.55cqi 0.9cqi; }
+.tgwin canvas.kb { animation: tgkb 16s ease-out both; }
+@keyframes tgkb { from { transform: scale(1); } to { transform: scale(1.12) translate(-1.5%, -1%); } }
+.tglogo b { position: relative; overflow: hidden; background: linear-gradient(180deg, #e8303a, #b3121c); border-radius: 0.3cqi; }
+.tglogo b::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 35%, rgba(255, 255, 255, 0.55) 50%, transparent 65%); transform: translateX(-120%); animation: tgluce 5s ease-in-out 1s infinite; }
+.tglow { left: 0; right: auto; width: 80%; bottom: 8.5%; }
+.tglow.entra { animation: tgwipe 0.6s cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes tgwipe { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+.tgcat { background: linear-gradient(180deg, #1f55a3, #0f2d5c); padding: 0.75cqi 1.6cqi 0.75cqi 3cqi; }
+.tgcat.rosso { background: linear-gradient(180deg, #e8303a, #a8121c); }
+.tgtit { background: linear-gradient(180deg, #ffffff, #e6ebf2); border-left: 0.7cqi solid #d81f2a; padding: 1.1cqi 2cqi 1.1cqi 2.3cqi; font: 800 2.25cqi/1.25 var(--sans); box-shadow: 0 0.8cqi 2.4cqi rgba(0, 0, 0, 0.4); }
+.tgtick { height: 6%; background: linear-gradient(180deg, #13305e, #081631); border-top: 0.2cqi solid #d81f2a; }
+.tgora { flex: none; height: 100%; display: flex; align-items: center; padding: 0 1.2cqi; background: #fff; color: #0b1a33; font: 800 1.5cqi/1 var(--mono); font-style: normal; z-index: 1; }
+.tgsigla { overflow: hidden; background: radial-gradient(circle at 50% 50%, #1d52a3, #04101f 72%); }
+.tgsigla::before { content: ""; position: absolute; inset: -60%; background: repeating-conic-gradient(from 0deg, rgba(255, 255, 255, 0.05) 0 5deg, transparent 5deg 15deg); animation: tgruota 10s linear infinite; }
+.tgsigla::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 40%, rgba(255, 255, 255, 0.3) 50%, transparent 60%); transform: translateX(-100%); }
+.tgsigla.on::after { animation: tgluce 1.4s ease-in-out 1.9s; }
+.tgsigla b, .tgsigla span { position: relative; z-index: 1; }
+.tgsigla b { border-radius: 0.4cqi; background: linear-gradient(180deg, #e8303a, #b3121c); box-shadow: 0 1cqi 4cqi rgba(0, 0, 0, 0.5); }
+.tgsigla.on span { animation: tgsig2 1.3s cubic-bezier(0.2, 0.8, 0.2, 1) 0.4s both; }
+@keyframes tgsig2 { from { opacity: 0; letter-spacing: 0.9em; } }
+@keyframes tgluce { to { transform: translateX(120%); } }
+@keyframes tgruota { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .tgwin canvas.kb, .tglogo b::after, .tgsigla::before, .tgsigla.on::after, .tgsigla.on span { animation: none; } }

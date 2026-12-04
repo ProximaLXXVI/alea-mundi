@@ -34,7 +34,70 @@
   const spinte = []; // { o, d (variazione), fino (mese del mondo in cui finisce) }
   const spinta = (o) => spinte.filter((x) => x.o === o && x.fino > mesi).reduce((t, x) => t + x.d, 0);
   const molt0 = G.multiplier.bind(G);
-  G.multiplier = (o, role) => Math.round(molt0(o, role) * Math.max(0.5, 1 + spinta(o)) * 100) / 100;
+  G.multiplier = (o, role) => Math.round(molt0(o, role) * (1 + bonusRisorse(o)) * Math.max(0.5, 1 + spinta(o)) * 100) / 100;
+  // ---------- risorse in percentuale (Andrea 05/12) ----------
+  // Ogni territorio ha la sua quota della produzione mondiale (valori reali approssimati, ordine di grandezza); la quota
+  // di una nazione è la somma dei suoi territori, quindi cambia con le conquiste. Forza: +1% ogni 5 punti di quota
+  // mondiale sommati (massimo +10%). Alleanze: due alleati si scambiano in automatico le risorse che all'altro mancano
+  // (sotto l'1%): +1% di forza per ogni risorsa ricevuta (massimo +4%). Valori provvisori.
+  const QUOTE_RIS = Object.fromEntries(Object.entries({
+    petrolio: "USA 15 SAU 11 RUS 11 CAN 6 IRQ 5 CHN 5 ARE 4 IRN 4 BRA 4 KWT 3 NOR 2 KAZ 2 MEX 2 QAT 2 NGA 1.5 LBY 1.3 DZA 1.3 AGO 1.2 OMN 1 VEN 0.8 COL 0.8 GBR 0.7 AZE 0.7",
+    gas: "USA 25 RUS 15 IRN 6 CHN 5.6 CAN 4.5 QAT 4.4 AUS 3.8 NOR 3 SAU 2.8 DZA 2.4 TKM 2 MYS 1.8 EGY 1.5 IDN 1.5 ARE 1.4 UZB 1.2 ARG 1 NGA 1 OMN 1 AZE 0.9",
+    cereali: "CHN 21 USA 15 IND 11 RUS 5 BRA 5 IDN 3 ARG 3 UKR 2.5 FRA 2 CAN 2 BGD 2 VNM 1.6 PAK 1.6 DEU 1.5 AUS 1.5 TUR 1.3 MEX 1.2 THA 1.2 MMR 1 POL 1 EGY 0.8",
+    uranio: "KAZ 43 CAN 15 NAM 11 AUS 8 UZB 7 RUS 5 NER 4 CHN 3 IND 1 UKR 1 ZAF 0.5 USA 0.5",
+    minerali: "CHN 40 COD 15 AUS 12 CHL 7 IDN 4 MMR 4 USA 4 ARG 3 ZWE 2 BRA 2 RUS 2 ZAF 2 MDG 1 PHL 1 BOL 1",
+    acqua: "BRA 15 RUS 10 CAN 7 USA 6.5 CHN 6.5 COL 5 IDN 4.6 PER 4.4 IND 3.6 COD 2.8 VEN 2.8 BGD 2.8 MMR 2.3 CHL 2 PNG 1.8 NOR 0.9",
+  }).map(([k, t]) => { const m = {}, a = t.split(" "); for (let i = 0; i < a.length; i += 2) m[a[i]] = Number(a[i + 1]); return [k, m]; }));
+  const NOMI_RIS = { petrolio: "Petrolio", gas: "Gas", cereali: "Cereali", uranio: "Uranio", minerali: "Minerali critici", acqua: "Acqua dolce" };
+  const COL_RIS = { petrolio: "#8a8f98", gas: "#4cc9f0", cereali: "#f2c14e", uranio: "#7bd88f", minerali: "#b388ff", acqua: "#5fa8ff" };
+  const SOGLIA_RIS = 1; // sotto l'1% la risorsa "manca"
+  function quotaRis(o) {
+    const q = {}; for (const k in QUOTE_RIS) q[k] = 0;
+    for (const id of G.ownedBy(o)) for (const k in QUOTE_RIS) q[k] += QUOTE_RIS[k][id] || 0;
+    return q;
+  }
+  // cosa riceve o dagli alleati: per ogni risorsa che gli manca, l'alleato che ne ha di più
+  function scambiRis(o) {
+    const mia = quotaRis(o), out = new Map();
+    for (const a of (G.allies?.(o) || []).filter((x) => G.ownedBy(x).length)) {
+      const sua = quotaRis(a);
+      for (const k in sua) if (mia[k] < SOGLIA_RIS && sua[k] >= SOGLIA_RIS && (!out.has(k) || out.get(k).pct < sua[k])) out.set(k, { da: a, pct: sua[k] });
+    }
+    return out;
+  }
+  // cosa porterebbe x a o (risorse che a o mancano): serve per scegliere gli alleati
+  function portaRis(o, x) {
+    const mia = quotaRis(o), sua = quotaRis(x);
+    return Object.keys(sua).filter((k) => mia[k] < SOGLIA_RIS && sua[k] >= SOGLIA_RIS).sort((a, b) => sua[b] - sua[a]).map((k) => ({ k, pct: sua[k] }));
+  }
+  // strato Risorse sul globo e sulla Mappa (Andrea 05/12)
+  let stratoRis = false;
+  const legendaRis = el("div", "zlegris"); legendaRis.hidden = true;
+  legendaRis.append(el("span", "zsetich", "Risorse"));
+  for (const k in NOMI_RIS) { const r = el("span", "zsrisc"); r.style.setProperty("--c", COL_RIS[k]); r.append(el("i"), el("span", null, NOMI_RIS[k])); legendaRis.append(r); }
+  legendaRis.append(el("span", "zlegnota", "Colore della risorsa principale della regione. Tocca una regione per le percentuali"));
+  document.body.append(legendaRis);
+  const PER_TERR = {}; // territorio → [[risorsa, quota]]
+  for (const k in QUOTE_RIS) for (const id in QUOTE_RIS[k]) (PER_TERR[id] ||= []).push([k, QUOTE_RIS[k][id]]);
+  for (const id in PER_TERR) PER_TERR[id].sort((a, b) => b[1] - a[1]);
+  function disegnaRisorse(X, forma, u) {
+    if (!stratoRis) return;
+    X.save(); X.lineJoin = "round";
+    for (const id in PER_TERR) {
+      const f = forma(id); if (!f) continue;
+      const c = COL_RIS[PER_TERR[id][0][0]];
+      X.globalAlpha = 0.38; X.fillStyle = c; X.fill(f);
+      X.globalAlpha = 0.95; X.strokeStyle = c; X.lineWidth = 1.6 * u; X.stroke(f);
+    }
+    X.restore();
+  }
+  function bonusRisorse(o) {
+    const q = quotaRis(o), tot = Object.values(q).reduce((t, v) => t + v, 0);
+    return Math.min(0.10, tot / 5 / 100) + Math.min(0.04, scambiRis(o).size * 0.01);
+  }
+  const fmtPct = (v) => (v >= 1 ? String(Math.round(v)) : String(Math.round(v * 10) / 10).replace(".", ",")) + "%";
+  G.risMod = () => 1; // nel laboratorio le risorse contano solo qui (niente doppio bonus dal motore)
+
 
   // alleanze (Andrea 04/12): ogni alleato che confina con il territorio della battaglia tira un dado in più, fino a 3;
   // contano sempre i 3 dadi migliori tra tutti quelli tirati (più alleati = più probabilità di sostituire i dadi bassi)
@@ -119,7 +182,12 @@
         const dist = d3.geoDistance(...pf);
         GD_GLOBO.versoCoordinate(pf, 1100, dist < 0.026 ? Math.min(10, 0.13 / Math.max(dist, 0.013)) : Math.min(8, 0.5 / dist));
       } else if (window.GD_GLOBO?.on) GD_GLOBO.verso([f.a, f.d], 1100);
-      else M.focus([f.a, f.d], 1100, { top: 80, bottom: 260, maxZoom: 9 });
+      else if (pf?.length === 2) {
+        // Mappa (Andrea 04/12): zoom sul tratto di confine, come sul globo
+        const [p1, p2] = pf.map((ll) => M.project(ll)), mx = (p1[0] + p2[0]) / 2, my = (p1[1] + p2[1]) / 2;
+        const mezzo = Math.max(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) * 1.2, 7);
+        M.focus([], 1100, { box: [mx - mezzo * 1.6, my - mezzo, mx + mezzo * 1.6, my + mezzo], top: 80, bottom: 260, maxZoom: 40 });
+      } else M.focus([f.a, f.d], 1100, { top: 80, bottom: 260, maxZoom: 9 });
       M.setFight?.({ a: f.a, d: f.d });
       window.GD_FX?.inizio?.(f.a, f.d, { vinceA }); // l'esito è già deciso: la scena lo racconta
       // riga 1: i due nomi; riga 2: dadi | punteggio – punteggio | dadi; riga 3: esito
@@ -147,12 +215,14 @@
       (vinceA ? pA : pD).classList.add("vince"); (vinceA ? pD : pA).classList.add("perde");
       esito.className = "zbesito " + (vinceA ? "rosso" : "blu");
       const rects = M.snapshot ? M.snapshot([f.a, f.d]) : null;
-      const out = vinceA ? G.apply(f, r) : null;
-      if (out) { M.rebuild(); if (rects && M.conquestFrom) M.conquestFrom(out.taken, out.prev, rects, 1000, { origine: f.a, contro: false }); }
+      const out = r.winner !== "tie" ? G.apply(f, r) : null;
+      if (out?.taken?.length) { M.rebuild(); if (rects && M.conquestFrom) M.conquestFrom(out.taken, out.prev, rects, 1000, { origine: vinceA ? f.a : f.d, contro: !vinceA }); }
       window.GD_FX?.esito?.({ taken: out ? out.taken : [], vinto: vinceA, elim: out?.elim });
-      if (vinceA) esito.replaceChildren(el("b", null, out?.taken?.length ? `${G.name(f.ao)} conquista il territorio` : `${G.name(f.ao)} vince ma non sfonda: il confine regge`)); // stallo del live: vittoria senza conquista
+      window.dispatchEvent(new CustomEvent("zero:esito", { detail: { a: f.ao, d: f.do, vinceA, presi: out?.taken?.length || 0, ids: out?.taken || [] } }));
+      if (!vinceA && out?.taken?.length) esito.replaceChildren(el("b", null, `${G.name(f.do)} respinge l'attacco e conquista ${G.origName(out.taken[0])}`));
+      else if (vinceA) esito.replaceChildren(el("b", null, out?.taken?.length ? `${G.name(f.ao)} conquista il territorio` : `${G.name(f.ao)} vince ma non sfonda: il confine regge`)); // stallo del live: vittoria senza conquista
       else esito.replaceChildren(el("b", null, r.winner === "tie" ? `Pareggio: ${G.name(f.do)} resiste` : `${G.name(f.do)} resiste`));
-      M.setAnnuncio(null); if (!out) M.rebuild(); // dopo una conquista il ridisegno lo fa già l animazione
+      M.setAnnuncio(null); if (!out?.taken?.length) M.rebuild(); // dopo una conquista il ridisegno lo fa già l animazione
       if (aperta && !scelta) apri(aperta); // durante la scelta la tendina non si ridisegna (il clic andrebbe alla scelta)
       await pausa(ESITO);
       box.hidden = true;
@@ -189,6 +259,8 @@
     for (const x of lista) {
       const r = el("div", "zsall"), sc = scadenze.find((v) => (v.a === o && v.b === x) || (v.a === x && v.b === o));
       r.append(bandiera(x), el("span", null, G.name(x)));
+      const da = [...scambiRis(o)].filter(([, v]) => v.da === x).map(([k]) => NOMI_RIS[k].toLowerCase());
+      if (da.length) { const t = el("span", "zsporta"); t.append("Ti dà ", el("b", null, da.join(", "))); r.append(t); }
       if (sc) r.append(el("em", null, sc.fino - mesi === 1 ? "ancora 1 sfida" : `ancora ${sc.fino - mesi} sfide`));
       alleati.append(r);
     }
@@ -201,7 +273,41 @@
     else if (puntata) rr.append(el("em", null, "Hai già puntato"));
     else rr.append(bottone("zspunta", "Punta", () => punta(o, qo)));
     stag.append(rr);
-    scheda.replaceChildren(testa, num, alleati, stag, az, pannelloScelta, el("div", "zbfine"));
+    // riga Risorse (Andrea 05/12): le quote della nazione, poi quelle che arrivano dagli alleati, e quanto valgono in forza
+    const risR = el("div", "zsris"), qr = quotaRis(o), sc = scambiRis(o), bon = bonusRisorse(o);
+    const testaR = el("div", "zsristesta");
+    testaR.append(el("span", "zsetich", "Risorse"), el("span", "zsrisbon", bon > 0 ? "forza +" + Math.round(bon * 100) + "%" : ""));
+    risR.append(testaR);
+    const chips = el("div", "zsrischips");
+    for (const k of Object.keys(qr).filter((k) => qr[k] > 0).sort((a, b) => qr[b] - qr[a])) {
+      const c = el("span", "zsrisc"); c.style.setProperty("--c", COL_RIS[k]);
+      c.append(el("i"), el("span", null, NOMI_RIS[k]), el("b", null, fmtPct(qr[k]))); chips.append(c);
+    }
+    for (const [k, v] of sc) {
+      const c = el("span", "zsrisc scambio"); c.style.setProperty("--c", COL_RIS[k]); c.title = `${NOMI_RIS[k]} da ${G.name(v.da)}`;
+      c.append(el("i"), el("span", null, NOMI_RIS[k]), el("em", null, "da " + G.name(v.da))); chips.append(c);
+    }
+    if (!chips.children.length) chips.append(el("span", "zsnessuno", "Nessuna"));
+    risR.append(chips);
+    const qui = PER_TERR[id] || PER_TERR[M.idVisibile(id)];
+    if (qui && G.ownedBy(o).length > 1) {
+      const rg = el("div", "zsrisreg");
+      rg.append(el("span", "zsetich", "In " + G.origName(id)));
+      const cc = el("div", "zsrischips");
+      for (const [k, v] of qui) { const c = el("span", "zsrisc"); c.style.setProperty("--c", COL_RIS[k]); c.append(el("i"), el("span", null, NOMI_RIS[k]), el("b", null, fmtPct(v))); cc.append(c); }
+      rg.append(cc); risR.append(rg);
+    }
+    const attivi = spinte.filter((x) => x.o === o && x.ev && x.fino > mesi);
+    const eventiR = el("div", "zsalleati");
+    if (attivi.length) {
+      eventiR.append(el("span", "zsetich", "Eventi"));
+      for (const x of attivi) {
+        const r = el("div", "zsall zsev");
+        r.append(el("span", x.d > 0 ? "su" : "giu", pct(x.d)), el("span", null, `${x.ev} in ${G.origName(x.regione)}${x.vicino ? " (vicino)" : ""}`), el("em", null, "ancora " + sfideN(x.fino - mesi)));
+        eventiR.append(r);
+      }
+    }
+    scheda.replaceChildren(testa, num, alleati, risR, ...(attivi.length ? [eventiR] : []), stag, az, pannelloScelta, el("div", "zbfine"));
     scheda.classList.add("aperta");
   }
 
@@ -234,7 +340,7 @@
   function dona(o, su) {
     let quante = PASSO_MONETE[0];
     const chips = el("div", "zbchips"), prima = G.multiplier(o), anteprima = el("div", "zbforza"), ok = bottone(su ? "zbok pro" : "zbok contro", "");
-    const base = molt0(o), dopo = () => Math.round(base * Math.max(0.5, 1 + spinta(o) + (su ? 1 : -1) * effetto(quante)) * 100) / 100;
+    const base = molt0(o) * (1 + bonusRisorse(o)), dopo = () => Math.round(base * Math.max(0.5, 1 + spinta(o) + (su ? 1 : -1) * effetto(quante)) * 100) / 100;
     const aggiorna = () => {
       for (const c of chips.children) if (c.dataset.v) c.classList.toggle("on", Number(c.dataset.v) === quante && !libero.value);
       libero.classList.toggle("on", !!libero.value);
@@ -251,7 +357,7 @@
       monete -= quante; profilo();
       spinte.push({ o, d: (su ? 1 : -1) * effetto(quante), fino: mesi + DURATA });
       chiudiBox(); if (aperta) apri(aperta);
-      avviso(su ? `Hai sostenuto ${G.name(o)} con ${quante} monete per ${DURATA} sfide` : `Hai creato disordini in ${G.name(o)} con ${quante} monete per ${DURATA} sfide`);
+      avviso(su ? `Hai sostenuto ${G.name(o)} con ${quante} monete per ${DURATA} sfide` : `Hai creato disordini in ${G.name(o)} con ${quante} monete per ${DURATA} sfide`, true);
     };
     aggiorna();
     const piede = el("div", "zbpiede"); piede.append(bottone("zbtesto", "Indietro", () => azioni(o, su)), ok);
@@ -265,7 +371,7 @@
   const pannelloStag = el("aside", "zstag"); document.body.append(pannelloStag);
   function quote() {
     const tutti = G.owners().map((o) => ({ o, n: G.ownedBy(o).length })).filter((x) => x.n);
-    const pesi = tutti.map((x) => x.n ** 1.5), somma = pesi.reduce((t, v) => t + v, 0) || 1;
+    const pesi = tutti.map((x) => x.n ** 1.5 * G.multiplier(x.o) ** 3), somma = pesi.reduce((t, v) => t + v, 0) || 1;
     return new Map(tutti.map((x, i) => [x.o, Math.max(1.2, Math.min(99, Math.round((0.9 / (pesi[i] / somma)) * 10) / 10))]));
   }
   // ricerca per nome (Andrea 04/12): filtra l'elenco mentre scrivi, senza maiuscole e accenti
@@ -280,10 +386,24 @@
     if (!n) lista.append(el("div", "zsvuota zstvuota", "Nessuna nazione con questo nome"));
   };
   cerca.oninput = filtra;
+  // aggiornamenti sulla nazione puntata (Andrea 05/12): dopo ogni sfida che la riguarda la linguetta lo dice e lampeggia
+  let notizia = null;
+  window.addEventListener("zero:esito", (e) => {
+    const d = e.detail, o = puntata?.o;
+    if (o == null || (d.a !== o && d.d !== o)) return;
+    const io = G.name(o), lui = G.name(d.a === o ? d.d : d.a), vinto = (d.a === o) === d.vinceA;
+    let t;
+    if (d.a === o) t = vinto ? (d.presi > 1 ? `${io} conquista ${d.presi} territori di ${lui}` : `${io} conquista un territorio di ${lui}`) : (d.presi ? `${io} attacca ${lui}, viene respinta e perde un territorio` : `${io} attacca ${lui} ma viene respinta`);
+    else if (vinto) t = d.presi ? `${io} respinge l'attacco di ${lui} e le prende un territorio` : `${io} respinge l'attacco di ${lui}`;
+    else t = G.ownedBy(o).length ? `${io} perde un territorio contro ${lui}` : `${io} è stata eliminata da ${lui}: puntata persa`;
+    notizia = { t, buona: vinto, q: G.ownedBy(o).length ? quote().get(o) : null };
+    firmaStag = ""; disegnaStagione();
+    pannelloStag.classList.remove("novita"); void pannelloStag.offsetWidth; pannelloStag.classList.add("novita");
+  });
   let firmaStag = "", stagAperto = false; // Andrea 04/12: di base chiuso, una riga sola; si apre toccandolo
   function disegnaStagione() {
     const q = quote(), primi = [...q.keys()].sort((a, b) => G.ownedBy(b).length - G.ownedBy(a).length); // tutte, con scorrimento (Andrea 04/12)
-    const firma = JSON.stringify([primi.map((o) => [o, G.ownedBy(o).length, q.get(o)]), puntata, stagAperto]);
+    const firma = JSON.stringify([primi.map((o) => [o, G.ownedBy(o).length, q.get(o)]), puntata, stagAperto, notizia]);
     if (firma === firmaStag) return;
     firmaStag = firma;
     // riga sempre visibile: titolo, poi la tua puntata (se c'è) o chi è in testa, e Apri / Chiudi
@@ -291,8 +411,20 @@
     testa.setAttribute("aria-expanded", String(stagAperto));
     const chi = puntata ? puntata.o : primi[0], riass = el("span", "zstriass");
     if (chi != null) riass.append(bandiera(chi, "zstb"), el("b", null, G.name(chi)),
-      el("span", "zstq", puntata ? `${Math.round(puntata.posta * puntata.quota).toLocaleString("it-IT")}` : "×" + fmtN(q.get(chi))));
+      el("span", "zstq", "×" + fmtN(puntata ? puntata.quota : q.get(chi))));
+    // Andrea 05/12 ("spiega cos'è 8550 e quanto ho puntato"): cifre con le parole accanto
+    if (puntata) {
+      const pp = el("span", "zstpunt");
+      pp.append(el("span", null, "Puntati"), el("b", null, puntata.posta.toLocaleString("it-IT")), el("span", null, "· se vince ricevi"), el("b", "oro", Math.round(puntata.posta * puntata.quota).toLocaleString("it-IT")), el("span", null, "monete"));
+      riass.append(pp);
+    }
     testa.append(el("span", "zsttit", puntata ? "La tua puntata" : "Vincitore della stagione"), el("span", "zstapri", stagAperto ? "Chiudi" : "Apri"), riass);
+    // ultimo aggiornamento sulla nazione puntata: verde se le va bene, rosso se le va male, con la quota di adesso
+    if (puntata && notizia) {
+      const n = el("span", "zstnews " + (notizia.buona ? "buona" : "cattiva"));
+      n.append(el("span", null, notizia.t), el("b", null, notizia.q ? "quota ora ×" + fmtN(notizia.q) : ""));
+      testa.append(n);
+    }
     pannelloStag.classList.toggle("aperto", stagAperto);
     const kids = [testa];
     if (!stagAperto) { pannelloStag.replaceChildren(testa); return; }
@@ -337,9 +469,9 @@
     chips.append(libero);
     ok.onclick = () => {
       monete -= quante; profilo();
-      puntata = { o, posta: quante, quota };
+      puntata = { o, posta: quante, quota }; notizia = null;
       chiudiBox(); disegnaStagione(); if (aperta) apri(aperta);
-      avviso(`Hai puntato ${quante} monete su ${G.name(o)}`);
+      avviso(`Hai puntato ${quante} monete su ${G.name(o)}`, true);
     };
     aggiorna();
     const piede = el("div", "zbpiede"); piede.append(bottone("zbtesto", "Indietro", chiudiBox), ok);
@@ -398,6 +530,12 @@
     if (!n) lista.append(el("div", "zsvuota", scelta.tipo === "attacco" ? "Nessuna nazione scelta: toccala sul globo" : "Nessuna nazione scelta: toccale sul globo"));
     for (const x of scelta.sel) {
       const r = el("div", "zsriga"); r.append(bandiera(x), el("span", null, G.name(x)));
+      if (scelta.tipo === "alleanza") {
+        const pr = portaRis(scelta.o, x), t = el("span", "zsporta");
+        if (pr.length) t.append("Porta ", el("b", null, pr.map((v) => NOMI_RIS[v.k].toLowerCase() + " " + fmtPct(v.pct)).join(", ")));
+        else t.append("Nessuna risorsa nuova");
+        r.append(t);
+      }
       if (volo) {
         // dopo la conferma: stato di ogni offerta (in volo, poi la risposta)
         const v = scelta.voli.get(x);
@@ -501,11 +639,11 @@
     for (const [x, v] of scelta.voli) if (v.esito == null && ora - v.t0 >= v.dur) {
       v.esito = v.ok; cambiato = true;
       // se va molto male (Andrea 04/12): chi rifiuta l'unione può rompere l'alleanza con effetto immediato
-      if (!v.ok && scelta.tipo === "unione" && Math.random() < 0.35) { rompiRel(scelta.o, x); v.rotta = true; }
+      if (!v.ok && scelta.tipo === "unione" && Math.random() < 0.35) { rompiRel(scelta.o, x); v.rotta = true; cronaca(TITOLI_NEWS.rifiuto(x, scelta.o), x, "diplomazia", null, "rival", "rottura"); }
       if (!v.ok) continue;
-      if (scelta.tipo === "unione") { scelta.nuova = fondi(scelta.nuova ?? scelta.o, x); }
-      else if (scelta.tipo === "alleanza") { alleaRel(scelta.o, x); scadenze.push({ a: scelta.o, b: x, fino: mesi + DURATA_ALLEANZA }); }
-      else if (G.rel(scelta.o, x)?.t === "ally") rompiRel(scelta.o, x); // Isola: chi rompe perde l'alleanza
+      if (scelta.tipo === "unione") { const n1 = G.name(scelta.nuova ?? scelta.o), n2 = G.name(x); scelta.nuova = fondi(scelta.nuova ?? scelta.o, x); cronaca(TITOLI_NEWS.unione(n1, n2, G.name(scelta.nuova)), scelta.nuova, "nascita", null, "rise", "unione"); }
+      else if (scelta.tipo === "alleanza") { alleaRel(scelta.o, x); scadenze.push({ a: scelta.o, b: x, fino: mesi + DURATA_ALLEANZA }); cronaca(TITOLI_NEWS.alleanza(scelta.o, x), scelta.o, "diplomazia", null, "ally", "alleanza"); }
+      else if (G.rel(scelta.o, x)?.t === "ally") { rompiRel(scelta.o, x); cronaca(TITOLI_NEWS.rottura(x, scelta.o), x, "diplomazia", null, "rival", "rottura"); } // Isola: chi rompe perde l'alleanza
     }
     if (cambiato) {
       disegnaBarra();
@@ -545,7 +683,94 @@
     X.drawImage(GD_GLOBO.spriteAereo(), -L / 2, -H / 2, L, H);
   }
   // disegno degli aerei sul globo: scia tratteggiata dalla capitale di chi offre, aereo che punta verso la meta
+  // tratte delle risorse tra alleati (Andrea 05/12: "linee leggere che non intasino il globo"): una linea sottile e
+  // tenue da chi dà a chi riceve, colorata con la risorsa principale scambiata; con la tendina aperta le tratte di
+  // quella nazione si accendono e un punto segna chi riceve
+  let tratteT = 0, tratteC = [];
+  // percorsi realistici (Andrea 05/12: "tratte veritiere, con pattern reali"): la risorsa parte dalla regione che la
+  // produce di più; tra paesi confinanti va via terra (oleodotto, ferrovia) passando dal confine; altrimenti via mare
+  // da porto vero a porto vero sulla griglia del mare del sito (js/mare-rotta.js: coste, stretti, canali, mai sopra la
+  // terra), con il tratto via terra dalla regione al porto e dal porto alla capitale di chi riceve
+  const percorsi = new Map(), daFare = [];
+  const CEN_ = () => window.GD_CENTRI || {};
+  const dist = (a, b) => d3.geoDistance(CEN_()[a], CEN_()[b]);
+  function calcolaPercorso(t) {
+    const C = CEN_(), PORTI = window.GD_PORTI || {}, ROTTA = window.GD_MARE_ROTTA;
+    const mieDa = G.ownedBy(t.da).filter((id) => C[id]), mieA = G.ownedBy(t.a).filter((id) => C[id]);
+    if (!mieDa.length || !mieA.length) return null;
+    const q = QUOTE_RIS[t.k] || {};
+    const prod = mieDa.slice().sort((x, y) => (q[y] || 0) - (q[x] || 0))[0];
+    const capA = G.capital?.(t.a), dest = capA && G.state.owner[capA] === t.a && C[capA] ? capA : mieA[0];
+    // via terra: la coppia di regioni di confine più vicina alla regione che produce
+    let conf = null;
+    for (const x of mieDa) for (const y of G.adj[x] || []) if (G.state.owner[y] === t.a && C[y]) { const d = dist(prod, x) + dist(y, dest); if (!conf || d < conf.d) conf = { x, y, d }; }
+    if (conf) return { modo: "terra", pts: [prod, conf.x, conf.y, dest].filter((v, i, a) => v !== a[i - 1]).map((id) => C[id]) };
+    // via mare: il porto più vicino alla produzione e quello più vicino alla capitale di chi riceve
+    const vicino = (lista, da) => lista.filter((id) => PORTI[id]?.length).sort((x, y) => dist(da, x) - dist(da, y))[0];
+    const pA = vicino(mieDa, prod), pB = vicino(mieA, dest);
+    const r = pA && pB && ROTTA ? ROTTA.route(pA, pB) : null;
+    if (r?.pts?.length) return { modo: "mare", pts: [...(prod !== pA ? [C[prod]] : []), ...r.pts, ...(dest !== pB ? [C[dest]] : [])] };
+    return null; // senza un percorso vero la tratta non si disegna
+  }
+  // i percorsi via mare si calcolano uno alla volta, senza bloccare la pagina
+  function prossimoPercorso() {
+    const t = daFare.shift();
+    if (!t) return;
+    percorsi.set(t.ch, calcolaPercorso(t));
+    M.render?.();
+    setTimeout(prossimoPercorso, 40);
+  }
+  function tratteRis() {
+    const ora = performance.now();
+    if (ora - tratteT < 1000) return tratteC;
+    tratteT = ora;
+    const coppie = new Map();
+    for (const o of G.owners()) for (const [k, v] of scambiRis(o)) {
+      const ch = v.da + ">" + o + ">" + k + ">" + G.ownedBy(v.da).length + ">" + G.ownedBy(o).length;
+      if (!coppie.has(v.da + ">" + o)) coppie.set(v.da + ">" + o, { da: v.da, a: o, k, ch });
+    }
+    tratteC = [...coppie.values()];
+    const vuota = !daFare.length;
+    for (const t of tratteC) if (!percorsi.has(t.ch) && !daFare.some((x) => x.ch === t.ch)) daFare.push(t);
+    if (vuota && daFare.length) setTimeout(prossimoPercorso, 0);
+    return tratteC;
+  }
+  window.GD_TRATTE = () => tratteRis().map((t) => ({ ...t, percorso: percorsi.get(t.ch) })); // per controllo dal browser
+  function disegnaTratte(X, proietta, u, salto) {
+    const mia = aperta ? G.state.owner[aperta] : null;
+    X.save(); X.lineCap = "round"; X.lineJoin = "round";
+    for (const accese of [false, true]) for (const t of tratteRis()) {
+      const su = mia != null && (t.da === mia || t.a === mia);
+      if (su !== accese) continue;
+      const pc = percorsi.get(t.ch);
+      if (!pc) continue;
+      X.beginPath();
+      let prima = null;
+      for (let j = 0; j < pc.pts.length; j++) {
+        const a = pc.pts[j], b = pc.pts[j + 1] || a, n = b === a ? 1 : Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 2));
+        for (let i = 0; i < n; i++) {
+          // tratto dritto in lon/lat, come la rotta è stata controllata sulle coste
+          const p = proietta([a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n]);
+          if (!p || (prima && salto && Math.abs(p[0] - prima[0]) > salto)) { prima = p; if (p) X.moveTo(p[0], p[1]); continue; }
+          if (prima) X.lineTo(p[0], p[1]); else X.moveTo(p[0], p[1]);
+          prima = p;
+        }
+      }
+      // alone scuro sotto (si stacca dal terreno), poi la linea del colore della risorsa: tratteggio largo via mare,
+      // fitto via terra (oleodotti e ferrovie)
+      const al = su ? 1 : mia != null ? 0.25 : 0.75;
+      X.setLineDash([]); X.strokeStyle = "rgba(0,0,0,0.45)"; X.globalAlpha = al; X.lineWidth = (su ? 4 : 3) * u; X.stroke();
+      X.setLineDash(pc.modo === "mare" ? [6 * u, 4 * u] : [2 * u, 2.5 * u]); X.strokeStyle = COL_RIS[t.k]; X.globalAlpha = al; X.lineWidth = (su ? 2.2 : 1.5) * u; X.stroke();
+      X.setLineDash([]);
+      if (su) { const q = proietta(pc.pts[pc.pts.length - 1]); if (q) { X.fillStyle = COL_RIS[t.k]; X.beginPath(); X.arc(q[0], q[1], 3 * u, 0, Math.PI * 2); X.fill(); } }
+    }
+    X.restore();
+  }
   M.overlayGlobo = (X, puntoId, forma, proietta) => {
+    const nowE = performance.now();
+    disegnaRisorse(X, forma, 1);
+    disegnaTratte(X, proietta, 1, 0);
+    for (const e of eventiVivi()) { const q = proietta(window.GD_CENTRI[e.id]); if (q) segnoEvento(X, q, e.ev.d > 0, 1, nowE); }
     if (!scelta?.voli) return;
     const ora = performance.now(), colore = scelta.tipo === "alleanza" || scelta.tipo === "unione" ? "#ffd36b" : "#ff8f80";
     for (const v of scelta.voli.values()) {
@@ -681,6 +906,42 @@
   }
   // Ai lati il mondo continua (Andrea 04/12, "proviamo la 1"): a sinistra e a destra si ridisegna la cartina spostata di
   // un giro intero, un po' più scura; serve solo da contorno, i clic restano sulla cartina vera al centro.
+  // conquista sulla Mappa (Andrea 04/12): come sul globo, il colore del vincitore si allarga dal confine come una macchia,
+  // poi la bandiera nuova viene piantata con un rimbalzo
+  let conqPiatta = null;
+  const conquestZ = M.conquestFrom;
+  M.conquestFrom = function (ids, prima, rects, dur, opz) {
+    const vinc = ids?.length ? G.state.owner[ids[0]] : null;
+    if (vinc != null) { conqIds = new Set(ids); conqFino = performance.now() + 3900; }
+    if (vinc != null) conqPiatta = { ids: ids.slice(), vinc, origine: opz?.origine ?? null, t0: performance.now(), colore: M.flagAvg?.(vinc) || "#f0b54a" };
+    return conquestZ.apply(M, arguments);
+  };
+  function saltoPiatto() {
+    const t = (performance.now() - conqPiatta.t0 - 1050) / 600;
+    if (t < 0) return { nascosta: true };
+    if (t >= 1) return null;
+    return { dy: Math.abs(Math.cos(t * Math.PI * 1.5)) * (1 - t) * 34, a: Math.min(1, t / 0.12) };
+  }
+  function disegnaConquistaPiatta(X, k, now) {
+    const c = conqPiatta;
+    if (!c) return false;
+    const eta = now - c.t0, FINE = 3900, ALLARGA = 1500;
+    if (eta >= FINE) { conqPiatta = null; return false; }
+    const fade = Math.min(1, (FINE - eta) / 700), kk = Math.min(1, eta / ALLARGA), allarga = 1 - (1 - kk) ** 3;
+    const o = c.origine != null ? M.labelOf(M.idVisibile(c.origine)) : null;
+    for (const id of c.ids) {
+      const pth = M.contornoVisibile(M.idVisibile(id)), lab = M.labelOf(M.idVisibile(id));
+      if (!pth || !lab) continue;
+      const da = o || lab, raggio = Math.hypot(lab[0] - da[0], lab[1] - da[1]) * 2 + 40 / k;
+      X.save(); X.clip(pth);
+      X.fillStyle = c.colore; X.globalAlpha = (kk < 1 ? 0.5 : 0.5 - 0.3 * Math.min(1, (eta - ALLARGA) / 1200)) * fade;
+      X.beginPath(); X.arc(da[0], da[1], raggio * allarga, 0, 2 * Math.PI); X.fill();
+      if (kk < 1) { X.globalAlpha = 0.9 * (1 - kk * 0.5); X.strokeStyle = "#fff4d6"; X.lineWidth = 3 / k; X.beginPath(); X.arc(da[0], da[1], raggio * allarga, 0, 2 * Math.PI); X.stroke(); }
+      X.restore();
+      X.save(); X.strokeStyle = c.colore; X.globalAlpha = 0.95 * fade * Math.min(1, kk * 1.5); X.lineWidth = 2.5 / k; X.stroke(pth); X.restore();
+    }
+    return true;
+  }
   M.disegnaPiatto = (X, k, v) => {
     const mare = X.createLinearGradient(0, v.y, 0, v.y + v.h);
     mare.addColorStop(0, "#0b1426"); mare.addColorStop(0.5, "#10203a"); mare.addColorStop(1, "#0b1426");
@@ -693,6 +954,20 @@
       X.restore();
     }
     mondoPiatto(X, k, v, false);
+    const now = performance.now();
+    let anima = disegnaConquistaPiatta(X, k, now);
+    if (window.GD_FX?.attivo?.()) {
+      const mt = X.getTransform(), dpr = window.devicePixelRatio || 1;
+      const Pf = (ll) => { const q = ll && M.project(ll); return q ? [(mt.a * q[0] + mt.e) / dpr, (mt.d * q[1] + mt.f) / dpr] : null; };
+      const pr = M.proiezionePiatta(), pxGrado = ((pr([180, 0])[0] - pr([-180, 0])[0]) / 360) * k;
+      X.save(); X.setTransform(dpr, 0, 0, dpr, 0, 0);
+      GD_FX.centro = null; // sulla Mappa i razzi salgono verso l'alto dello schermo
+      GD_FX.draw(X, Pf, now, pxGrado * 57.3);
+      X.restore();
+      anima = true;
+    }
+    if (eventiAttivi.length) anima = true; // i segni degli eventi pulsano
+    if (anima) M.render(); // prossimo fotogramma finché c'è qualcosa che si muove
   };
   function mondoPiatto(X, k, { x, y, w, h }, copia) {
     const own = G.state.owner;
@@ -735,24 +1010,315 @@
       if (!pt) continue;
       const e = M.flagEntry(G.flagSrc(o));
       if (!e.ready) continue;
+      // conquista (Andrea 05/12): la bandiera della nazione che vince cade dall'alto e rimbalza, come sul globo
+      const sb = conqPiatta && conqPiatta.vinc === o ? saltoPiatto() : null;
+      if (sb?.nascosta) continue;
       const box = [pt[0] - 1 / k, pt[1] - ASTA - 1 / k, pt[0] + FW + 2 / k, pt[1]];
       if (box[2] < x || box[0] > x + w || box[3] < y || box[1] > y + h) continue;
       if (occ.some((b) => !(box[2] < b[0] || box[0] > b[2] || box[3] < b[1] || box[1] > b[3]))) continue;
       occ.push(box);
       X.fillStyle = "rgba(0,0,0,0.35)"; X.beginPath(); X.ellipse(pt[0], pt[1], 2.5 / k, 1 / k, 0, 0, 2 * Math.PI); X.fill();
+      if (sb) { X.save(); X.globalAlpha = sb.a; X.translate(0, -sb.dy / k); }
       X.strokeStyle = "#d8dde3"; X.lineWidth = 1.2 / k; X.beginPath(); X.moveTo(pt[0], pt[1]); X.lineTo(pt[0], pt[1] - ASTA); X.stroke();
       const r = M.fitFlag(e.img, pt[0] + 0.6 / k, pt[1] - ASTA, FW, FH);
       X.drawImage(e.lods?.[256] || e.img, ...r);
       X.strokeStyle = "rgba(0,0,0,0.5)"; X.lineWidth = 0.6 / k; X.strokeRect(...r);
+      if (sb) X.restore();
     }
+    if (!copia) disegnaRisorse(X, (id) => M.contornoVisibile(M.idVisibile(id)), 1 / k);
+    if (!copia) disegnaTratte(X, (c) => M.project(c), 1 / k, (bx1 - bx0) / 2);
+    if (!copia) for (const e of eventiVivi()) { const q = M.project(window.GD_CENTRI[e.id]); if (q) segnoEvento(X, q, e.ev.d > 0, 1 / k, performance.now()); }
     if (copia) { X.fillStyle = "rgba(6,10,20,0.35)"; X.fillRect(bx0, by0, bx1 - bx0, by1 - by0); }
     X.restore();
+  }
+
+  // ---------- eventi nel mondo (Andrea 05/12) ----------
+  // Ogni 6 ore (nel laboratorio: ogni 3 sfide, o con "Evento ora") capita un evento in una regione: colpisce la nazione che
+  // la possiede adesso e, più leggero, le nazioni che confinano con quella regione. La forza cambia per un certo numero di
+  // sfide, quindi cambiano anche le quote della stagione (chi ha già puntato tiene la sua). Valori provvisori.
+  const EVENTI = [
+    { nome: "Incidente nucleare", d: -0.30, per: 8, dv: -0.10, perV: 4, testo: "radiazioni" },
+    { nome: "Terremoto", d: -0.20, per: 5, dv: -0.05, perV: 3, testo: "scosse" },
+    { nome: "Epidemia", d: -0.15, per: 6, dv: -0.10, perV: 6, testo: "contagio" },
+    { nome: "Rivolta", d: -0.25, per: 4, dv: 0, perV: 0 },
+    { nome: "Scoperta di petrolio", d: 0.20, per: 8, dv: 0.05, perV: 4, testo: "commerci" },
+    { nome: "Boom economico", d: 0.15, per: 6, dv: 0.05, perV: 3, testo: "commerci" },
+  ];
+  const eventiAttivi = []; // { id (regione), o, ev, fino }
+  const pct = (d) => (d > 0 ? "+" : "−") + Math.round(Math.abs(d) * 100) + "%";
+  const sfideN = (n) => (n === 1 ? "1 sfida" : n + " sfide");
+  function evento() {
+    const own = G.state.owner, ids = Object.keys(own).filter((id) => own[id] != null && M.idVisibile(id) === id && window.GD_CENTRI?.[id]);
+    if (!ids.length) return;
+    const id = ids[Math.floor(Math.random() * ids.length)], o = own[id], ev = EVENTI[Math.floor(Math.random() * EVENTI.length)];
+    const vicine = [...new Set((G.adj[id] || []).map((n) => own[n]).filter((x) => x != null && x !== o))];
+    spinte.push({ o, d: ev.d, fino: mesi + ev.per, ev: ev.nome, regione: id });
+    if (ev.dv) for (const x of vicine) spinte.push({ o: x, d: ev.dv, fino: mesi + ev.perV, ev: ev.nome, regione: id, vicino: true });
+    eventiAttivi.push({ id, o, ev, fino: mesi + ev.per });
+    annunciaEvento(id, o, ev, ev.dv ? vicine : []);
+    cronaca(TITOLI_NEWS.evento(ev.nome, o, G.origName(id)), o, "evento", id, ev.d > 0 ? "scoperta" : "crisis", { "Incidente nucleare": "nucleare", "Terremoto": "terremoto", "Epidemia": "epidemia", "Rivolta": "proteste", "Scoperta di petrolio": "petrolio", "Boom economico": "economia" }[ev.nome]);
+    firmaStag = ""; disegnaStagione(); if (aperta && !scelta) apri(aperta);
+    M.refresh?.();
+  }
+  // annuncio in alto al centro: cosa, dove, chi e di quanto; si chiude da solo
+  const boxEvento = el("div", "zevento"); boxEvento.hidden = true; document.body.append(boxEvento);
+  let eventoT = 0;
+  function annunciaEvento(id, o, ev, vicine) {
+    const buono = ev.d > 0, testa = el("div", "zevtesta");
+    testa.append(el("span", "zevtipo " + (buono ? "buono" : "cattivo"), buono ? "Evento favorevole" : "Evento avverso"), bottone("zx", "×", () => { boxEvento.hidden = true; }));
+    const titolo = el("h3", null, `${ev.nome} in ${G.origName(id)}`);
+    const chi = el("div", "zevriga");
+    chi.append(bandiera(o, "zstb"), el("b", null, G.name(o)), el("span", buono ? "su" : "giu", `forza ${pct(ev.d)}`), el("em", null, `per ${sfideN(ev.per)}`));
+    const kids = [testa, titolo, chi];
+    if (vicine.length) {
+      const v = el("div", "zevvicine");
+      v.append(el("span", null, `Confinanti (${ev.testo}): forza ${pct(ev.dv)} per ${sfideN(ev.perV)}`));
+      const fl = el("div", "zevflag"); for (const x of vicine.slice(0, 8)) { const b = bandiera(x, "zstb"); b.title = G.name(x); fl.append(b); }
+      v.append(fl); kids.push(v);
+    }
+    boxEvento.className = "zevento " + (buono ? "buono" : "cattivo");
+    boxEvento.replaceChildren(...kids); boxEvento.hidden = false;
+    boxEvento.classList.remove("entra"); void boxEvento.offsetWidth; boxEvento.classList.add("entra");
+    clearTimeout(eventoT); eventoT = setTimeout(() => { boxEvento.hidden = true; }, 9000);
+  }
+  // segno sulla regione finché l'evento dura: cerchi rossi o verdi che pulsano
+  function segnoEvento(X, p, buono, u, now) {
+    const c = buono ? "95,209,122" : "255,90,71", f = (now / 1400) % 1;
+    X.save();
+    X.strokeStyle = `rgba(${c},${0.9 * (1 - f)})`; X.lineWidth = 2 * u; X.beginPath(); X.arc(p[0], p[1], (6 + 16 * f) * u, 0, 2 * Math.PI); X.stroke();
+    X.strokeStyle = `rgba(${c},0.9)`; X.lineWidth = 1.5 * u; X.beginPath(); X.arc(p[0], p[1], 6 * u, 0, 2 * Math.PI); X.stroke();
+    X.fillStyle = `rgb(${c})`; X.beginPath(); X.arc(p[0], p[1], 2.5 * u, 0, 2 * Math.PI); X.fill();
+    X.restore();
+  }
+  const eventiVivi = () => { for (let i = eventiAttivi.length - 1; i >= 0; i--) if (eventiAttivi[i].fino <= mesi) eventiAttivi.splice(i, 1); return eventiAttivi; };
+  let contaEventi = 0;
+  window.addEventListener("zero:sfida", () => { if (++contaEventi % 3 === 0) setTimeout(evento, 2500); });
+
+  // ---------- fine della stagione: esito della scommessa (Andrea 05/12) ----------
+  // A fine 6° giorno un box a schermo: sconfitta sobria, vittoria tanto più spettacolare quanto più era improbabile.
+  // Livelli per quota: <2 (più del 50%) · 2-5 · 5-20 · 20 e oltre (5% o meno: "impresa leggendaria").
+  const finaleEl = el("div", "zfine"); finaleEl.hidden = true; document.body.append(finaleEl);
+  const fuoco = document.createElement("canvas"); fuoco.className = "zfinecv";
+  let particelle = [], fuocoRaf = 0, fuocoFino = 0, livelloFine = 0;
+  function livelloDi(quota) { return quota >= 20 ? 4 : quota >= 5 ? 3 : quota >= 2 ? 2 : 1; }
+  const TITOLI = { 0: "Scommessa persa", 1: "Hai vinto", 2: "Bella vincita", 3: "Grande colpo", 4: "Impresa leggendaria" };
+  function finale(esito) {
+    const { vinto, quota, posta, vincitore, mia, prova } = esito;
+    const liv = vinto ? livelloDi(quota) : 0, vincita = vinto ? Math.round(posta * quota) : 0;
+    livelloFine = liv;
+    const box = el("div", "zfinebox liv" + liv);
+    box.append(el("div", "zfinetesta", `Fine della stagione ${(stagione.textContent.match(/[0-9]+/) || [""])[0]}`.trim()));
+    box.append(el("h2", "zfinetit", TITOLI[liv]));
+    // chi ha vinto la stagione
+    const v = el("div", "zfineriga");
+    v.append(el("span", "zfineet", "Vince la stagione"), bandiera(vincitore, "zfineb"), el("b", null, G.name(vincitore)));
+    box.append(v);
+    if (mia != null) {
+      const m = el("div", "zfineriga");
+      m.append(el("span", "zfineet", "La tua puntata"), bandiera(mia, "zfineb"), el("b", null, G.name(mia)),
+        el("em", null, `quota ×${fmtN(quota)} · probabilità ${Math.max(1, Math.round(100 / quota))}%`));
+      box.append(m);
+      const soldi = el("div", "zfinesoldi " + (vinto ? "vinto" : "perso"));
+      const cifra = el("b", null, vinto ? "+0" : "−" + posta.toLocaleString("it-IT"));
+      soldi.append(cifra, el("span", null, "monete"));
+      box.append(soldi);
+      if (vinto) {
+        // la vincita sale da 0 alla cifra finale, più lenta quanto più è grande l'impresa
+        const t0 = performance.now(), dur = [0, 900, 1300, 1900, 2800][liv];
+        const passo = (t) => { const k = Math.min(1, (t - t0) / dur), val = Math.round(vincita * (1 - (1 - k) ** 3)); cifra.textContent = "+" + val.toLocaleString("it-IT"); if (k < 1) requestAnimationFrame(passo); };
+        setTimeout(() => requestAnimationFrame(passo), 500);
+        if (!prova) { monete += vincita; profilo(); }
+      }
+    } else box.append(el("div", "zfinenota", "Non avevi puntato su questa stagione"));
+    const ok = bottone("zbok " + (vinto ? "pro" : "contro"), "Continua", chiudiFinale);
+    const piede = el("div", "zbpiede"); piede.append(ok); box.append(piede);
+    const raggi = el("div", "zfineraggi");
+    finaleEl.className = "zfine liv" + liv;
+    finaleEl.replaceChildren(raggi, fondoPila, pila, fuoco, box); finaleEl.hidden = false;
+    avviaFuochi(liv, quota);
+  }
+  function chiudiFinale() { finaleEl.hidden = true; finaleEl.style.transform = ""; cancelAnimationFrame(fuocoRaf); fuocoRaf = 0; particelle = []; }
+  // particelle: monete che girano e cadono, coriandoli oro/bianco/rosso, fuochi d'artificio (solo l'impresa leggendaria)
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  function moneta(x, y, vx, vy) { return { k: "m", x, y, vx, vy, r: rnd(7, 12), g: rnd(0, 6), vg: rnd(4, 9) }; }
+  function coriandolo(x, y, vx, vy) { const c = ["#f0b54a", "#ffe4a3", "#ffffff", "#d9442f", "#c98a23"][Math.floor(Math.random() * 5)]; return { k: "c", x, y, vx, vy, w: rnd(5, 9), h: rnd(9, 15), a: rnd(0, 6), va: rnd(-6, 6), c }; }
+  function scoppio(x, y) {
+    const c = ["#f0b54a", "#ffd36b", "#fff4d6", "#ff7a55"][Math.floor(Math.random() * 4)];
+    for (let i = 0; i < 70; i++) { const a = (i / 70) * Math.PI * 2, s = rnd(160, 380); particelle.push({ k: "s", x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, vita: rnd(0.9, 1.5), t: 0, c }); }
+  }
+  // Andrea 05/12: le monete che scendono si ammucchiano e, in base alla probabilità della vittoria, occupano lo schermo
+  // (vittoria facile un mucchietto, impresa leggendaria quasi tutto). Terza versione ("non è realistico"): il mucchio ha
+  // una forma a collina morbida che si alza piano; tutto quello che c'è sotto la superficie viene riempito di monete fitte
+  // (posate direttamente, dal basso verso l'alto), mentre una parte delle monete cade dall'alto girando, rimbalza e si
+  // ferma sulla superficie. In basso il mucchio è più scuro (ombra), in cima brillano i riflessi.
+  const pila = document.createElement("canvas"); pila.className = "zfinecv";
+  const fondoPila = document.createElement("canvas"); fondoPila.className = "zfinecv";
+  // quanto schermo coprono: 1,5 → 6% · 3,2 → 25% · 9 → 60% · 75 → 90%
+  const copertura = (quota) => Math.min(0.92, 0.04 + 0.9 * (1 - 1 / Math.max(1, quota)) ** 4);
+  function sprite(w, h, f) { const c = document.createElement("canvas"); c.width = w; c.height = h; f(c.getContext("2d")); return c; }
+  // faccia della moneta (tre tinte d'oro) e bordo zigrinato
+  const FACCE = ["#fff4c2|#f0b54a|#9a6a14", "#ffeaa8|#e3a53a|#8a5c10", "#fff8d8|#f4c35e|#a87618"].map((t) => {
+    const [a, b, c] = t.split("|");
+    return sprite(64, 64, (X) => {
+      const gr = X.createRadialGradient(22, 20, 2, 32, 32, 31);
+      gr.addColorStop(0, a); gr.addColorStop(0.55, b); gr.addColorStop(1, c);
+      X.fillStyle = gr; X.beginPath(); X.arc(32, 32, 30, 0, Math.PI * 2); X.fill();
+      X.strokeStyle = "#6e4a0c"; X.lineWidth = 2.5; X.stroke();
+      X.strokeStyle = "rgba(110,74,12,0.55)"; X.lineWidth = 2; X.beginPath(); X.arc(32, 32, 21, 0, Math.PI * 2); X.stroke();
+      X.fillStyle = "rgba(110,74,12,0.35)"; X.font = "bold 22px Cinzel, Georgia, serif"; X.textAlign = "center"; X.textBaseline = "middle"; X.fillText("A", 32, 33);
+      X.fillStyle = "rgba(255,255,255,0.35)"; X.beginPath(); X.ellipse(22, 18, 9, 4, -0.6, 0, Math.PI * 2); X.fill();
+    });
+  });
+  const BORDO = sprite(64, 10, (X) => {
+    const gr = X.createLinearGradient(0, 0, 0, 10); gr.addColorStop(0, "#d79a2c"); gr.addColorStop(0.5, "#8a5c10"); gr.addColorStop(1, "#5a3a06");
+    X.fillStyle = gr; X.fillRect(0, 0, 64, 10);
+    X.fillStyle = "rgba(0,0,0,0.25)"; for (let x = 1; x < 64; x += 3) X.fillRect(x, 0, 1, 10);
+  });
+  function disegnaMoneta3d(X, x, y, r, giro, ang, faccia) {
+    const c = Math.cos(giro), lato = Math.abs(c), sp = r * 0.16;
+    X.save(); X.translate(x, y); X.rotate(ang);
+    if (lato < 0.98) X.drawImage(BORDO, -r, (c > 0 ? 1 : -1) * r * lato * 0.5 - sp / 2, r * 2, sp);
+    X.scale(1, Math.max(0.06, lato));
+    X.drawImage(FACCE[faccia], -r, -r, r * 2, r * 2);
+    if (c < 0) { X.fillStyle = "rgba(60,36,0,0.22)"; X.beginPath(); X.arc(0, 0, r, 0, Math.PI * 2); X.fill(); }
+    X.restore();
+  }
+  function avviaFuochi(liv, quota) {
+    const W = innerWidth, H = innerHeight, dpr = devicePixelRatio || 1;
+    for (const c of [fuoco, pila, fondoPila]) { c.width = W * dpr; c.height = H * dpr; }
+    const XP = pila.getContext("2d"), XF = fondoPila.getContext("2d");
+    for (const c of [XP, XF]) { c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H); }
+    particelle = [];
+    if (liv >= 2) for (let i = 0; i < (liv === 2 ? 90 : 140); i++) particelle.push(coriandolo(W / 2 + rnd(-60, 60), H * 0.45, rnd(-520, 520), rnd(-900, -300)));
+    const F = liv ? copertura(quota) : 0, R0 = 11 + 5 * F;
+    // forma del mucchio: collina con la cima arrotondata; più è grande, più è larga e piatta in cima
+    const meta = Math.min(1.15, 0.3 + F * 1.25) * W * 0.5, esp = 1.6 + 3 * F, cx = W / 2;
+    const forma = (x) => { const d = Math.min(1, Math.abs(x - cx) / meta); return Math.pow(1 - d * d, esp * 0.5); };
+    let media = 0; for (let x = 0; x < W; x += 8) media += forma(x); media /= Math.ceil(W / 8);
+    const Hfin = Math.min(H * 0.97, H * (0.12 + 0.95 * F), (F * H) / Math.max(0.15, media)); // cima bassa per le vittorie piccole
+    const durata = [0, 2600, 3400, 5000, 7200][liv] || 1, inizio = performance.now() + 250;
+    const altezza = (x, now) => { const k = Math.min(1, Math.max(0, (now - inizio) / durata)); return Hfin * (1 - (1 - k) ** 2) * forma(x); };
+    // riempimento: colonne larghe poco meno di una moneta; ognuna si riempie dal basso fino quasi alla superficie
+    const CW = R0 * 0.8, nc = Math.ceil(W / CW) + 1, pieno = new Float32Array(nc);
+    const luci = [];
+    function posa(x, y, r, chiaro) {
+      const ang = rnd(-0.35, 0.35), giro = rnd(0.55, 1.1) * (Math.random() < 0.5 ? 1 : -1);
+      XP.save(); XP.globalAlpha = 0.3; XP.fillStyle = "#241300"; XP.beginPath(); XP.ellipse(x + 1.5, y + r * 0.25, r, r * 0.3, ang, 0, Math.PI * 2); XP.fill(); XP.restore();
+      disegnaMoneta3d(XP, x, y, r, giro, ang, Math.floor(Math.random() * FACCE.length));
+      if (chiaro && Math.random() < 0.06) luci.push({ x: x + rnd(-r, r) * 0.4, y: y - r * 0.15, t0: performance.now() + rnd(0, 1500), s: rnd(3, 6) });
+    }
+    function riempi(now) {
+      let fatti = 0;
+      for (let c = 0; c < nc && fatti < 900; c++) {
+        const x0 = c * CW, sup = altezza(x0 + CW / 2, now);
+        while (pieno[c] < sup - R0 * 0.25 && fatti < 900) {
+          const r = R0 * rnd(0.8, 1.15);
+          posa(x0 + CW / 2 + rnd(-CW * 0.7, CW * 0.7), H - pieno[c] - rnd(0, r * 0.25), r, sup - pieno[c] < R0 * 1.2);
+          pieno[c] += r * rnd(0.2, 0.3); fatti++;
+        }
+      }
+    }
+    // monete che cadono dall'alto: poche rispetto a quelle del mucchio, ma sono quelle che si vedono arrivare
+    const totale = liv ? Math.round(40 + 520 * F) : 0;
+    let uscite = 0;
+    fuocoFino = performance.now() + (liv === 4 ? 7500 : 0);
+    let prima = performance.now(), prossimoScoppio = 0, scossa = 0;
+    const X = fuoco.getContext("2d");
+    cancelAnimationFrame(fuocoRaf);
+    const giro = (now) => {
+      const dt = Math.min(0.033, (now - prima) / 1000); prima = now;
+      if (now > inizio && uscite < totale) {
+        const k = Math.min(1, (now - inizio) / durata), dovute = Math.min(totale, Math.ceil(k * totale));
+        for (; uscite < dovute; uscite++) {
+          const x = cx + (Math.random() + Math.random() - 1) * meta;
+          particelle.push({ k: "m", x, y: rnd(-120, -20), vx: rnd(-25, 25), vy: rnd(150, 420), r: R0 * rnd(0.85, 1.15), g: rnd(0, 6.3), vg: rnd(6, 16) * (Math.random() < 0.5 ? 1 : -1), ang: rnd(-0.5, 0.5), va: rnd(-2, 2), f: Math.floor(Math.random() * FACCE.length), rimb: 0 });
+        }
+      }
+      riempi(now);
+      // fondo scuro appena sotto la superficie (copre eventuali spazi)
+      XF.clearRect(0, 0, W, H);
+      const cima = altezza(cx, now);
+      if (cima > 2) {
+        XF.beginPath(); XF.moveTo(0, H);
+        for (let x = 0; x <= W; x += 8) XF.lineTo(x, H - Math.max(0, altezza(x, now) - R0 * 0.8));
+        XF.lineTo(W, H); XF.closePath();
+        const g = XF.createLinearGradient(0, H - cima, 0, H); g.addColorStop(0, "#6e4a0e"); g.addColorStop(1, "#2a1a02");
+        XF.fillStyle = g; XF.fill();
+      }
+      if (liv === 4 && now < fuocoFino && now > prossimoScoppio) { scoppio(rnd(W * 0.15, W * 0.85), rnd(H * 0.1, H * 0.35)); prossimoScoppio = now + rnd(350, 700); }
+      X.setTransform(dpr, 0, 0, dpr, 0, 0); X.clearRect(0, 0, W, H);
+      // ombra sul mucchio: più scura in basso, come la luce che arriva dall'alto
+      if (cima > 2) {
+        X.beginPath(); X.moveTo(0, H);
+        for (let x = 0; x <= W; x += 8) X.lineTo(x, H - altezza(x, now));
+        X.lineTo(W, H); X.closePath();
+        const g = X.createLinearGradient(0, H - cima, 0, H); g.addColorStop(0, "rgba(30,15,0,0)"); g.addColorStop(0.45, "rgba(30,15,0,0.12)"); g.addColorStop(1, "rgba(20,10,0,0.5)");
+        X.fillStyle = g; X.fill();
+      }
+      if (liv >= 3 && uscite < totale) { scossa = (liv === 4 ? 2 : 0.9) * Math.random(); finaleEl.style.transform = `translate(${rnd(-scossa, scossa)}px, ${rnd(-scossa, scossa)}px)`; }
+      else if (scossa) { scossa = 0; finaleEl.style.transform = ""; }
+      const vivi = [];
+      for (const p of particelle) {
+        if (p.k === "s") {
+          p.t += dt; if (p.t > p.vita) continue;
+          p.vx *= 0.96; p.vy = p.vy * 0.96 + 120 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+          X.globalAlpha = 1 - p.t / p.vita; X.fillStyle = p.c; X.beginPath(); X.arc(p.x, p.y, 2.2, 0, Math.PI * 2); X.fill();
+          vivi.push(p); continue;
+        }
+        if (p.k === "m") {
+          p.vy += 1500 * dt; p.vx *= 0.995; p.x += p.vx * dt; p.y += p.vy * dt; p.g += p.vg * dt; p.ang += p.va * dt;
+          const suolo = H - altezza(p.x, now);
+          if (p.vy > 0 && p.y + p.r * 0.3 >= suolo) {
+            if (p.rimb < 1 && p.vy > 380) {
+              // rimbalzo: perde quasi tutta la velocità e scivola verso il basso del fianco
+              const pend = (altezza(p.x + 6, now) - altezza(p.x - 6, now)) / 12;
+              p.rimb++; p.y = suolo - p.r * 0.3; p.vy = -p.vy * rnd(0.15, 0.28); p.vx = -pend * 260 + rnd(-60, 60); p.vg *= 0.5;
+            } else { posa(p.x, suolo - p.r * 0.2, p.r, true); continue; }
+          }
+          X.globalAlpha = 1; disegnaMoneta3d(X, p.x, p.y, p.r, p.g, p.ang, p.f);
+        } else {
+          p.vy += 900 * dt; p.vx *= 0.99; p.x += p.vx * dt; p.y += p.vy * dt;
+          if (p.y > H + 30) continue;
+          p.a += p.va * dt; X.save(); X.translate(p.x, p.y); X.rotate(p.a); X.scale(1, Math.abs(Math.cos(p.a * 1.7)) + 0.2);
+          X.fillStyle = p.c; X.fillRect(-p.w / 2, -p.h / 2, p.w, p.h); X.restore();
+        }
+        vivi.push(p);
+      }
+      particelle = vivi;
+      // riflessi: stelline a quattro punte che si accendono e si spengono sulle monete in superficie
+      X.globalCompositeOperation = "lighter";
+      for (const l of luci) {
+        const e = ((now - l.t0) % 2600) / 2600; if (now < l.t0 || e > 0.25) continue;
+        const a = Math.sin((e / 0.25) * Math.PI), s = l.s * (0.6 + a);
+        X.globalAlpha = a; X.fillStyle = "#fffbe6";
+        X.beginPath(); X.moveTo(l.x, l.y - s * 2); X.lineTo(l.x + s * 0.3, l.y - s * 0.3); X.lineTo(l.x + s * 2, l.y); X.lineTo(l.x + s * 0.3, l.y + s * 0.3);
+        X.lineTo(l.x, l.y + s * 2); X.lineTo(l.x - s * 0.3, l.y + s * 0.3); X.lineTo(l.x - s * 2, l.y); X.lineTo(l.x - s * 0.3, l.y - s * 0.3); X.closePath(); X.fill();
+      }
+      X.globalCompositeOperation = "source-over"; X.globalAlpha = 1;
+      if (!finaleEl.hidden) fuocoRaf = requestAnimationFrame(giro); else fuocoRaf = 0;
+    };
+    fuocoRaf = requestAnimationFrame(giro);
+  }
+  // fine stagione vera (nel laboratorio con il tasto): vince chi ha più territori; si paga e la puntata riparte da zero
+  function fineStagione() {
+    const p = puntata;
+    const vincitore = G.owners().filter((o) => G.ownedBy(o).length).sort((a, b) => G.ownedBy(b).length - G.ownedBy(a).length)[0];
+    finale({ vinto: !!p && p.o === vincitore, quota: p ? p.quota : 1, posta: p ? p.posta : 0, vincitore, mia: p ? p.o : null });
+    puntata = null; notizia = null; firmaStag = ""; disegnaStagione(); if (aperta && !scelta) apri(aperta);
+  }
+  // prova: ogni clic mostra un esito diverso (sconfitta, poi le vittorie dalla più facile alla più rara)
+  const PROVE = [{ vinto: false, quota: 3.4 }, { vinto: true, quota: 1.5 }, { vinto: true, quota: 3.2 }, { vinto: true, quota: 9 }, { vinto: true, quota: 75 }];
+  let prova = 0;
+  function provaFinale() {
+    const tutte = G.owners().filter((o) => G.ownedBy(o).length).sort((a, b) => G.ownedBy(b).length - G.ownedBy(a).length);
+    const x = PROVE[prova++ % PROVE.length], mia = x.vinto ? tutte[0] : tutte[1] ?? tutte[0];
+    finale({ ...x, posta: 500, vincitore: tutte[0], mia, prova: true });
   }
 
   // ---------- avviso breve in alto ----------
   const avvisoEl = el("div", "zavviso"); avvisoEl.hidden = true; document.body.append(avvisoEl);
   let avvisoT = 0;
-  function avviso(t) { avvisoEl.textContent = t; avvisoEl.hidden = false; avvisoEl.classList.remove("scatta"); void avvisoEl.offsetWidth; avvisoEl.classList.add("scatta"); clearTimeout(avvisoT); avvisoT = setTimeout(() => { avvisoEl.hidden = true; }, 3500); }
+  function avviso(t, ok) { avvisoEl.textContent = t; avvisoEl.hidden = false; avvisoEl.classList.toggle("ok", !!ok); avvisoEl.classList.remove("scatta"); void avvisoEl.offsetWidth; avvisoEl.classList.add("scatta"); clearTimeout(avvisoT); avvisoT = setTimeout(() => { avvisoEl.hidden = true; }, 3500); }
 
   // ---------- avvio ----------
   G.newGame("storia");
@@ -785,20 +1351,42 @@
     };
   }
   G.settings.allyDice = true; // dadi degli alleati: nel motore sono spenti di base
+  G.settings.defenderTakes = true; G.settings.defTake = "one"; // Andrea 05/12: il difensore che vince prende la regione da cui è partito l'attacco, solo quella
   G.settings.stallo = 0; // Andrea 04/12: niente stallo, ogni vittoria di chi attacca è una conquista
   G.buildAdj();
   G.settings.projection = "mercator"; // Andrea 04/12: cartina rettangolare, come quella di scuola
   M.copriSchermo = () => true;
   M.init(document.getElementById("map"), (id) => apri(id, true), null);
   M.setHover = () => {};
+  // Andrea 05/12 (doppia bandiera): durante la conquista sui territori presi si vede solo la bandiera piantata
+  let conqFino = 0, conqIds = new Set();
   M.bandieraGlobo = () => true; // bandierine su tutti i territori, non solo sulle isole
+  // sul globo cade la bandierina definitiva: nascosta finché il colore si allarga, poi giù dall'alto con un rimbalzo
+  M.saltoBandiera = (id) => {
+    if (!conqIds.has(id) || performance.now() >= conqFino) return null;
+    const t = (performance.now() - (conqFino - 3900) - 1050) / 600;
+    if (t < 0) return { nascosta: true };
+    if (t >= 1) return null;
+    return { dy: Math.abs(Math.cos(t * Math.PI * 1.5)) * (1 - t) * 34, a: Math.min(1, t / 0.12) };
+  };
   if (window.GD_SIMBOLI) window.GD_SIMBOLI.set(false); // niente feste e animazioni
   document.getElementById("zOra").onclick = () => { programma(); sfida(); };
+  document.getElementById("zEvento").onclick = () => evento();
+  document.getElementById("zFine").onclick = () => fineStagione();
+  document.getElementById("zProvaFine").onclick = () => provaFinale();
   // cambio visuale (Andrea 04/12): Globo | Mappa, la scelta attiva in oro
   {
     const vista = document.getElementById("zVista");
-    const segna = () => { const g = !!window.GD_GLOBO?.on; for (const x of vista.children) x.classList.toggle("on", (x.dataset.v === "globo") === g); };
+    const segna = () => { const g = !!window.GD_GLOBO?.on; for (const x of vista.children) if (x.dataset.v) x.classList.toggle("on", (x.dataset.v === "globo") === g); };
     vista.onclick = (e) => {
+      const st = e.target.closest("button")?.dataset.s;
+      if (st === "risorse") {
+        stratoRis = !stratoRis;
+        e.target.closest("button").classList.toggle("on", stratoRis); e.target.closest("button").setAttribute("aria-pressed", String(stratoRis));
+        legendaRis.hidden = !stratoRis;
+        M.refresh?.(); if (window.GD_GLOBO?.on) GD_GLOBO.set(true);
+        return;
+      }
       const v = e.target.closest("button")?.dataset.v;
       if (!v || !window.GD_GLOBO) return;
       if ((v === "globo") !== !!GD_GLOBO.on) GD_GLOBO.set(v === "globo");
@@ -818,12 +1406,207 @@
   scriviData(); setInterval(scriviData, 1000);
   window.addEventListener("zero:sfida", () => { mesi++; scriviData(); });
 
+  // ---------- Ultim'ora e notizie (Andrea 05/12: "dove vedere le ultime notizie rilevanti") ----------
+  // striscia in basso al centro con le ultime notizie che scorrono; toccandola si apre l'elenco (ultime 30, con data
+  // del mondo e bandiera; una notizia apre la tendina della nazione con lo zoom) e il tasto "Guarda il TG"
+  const notizie = []; // { t, o, id, data, tipo }
+  // titoli in stile giornalistico (Andrea 05/12): articoli giusti (l'Italia, gli Stati Uniti), verbo
+  // al plurale quando serve, più versioni per ogni fatto scelte a caso
+  const uno = (v) => v[Math.floor(Math.random() * v.length)];
+  const maiusc = (x) => x.charAt(0).toUpperCase() + x.slice(1);
+  const sog = (o) => G.sog(G.name(o)), diN = (o) => G.pa("di", G.name(o)), aN = (o) => G.pa("a", G.name(o));
+  const vb = (o, s, p) => (G.plur(G.name(o)) ? p : s);
+  // Andrea 05/12: tono da agenzia, professionale e imparziale; più grave per le notizie negative, sobrio per le positive
+  const TITOLI_NEWS = {
+    conquista: (a, b, reg) => uno([
+      `${reg} passa sotto il controllo ${diN(a)}`,
+      `Scontri al confine: ${sog(a)} ${vb(a, "conquista", "conquistano")} ${reg}, finora territorio ${diN(b)}`,
+      `${maiusc(sog(a))} ${vb(a, "avanza", "avanzano")} in ${reg}, ${sog(b)} ${vb(b, "arretra", "arretrano")}`,
+    ]),
+    contrattacco: (d, a, reg) => uno([
+      `${maiusc(sog(d))} ${vb(d, "respinge", "respingono")} l'attacco ${diN(a)} e ${vb(d, "conquista", "conquistano")} ${reg}`,
+      `Controffensiva ${diN(d)}: ${reg}, da cui era partito l'attacco, passa sotto il suo controllo`,
+    ]),
+    avanzata: (a, b, n) => uno([
+      `${maiusc(sog(a))} ${vb(a, "conquista", "conquistano")} ${n} regioni ${diN(b)}`,
+      `Offensiva ${diN(a)}: ${n} regioni ${diN(b)} passano sotto il suo controllo`,
+    ]),
+    caduta: (a, b, reg) => uno([
+      `${maiusc(sog(b))} ${vb(b, "cessa", "cessano")} di esistere come Stato: l'ultima regione, ${reg}, passa ${aN(a)}`,
+      `Con la perdita di ${reg}, ${sog(b)} ${vb(b, "perde", "perdono")} l'ultimo territorio. Il controllo passa ${aN(a)}`,
+    ]),
+    evento: (nome, o, reg) => uno(({
+      "Incidente nucleare": [`Incidente in una centrale nucleare in ${reg}: le autorità ${diN(o)} avviano l'evacuazione dell'area`, `Allerta radiazioni in ${reg}, i paesi confinanti monitorano la situazione`],
+      "Terremoto": [`Terremoto in ${reg}: danni e vittime, i soccorsi sono al lavoro`, `Forte scossa in ${reg}, ${sog(o)} ${vb(o, "dichiara", "dichiarano")} lo stato di emergenza`],
+      "Epidemia": [`Epidemia in ${reg}: ${sog(o)} ${vb(o, "rafforza", "rafforzano")} i controlli alle frontiere`, `Aumentano i contagi in ${reg}, le autorità sanitarie invitano i paesi vicini alla cautela`],
+      "Rivolta": [`Proteste in ${reg} contro il governo ${diN(o)}: scontri nelle principali città`, `Disordini in ${reg}, il governo ${diN(o)} annuncia misure straordinarie`],
+      "Scoperta di petrolio": [`Scoperto un importante giacimento di petrolio in ${reg}`, `Nuove riserve di petrolio in ${reg}: attesi benefici per l'economia ${diN(o)}`],
+      "Boom economico": [`Economia in crescita in ${reg}: i dati superano le attese`, `Dati positivi per l'economia ${diN(o)}, trainata da ${reg}`],
+    })[nome] || [`${nome} in ${reg}`]),
+    alleanza: (a, b) => uno([
+      `${maiusc(sog(a))} e ${sog(b)} firmano un accordo di alleanza`,
+      `Accordo tra ${sog(a)} e ${sog(b)}: i due paesi ora sono alleati`,
+    ]),
+    rottura: (x, o) => uno([
+      `${maiusc(sog(x))} ${vb(x, "interrompe", "interrompono")} l'alleanza con ${sog(o)}`,
+      `Si chiude l'alleanza tra ${sog(x)} e ${sog(o)}`,
+    ]),
+    rifiuto: (x, o) => uno([
+      `${maiusc(sog(x))} ${vb(x, "respinge", "respingono")} la proposta di unione ${diN(o)} e ${vb(x, "interrompe", "interrompono")} l'alleanza`,
+      `No all'unione: ${sog(x)} ${vb(x, "chiude", "chiudono")} anche l'alleanza con ${sog(o)}`,
+    ]),
+    unione: (n1, n2, nuova) => uno([
+      `${maiusc(G.sog(n1))} e ${G.sog(n2)} si uniscono in un solo Stato: nasce ${G.sog(nuova)}`,
+      `Nasce ${G.sog(nuova)}, dall'unione ${G.pa("di", n1)} e ${G.pa("di", n2)}`,
+    ]),
+  };
+  const CAT_NEWS = { guerra: "Guerra", caduta: "Cade uno Stato", evento: "Dal mondo", diplomazia: "Diplomazia", nascita: "Nuovo Stato" };
+  const striscia = el("button", "zultima"); striscia.type = "button"; striscia.hidden = true;
+  const strEt = el("b", null, "ULTIM'ORA"), strVia = el("span", "zultvia"), strTesto = el("span", "zulttesto");
+  strVia.append(strTesto); striscia.append(strEt, strVia);
+  const pannelloNews = el("div", "znews"); pannelloNews.hidden = true;
+  document.body.append(striscia, pannelloNews);
+  const dataMondo = () => `${String((mesi % 12) + 1).padStart(2, "0")}/${2026 + Math.floor(mesi / 12)}`;
+  // tipo: guerra, caduta, evento, diplomazia, nascita · k: categoria per il TG del sito (G.chron)
+  function cronaca(t, o, tipo, id, k, foto) {
+    notizie.unshift({ t, o, id: id ?? G.capital?.(o) ?? G.ownedBy(o)[0], data: dataMondo(), tipo, k, foto });
+    if (notizie.length > 30) notizie.length = 30;
+    if (k) try { G.chron(o, t, k); } catch (e) { /* niente */ }
+    scriviStriscia(); if (!pannelloNews.hidden) scriviNews();
+  }
+  function scriviStriscia() {
+    striscia.hidden = !notizie.length;
+    strTesto.textContent = notizie.slice(0, 6).map((n) => n.t).join("     ·     ");
+    strTesto.style.animationDuration = Math.max(18, strTesto.textContent.length / 7) + "s";
+    striscia.classList.remove("nuova"); void striscia.offsetWidth; striscia.classList.add("nuova");
+  }
+  function scriviNews() {
+    const testa = el("div", "znewstesta");
+    testa.append(el("span", "zsetich", "Ultime notizie"), bottone("zx", "×", () => { pannelloNews.hidden = true; }));
+    const lista = el("div", "znewslista");
+    for (const n of notizie) {
+      const r = el("button", "znewsriga " + n.tipo); r.type = "button";
+      const vivo = n.o != null && G.ownedBy(n.o).length;
+      const tx = el("span", "znewst"); tx.append(el("small", "znewscat", CAT_NEWS[n.tipo] || ""), el("span", null, n.t));
+      r.append(el("span", "znewsdata", n.data), vivo ? bandiera(n.o, "zstb") : el("span", "zstb"), tx);
+      if (vivo) r.onclick = () => { const id = G.state.owner[n.id] === n.o ? n.id : G.ownedBy(n.o)[0]; pannelloNews.hidden = true; apri(id, true); };
+      else r.disabled = true;
+      lista.append(r);
+    }
+    const tg = bottone("znewstg", "Guarda il TG", () => { pannelloNews.hidden = true; window.GD_TG?.apri(); });
+    if (!window.GD_TG) tg.disabled = true;
+    pannelloNews.replaceChildren(testa, lista, tg);
+  }
+  const TONO_NEWS = (n) => (n.tipo === "guerra" || n.tipo === "caduta" ? "negativo" : n.tipo === "evento" ? (n.k === "crisis" ? "negativo" : "positivo") : n.tipo === "nascita" || n.k === "ally" ? "positivo" : "neutro");
+  const K_TIPO = { guerra: "war", caduta: "elim", evento: "crisis", diplomazia: "ally", nascita: "rise" };
+  window.GD_TG_FONTE = () => notizie.filter((n) => n.o != null && G.ownedBy(n.o).length).map((n) => ({ k: n.k || K_TIPO[n.tipo], o: n.o, id: G.state.owner[n.id] === n.o ? n.id : undefined, t: n.t, tono: TONO_NEWS(n), foto: n.foto }));
+  window.GD_TG_VOCE = (t, g, tono) => `/__lab/voce?g=${g === "m" ? "m" : "f"}&tono=${tono || "neutro"}&t=${encodeURIComponent(t)}`;
+  striscia.onclick = () => { if (pannelloNews.hidden) { scriviNews(); pannelloNews.hidden = false; } else pannelloNews.hidden = true; };
+  window.addEventListener("zero:esito", (e) => {
+    const d = e.detail;
+    if (!d.presi) return; // le sfide respinte senza conquista non fanno notizia
+    const reg = d.ids?.length ? G.origName(d.ids[0]) : G.name(d.d), dove = d.ids?.[0];
+    if (!d.vinceA) {
+      if (!G.ownedBy(d.a).length) cronaca(TITOLI_NEWS.caduta(d.d, d.a, reg), d.d, "caduta", dove, "elim", "caduta");
+      else cronaca(TITOLI_NEWS.contrattacco(d.d, d.a, reg), d.d, "guerra", dove, "war", "guerra");
+      return;
+    }
+    if (!G.ownedBy(d.d).length) cronaca(TITOLI_NEWS.caduta(d.a, d.d, reg), d.a, "caduta", dove, "elim", "caduta");
+    else cronaca(d.presi > 1 ? TITOLI_NEWS.avanzata(d.a, d.d, d.presi) : TITOLI_NEWS.conquista(d.a, d.d, reg), d.a, "guerra", dove, "war", "guerra");
+  });
+
   // bandiere pronte prima di mostrare il mondo (al massimo 6 s)
   const srcs = new Set();
   for (const o of G.owners()) { const s = G.flagSrc(o); if (s) srcs.add(s); }
   const pronta = (s) => new Promise((r) => { const e = M.flagEntry ? M.flagEntry(s) : null, i = e ? e.img : new Image(); if (e && e.ready) return r(); if (!e) i.src = s; i.addEventListener("load", r); i.addEventListener("error", r); });
-  Promise.race([Promise.all([...srcs].map(pronta)), pausa(6000)]).then(() => { storiaItalia(); M.rebuild(); if (window.GD_GLOBO) GD_GLOBO.set(true); programma(); });
+  // schermata iniziale (Andrea 05/12): barra che avanza con le bandiere caricate, poi "Entra nel gioco"
+  const intro = document.getElementById("zIntro"), inBarra = document.getElementById("zinBarra"), inTesto = document.getElementById("zinTesto"), inPct = document.getElementById("zinPct"), inEntra = document.getElementById("zinEntra");
+  let caricate = 0, mostrato = 0;
+  const avanza = (v, t) => { mostrato = Math.max(mostrato, v); if (inBarra) inBarra.style.width = mostrato + "%"; if (inPct) inPct.textContent = Math.round(mostrato) + "%"; if (t && inTesto) inTesto.textContent = t; };
+  avanza(25, "Carico la mappa del mondo");
+  const contaB = (pr) => pr.then(() => { caricate++; avanza(25 + (caricate / Math.max(1, srcs.size)) * 65, `Bandiere delle nazioni ${caricate}/${srcs.size}`); });
+  Promise.race([Promise.all([...srcs].map((x) => contaB(pronta(x)))), pausa(6000)]).then(() => {
+    storiaItalia(); allenzeIniziali(); M.rebuild(); if (window.GD_GLOBO) GD_GLOBO.set(true);
+    avanza(100, "Pronto");
+    if (inEntra) setTimeout(() => { inEntra.hidden = false; inEntra.focus(); }, 350);
+  });
+  // profilo del giocatore (Andrea 05/12): nuovo giocatore → presentazione in 4 passi e scelta del nome;
+  // giocatore con profilo → "Bentornato" con livello, monete e ultima visita. Nel laboratorio sta solo in questo browser.
+  const PROF_K = "zero-profilo";
+  let prof = null;
+  try { prof = JSON.parse(localStorage.getItem(PROF_K) || "null"); } catch (e) { prof = null; }
+  const salvaProf = () => { try { localStorage.setItem(PROF_K, JSON.stringify(prof)); } catch (e) { /* niente */ } };
+  function nomeProfilo() {
+    const n = prof?.nome || "Giocatore", ava = document.getElementById("zpAva");
+    document.querySelector(".zpnome").textContent = n;
+    if (!ava.classList.contains("foto")) ava.textContent = n.charAt(0).toUpperCase();
+  }
+  nomeProfilo();
+  const faTempo = (ms) => { const m = Math.round(ms / 60000); return m < 2 ? "poco fa" : m < 60 ? `${m} minuti fa` : m < 120 ? "un'ora fa" : m < 1440 ? `${Math.round(m / 60)} ore fa` : m < 2880 ? "ieri" : `${Math.round(m / 1440)} giorni fa`; };
+  if (prof && intro) {
+    const L = window.AM_LIVELLI, lv = L ? L.stato(xp).livello : 1;
+    intro.querySelector(".zinmotto").textContent = `Bentornato, ${prof.nome}`;
+    const info = el("p", "zininfo");
+    info.append(el("span", null, "Livello "), el("b", null, String(lv)), el("i", null, "·"), el("b", null, monete.toLocaleString("it-IT")), el("span", null, " monete"));
+    if (prof.visto) info.append(el("i", null, "·"), el("span", null, "ultima visita " + faTempo(Date.now() - prof.visto)));
+    intro.querySelector(".zinmotto").after(info);
+    inEntra.textContent = "Continua";
+  } else if (inEntra) inEntra.textContent = "Inizia";
+  const PASSI = [
+    ["Benvenuto in Alea Mundi", "Ogni pochi minuti due nazioni confinanti si sfidano ai dadi. Chi vince conquista territori, chi perde tutto scompare dalla mappa."],
+    ["Tu muovi i fili", "Tocca una nazione: con le monete puoi sostenerla o crearle disordini, proporre alleanze, isolarla o unirla a un alleato."],
+    ["La stagione", "Dura 6 giorni. Punta sulla nazione che alla fine avrà più territori: più la vittoria è improbabile, più monete vinci."],
+  ];
+  function presentazione() {
+    const ov = el("div", "zbenv"), box = el("div", "zbenvbox");
+    ov.append(box); document.body.append(ov);
+    let i = 0;
+    const passo = () => {
+      const testa = el("div", "zbenvtesta");
+      testa.append(el("span", "zbenvnum", `${i + 1}/${PASSI.length + 1}`));
+      if (i < PASSI.length) testa.append(bottone("zbenvsalta", "Salta", () => { i = PASSI.length; passo(); }));
+      const kids = [testa];
+      if (i < PASSI.length) {
+        kids.push(el("h2", null, PASSI[i][0]), el("p", null, PASSI[i][1]));
+        const az = el("div", "zbenvaz");
+        if (i > 0) az.append(bottone("zbenvind", "Indietro", () => { i--; passo(); }));
+        az.append(bottone("zbenvok", "Avanti", () => { i++; passo(); }));
+        kids.push(az);
+      } else {
+        kids.push(el("h2", null, "Come ti chiami?"), el("p", null, "È il nome che vedranno gli altri giocatori."));
+        const campo = el("input", "zbenvnome"); campo.type = "text"; campo.maxLength = 20; campo.placeholder = "Il tuo nome"; campo.autocomplete = "nickname";
+        const az = el("div", "zbenvaz"), vai = bottone("zbenvok", "Inizia a giocare", () => {
+          prof = { nome: campo.value.trim(), creato: Date.now(), visto: Date.now() }; salvaProf(); nomeProfilo();
+          ov.classList.add("esce"); setTimeout(() => ov.remove(), 500);
+          avviso(`Benvenuto, ${prof.nome}: tocca una nazione per iniziare`, true);
+        });
+        vai.disabled = true;
+        campo.oninput = () => { vai.disabled = campo.value.trim().length < 2; };
+        campo.onkeydown = (e) => { if (e.key === "Enter" && !vai.disabled) vai.click(); };
+        az.append(bottone("zbenvind", "Indietro", () => { i--; passo(); }), vai);
+        kids.push(campo, az);
+        setTimeout(() => campo.focus(), 50);
+      }
+      box.replaceChildren(...kids);
+      box.classList.remove("entra"); void box.offsetWidth; box.classList.add("entra");
+    };
+    passo();
+  }
+  // laboratorio: ripartire come un giocatore nuovo
+  document.getElementById("zNuovo")?.addEventListener("click", () => { try { localStorage.removeItem(PROF_K); } catch (e) { /* niente */ } location.reload(); });
+  if (inEntra) inEntra.onclick = () => {
+    if (prof) { prof.visto = Date.now(); salvaProf(); } else setTimeout(presentazione, 500);
+    // un tocco sblocca audio e voce del TG per tutta la sessione
+    try { const A = new (window.AudioContext || window.webkitAudioContext)(); A.resume().then(() => A.close()); } catch (e) { /* niente */ }
+    intro.classList.add("esce"); programma(); // le sfide automatiche partono quando si entra setTimeout(() => intro.remove(), 900);
+  };
 
+  // laboratorio (Andrea 05/12: "abilitamene già alcune"): alleanze di partenza tra paesi con risorse complementari,
+  // così le tratte delle risorse si vedono subito. Restano finché qualcuno non le rompe.
+  function allenzeIniziali() {
+    const COPPIE = [["ITA", "DZA"], ["DEU", "NOR"], ["USA", "SAU"], ["CHN", "RUS"], ["JPN", "AUS"], ["FRA", "MAR"], ["IND", "ARE"], ["BRA", "ARG"], ["GBR", "CAN"], ["KOR", "IDN"]];
+    for (const [a, b] of COPPIE) { const oa = G.state.owner[a], ob = G.state.owner[b]; if (oa != null && ob != null && oa !== ob && G.rel(oa, ob)?.t !== "ally") alleaRel(oa, ob); }
+  }
   // laboratorio: l'Italia ha già fatto 5 battaglie e le ha vinte tutte (si ritirano i dadi finché vince lei)
   function storiaItalia() {
     for (const [a, d] of [["ITA", "FRA"], ["AUT", "ITA"], ["ITA", "CHE"], ["ITA", "SVN"], ["FRA", "ITA"]]) {

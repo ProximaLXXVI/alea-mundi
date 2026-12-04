@@ -969,7 +969,7 @@ void main(){
     const pt = inVista(centro) ? centro : coppia[1];
     const entry = M.flagEntry(G.flagSrc(c.vincitore));
     const tb = (eta - ALLARGA * 0.7) / 520;
-    if (inVista(pt) && entry.ready && tb > 0) {
+    if (!M.saltoBandiera && inVista(pt) && entry.ready && tb > 0) { // con M.saltoBandiera cade la bandierina vera del territorio
       const t = Math.min(1, tb), salto = t < 1 ? Math.abs(Math.cos(t * Math.PI * 1.5)) * (1 - t) : 0;
       const sc = t < 0.25 ? t / 0.25 : 1, [x, y] = pt, asta = 22, fw = 26, fh = 17;
       const yb = y - salto * 18;
@@ -1685,6 +1685,12 @@ void main(){
     }
     // dall'alto in basso: quelle più in basso (più vicine) coprono le altre; la puntata per ultima
     disegna.sort((a, b) => (a.su - b.su) || a.p[1] - b.p[1]);
+    // conquista (Andrea 05/12): la bandierina definitiva del territorio cade dall'alto, rimbalza e resta lì
+    if (M.saltoBandiera) for (let i = disegna.length - 1; i >= 0; i--) {
+      const sb = M.saltoBandiera(disegna[i].id); if (!sb) continue;
+      if (sb.nascosta) { disegna.splice(i, 1); continue; }
+      const d = disegna[i]; disegna[i] = { ...d, p: [d.p[0], d.p[1] - sb.dy], y: d.y - sb.dy, alpha: d.alpha * sb.a };
+    }
     colpi = [];
     const onda = fh0 >= 9;
     X.save();

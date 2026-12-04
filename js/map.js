@@ -765,8 +765,8 @@
   M.home = (dur = 900) => { if (M.spazioAlto) setExtents(); return go(homeT(), dur); };
   M.zoomBy = (fattore) => sel.transition().duration(180).call(zoom.scaleBy, fattore);
   M.focus = function (ids, dur = 900, opts = {}) {
-    let b = null;
-    for (const id of ids) if (C[id]) b = union(b, C[id].core);
+    let b = opts.box ? opts.box.slice() : null; // opts.box: riquadro in coordinate mondo (nuova interfaccia: zoom sul confine)
+    if (!opts.box) for (const id of ids) if (C[id]) b = union(b, C[id].core);
     if (!b) return Promise.resolve();
     const top = opts.top ?? 80, bottom = opts.bottom ?? 250, left = opts.left || 0; // left: spazio occupato a sinistra (scheda)
     const vh = Math.max(200, sh - top - bottom), vw = (sw - left) * 0.86;
