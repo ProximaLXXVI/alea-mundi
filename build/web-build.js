@@ -17,6 +17,7 @@ const cpDir = (from, to, filter) => {
 // pagina e stile
 cp("web/index.html", "index.html");
 cp("web/404.html", "404.html"); // senza questa Cloudflare risponde con la pagina principale anche agli indirizzi inesistenti
+if (process.env.ALEA_LAB) { fs.mkdirSync(path.join(DIST, "__lab"), { recursive: true }); cp("web/lab/tempo.js", "__lab/tempo.js"); cp("web/lab/pannello.js", "__lab/pannello.js"); cp("web/css/lab.css", "css/lab.css"); cp("web/zero.html", "zero.html"); cp("web/css/zero.css", "css/zero.css"); cp("web/js/zero.js", "js/zero.js"); } // laboratorio solo locale (Andrea 04/12), mai pubblicato
 cp("web/css/sala.css", "css/sala.css");
 cp("web/css/tema.css", "css/tema.css"); // nuova interfaccia (Andrea 17/11, spunto GeoGuessr)
 for (const f of fs.readdirSync(path.join(__dirname, "..", "web", "fonts"))) cp("web/fonts/" + f, "fonts/" + f); // Barlow (licenza OFL)

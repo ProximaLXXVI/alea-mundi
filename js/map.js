@@ -753,6 +753,8 @@
     const destra = M.spazioDestro?.() || 0; // colonna fissa a destra (Imperium, Andrea 01/12: potenze fuori dalla mappa)
     baseK = Math.min((sw - destra) / W0, (sh - alto) / H0) * 0.96;
     // M.zoomMassimo: limite di ingrandimento della pagina (Imperium, cartina fisica: oltre si sgrana)
+    // M.copriSchermo (nuova interfaccia, Andrea 04/12): da lontano la cartina intera sta ferma al centro; zoomando ci si sposta solo dentro la cartina
+    if (M.copriSchermo?.()) { baseK = Math.min(sw / W0, sh / H0) * 0.94; zoom.scaleExtent([baseK, baseK * (M.zoomMassimo?.() || 90)]).translateExtent([[0, 0], [W0, H0]]); return; }
     zoom.scaleExtent([baseK * 0.8, baseK * (M.zoomMassimo?.() || 90)]).translateExtent([[-W0 * 0.15, -H0 * 0.2], [W0 * 1.15, H0 * 1.2]]);
   }
   const homeT = () => { const alto = M.spazioAlto?.() || 0, destra = M.spazioDestro?.() || 0; return d3.zoomIdentity.translate((sw - destra - W0 * baseK) / 2, alto + (sh - alto - H0 * baseK) / 2 + (alto ? 0 : 10)).scale(baseK); };

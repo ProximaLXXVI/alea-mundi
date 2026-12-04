@@ -1146,3 +1146,29 @@ body:has(#scheda:not(.hidden) #azPaese:not([hidden])) .passi-bar { visibility: h
   .scheda:has(#azPaese:not([hidden])) { max-height: 52dvh !important; }
   .sc-tab button { font-size: 12px; padding-inline: 3px; }
 }
+/* tutorial nuovo (Andrea 04/12): una frase per riga, box della sfida piccolo in basso al centro */
+.gcard .grighe span { display: block; }
+.gsfida { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 16px); transform: translateX(-50%); z-index: 59;
+  display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; width: min(94vw, 480px); box-sizing: border-box; padding: 10px;
+  background: var(--glass); backdrop-filter: blur(12px); border: 1px solid rgba(255, 211, 107, 0.4); border-radius: 16px; box-shadow: var(--glass-shadow); }
+.gsfida[hidden] { display: none; }
+.gsfida .glato { display: grid; gap: 8px; padding: 8px; border-radius: 12px; min-width: 0; }
+.gsfida .glato.rosso { background: rgba(255, 90, 70, 0.12); border: 1px solid rgba(255, 90, 70, 0.55); }
+.gsfida .glato.blu { background: rgba(90, 150, 255, 0.12); border: 1px solid rgba(90, 150, 255, 0.55); }
+.gsfida .gnome { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.gsfida .gnome img { width: 30px; height: 20px; object-fit: cover; border-radius: 3px; flex: none; }
+.gsfida .gnome strong { font: 800 15px var(--sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gsfida .gaz { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.gsfida .gaz button { font: 700 12px var(--sans); color: #fff; background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 999px; padding: 6px 4px; white-space: nowrap; }
+.gsfida .gaz .gpunta { color: var(--brass); border-color: rgba(255, 211, 107, 0.5); }
+.gsfida .gluce { box-shadow: 0 0 0 2px var(--brass), 0 0 14px rgba(255, 211, 107, 0.7); animation: gluce 1.2s ease-in-out infinite; }
+@keyframes gluce { 50% { box-shadow: 0 0 0 2px var(--brass), 0 0 2px rgba(255, 211, 107, 0.2); } }
+.gsfida .gvs { font: 800 15px var(--sans); color: var(--brass); }
+.gsfida .gdadi { display: grid; gap: 4px; }
+.gsfida .gcoppia { display: flex; gap: 3px; }
+.gsfida .gcoppia b { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 5px; font: 800 13px var(--sans); color: #fff; }
+.gsfida .gcoppia .r { background: #d9442f; } .gsfida .gcoppia .b { background: #3a6fd8; }
+.gsfida .gvince { grid-column: 1 / -1; text-align: center; font: 800 14px var(--sans); color: var(--brass); }
+.gbuco[style*="box-shadow: none"] { border-width: 2px; }
+/* tutorial nuovo: il Live vero sparisce mentre gira la simulazione */
+body.guida-sim :is(#fight, .fight, .passi-bar, .punta-btn, .meavvisi, .mercato-live, #news, #scommesseLive, .stepbar) { display: none !important; }

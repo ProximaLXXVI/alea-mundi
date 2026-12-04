@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Alea Mundi · Da zero</title>
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="css/sala.css">
+<link rel="stylesheet" href="css/zero.css">
+</head>
+<!-- Ripartenza da zero (Andrea 04/12): solo il globo, le nazioni e una sfida ogni 3 minuti. Il resto si aggiunge un pezzo alla volta. -->
+<body class="zero">
+<canvas id="map" aria-label="Mappa del mondo"></canvas>
+<header class="top" aria-hidden="true"><div class="brand"></div><div id="hud"></div></header>
+<div class="zlogo"><span class="logo-w">Alea</span> <span class="logo-m">Mundi</span><time id="zData" class="zdata"></time></div>
+<div id="zSfida" class="zsfida" hidden></div>
+<div id="zVelo" class="zvelo" hidden></div>
+<aside id="zScheda" class="zscheda" aria-label="Scheda della nazione"></aside>
+<div id="zProfilo" class="zprofilo"><button type="button" id="zpAva" class="zpava" title="Cambia immagine">G</button><input type="file" id="zpFile" accept="image/*" hidden><span class="zpliv"><span class="zpnome">Giocatore</span><span class="zplv">Livello <b id="zpLv">1</b></span><span class="zpbar"><i id="zpBar"></i></span></span><span class="zpmon"><span>Monete</span><b id="zpMon">0</b></span></div>
+<div id="zVista" class="zvista" role="group" aria-label="Visuale"><button type="button" data-v="globo">Globo</button><button type="button" data-v="mappa">Mappa</button></div>
+<div id="zLab" class="zlab"><b>LAB</b><button type="button" id="zOra">Sfida ora</button></div>
+<script src="js/vendor/d3.min.js"></script>
+<script src="js/vendor/topojson-client.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/flagkeys.js"></script>
+<script src="js/flagcolors.js"></script>
+<script src="js/flaggen.js"></script>
+<script src="js/flagmovimento.js"></script>
+<script src="js/names.js"></script>
+<script src="js/storici.js"></script>
+<script src="js/politica.js"></script>
+<script src="js/lore.js"></script>
+<script src="js/regioni-visibili.js"></script>
+<script src="js/game.js"></script>
+<script src="js/centri.js"></script>
+<script src="js/porti.js"></script>
+<script src="js/mare.js"></script>
+<script src="js/mare-rotta.js"></script>
+<script src="js/economia.js"></script>
+<script src="js/risorse.js"></script>
+<script src="js/tecnica.js"></script>
+<script src="js/eventi.js"></script>
+<script src="js/potenze.js"></script>
+<script src="js/imperi.js"></script>
+<script src="js/patch.js"></script>
+<script src="js/genera.js"></script>
+<script src="js/interventi.js"></script>
+<script src="js/proposte.js"></script>
+<script src="js/map.js"></script>
+<script src="js/rotte.js"></script>
+<script src="js/monumenti.js"></script>
+<script src="js/battaglia.js"></script>
+<script src="js/simboli.js"></script>
+<script src="js/icone.js"></script>
+<script src="js/globo.js"></script>
+<script src="js/livelli.js"></script>
+<script src="js/zero.js"></script>
+</body>
+</html>
