@@ -192,7 +192,16 @@
       if (sc) r.append(el("em", null, sc.fino - mesi === 1 ? "ancora 1 sfida" : `ancora ${sc.fino - mesi} sfide`));
       alleati.append(r);
     }
-    scheda.replaceChildren(testa, num, alleati, az, pannelloScelta, el("div", "zbfine"));
+    // riga Stagione: quota di questa nazione e Punta (una puntata a stagione)
+    const stag = el("div", "zsstag"), qo = quote().get(o);
+    stag.append(el("span", "zsetich", "Vincitore della stagione"));
+    const rr = el("div", "zsstriga");
+    rr.append(el("span", null, "Quota"), el("b", null, "×" + fmtN(qo || 0)));
+    if (puntata?.o === o) rr.append(el("em", null, `Hai puntato ${puntata.posta.toLocaleString("it-IT")}`));
+    else if (puntata) rr.append(el("em", null, "Hai già puntato"));
+    else rr.append(bottone("zspunta", "Punta", () => punta(o, qo)));
+    stag.append(rr);
+    scheda.replaceChildren(testa, num, alleati, stag, az, pannelloScelta, el("div", "zbfine"));
     scheda.classList.add("aperta");
   }
 
@@ -296,8 +305,10 @@
     const lista = el("div", "zstlista");
     for (const o of primi) {
       const n = G.ownedBy(o).length;
-      const r = bottone("zstriga" + (puntata?.o === o ? " mia" : ""), null, puntata ? null : () => punta(o, q.get(o)));
-      if (puntata) r.disabled = true;
+      // Andrea 04/12: toccando una nazione prima si apre la sua tendina a sinistra con lo zoom sul territorio
+      const r = bottone("zstriga" + (puntata?.o === o ? " mia" : "") + (G.state.owner[aperta] === o ? " vista" : ""), null, () => {
+        const cap = G.capital?.(o); apri(cap && G.state.owner[cap] === o ? cap : G.ownedBy(o)[0], true); firmaStag = ""; disegnaStagione();
+      });
       r.dataset.nome = piano(G.name(o));
       r.append(bandiera(o, "zstb"), el("span", "zstnome", G.name(o)), el("span", "zstter", n === 1 ? "1 terr." : `${n} terr.`), el("b", "zstq", "×" + fmtN(q.get(o))));
       lista.append(r);
@@ -327,7 +338,7 @@
     ok.onclick = () => {
       monete -= quante; profilo();
       puntata = { o, posta: quante, quota };
-      chiudiBox(); disegnaStagione();
+      chiudiBox(); disegnaStagione(); if (aperta) apri(aperta);
       avviso(`Hai puntato ${quante} monete su ${G.name(o)}`);
     };
     aggiorna();
