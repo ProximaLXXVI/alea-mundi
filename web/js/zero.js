@@ -4,6 +4,11 @@
 (function () {
   "use strict";
   const GD = window.GD, G = GD.game, M = GD.map;
+  // Live (Andrea 05/12): di base la pagina gioca nel mondo vero (dati/ultimo.json, /api: sfide, monete, scommesse condivisi,
+  // web/js/zero-live.js). Con ?sim resta la simulazione del laboratorio: mondo, sfide e monete solo in questa pagina.
+  const LIVE = !/[?&]sim/.test(location.search);
+  const LAB = /^(127\.0\.0\.1|localhost)$/.test(location.hostname); // pulsanti del laboratorio e voce edge-tts solo in locale
+  window.ZERO_LIVE = LIVE;
   const CADENZA = 3 * 60 * 1000, ANNUNCIO = 6000, ESITO = 6000;
   // costi di prova (da decidere con Andrea)
   const COSTO = { alleanza: 20, isola: 20, attacco: 50, unione: 200 }, PASSO_MONETE = [10, 50, 100, 250], MIN_MONETE = 10, DURATA = 5;
@@ -14,7 +19,9 @@
   let timer = null, inCorso = false, aperta = null, monete = 10000, scelta = null, mesi = 0;
   // profilo in alto a destra (Andrea 04/12): livello e monete; nel laboratorio XP di prova
   let xp = 1200;
+  const API = () => window.ZERO_API; // collegamento al server (web/js/zero-live.js), solo nel Live
   function profilo() {
+    if (LIVE && API()?.io) { monete = API().monete(); xp = API().xp(); }
     const L = window.AM_LIVELLI, st = L ? L.stato(xp) : { livello: 1, da: 0, a: null };
     document.getElementById("zpLv").textContent = st.livello;
     document.getElementById("zpBar").style.width = st.a == null ? "100%" : `${Math.round(((xp - st.da) / (st.a - st.da)) * 100)}%`;
@@ -34,7 +41,7 @@
   const spinte = []; // { o, d (variazione), fino (mese del mondo in cui finisce) }
   const spinta = (o) => spinte.filter((x) => x.o === o && x.fino > mesi).reduce((t, x) => t + x.d, 0);
   const molt0 = G.multiplier.bind(G);
-  G.multiplier = (o, role) => Math.round(molt0(o, role) * (1 + bonusRisorse(o)) * Math.max(0.5, 1 + spinta(o)) * 100) / 100;
+  if (!LIVE) G.multiplier = (o, role) => Math.round(molt0(o, role) * (1 + bonusRisorse(o)) * Math.max(0.5, 1 + spinta(o)) * 100) / 100;
   // ---------- risorse in percentuale (Andrea 05/12) ----------
   // Ogni territorio ha la sua quota della produzione mondiale (valori reali approssimati, ordine di grandezza); la quota
   // di una nazione è la somma dei suoi territori, quindi cambia con le conquiste. Forza: +1% ogni 5 punti di quota
@@ -96,7 +103,7 @@
     return Math.min(0.10, tot / 5 / 100) + Math.min(0.04, scambiRis(o).size * 0.01);
   }
   const fmtPct = (v) => (v >= 1 ? String(Math.round(v)) : String(Math.round(v * 10) / 10).replace(".", ",")) + "%";
-  G.risMod = () => 1; // nel laboratorio le risorse contano solo qui (niente doppio bonus dal motore)
+  if (!LIVE) G.risMod = () => 1; // nel laboratorio le risorse contano solo qui (niente doppio bonus dal motore)
 
 
   // alleanze (Andrea 04/12): ogni alleato che confina con il territorio della battaglia tira un dado in più, fino a 3;
@@ -109,9 +116,9 @@
   };
   let escludi2 = () => true;
   // chi difende: i suoi alleati vicini al territorio attaccato (non chi attacca)
-  G.helpers = (f) => { if (!f?.d) return []; escludi2 = () => true; return vicinoAlFronte(f, new Set([...(G.allies(f.do) || []), ...(G.alleatiDifesa?.(f.do) || [])]), f.ao); };
+  if (!LIVE) G.helpers = (f) => { if (!f?.d) return []; escludi2 = () => true; return vicinoAlFronte(f, new Set([...(G.allies(f.do) || []), ...(G.alleatiDifesa?.(f.do) || [])]), f.ao); };
   // chi attacca: i suoi alleati vicini al fronte, senza trattati con chi difende
-  G.helpersA = (f) => { if (!f?.d) return []; escludi2 = (x) => !G.blocks(x, f.do); return vicinoAlFronte(f, new Set(G.allies(f.ao) || []), f.do); };
+  if (!LIVE) G.helpersA = (f) => { if (!f?.d) return []; escludi2 = (x) => !G.blocks(x, f.do); return vicinoAlFronte(f, new Set(G.allies(f.ao) || []), f.do); };
   // durata di prova: un'alleanza accettata vale DURATA_ALLEANZA sfide, poi finisce da sola
   const DURATA_ALLEANZA = 10, scadenze = [];
   const alleaRel = (a, b) => G.setRel(a, b, { t: "ally" });
@@ -131,10 +138,10 @@
   }
   const dado = (cls) => el("span", "zbdado" + (cls ? " " + cls : ""));
   const punti = (n) => (Math.round(n * 10) / 10).toFixed(1).replace(".", ",");
-  function lato(o, colore) {
+  function lato(o, colore, forza) {
     const d = el("div", "zblato " + colore), nome = el("div", "zbnaz");
     nome.append(bandiera(o), el("b", null, G.name(o)));
-    d.append(nome, el("div", "zbfz", "forza ×" + fmtN(G.multiplier(o, colore === "blu" ? "d" : "a"))));
+    d.append(nome, el("div", "zbfz", "forza ×" + fmtN(forza ?? G.multiplier(o, colore === "blu" ? "d" : "a"))));
     return d;
   }
   async function lanciaDadi(cont, valori, alleato, tieni, chi) {
@@ -167,7 +174,8 @@
       requestAnimationFrame(passo);
     });
   }
-  async function sfida(forzata) {
+  // srv (Live): la sfida l'ha già giocata il server; r = i suoi dadi, applica() cambia il mondo come ha deciso lui
+  async function sfida(forzata, srv) {
     if (inCorso) return false;
     inCorso = true;
     try {
@@ -176,7 +184,7 @@
       window.dispatchEvent(new Event("zero:sfida")); // comincia un nuovo mese nel mondo
       M.setAnnuncio({ a: f.ao, d: f.do });
       // Andrea 04/12: zoom sul confine tra le due nazioni; carri, fanteria e jet si scontrano (scena del sito, web/js/battaglia.js)
-      const r = G.roll(f), vinceA = r.winner === "a";
+      const r = srv ? srv.r : G.roll(f), vinceA = r.winner === "a";
       const pf = window.GD_FX?.puntiConfine?.(f.a, f.d)?.filter(Boolean);
       if (pf?.length === 2 && window.GD_GLOBO?.on) {
         const dist = d3.geoDistance(...pf);
@@ -191,20 +199,21 @@
       M.setFight?.({ a: f.a, d: f.d });
       window.GD_FX?.inizio?.(f.a, f.d, { vinceA }); // l'esito è già deciso: la scena lo racconta
       // riga 1: i due nomi; riga 2: dadi | punteggio – punteggio | dadi; riga 3: esito
-      const A = lato(f.ao, "rosso"), D = lato(f.do, "blu");
+      const A = lato(f.ao, "rosso", srv?.ma), D = lato(f.do, "blu", srv?.md);
       const dA = el("div", "zbdadi rosso"), dD = el("div", "zbdadi blu");
       const pA = el("div", "zbpunti rosso", "–"), pD = el("div", "zbpunti blu", "–");
       for (const c of [dA, dD]) c.replaceChildren(dado("coperto"), dado("coperto"), dado("coperto"));
       const tab = el("div", "zbtab"); tab.append(dA, pA, el("div", "zbsep", ":"), pD, dD);
       const esito = el("div", "zbesito");
-      esito.append(el("span", "zt", "Chi vincerà?"), bottone("zpunta", "Punta"));
+      esito.append(el("span", "zt", "Chi vincerà?"));
+      if (!srv) esito.append(bottone("zpunta", "Punta"));
       box.className = "zsfida zbatt";
       const testa = el("div", "zbtesta2"); testa.append(A, el("div", "zbvs", "sfida"), D);
       // X per chiuderlo a mano (la battaglia continua, si nasconde solo il riquadro)
       const x = bottone("zx", "×", () => { box.hidden = true; }); x.setAttribute("aria-label", "Chiudi");
       box.replaceChildren(x, testa, tab, esito); box.hidden = false;
       box.classList.remove("entra"); void box.offsetWidth; box.classList.add("entra");
-      await pausa(ANNUNCIO);
+      await pausa(srv ? 1500 : ANNUNCIO); // nel Live il riquadro della sfida era già in vista prima (zero-live.js)
       // dadi: i territori lampeggiano sul globo
       let acceso = true;
       const lampo = setInterval(() => { acceso = !acceso; M.setAnnuncio(acceso ? { a: f.ao, d: f.do } : null); }, 380);
@@ -215,7 +224,7 @@
       (vinceA ? pA : pD).classList.add("vince"); (vinceA ? pD : pA).classList.add("perde");
       esito.className = "zbesito " + (vinceA ? "rosso" : "blu");
       const rects = M.snapshot ? M.snapshot([f.a, f.d]) : null;
-      const out = r.winner !== "tie" ? G.apply(f, r) : null;
+      const out = srv ? srv.applica() : r.winner !== "tie" ? G.apply(f, r) : null;
       if (out?.taken?.length) { M.rebuild(); if (rects && M.conquestFrom) M.conquestFrom(out.taken, out.prev, rects, 1000, { origine: vinceA ? f.a : f.d, contro: !vinceA }); }
       window.GD_FX?.esito?.({ taken: out ? out.taken : [], vinto: vinceA, elim: out?.elim });
       window.dispatchEvent(new CustomEvent("zero:esito", { detail: { a: f.ao, d: f.do, vinceA, presi: out?.taken?.length || 0, ids: out?.taken || [] } }));
@@ -333,27 +342,39 @@
       ? [...[], voce("Sostieni", `Più forte per ${DURATA} sfide`, `da ${PASSO_MONETE[0]} monete`, () => dona(o, true)), voce("Proponi alleanza", `Scegli le nazioni amiche sul globo: alleate per ${DURATA_ALLEANZA} sfide`, `${COSTO.alleanza} a nazione`, () => scegli(o, "alleanza"))]
       : [voce("Crea disordini", `Più debole per ${DURATA} sfide`, `da ${PASSO_MONETE[0]} monete`, () => dona(o, false)), (() => { const senza = !(G.allies?.(o) || []).some((x) => G.ownedBy(x).length); const v = voce("Isola", senza ? "Non ha alleati da staccare" : "Rompi le sue alleanze con le nazioni che scegli", `${COSTO.isola} a nazione`, senza ? null : () => scegli(o, "isola")); if (senza) { v.disabled = true; v.classList.add("spenta"); } return v; })()];
     // Unisci (Andrea 04/12, "esempio storico Austria-Ungheria"): solo con un alleato confinante
-    if (buone && alleatiVicini(o).size) voci.push(voce("Unisci", "Diventa una sola nazione con gli alleati confinanti che scegli", `${COSTO.unione} a nazione`, () => scegli(o, "unione")));
+    if (!LIVE && buone && alleatiVicini(o).size) voci.push(voce("Unisci", "Diventa una sola nazione con gli alleati confinanti che scegli", `${COSTO.unione} a nazione`, () => scegli(o, "unione")));
     boxCentro(buone ? "pro" : "contro", o, [sezione(buone ? "Aiuta" : "Ostacola"), ...voci]);
   }
   // Sostieni / Crea disordini: scegli quante monete, vedi subito la forza prima e dopo
   function dona(o, su) {
+    if (LIVE && !su) return disordiniLive(o);
     let quante = PASSO_MONETE[0];
     const chips = el("div", "zbchips"), prima = G.multiplier(o), anteprima = el("div", "zbforza"), ok = bottone(su ? "zbok pro" : "zbok contro", "");
-    const base = molt0(o) * (1 + bonusRisorse(o)), dopo = () => Math.round(base * Math.max(0.5, 1 + spinta(o) + (su ? 1 : -1) * effetto(quante)) * 100) / 100;
+    const base = molt0(o) * (1 + bonusRisorse(o)), dopo = () => LIVE ? Math.round(prima * (1 + (window.GD_INTERVENTI?.bonusSostegno?.(quante) || 0)) * 100) / 100
+      : Math.round(base * Math.max(0.5, 1 + spinta(o) + (su ? 1 : -1) * effetto(quante)) * 100) / 100;
+    const MAX_LIVE = window.GD_INTERVENTI?.TIPI?.potenziamento?.max || 500;
     const aggiorna = () => {
       for (const c of chips.children) if (c.dataset.v) c.classList.toggle("on", Number(c.dataset.v) === quante && !libero.value);
       libero.classList.toggle("on", !!libero.value);
       anteprima.replaceChildren(el("span", null, "Forza"), el("b", null, "×" + fmtN(prima)), el("i", null, "diventa"), el("b", su ? "su" : "giu", "×" + fmtN(dopo())), el("span", "zbdurata", `per ${DURATA} sfide`));
-      ok.textContent = quante < MIN_MONETE ? `Minimo ${MIN_MONETE} monete` : quante > monete ? "Monete insufficienti" : `Conferma ${quante} monete`;
-      ok.disabled = quante < MIN_MONETE || quante > monete;
+      const troppe = LIVE && quante > MAX_LIVE;
+      ok.textContent = quante < MIN_MONETE ? `Minimo ${MIN_MONETE} monete` : troppe ? `Massimo ${MAX_LIVE} monete` : quante > monete ? "Monete insufficienti" : `Conferma ${quante} monete`;
+      ok.disabled = quante < MIN_MONETE || quante > monete || troppe;
     };
     for (const v of PASSO_MONETE) { const c = bottone(null, String(v), () => { quante = v; libero.value = ""; aggiorna(); }); c.dataset.v = v; chips.append(c); }
     // importo a scelta (Andrea 04/12): quinta casella dove scrivere il numero
     const libero = el("input", "zblibero"); libero.type = "number"; libero.min = MIN_MONETE; libero.step = 1; libero.inputMode = "numeric"; libero.placeholder = "Altro"; libero.setAttribute("aria-label", "Altro importo");
     libero.oninput = () => { quante = libero.value ? Math.max(0, Math.floor(Number(libero.value) || 0)) : PASSO_MONETE[0]; aggiorna(); };
     chips.append(libero);
-    ok.onclick = () => {
+    ok.onclick = async () => {
+      if (LIVE) {
+        ok.disabled = true;
+        const r = await API().sostieni(o, quante);
+        if (!r.ok) { ok.disabled = false; avviso(r.errore || "Sostegno non disponibile: riprova"); return; }
+        profilo(); chiudiBox(); if (aperta) apri(aperta);
+        avviso(`Hai sostenuto ${G.name(o)} con ${quante} monete: più forte dalla prossima sfida per ${DURATA} turni`, true);
+        return;
+      }
       monete -= quante; profilo();
       spinte.push({ o, d: (su ? 1 : -1) * effetto(quante), fino: mesi + DURATA });
       chiudiBox(); if (aperta) apri(aperta);
@@ -364,12 +385,30 @@
     boxCentro(su ? "pro" : "contro", o, [sezione(su ? "Sostieni: quante monete?" : "Crea disordini: quante monete?"), chips, anteprima], piede);
   }
 
+  // Crea disordini nel Live: il server ha un costo fisso (interventi.js, "crisi": forza −15% per 5 turni)
+  function disordiniLive(o) {
+    const T = window.GD_INTERVENTI?.TIPI?.crisi || { costo: 30, m: 0.85, round: 5 }, prima = G.multiplier(o);
+    const anteprima = el("div", "zbforza"), ok = bottone("zbok contro", T.costo > monete ? "Monete insufficienti" : `Conferma ${T.costo} monete`);
+    anteprima.append(el("span", null, "Forza"), el("b", null, "×" + fmtN(prima)), el("i", null, "diventa"), el("b", "giu", "×" + fmtN(Math.round(prima * T.m * 100) / 100)), el("span", "zbdurata", `per ${T.round} turni`));
+    ok.disabled = T.costo > monete;
+    ok.onclick = async () => {
+      ok.disabled = true;
+      const r = await API().disordini(o);
+      if (!r.ok) { ok.disabled = false; avviso(r.errore || "Disordini non disponibili: riprova"); return; }
+      profilo(); chiudiBox(); if (aperta) apri(aperta);
+      avviso(`Disordini in ${G.name(o)}: valgono dal prossimo turno del mondo`, true);
+    };
+    const piede = el("div", "zbpiede"); piede.append(bottone("zbtesto", "Indietro", () => azioni(o, false)), ok);
+    boxCentro("contro", o, [sezione("Crea disordini"), anteprima], piede);
+  }
+
   // ---------- scommessa sul vincitore della stagione (Andrea 04/12: sempre in vista, non in un menù nascosto) ----------
   // Pannello fisso a destra sotto il profilo: le 5 nazioni più grandi con la quota; tocchi una riga e scegli quanto puntare.
   // Una sola puntata a stagione, come sul sito. Nel laboratorio la quota si calcola qui dai territori (sul sito la dà il server).
   let puntata = null; // { o, posta, quota }
   const pannelloStag = el("aside", "zstag"); document.body.append(pannelloStag);
   function quote() {
+    if (LIVE && API()?.quote) { const q = API().quote(); if (q.size) return q; }
     const tutti = G.owners().map((o) => ({ o, n: G.ownedBy(o).length })).filter((x) => x.n);
     const pesi = tutti.map((x) => x.n ** 1.5 * G.multiplier(x.o) ** 3), somma = pesi.reduce((t, v) => t + v, 0) || 1;
     return new Map(tutti.map((x, i) => [x.o, Math.max(1.2, Math.min(99, Math.round((0.9 / (pesi[i] / somma)) * 10) / 10))]));
@@ -467,7 +506,16 @@
     for (const v of PASSO_MONETE) { const c = bottone(null, String(v), () => { quante = v; libero.value = ""; aggiorna(); }); c.dataset.v = v; chips.append(c); }
     libero.oninput = () => { quante = libero.value ? Math.max(0, Math.floor(Number(libero.value) || 0)) : PASSO_MONETE[1]; aggiorna(); };
     chips.append(libero);
-    ok.onclick = () => {
+    ok.onclick = async () => {
+      if (LIVE) {
+        ok.disabled = true;
+        const r = await API().scommetti(o, quante);
+        if (!r.ok) { ok.disabled = false; avviso(r.errore || "Puntata non disponibile: riprova"); return; }
+        puntata = API().puntata() || { o, posta: quante, quota }; notizia = null; profilo();
+        chiudiBox(); disegnaStagione(); if (aperta) apri(aperta);
+        avviso(`Hai puntato ${quante} monete su ${G.name(o)}`, true);
+        return;
+      }
       monete -= quante; profilo();
       puntata = { o, posta: quante, quota }; notizia = null;
       chiudiBox(); disegnaStagione(); if (aperta) apri(aperta);
@@ -511,6 +559,8 @@
       if (attacco && !amm.has(x)) return avviso(`${G.name(x)} non confina con ${G.name(o)}`);
       if (unione && !amm.has(x)) return avviso(`${G.name(x)} non è un alleato confinante di ${G.name(o)}`);
       if (tipo === "alleanza" && (G.allies?.(o) || []).includes(x)) return avviso(`${G.name(x)} è già alleato di ${G.name(o)}`);
+      if (LIVE && tipo === "alleanza" && !vicini(o).has(x)) return avviso(`${G.name(x)} non confina con ${G.name(o)}: l'alleanza si propone ai confinanti`);
+      if (LIVE && tipo === "alleanza" && !scelta.sel.has(x) && scelta.sel.size >= 6) return avviso("Al massimo 6 nazioni per proposta");
       if ((tipo === "alleanza" || tipo === "unione") && traQuanto(tipo, o, x)) {
         const n = traQuanto(tipo, o, x);
         return avviso(`Puoi riproporlo a ${G.name(x)} tra ${n} ${n === 1 ? "sfida" : "sfide"}`);
@@ -522,7 +572,10 @@
     };
     disegnaBarra(); M.render();
   }
-  function costoScelta() { return scelta.tipo === "attacco" ? (scelta.sel.size ? COSTO.attacco : 0) : scelta.sel.size * COSTO[scelta.tipo]; }
+  function costoScelta() {
+    if (LIVE) { const n = scelta.sel.size, PR = window.GD_PROPOSTE; if (!n) return 0;
+      return scelta.tipo === "attacco" ? (window.GD_INTERVENTI?.TIPI?.guerra?.costo || 100) : scelta.tipo === "alleanza" ? PR.costo("alleanza", n) : n * PR.costo("interrompi", 1); }
+    return scelta.tipo === "attacco" ? (scelta.sel.size ? COSTO.attacco : 0) : scelta.sel.size * COSTO[scelta.tipo]; }
   function disegnaBarra() {
     const n = scelta.sel.size, costo = costoScelta(), amico = scelta.tipo === "alleanza" || scelta.tipo === "unione", volo = !!scelta.voli;
     const sez = el("div", "zbsez"); sez.append(el("span", null, TITOLO[scelta.tipo]));
@@ -539,7 +592,7 @@
       if (volo) {
         // dopo la conferma: stato di ogni offerta (in volo, poi la risposta)
         const v = scelta.voli.get(x);
-        r.append(v.esito == null ? el("em", "zsstato", "in volo") : el("em", "zsstato " + (v.esito ? "si" : "no"), v.rotta ? "Rompe l'alleanza" : RISPOSTA[scelta.tipo][v.esito ? 0 : 1]));
+        r.append(v.esito == null ? el("em", "zsstato", "in volo") : v.esito === "attesa" ? el("em", "zsstato", "risponde al prossimo turno") : el("em", "zsstato " + (v.esito ? "si" : "no"), v.rotta ? "Rompe l'alleanza" : RISPOSTA[scelta.tipo][v.esito ? 0 : 1]));
       } else {
         r.append(bottone("zx piccola", "×", () => { scelta.sel.delete(x); disegnaBarra(); M.render(); }));
         r.lastChild.setAttribute("aria-label", "Togli " + G.name(x));
@@ -582,7 +635,31 @@
     if (G.atWar?.(o, x) || G.rival?.(o, x)) p *= 0.15;
     return Math.max(0.05, Math.min(0.95, p));
   }
+  async function confermaLive() {
+    const { o, tipo, sel } = scelta;
+    if (scelta.invio) return;
+    scelta.invio = true; disegnaBarra();
+    const r = tipo === "attacco" ? await API().guerra(o, [...sel][0]) : tipo === "alleanza" ? await API().alleanza(o, [...sel]) : await API().isola(o, [...sel]);
+    if (!scelta) return;
+    scelta.invio = false;
+    if (!r.ok) { disegnaBarra(); avviso(r.errore || "Azione non disponibile: riprova"); return; }
+    profilo();
+    if (tipo === "attacco") {
+      fineScelta();
+      avviso(`Guerra dichiarata tra ${G.name(o)} e ${G.name([...sel][0])}: la loro sfida è la prossima libera`, true);
+      return;
+    }
+    const fatti = new Set(r.fatti || sel), da = sede(o), ora = performance.now();
+    scelta.voli = new Map();
+    for (const x of sel) {
+      const a = sede(x), dist = da && a ? d3.geoDistance(da, a) : 0.3;
+      scelta.voli.set(x, { da, a, t0: ora, dur: 2000 + 6000 * Math.min(1, dist / 1.6), esito: null, ok: fatti.has(x) });
+    }
+    testaScelta.textContent = tipo === "alleanza" ? "Le offerte sono in viaggio" : "Le richieste sono in viaggio";
+    disegnaBarra(); anima();
+  }
   function conferma() {
+    if (LIVE) return confermaLive();
     const { o, tipo, sel } = scelta, costo = costoScelta();
     monete -= costo; profilo();
     if (tipo === "attacco") {
@@ -637,6 +714,8 @@
     const ora = performance.now();
     let cambiato = false;
     for (const [x, v] of scelta.voli) if (v.esito == null && ora - v.t0 >= v.dur) {
+      // Live: l'invito è arrivato, il governo risponde al prossimo turno del mondo (server/proposte.js)
+      if (LIVE && scelta.tipo === "alleanza") { v.esito = "attesa"; cambiato = true; continue; }
       v.esito = v.ok; cambiato = true;
       // se va molto male (Andrea 04/12): chi rifiuta l'unione può rompere l'alleanza con effetto immediato
       if (!v.ok && scelta.tipo === "unione" && Math.random() < 0.35) { rompiRel(scelta.o, x); v.rotta = true; cronaca(TITOLI_NEWS.rifiuto(x, scelta.o), x, "diplomazia", null, "rival", "rottura"); }
@@ -649,7 +728,8 @@
       disegnaBarra();
       if ([...scelta.voli.values()].every((v) => v.esito != null)) {
         const si = [...scelta.voli].filter(([, v]) => v.esito).map(([x]) => G.name(x));
-        testaScelta.textContent = scelta.tipo === "unione"
+        testaScelta.textContent = LIVE && scelta.tipo === "alleanza" ? "Inviti arrivati: i governi rispondono al prossimo turno del mondo"
+          : scelta.tipo === "unione"
           ? (scelta.nuova ? `Nasce ${G.name(scelta.nuova)}` : "Nessuno ha accettato l'unione")
           : scelta.tipo === "alleanza"
           ? (si.length ? `Hanno accettato: ${si.join(", ")}` : "Nessuna nazione ha accettato")
@@ -1092,7 +1172,7 @@
   }
   const eventiVivi = () => { for (let i = eventiAttivi.length - 1; i >= 0; i--) if (eventiAttivi[i].fino <= mesi) eventiAttivi.splice(i, 1); return eventiAttivi; };
   let contaEventi = 0;
-  window.addEventListener("zero:sfida", () => { if (++contaEventi % 3 === 0) setTimeout(evento, 2500); });
+  if (!LIVE) window.addEventListener("zero:sfida", () => { if (++contaEventi % 3 === 0) setTimeout(evento, 2500); }); // nel Live gli eventi li fa il server
 
   // ---------- fine della stagione: esito della scommessa (Andrea 05/12) ----------
   // A fine 6° giorno un box a schermo: sconfitta sobria, vittoria tanto più spettacolare quanto più era improbabile.
@@ -1350,9 +1430,9 @@
       img.src = url;
     };
   }
-  G.settings.allyDice = true; // dadi degli alleati: nel motore sono spenti di base
-  G.settings.defenderTakes = true; G.settings.defTake = "one"; // Andrea 05/12: il difensore che vince prende la regione da cui è partito l'attacco, solo quella
-  G.settings.stallo = 0; // Andrea 04/12: niente stallo, ogni vittoria di chi attacca è una conquista
+  if (!LIVE) { G.settings.allyDice = true; // dadi degli alleati: nel motore sono spenti di base
+  G.settings.defenderTakes = true; G.settings.defTake = "one"; } // Andrea 05/12: il difensore che vince prende la regione da cui è partito l'attacco, solo quella
+  if (!LIVE) G.settings.stallo = 0; // Andrea 04/12: niente stallo, ogni vittoria di chi attacca è una conquista
   G.buildAdj();
   G.settings.projection = "mercator"; // Andrea 04/12: cartina rettangolare, come quella di scuola
   M.copriSchermo = () => true;
@@ -1370,6 +1450,8 @@
     return { dy: Math.abs(Math.cos(t * Math.PI * 1.5)) * (1 - t) * 34, a: Math.min(1, t / 0.12) };
   };
   if (window.GD_SIMBOLI) window.GD_SIMBOLI.set(false); // niente feste e animazioni
+  if (LIVE) for (const b of ["zOra", "zEvento", "zFine"]) document.getElementById(b).hidden = true; // nel Live le fa il server
+  if (!LAB) document.getElementById("zLab").hidden = true; // sul sito niente pannello LAB
   document.getElementById("zOra").onclick = () => { programma(); sfida(); };
   document.getElementById("zEvento").onclick = () => evento();
   document.getElementById("zFine").onclick = () => fineStagione();
@@ -1500,7 +1582,7 @@
   const TONO_NEWS = (n) => (n.tipo === "guerra" || n.tipo === "caduta" ? "negativo" : n.tipo === "evento" ? (n.k === "crisis" ? "negativo" : "positivo") : n.tipo === "nascita" || n.k === "ally" ? "positivo" : "neutro");
   const K_TIPO = { guerra: "war", caduta: "elim", evento: "crisis", diplomazia: "ally", nascita: "rise" };
   window.GD_TG_FONTE = () => notizie.filter((n) => n.o != null && G.ownedBy(n.o).length).map((n) => ({ k: n.k || K_TIPO[n.tipo], o: n.o, id: G.state.owner[n.id] === n.o ? n.id : undefined, t: n.t, tono: TONO_NEWS(n), foto: n.foto }));
-  window.GD_TG_VOCE = (t, g, tono) => `/__lab/voce?g=${g === "m" ? "m" : "f"}&tono=${tono || "neutro"}&t=${encodeURIComponent(t)}`;
+  if (LAB) window.GD_TG_VOCE = (t, g, tono) => `/__lab/voce?g=${g === "m" ? "m" : "f"}&tono=${tono || "neutro"}&t=${encodeURIComponent(t)}`;
   striscia.onclick = () => { if (pannelloNews.hidden) { scriviNews(); pannelloNews.hidden = false; } else pannelloNews.hidden = true; };
   window.addEventListener("zero:esito", (e) => {
     const d = e.detail;
@@ -1517,16 +1599,26 @@
 
   // bandiere pronte prima di mostrare il mondo (al massimo 6 s)
   const srcs = new Set();
-  for (const o of G.owners()) { const s = G.flagSrc(o); if (s) srcs.add(s); }
   const pronta = (s) => new Promise((r) => { const e = M.flagEntry ? M.flagEntry(s) : null, i = e ? e.img : new Image(); if (e && e.ready) return r(); if (!e) i.src = s; i.addEventListener("load", r); i.addEventListener("error", r); });
   // schermata iniziale (Andrea 05/12): barra che avanza con le bandiere caricate, poi "Entra nel gioco"
   const intro = document.getElementById("zIntro"), inBarra = document.getElementById("zinBarra"), inTesto = document.getElementById("zinTesto"), inPct = document.getElementById("zinPct"), inEntra = document.getElementById("zinEntra");
   let caricate = 0, mostrato = 0;
   const avanza = (v, t) => { mostrato = Math.max(mostrato, v); if (inBarra) inBarra.style.width = mostrato + "%"; if (inPct) inPct.textContent = Math.round(mostrato) + "%"; if (t && inTesto) inTesto.textContent = t; };
-  avanza(25, "Carico la mappa del mondo");
+  avanza(LIVE ? 10 : 25, LIVE ? "Mi collego al mondo" : "Carico la mappa del mondo");
   const contaB = (pr) => pr.then(() => { caricate++; avanza(25 + (caricate / Math.max(1, srcs.size)) * 65, `Bandiere delle nazioni ${caricate}/${srcs.size}`); });
-  Promise.race([Promise.all([...srcs].map((x) => contaB(pronta(x)))), pausa(6000)]).then(() => {
-    storiaItalia(); allenzeIniziali(); M.rebuild(); if (window.GD_GLOBO) GD_GLOBO.set(true);
+  // Live: prima il mondo vero dal server (zero-live.js); se non arriva si riprova da soli tra un minuto
+  (LIVE ? API().carica(avanza).catch((e) => {
+    console.error(e);
+    if (inTesto) inTesto.textContent = "Segnale assente: riprovo da solo tra un minuto";
+    setTimeout(() => location.reload(), 60000);
+    return Promise.reject(e);
+  }) : Promise.resolve()).then(() => {
+    for (const o of G.owners()) { const s = G.flagSrc(o); if (s) srcs.add(s); }
+    return Promise.race([Promise.all([...srcs].map((x) => contaB(pronta(x)))), pausa(6000)]);
+  }).then(() => {
+    if (!LIVE) { storiaItalia(); allenzeIniziali(); }
+    profilo(); bentornato(); disegnaStagione();
+    M.rebuild(); if (window.GD_GLOBO) GD_GLOBO.set(true);
     avanza(100, "Pronto");
     if (inEntra) setTimeout(() => { inEntra.hidden = false; inEntra.focus(); }, 350);
   });
@@ -1537,12 +1629,15 @@
   try { prof = JSON.parse(localStorage.getItem(PROF_K) || "null"); } catch (e) { prof = null; }
   const salvaProf = () => { try { localStorage.setItem(PROF_K, JSON.stringify(prof)); } catch (e) { /* niente */ } };
   function nomeProfilo() {
-    const n = prof?.nome || "Giocatore", ava = document.getElementById("zpAva");
+    const n = prof?.nome || (LIVE && API()?.io?.nome) || "Giocatore", ava = document.getElementById("zpAva");
     document.querySelector(".zpnome").textContent = n;
     if (!ava.classList.contains("foto")) ava.textContent = n.charAt(0).toUpperCase();
   }
   nomeProfilo();
   const faTempo = (ms) => { const m = Math.round(ms / 60000); return m < 2 ? "poco fa" : m < 60 ? `${m} minuti fa` : m < 120 ? "un'ora fa" : m < 1440 ? `${Math.round(m / 60)} ore fa` : m < 2880 ? "ieri" : `${Math.round(m / 1440)} giorni fa`; };
+  // Live: il profilo è quello del server (stesso codice nel browser del sito, alea.id); il nome scelto vale come profilo
+  function bentornato() {
+  if (LIVE) { const io = API().io; prof = io?.scelto ? { nome: io.nome, visto: prof?.visto } : null; nomeProfilo(); }
   if (prof && intro) {
     const L = window.AM_LIVELLI, lv = L ? L.stato(xp).livello : 1;
     intro.querySelector(".zinmotto").textContent = `Bentornato, ${prof.nome}`;
@@ -1552,6 +1647,8 @@
     intro.querySelector(".zinmotto").after(info);
     inEntra.textContent = "Continua";
   } else if (inEntra) inEntra.textContent = "Inizia";
+  }
+  if (!LIVE) bentornato();
   const PASSI = [
     ["Benvenuto in Alea Mundi", "Ogni pochi minuti due nazioni confinanti si sfidano ai dadi. Chi vince conquista territori, chi perde tutto scompare dalla mappa."],
     ["Tu muovi i fili", "Tocca una nazione: con le monete puoi sostenerla o crearle disordini, proporre alleanze, isolarla o unirla a un alleato."],
@@ -1577,6 +1674,7 @@
         const campo = el("input", "zbenvnome"); campo.type = "text"; campo.maxLength = 20; campo.placeholder = "Il tuo nome"; campo.autocomplete = "nickname";
         const az = el("div", "zbenvaz"), vai = bottone("zbenvok", "Inizia a giocare", () => {
           prof = { nome: campo.value.trim(), creato: Date.now(), visto: Date.now() }; salvaProf(); nomeProfilo();
+          if (LIVE) API().nome(prof.nome).then((r) => { if (!r.ok) avviso(r.errore || "Nome non disponibile: cambialo dal profilo"); nomeProfilo(); });
           ov.classList.add("esce"); setTimeout(() => ov.remove(), 500);
           avviso(`Benvenuto, ${prof.nome}: tocca una nazione per iniziare`, true);
         });
@@ -1598,7 +1696,15 @@
     if (prof) { prof.visto = Date.now(); salvaProf(); } else setTimeout(presentazione, 500);
     // un tocco sblocca audio e voce del TG per tutta la sessione
     try { const A = new (window.AudioContext || window.webkitAudioContext)(); A.resume().then(() => A.close()); } catch (e) { /* niente */ }
-    intro.classList.add("esce"); programma(); // le sfide automatiche partono quando si entra setTimeout(() => intro.remove(), 900);
+    intro.classList.add("esce"); if (LIVE) API().avvia(window.ZERO); else programma(); // le sfide automatiche partono quando si entra setTimeout(() => intro.remove(), 900);
+  };
+
+  // per zero-live.js: la diretta vera usa la stessa sfida, la stessa tendina e gli stessi avvisi
+  window.ZERO = {
+    sfida, avviso, profilo, cronaca, finale,
+    occupato: () => inCorso,
+    aggiorna() { firmaStag = ""; disegnaStagione(); if (aperta && !scelta) apri(aperta); },
+    puntata(p) { if (p !== undefined) { puntata = p; firmaStag = ""; disegnaStagione(); } return puntata; },
   };
 
   // laboratorio (Andrea 05/12: "abilitamene già alcune"): alleanze di partenza tra paesi con risorse complementari,

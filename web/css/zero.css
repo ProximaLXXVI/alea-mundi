@@ -648,3 +648,18 @@ body.in-scelta .zscheda .zsaz, body.in-scelta .zscheda .zbtesta > .zx { display:
 .zbenvind { padding: 11px 18px; background: none; border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 2px; color: var(--testo); font: 600 14px var(--sans); cursor: pointer; }
 .zbenvok { padding: 11px 22px; background: linear-gradient(180deg, var(--oro-chiaro), var(--oro)); border: 0; border-radius: 2px; color: #1a1206; font: 700 14px var(--sans); letter-spacing: 0.04em; cursor: pointer; }
 .zbenvok:disabled { opacity: 0.4; cursor: default; }
+
+/* Live (Andrea 05/12): riquadro della prossima sfida con Sostieni e Punta (web/js/zero-live.js) */
+.zannuncio .zbconto { padding: 8px 14px 0; text-align: center; font: 400 12px/1.4 var(--mono); letter-spacing: 0.08em; color: var(--spento); }
+.zannuncio .zbsez { padding: 12px 14px 6px; }
+.zannuncio .zbchips { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); margin: 0 14px 10px; }
+.zannuncio .zbchips button:last-child { border-right: 0; }
+.zannuncio .zbazioni { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; }
+.zannuncio .zbazioni .zbok { font-size: 14px; padding: 10px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.zbok.blu { color: #fff; background: #2f5fb8; }
+@media (max-width: 560px) { .zannuncio .zbazioni { grid-template-columns: 1fr; } }
+/* la X sta sopra il riquadro, non sulla bandiera di destra (Andrea 05/12) */
+.zsfida.zbatt { padding-top: 30px; }
+.zsfida.zbatt > .zx { top: 0; right: 4px; margin: 0; }
+.zannuncio .zbchips .zblibero { border-left: 1px solid rgba(255, 255, 255, 0.15); }
+.zlab[hidden], .zlab button[hidden] { display: none; }
