@@ -30,6 +30,22 @@
     x.fillStyle = g; x.fillRect(0, 0, r * 2, r * 2);
     return c;
   }
+  function voluta(chiara) {
+    const tela = document.createElement("canvas");
+    tela.width = tela.height = 120;
+    const c = tela.getContext("2d");
+    for (let i = 0; i < 16; i++) {
+      const angolo = i * 2.39996, d = (i % 6) * 5.2, r = 17 + (i % 4) * 3;
+      const x = 60 + Math.cos(angolo) * d, y = 60 + Math.sin(angolo) * d;
+      const g = c.createRadialGradient(x - r * .19, y - r * .22, r * .04, x, y, r);
+      g.addColorStop(0, chiara ? "rgba(227,198,168,.62)" : "rgba(159,133,117,.66)");
+      g.addColorStop(.63, chiara ? "rgba(174,151,134,.43)" : "rgba(75,65,68,.53)");
+      g.addColorStop(1, "transparent");
+      c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    return tela;
+  }
+
   let IMG = null;
   function immagini() {
     if (IMG) return IMG;
@@ -38,6 +54,7 @@
       fuoco: bolla(24, [[0, "rgba(255,240,170,1)"], [0.35, "rgba(255,150,40,0.85)"], [0.75, "rgba(220,60,20,0.35)"], [1, "rgba(160,30,10,0)"]]),
       fumo: bolla(32, [[0, "rgba(70,70,78,0.55)"], [0.6, "rgba(60,60,66,0.28)"], [1, "rgba(50,50,56,0)"]]),
       fumoChiaro: bolla(32, [[0, "rgba(190,185,175,0.45)"], [0.6, "rgba(160,155,150,0.2)"], [1, "rgba(140,140,140,0)"]]),
+      nubeOmbra: voluta(false), nubeLuce: voluta(true),
       fiamma: bolla(16, [[0, "rgba(255,255,240,1)"], [0.3, "rgba(255,220,120,0.95)"], [0.65, "rgba(255,120,30,0.45)"], [1, "rgba(255,60,10,0)"]]),
       razzo: razzo(),
       scafoA: scafo("#5a6338", "#3c4224"), torrettaA: torretta("#626b3e", "#3c4224"),
@@ -437,9 +454,19 @@
         aggiungi({ k: "razzo", tipo: "int", da: la, a: m, gi: interp(la, m), t0: now + vita * fine - vi, vita: vi, h: hm, fine: 1 });
       }
     },
-    nucleare(id, llx) {
+    nucleare(id, llx, aereo = false) {
       const ll = llx || llDi(id); if (!ll) return;
       const now = performance.now();
+      if (aereo && !reduce) {
+        aggiungi({ k: "lampo", ll, t0: now, vita: 750, s: 180 });
+        aggiungi({ k: "onda", ll, t0: now + 65, vita: 2200, r: 170 });
+        aggiungi({ k: "onda", ll, t0: now + 180, vita: 1700, r: 124 });
+        for (let i = 0; i < 13; i++) aggiungi({ k: "polvere", ll, t0: now + 160 + i * 18,
+          vita: 3900 + i * 30, ang: i / 13 * TAU });
+        aggiungi({ k: "nubeNucleare", ll, t0: now + 100, vita: 8200 });
+        scossa = { t0: now, vita: 900 };
+        return;
+      }
       aggiungi({ k: "bianco", t0: now, vita: 650 });
       aggiungi({ k: "lampo", ll, t0: now, vita: 900, s: 150 });
       for (let i = 0; i < 12; i++) aggiungi({ k: "polvere", ll, t0: now + 120, vita: rnd(2600, 3400), ang: (i / 12) * TAU + rnd(-0.2, 0.2) });
@@ -550,6 +577,30 @@
           const d = 90 * sc * (1 - (1 - e) * (1 - e)), s = 16 * sc * (0.6 + e);
           X.globalCompositeOperation = "source-over"; X.globalAlpha = Math.min(1, (1 - e) * 1.2) * 0.8;
           X.drawImage(IM.fumoChiaro, q[0] + Math.cos(p.ang) * d - s, q[1] + Math.sin(p.ang) * d * 0.5 - s, s * 2, s * 2);
+        } else if (p.k === "nubeNucleare") {
+          const erosione = Math.min(1, (1 - e) * 3);
+          const crescita = 1 - (1 - e) ** 3;
+          const alto = Math.min(1, crescita * 1.65) * 125 * sc;
+          const raggio = (12 + 44 * Math.min(1, crescita * 1.27)) * sc;
+          X.globalCompositeOperation = "source-over";
+          for (let i = 0; i < 9; i++) {
+            const h = i / 8, s = (17 + 12 * (1 - h)) * sc * (0.53 + crescita);
+            const x = q[0] + Math.sin(i * 2.4 + e * 2) * (4 + 8 * h) * sc + e * h * 27 * sc;
+            const y = q[1] - alto * h;
+            X.globalAlpha = erosione * (.72 - .24 * h);
+            X.drawImage(i % 3 ? IM.nubeOmbra : IM.nubeLuce, x - s, y - s, s * 2, s * 2);
+          }
+          for (let i = 0; i < 15; i++) {
+            const a = i * 2.39996, d = (i % 5 + 2) / 7, s = (23 + (i % 4) * 5) * sc * (.55 + crescita);
+            const x = q[0] + Math.cos(a) * d * raggio + e * 26 * sc;
+            const y = q[1] - alto + Math.sin(a) * d * raggio * .48 + i % 3 * sc * 4;
+            X.globalAlpha = erosione * (.73 - .20 * d);
+            X.drawImage(i % 3 === 0 ? IM.nubeLuce : IM.nubeOmbra, x - s, y - s, 2 * s, 2 * s);
+            if (e < .46) {
+              X.globalAlpha = (.46 - e) * (1 - d) * 2;
+              X.drawImage(IM.fuoco, x - s, y - s * .68, 2 * s, 2 * s);
+            }
+          }
         } else if (p.k === "fungo") {
           // colonna che sale, poi il cappello che si allarga
           const sal = Math.min(1, e * 2.2), alto = 70 * sc * sal, cap = p.i >= 8, x = q[0] + (cap ? (p.i - 11) * 9 * sc * Math.min(1, e * 2) : 0);

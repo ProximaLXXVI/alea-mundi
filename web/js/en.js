@@ -308,6 +308,8 @@
     "turno live non disponibile": "The live world is unavailable",
     "lanciatore o bersaglio non valido": "Invalid launch country or target",
     "limite di lanci o punti insufficienti": "Launch limit reached or not enough points",
+    "un nucleare al giorno: riprova domani": "One nuclear strike per day: try again tomorrow",
+    "hai già lanciato 7 nucleari in questa stagione": "You have already launched 7 nuclear strikes this season",
     "scudo già attivo o punti insufficienti": "Shield already active or not enough points",
     "volo scaduto, rinforzo presente o punti insufficienti": "The flight has ended, support was already sent, or you need more points",
     "Regime in crisi: guerra per il consenso": "Regime in crisis: war to rally support", "Crisi interna: si cerca un nemico esterno": "Domestic crisis: seeking a foreign enemy",
@@ -449,6 +451,7 @@
   rule(`Il mondo in pace: (\\d+) round senza battaglie`, (m) => `The world at peace: ${m[1]} rounds without battles`);
   rule(`Pace universale: dopo (\\d+) round senza battaglie le potenze depongono le armi`, (m) => `Universal peace: after ${m[1]} rounds without battles the powers lay down their arms`);
   rule(`(.+) domina il mondo con (\\d+) territori su (\\d+): la stagione è finita`, (m) => `${cap(P(m[1]))} dominates the world with ${m[2]} of ${m[3]} territories: the season is over`);
+  rule(`azione disponibile tra (\\d+) round`, (m) => `Action available in ${m[1]} rounds`);
   rule(`Fine della stagione: vince (.+?) con (\\d+) territori, davanti a (.+)`, (m) => `End of season: ${P(m[1])} wins with ${m[2]} territories, ahead of ${m[3].split(" e ").map((x) => x.replace(/^(.+) \((\d+)\)$/, (_, n, c) => `${P(n)} (${c})`)).join(" and ")}`);
   rule(`(.+) domina il mondo: le ultime terre libere si sottomettono`, (m) => `${cap(P(m[1]))} rules the world: the last free lands submit`);
   rule(`Equilibrio delle potenze: (.+) si spartiscono il mondo`, (m) => `Balance of power: ${list(m[1])} divide the world`);
@@ -631,6 +634,10 @@
   const TECRE = [...Object.keys(TEC), ...Object.keys(TECP)].map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
   rule(`(Primo al mondo: )?(?:il |lo |la |l'|i |gli |le |Il |Lo |La |L'|I |Gli |Le )?(.+?) (${TECRE})`, (m) => { m = [m[0], m[2], m[3], m[1]]; const p = P(m[1]); const v = TEC[m[2]] || TEC[TECP[m[2]]]; return `${m[3] ? "First in the world: " : ""}${m[3] ? p : p.charAt(0).toUpperCase() + p.slice(1)} ${TECP[m[2]] ? v.replace(/^(\w+)s\b/, "$1").replace(/\bits\b/, "their") : v}`; });
   // attentati all'aereo presidenziale (server/interventi.js; Andrea 23/11: "il TG un po' in inglese e un po' in italiano")
+  rule("Alleanza interrotta tra (.+?) e (.+)", (m) => `Alliance ended between ${P(m[1])} and ${P(m[2])}`);
+  rule("Alleanza tra (.+?) e (.+)", (m) => `Alliance between ${P(m[1])} and ${P(m[2])}`);
+  rule("Impatto nucleare: (.+?) conquista (.+)", (m) => `Nuclear impact: ${P(m[1])} takes ${P(m[2])}`);
+  rule("Contraerea nucleare: aereo abbattuto su (.+)", (m) => `Nuclear air defence: aircraft shot down over ${P(m[1])}`);
   const presEN = (x) => (/, presidente /.test(x) ? x.replace(/, presidente (?:di |del |della |dello |dei |degli |delle |dell')(.+)$/, (_, n) => `, president of ${P(n)}`) : capoEN(x));
   rule(`Attentato: l'aereo di (.+?) è stato abbattuto in volo \\((?:destinazione )?(.+?)\\)\\. Il paese è nel caos: forza −25% per 5 round(?:\\. (.+))?`, (m) => `Assassination: the plane of ${presEN(m[1])} was shot down in flight (bound for ${P(m[2])}). The country is in chaos: strength −25% for 5 rounds${m[3] ? ". " + (frase(m[3]) || m[3]) : ""}`);
   rule(`Attentato sventato: la scorta (?:di |del |della |dello |dei |degli |delle |dell')(.+?) abbatte gli aggressori e (.+?) arriva illeso a destinazione \\((.+?)\\)\\. L'operazione era finanziata da (.+)`, (m) => `Assassination foiled: the escort of ${P(m[1])} shoots down the attackers and ${presEN(m[2])} lands safely (${P(m[3])}). The operation was funded by ${m[4]}`);

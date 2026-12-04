@@ -280,6 +280,7 @@ async function schema(DB) {
       if (!results.some((x) => x.name === colonna)) throw err;
     }
   }
+  await DB.prepare("CREATE INDEX IF NOT EXISTS interventi_tipo_k ON interventi (tipo,k) WHERE k IS NOT NULL").run();
   const { results: colA } = await DB.prepare("PRAGMA table_info(attacchi)").all();
   if (!(colA || []).some((x) => x.name === "da")) await DB.prepare("ALTER TABLE attacchi ADD COLUMN da TEXT").run();
   await DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS giocatori_nome ON giocatori (lower(nome))").run();
@@ -570,13 +571,16 @@ async function effettiDiretta(DB, u, conDanni = true) {
   const negoziati = await negoziatiConclusi(DB, u, DIR.slotDi(Date.now()));
   if (conDanni) {
     try {
+      await LANCI.schema(DB);
       await LANCI.avanza(DB, Date.now());
-      colpi = (await DB.prepare(`SELECT n, tipo, da, a, arriva, stato FROM lanci_live
+      colpi = (await DB.prepare(`SELECT n, tipo, da, a, arriva, stato, fonte, bersaglio FROM lanci_live
         WHERE stagione = ? AND stato IN ('colpito', 'intercettato') AND arriva >= ? ORDER BY arriva, n`)
         .bind(u.stagione, dal).all()).results || [];
     } catch (e) { colpi = []; }
   }
-  try { nuovi = (await DB.prepare("SELECT tipo, da, invitati, creato FROM proposte WHERE stato = 'partita' AND tipo IN ('coalizione', 'patto') AND creato >= ?").bind(new Date(da0 - 30 * 60e3).toISOString()).all()).results || []; } catch (e) { nuovi = []; }
+  try {
+    await rispondiProposte(DB, u);
+    nuovi = (await DB.prepare("SELECT tipo, da, invitati, creato, applicata FROM proposte WHERE stato = 'partita' AND tipo IN ('coalizione', 'patto', 'alleanza', 'interrompi') AND substr(ep,1,3) = ? AND creato >= ? ORDER BY n").bind(stagioneLive(u), new Date(da0 - 30 * 60e3).toISOString()).all()).results || []; } catch (e) { nuovi = []; }
   // guerre forzate della stagione ancora attive (Andrea 01/12): dal loro scontro in poi ostilità piena e niente patti
   let forzate = [];
   if (liveQuindici(u) && Number.isInteger(u.round)) {
@@ -585,8 +589,14 @@ async function effettiDiretta(DB, u, conDanni = true) {
         AND substr(ep, 1, 3) = ? AND round > ? ORDER BY n`).bind(stagioneLive(u), u.round - INT.TIPI.guerra.attesa).all()).results || [];
     } catch (e) { forzate = []; }
   }
+  const passo = DIR.passoDi(mondoDiretta(u));
+  const spinte = liveQuindici(u) ? (await DB.prepare(`SELECT tipo, oa, monete, k FROM interventi
+    WHERE tipo IN ('potenziamento','crisi') AND k > ? AND stato <> 'scartato'
+    AND substr(ep,1,3) = ? ORDER BY n`).bind(DIR.slotDi(dal) - INT.TIPI.potenziamento.round * passo, stagioneLive(u)).all()).results : [];
   return (t0, prev) => {
-    const m = {}, alleati = [], ostilita = {};
+    const m = {}, alleati = [], ostilita = {}, cambiNucleari = {};
+    const zoneNucleari = Object.fromEntries(Object.entries(u.diretta?.classica?.zoneNucleari || {})
+      .filter(([, z]) => z.fino > t0));
     const guerre = [], scontriForzati = [];
     for (const g of forzate) {
       if (DIR.inizio(g.k) > t0) continue;
@@ -594,23 +604,58 @@ async function effettiDiretta(DB, u, conDanni = true) {
       if (DIR.inizio(g.k) === t0) scontriForzati.push({ a: g.oa, d: g.ob, ta: g.a, td: g.b });
     }
     const eventi = negoziati.map(n => ({ at: DIR.inizio(n.k), fronte: n.fronte, scarto: -DIR.CALO_NEGOZIATI }));
-    const proprietario = id => prev?.presi?.[id] ?? u.mappa?.[id];
+    const proprietario = id => cambiNucleari[id] ?? prev?.presi?.[id] ?? u.mappa?.[id];
     for (const c of colpi) {
-      if (c.arriva >= t0 || applicati.has(c.n)) continue;
-      const a = proprietario(c.da), d = proprietario(c.a);
+      if (c.arriva > t0 || applicati.has(c.n)) continue;
+      const a = c.fonte ?? proprietario(c.da), d = proprietario(c.a);
+      if (c.fonte) {
+        if (c.stato !== "colpito") continue;
+        const colpito = a === d ? c.bersaglio : d;
+        const regole = LANCI.NUCLEARE, fino = LANCI.finoNucleare(c.arriva, regole.contaminazione);
+        cambiNucleari[c.a] = a;
+        if (fino > t0) zoneNucleari[c.a] = { o: colpito, fino, dannoFino: LANCI.finoNucleare(c.arriva, regole.danno) };
+        for (const id of u.diretta?.adj?.[c.a] || []) {
+          const vicino = proprietario(id);
+          if (vicino != null && vicino !== a)
+            eventi.push({ at: c.arriva, fronte: DIR.coppiaClassica(a, vicino), scarto: regole.ostilita });
+        }
+        continue;
+      }
       if (c.stato === "colpito" && d != null) m[d] = Math.min(m[d] || 1, mult[c.tipo] || 0.8);
       const scarto = INT.ATTACCHI[c.tipo]?.ostilita?.[c.stato];
       if (liveQuindici(u) && a != null && d != null && a !== d && scarto)
         eventi.push({ at: c.arriva, fronte: DIR.coppiaClassica(a, d), scarto });
     }
+    for (const z of Object.values(zoneNucleari)) if (z.o != null && z.dannoFino > t0)
+      m[z.o] = Math.min(m[z.o] || 1, LANCI.NUCLEARE.forza);
+    const modifiche = {};
+    for (const s of spinte || []) {
+      if (DIR.inizio(s.k) > t0 || t0 >= DIR.inizio(s.k + INT.TIPI[s.tipo].round * passo)) continue;
+      const bonus = s.tipo === "potenziamento" ? 1 + INT.bonusSostegno(s.monete) : INT.TIPI.crisi.m;
+      m[s.oa] = (m[s.oa] || 1) * bonus;
+      (modifiche[s.oa] ||= []).push({ tipo: s.tipo, m: bonus });
+    }
     for (const { at, fronte, scarto } of eventi.sort((a, b) => a.at - b.at)) {
-      if (at >= t0) break;
+      if (at > t0) break;
       const attuale = ostilita[fronte] ?? u.diretta?.classica?.ostilita?.[fronte] ?? 0;
       ostilita[fronte] = Math.min(100, Math.max(0, attuale + scarto));
     }
-    for (const x of nuovi) { if (Date.parse(x.creato) + DIR.SLOT >= t0) continue; alleati.push([x.da, ...JSON.parse(x.invitati).filter((y) => y.stato === "si").map((y) => y.o)]); }
+    const rotture = new Set(), accordi = new Map();
+    for (const x of nuovi) {
+      if (x.applicata && ["alleanza", "interrompi"].includes(x.tipo)) continue;
+      const creato = Date.parse(x.creato);
+      if (x.tipo === "interrompi" ? creato >= t0 : creato + DIR.SLOT >= t0) continue;
+      const si = JSON.parse(x.invitati).filter((y) => y.stato === "si").map((y) => y.o);
+      if (x.tipo === "coalizione" || x.tipo === "patto") alleati.push([x.da, ...si]);
+      else for (const o of si) {
+        const k = DIR.coppiaClassica(x.da, o);
+        if (x.tipo === "interrompi") { accordi.delete(k); rotture.add(k); }
+        else { rotture.delete(k); accordi.set(k, [x.da, o]); }
+      }
+    }
+    alleati.push(...accordi.values());
     for (const fronte of guerre) ostilita[fronte] = 100;
-    return { m, alleati, ostilita: eventi.length || guerre.length ? ostilita : undefined,
+    return { m, modifiche, alleati, cambiNucleari, zoneNucleari, rotture: [...rotture], ostilita: eventi.length || guerre.length ? ostilita : undefined,
       ...(guerre.length ? { guerre } : {}), ...(scontriForzati.length ? { forzati: scontriForzati } : {}) };
   };
 }
@@ -687,20 +732,68 @@ async function azioneFronte(DB, u, ultima, ora, request, url) {
   return dopo ? risposta(dopo) : json({ errore: "aggiornato_o_saldo" }, 409);
 }
 
+// ---------- timeout per giocatore (Andrea 03/12) ----------
+// 1 round = 1 battaglia del Live (3 minuti). Ogni azione, dopo l'acquisto, torna disponibile per lo stesso giocatore dopo N
+// round. Il nucleare: uno al giorno (giorno italiano), al massimo 7 a stagione. Si legge dalle tabelle delle azioni della
+// stagione in corso, così a inizio stagione tutto riparte da zero senza azzeramenti.
+const TIMEOUT = { sostegno: 10, disordini: 10, guerra: 5, contraerea: 20, alleanza: 5, interrompi: 5 };
+const NUCLEARI = { giorno: 1, stagione: 7 };
+const roundLive = (ms) => Math.floor(ms / DIR.CADENZA_LIVE);
+const righe = async (q) => { try { return (await q.all()).results || []; } catch (e) { return []; } };
+// ms che mancano alla mezzanotte italiana
+function finoAMezzanotte(ora) {
+  const [d, h] = new Date(ora).toLocaleString("sv", { timeZone: "Europe/Rome" }).split(" ");
+  const [y, m, g] = d.split("-").map(Number), [hh, mm, ss] = h.split(":").map(Number);
+  return Date.UTC(y, m - 1, g + 1) - Date.UTC(y, m - 1, g, hh, mm, ss) - (ora % 1000);
+}
+async function timeoutGiocatore(DB, id, u, ora = Date.now()) {
+  if (!u || !ID_RE.test(String(id || ""))) return null;
+  const S = stagioneLive(u), adesso = roundLive(ora), out = {};
+  const [interventi, prop, contraerea, nucleari] = await Promise.all([
+    righe(DB.prepare(`SELECT tipo, MAX(creato) AS t FROM interventi WHERE id = ? AND substr(ep, 1, 3) = ?
+      AND tipo IN ('potenziamento', 'crisi', 'guerra') AND stato <> 'scartato' GROUP BY tipo`).bind(id, S)),
+    righe(DB.prepare("SELECT tipo, MAX(creato) AS t FROM proposte WHERE id = ? AND substr(ep, 1, 3) = ? GROUP BY tipo").bind(id, S)),
+    righe(DB.prepare(`SELECT MAX(c.creato) AS t FROM lanci_live_contraerea c JOIN lanci_live l ON l.n = c.x
+      WHERE c.id = ? AND l.stagione = ?`).bind(id, u.stagione)),
+    righe(DB.prepare(`SELECT parte FROM lanci_live WHERE id = ? AND stagione = ? AND tipo = 'nucleare'
+      AND fonte IS NOT NULL AND stato <> 'preparazione'`).bind(id, u.stagione)),
+  ]);
+  const ultimi = { contraerea: contraerea[0]?.t || 0 };
+  const nomi = { potenziamento: "sostegno", crisi: "disordini", guerra: "guerra", alleanza: "alleanza", interrompi: "interrompi" };
+  for (const x of [...interventi, ...prop]) if (nomi[x.tipo] && x.t) ultimi[nomi[x.tipo]] = Math.max(ultimi[nomi[x.tipo]] || 0, Date.parse(x.t) || 0);
+  for (const [k, n] of Object.entries(TIMEOUT)) {
+    const tra = ultimi[k] ? roundLive(ultimi[k]) + n - adesso : 0;
+    out[k] = tra > 0 ? { pronta: false, prontaTra: tra } : { pronta: true, prontaTra: 0 };
+  }
+  const giorno = oggi(ora), oggiN = nucleari.filter((x) => oggi(x.parte) === giorno).length, usati = nucleari.length;
+  out.nucleare = usati >= NUCLEARI.stagione ? { pronta: false, prontaTra: 0, motivo: "stagione", usati, max: NUCLEARI.stagione }
+    : oggiN >= NUCLEARI.giorno ? { pronta: false, prontaTra: Math.max(1, Math.ceil(finoAMezzanotte(ora) / DIR.CADENZA_LIVE)), motivo: "giorno", usati, max: NUCLEARI.stagione }
+    : { pronta: true, prontaTra: 0, usati, max: NUCLEARI.stagione };
+  return out;
+}
+// risposta 409 se l'azione è ancora in attesa per questo giocatore, altrimenti null
+async function inAttesa(DB, id, u, azione) {
+  const t = (await timeoutGiocatore(DB, id, u))?.[azione];
+  if (!t || t.pronta) return null;
+  const errore = azione === "nucleare" && t.motivo === "stagione" ? `hai già lanciato ${NUCLEARI.stagione} nucleari in questa stagione`
+    : azione === "nucleare" ? "un nucleare al giorno: riprova domani" : `azione disponibile tra ${t.prontaTra} round`;
+  return json({ errore, codice: "attesa", azione, round: t.prontaTra }, 409);
+}
+
 // ---------- guerra forzata (Andrea 01/12) ----------
 // Dalla scheda di un paese si sceglie un confinante: la guerra è immediata e non si ferma. Il loro scontro è il primo
 // sorteggio libero (dopo quello già annunciato, che ha puntate e sostegni aperti); al turno del mondo il motore dichiara
 // la guerra (INT.applica, tipo "guerra"). Poi i due paesi non si possono forzare di nuovo per 5 round.
 const GUERRA = INT.TIPI.guerra;
-function viciniGuerra(u, ultima, o, partenza) {
+function viciniGuerra(u, ultima, o, partenza, effetti) {
   const mondo = mondoDiretta(u);
   if (!mondo?.classica?.potenze?.[o]) return null;
-  const own = { ...u.mappa, ...(ultima?.presi || {}) }, out = new Map();
+  const own = { ...u.mappa, ...(ultima?.presi || {}), ...effetti.cambiNucleari }, out = new Map();
   for (const [ta, vicini] of Object.entries(mondo.adj)) {
-    if (own[ta] !== o) continue;
+    if (effetti.zoneNucleari[ta] || own[ta] !== o) continue;
     for (const td of vicini) {
       const q = own[td];
-      if (q == null || q === o || !mondo.classica.potenze[q] || (out.has(q) && (ta !== partenza || out.get(q).ta === partenza))) continue;
+      if (effetti.zoneNucleari[td] || q == null || q === o || !mondo.classica.potenze[q] || (out.has(q) && (ta !== partenza || out.get(q).ta === partenza))) continue;
       out.set(q, { o: q, n: mondo.classica.potenze[q].n, ta, td });
     }
   }
@@ -721,7 +814,8 @@ async function guerraForzata(DB, u, ultima, request, url) {
   const o = b ? b.o : url.searchParams.get("o");
   if (typeof o !== "string" || !/^[A-Za-z0-9_-]{1,12}$/.test(o)) return json({ errore: "richiesta" }, 400);
   const partenza = b?.ta ?? url.searchParams.get("ta");
-  const vicini = viciniGuerra(u, ultima, o, partenza);
+  const nucleare = (await effettiDiretta(DB, u))(Date.now(), ultima);
+  const vicini = viciniGuerra(u, ultima, o, partenza, nucleare);
   if (!vicini || !ultima) return json({ errore: "chiuso" }, 409);
   const attese = await attesaGuerra(DB, u, [o, ...vicini.map((v) => v.o)]);
   if (!b) return json({ costo: GUERRA.costo, attesa: GUERRA.attesa, bloccato: attese.get(o) || 0,
@@ -730,6 +824,8 @@ async function guerraForzata(DB, u, ultima, request, url) {
   const v = vicini.find((x) => x.o === b.q);
   if (!v || (partenza != null && v.ta !== partenza)) return json({ errore: "confine" }, 409);
   if (attese.get(o) || attese.get(v.o)) return json({ errore: "attesa", round: Math.max(attese.get(o) || 0, attese.get(v.o) || 0) }, 409);
+  const fermo = await inAttesa(DB, b.id, u, "guerra");
+  if (fermo) return fermo;
   // primo sorteggio libero: dopo lo scontro già annunciato e dopo le altre guerre forzate in attesa
   const mondo = mondoDiretta(u);
   let k = DIR.prossimoK(DIR.prossimoK(ultima.k, mondo), mondo);
@@ -826,7 +922,7 @@ async function diretta(ctx, via, DB, url) {
     if (!quindici || u.stagioneFinita) return json({ errore: "chiuso" }, 409);
     return await guerraForzata(DB, u, await direttaAvanza(DB, u, ora), request, url);
   }
-  if ((request.method === "GET" || request.method === "POST") && via === "diretta/fronti") {
+  if (request.method === "GET" && via === "diretta/fronti") {
     if (!quindici || u.stagioneFinita) return json({ errore: "chiuso" }, 409);
     return await azioneFronte(DB, u, await direttaAvanza(DB, u, ora), ora, request, url);
   }
@@ -883,6 +979,13 @@ async function diretta(ctx, via, DB, url) {
     out.scontri = (out.classica ? righe.filter((r) => r.scontro && (quindici ? stessaStagione(r) : r.turno === u.id)) : righe)
       .map((r) => DIR.pubblica(r, F));
     out.presi = ultima.presi || {};
+    if (quindici) {
+      const fx = (await effettiDiretta(DB, u))(ora, ultima);
+      Object.assign(out.presi, fx.cambiNucleari);
+      out.zoneNucleari = fx.zoneNucleari;
+      out.modifiche = fx.modifiche;
+      out.alleanzeLive = { nuove: fx.alleati.filter((g) => g.length === 2), rotture: fx.rotture };
+    }
     if (out.classica) {
       const prossimo = await prossimoScontro(DB, u, ultima, ora);
       if (quindici) {
@@ -1041,10 +1144,14 @@ async function segnaProposte(DB, u) {
 async function rispondiProposte(DB, u) {
   if (!u || !u.dip) return;
   const ora = Date.now();
-  const { results } = await DB.prepare("SELECT n, id, tipo, da, invitati, costo, creato FROM proposte WHERE stato = 'attesa' ORDER BY n LIMIT 10").all();
+  const { results } = await DB.prepare("SELECT n, id, tipo, da, invitati, costo, creato FROM proposte WHERE stato = 'attesa' AND substr(ep,1,3) = ? ORDER BY n LIMIT 10").bind(stagioneLive(u)).all();
+  let mappa;
   for (const x of results || []) {
-    if (!PROP.RAPIDE.includes(x.tipo) || DIR.slotDi(Date.parse(x.creato)) >= DIR.slotDi(ora)) continue;
-    const risposte = PROP.risposteRapide(u.dip, { n: x.n, da: x.da, invitati: JSON.parse(x.invitati).map((y) => y.o) });
+    const partenza = DIR.slotDi(Date.parse(x.creato));
+    const risposta = x.tipo === "alleanza" ? DIR.prossimoK(partenza, mondoDiretta(u)) : partenza + 1;
+    if (!PROP.RAPIDE.includes(x.tipo) || risposta > DIR.slotDi(ora)) continue;
+    const vicini = x.tipo === "alleanza" ? confinantiAlleanza(u, mappa ||= await mappaAlleanze(DB, u), x.da) : null;
+    const risposte = PROP.risposteRapide(u.dip, { n: x.n, tipo: x.tipo, da: x.da, vicini, invitati: JSON.parse(x.invitati).map((y) => y.o) });
     const stato = risposte.some((y) => y.stato === "si") ? "partita" : "fallita";
     const r = await DB.prepare("UPDATE proposte SET stato = ?, invitati = ? WHERE n = ? AND stato = 'attesa'").bind(stato, JSON.stringify(risposte), x.n).run();
     if (r.meta && r.meta.changes && stato === "fallita") await DB.prepare("UPDATE giocatori SET punti = punti + ? WHERE id = ?").bind(Math.floor(x.costo / 2), x.id).run();
@@ -1052,16 +1159,54 @@ async function rispondiProposte(DB, u) {
   }
 }
 const vistaProposta = (x) => ({ n: x.n, tipo: x.tipo, da: x.da, invitati: JSON.parse(x.invitati), stato: x.stato, creato: x.creato });
+async function mappaAlleanze(DB, u) {
+  if (!u?.diretta?.adj) return u?.mappa;
+  const ultima = await DB.prepare("SELECT riga FROM diretta ORDER BY k DESC LIMIT 1").first();
+  const riga = ultima ? JSON.parse(ultima.riga) : null;
+  return riga?.turno === u.id ? { ...u.mappa, ...riga.presi } : u.mappa;
+}
+
+function confinantiAlleanza(u, mappa, da) {
+  if (!u.diretta?.adj) return u.dip.o[da]?.v || [];
+  const confinanti = new Set();
+  for (const [t, o] of Object.entries(mappa)) {
+    if (o !== da) continue;
+    for (const q of u.diretta.adj[t] || []) if (mappa[q] != null && mappa[q] !== da) confinanti.add(mappa[q]);
+  }
+  return [...confinanti];
+}
+
+async function opzioniAlleanza(DB, u, da, mappa) {
+  const d = u.dip?.o?.[da], alleati = new Set(d?.a || []);
+  const { results } = await DB.prepare(`SELECT tipo, da, invitati FROM proposte
+    WHERE tipo IN ('alleanza','interrompi') AND stato = 'partita' AND applicata = 0 AND substr(ep,1,3) = ?
+    ORDER BY n`).bind(stagioneLive(u)).all();
+  for (const r of results || []) {
+    for (const { o, stato } of JSON.parse(r.invitati)) {
+      if (stato !== "si" || (r.da !== da && o !== da)) continue;
+      const altro = r.da === da ? o : r.da;
+      if (r.tipo === "interrompi") alleati.delete(altro);
+      else alleati.add(altro);
+    }
+  }
+  return { alleati: [...alleati], vicini: confinantiAlleanza(u, mappa, da).filter((o) => !alleati.has(o)) };
+}
 async function proposte(ctx, via, DB, url) {
   const { request } = ctx;
   await schemaProposte(DB);
   const u = await ultimo(ctx);
+  if (u?.diretta?.adj) await schemaDiretta(DB);
   await segnaProposte(DB, u);
   await rispondiProposte(DB, u);
   if (request.method === "GET" && via === "proposte/coda") {
     // in attesa (unioni: rispondono i governi nel motore) e gia' risposte ma non ancora applicate (risposte rapide)
-    const { results } = await DB.prepare("SELECT n, tipo, da, invitati, stato FROM proposte WHERE (stato = 'attesa' OR (stato = 'partita' AND applicata = 0)) ORDER BY n LIMIT 20").all();
+    const { results } = await DB.prepare("SELECT n, tipo, da, invitati, stato FROM proposte WHERE substr(ep,1,3) = ? AND (stato = 'attesa' OR (stato = 'partita' AND applicata = 0)) ORDER BY n LIMIT 20").bind(stagioneLive(u)).all();
     return json({ coda: (results || []).map((x) => { const inv = JSON.parse(x.invitati); return { n: x.n, tipo: x.tipo, da: x.da, invitati: inv.map((y) => y.o), ...(x.stato === "partita" ? { risposte: inv } : {}) }; }) });
+  }
+  if (request.method === "GET" && via === "proposte/vicini") {
+    const da = url.searchParams.get("o"), paese = u?.dip?.o?.[da];
+    if (!paese || u.stagioneFinita) return json({ errore: "paese non disponibile" }, 400);
+    return json(await opzioniAlleanza(DB, u, da, await mappaAlleanze(DB, u)));
   }
   if (request.method === "GET" && via === "proposte") {
     const id = url.searchParams.get("id") || "";
@@ -1071,7 +1216,7 @@ async function proposte(ctx, via, DB, url) {
   }
   if (request.method === "POST" && via === "proposta") {
     const b = await corpo(request);
-    const T = b && Object.prototype.hasOwnProperty.call(PROP.TIPI, b.tipo) ? PROP.TIPI[b.tipo] : null;
+    const T = b?.tipo === "alleanza" || b?.tipo === "interrompi" ? PROP.TIPI[b.tipo] : null;
     if (!b || !ID_RE.test(String(b.id || "")) || !T || !/^[A-Za-z0-9_-]{8,40}$/.test(String(b.chiave || ""))) return json({ errore: "richiesta non valida" }, 400);
     const gia = await DB.prepare("SELECT * FROM proposte WHERE chiave = ?").bind(String(b.chiave)).first();
     if (gia) return gia.id === b.id ? json({ ok: true, proposta: vistaProposta(gia), ripetuta: true }) : json({ errore: "richiesta non valida" }, 400);
@@ -1079,19 +1224,35 @@ async function proposte(ctx, via, DB, url) {
     // si toccano territori: valgono gli imperi che li possiedono adesso
     const TERR = /^[A-Za-z0-9_-]{1,12}$/;
     if (!TERR.test(String(b.da || "")) || !Array.isArray(b.invitati)) return json({ errore: "richiesta non valida" }, 400);
-    const da = u.mappa[b.da];
-    const inv = [...new Set(b.invitati.filter((t) => TERR.test(String(t))).map((t) => u.mappa[t]).filter((o) => o != null && o !== da))];
+    const mappa = await mappaAlleanze(DB, u), da = mappa[b.da];
+    const inv = [...new Set(b.invitati.filter((t) => TERR.test(String(t))).map((t) => mappa[t]).filter((o) => o != null && o !== da))];
     if (da == null || inv.length < T.min || inv.length > T.max) return json({ errore: `da ${T.min} a ${T.max} paesi invitati, diversi da chi propone` }, 400);
     const g = await giocatore(ctx, b.id, false);
     if (!g) return json({ errore: "profilo sconosciuto" }, 400);
-    const aperte = await DB.prepare("SELECT COUNT(*) AS c FROM proposte WHERE id = ? AND stato = 'attesa'").bind(b.id).first();
-    if (aperte.c >= 2) return json({ errore: "hai già 2 proposte in attesa di risposta" }, 400);
-    const c = PROP.costo(b.tipo, inv.length);
-    const pay = await DB.prepare("UPDATE giocatori SET punti = punti - ? WHERE id = ? AND punti >= ?").bind(c, b.id, c).run();
-    if (!pay.meta || !pay.meta.changes) return json({ errore: "punti insufficienti" }, 400);
-    const invitati = JSON.stringify(inv.map((o) => ({ o, stato: "attesa" })));
-    const r = await DB.prepare("INSERT OR IGNORE INTO proposte (id, chiave, tipo, da, invitati, costo, stato, ep, creato) VALUES (?, ?, ?, ?, ?, ?, 'attesa', ?, ?)").bind(b.id, String(b.chiave), b.tipo, da, invitati, c, u.id, new Date().toISOString()).run();
-    if (!r.meta || !r.meta.changes) { await DB.prepare("UPDATE giocatori SET punti = punti + ? WHERE id = ?").bind(c, b.id).run(); const x = await DB.prepare("SELECT * FROM proposte WHERE chiave = ?").bind(String(b.chiave)).first(); return json({ ok: true, proposta: x && vistaProposta(x), ripetuta: true }); }
+    const opzioni = await opzioniAlleanza(DB, u, da, mappa);
+    const rompe = b.tipo === "interrompi";
+    if (!inv.every((o) => (rompe ? opzioni.alleati : opzioni.vicini).includes(o)))
+      return json({ errore: "alleanza o confine non disponibile" }, 409);
+    const fermo = await inAttesa(DB, b.id, u, b.tipo);
+    if (fermo) return fermo;
+    const c = PROP.costo(b.tipo, inv.length), data = new Date(Date.now()).toISOString();
+    const invitati = JSON.stringify(inv.map((o) => ({ o, stato: rompe ? "si" : "attesa" })));
+    const [r] = await DB.batch([
+      DB.prepare(`INSERT OR IGNORE INTO proposte (id, chiave, tipo, da, invitati, costo, stato, ep, creato)
+        SELECT ?,?,?,?,?,?,?,?,? FROM giocatori WHERE id = ? AND punti >= ?
+        AND (SELECT COUNT(*) FROM proposte WHERE id = ? AND stato = 'attesa' AND substr(ep,1,3) = ?) < 2
+        AND (? = 0 OR NOT EXISTS (SELECT 1 FROM proposte WHERE tipo = 'interrompi' AND substr(ep,1,3) = ?
+          AND applicata = 0 AND ((da = ? AND json_extract(invitati,'$[0].o') = ?) OR
+          (da = ? AND json_extract(invitati,'$[0].o') = ?))))`)
+        .bind(b.id, b.chiave, b.tipo, da, invitati, c, rompe ? "partita" : "attesa", u.id, data,
+          b.id, c, b.id, stagioneLive(u), Number(rompe), stagioneLive(u), da, inv[0], inv[0], da),
+      DB.prepare("UPDATE giocatori SET punti = punti - ? WHERE id = ? AND changes() = 1").bind(c, b.id),
+    ]);
+    if (!r.meta?.changes) {
+      const x = await DB.prepare("SELECT * FROM proposte WHERE chiave = ?").bind(b.chiave).first();
+      return x?.id === b.id ? json({ ok: true, proposta: vistaProposta(x), ripetuta: true }) :
+        json({ errore: "saldo, alleanza o coda non disponibile" }, 409);
+    }
     const x = await DB.prepare("SELECT * FROM proposte WHERE n = ?").bind(r.meta.last_row_id).first();
     return json({ ok: true, punti: g.punti - c, proposta: vistaProposta(x) });
   }
@@ -1107,7 +1268,10 @@ export async function onRequest(ctx) {
     if (via.startsWith("potenza/")) return await PARTITE.http(ctx, via.slice("potenza/".length), { json, giocatore });
     if (via === "diretta" || via.startsWith("diretta/")) return await diretta(ctx, via, DB, url);
     if (via === "proposta" || via === "proposte" || via.startsWith("proposte/")) return await proposte(ctx, via, DB, url);
-    if (via === "lanci" || via.startsWith("lanci/")) return await LANCI.http(ctx, via, { ultimo, corpo, json, giocatore, INT, PREMIO_RINFORZO, INFL });
+    if (via === "lanci" || via.startsWith("lanci/")) {
+      if (request.method === "POST" && via === "lanci") await schemaDiretta(DB);
+      return await LANCI.http(ctx, via, { ultimo, corpo, json, giocatore, INT, PREMIO_RINFORZO, INFL, inAttesa });
+    }
     if (request.method === "POST" && via === "presenza") {
       const b = await corpo(request), ora = Date.now();
       if (!b || !ID_RE.test(String(b.id || ""))) return json({ errore: "codice non valido" }, 400);
@@ -1131,10 +1295,10 @@ export async function onRequest(ctx) {
       await segnaEseguiti(DB, u);
       await registraDifese(DB, u?.esitiDifeseTurno || []);
       // con il nome di chi agisce: le reazioni dei paesi lo citano (Andrea 23/11)
-      const { results } = await DB.prepare("SELECT i.n, i.tipo, i.a, i.b, i.c, i.piano, i.volo, i.missione, i.monete, i.id, g.nome FROM interventi i LEFT JOIN giocatori g ON g.id = i.id WHERE i.stato = 'coda' ORDER BY (i.volo IS NULL), (i.piano IS NULL), i.n LIMIT 40").all();
+      const { results } = await DB.prepare("SELECT i.n, i.tipo, i.a, i.b, i.c, i.piano, i.volo, i.missione, i.monete, i.k, i.oa, i.id, g.nome FROM interventi i LEFT JOIN giocatori g ON g.id = i.id WHERE i.stato = 'coda' ORDER BY (i.volo IS NULL), (i.piano IS NULL), i.n LIMIT 40").all();
       // totali puntati per paese nella stagione in corso: rafforzano il paese (Andrea 01/12)
       const tot = await totaliScommesse(DB, u);
-      return json({ coda: results.map((x) => (x.piano == null ? { n: x.n, tipo: x.tipo, a: x.a, b: x.b, ...(x.c ? { c: x.c } : {}), ...(x.missione ? { missione: true } : {}), ...(x.monete ? { monete: x.monete } : {}), nome: nomeDi(x.id, x.nome), ...(x.volo ? { volo: JSON.parse(x.volo) } : {}) } : { n: x.n, tipo: x.tipo, a: x.a, b: x.b, piano: x.piano })),
+      return json({ coda: results.map((x) => (x.piano == null ? { n: x.n, tipo: x.tipo, a: x.a, b: x.b, ...(x.c ? { c: x.c } : {}), ...(x.missione ? { missione: true } : {}), ...(x.monete ? { monete: x.monete } : {}), ...(x.k != null ? { k: x.k, oa: x.oa } : {}), nome: nomeDi(x.id, x.nome), ...(x.volo ? { volo: JSON.parse(x.volo) } : {}) } : { n: x.n, tipo: x.tipo, a: x.a, b: x.b, piano: x.piano })),
         scommesse: Object.fromEntries(tot.map((x) => [x.o, x.p])) });
     }
     if (request.method === "GET" && via === "classifica") {
@@ -1182,7 +1346,7 @@ export async function onRequest(ctx) {
       const esperienza = await XP.vista(DB, me);
       return json({ nome: nomeDi(id, me.nome), scelto: !!me.nome, punti: me.punti, influenza: me.influenza || 0, esperienza, bonus: presi, giornaliero: GIORNALIERO, posto: sopra.c + 1, giocatori: tutti.c,
         giuste: me.giuste, serie: me.serie, ep: u && u.id, attesa: att, esito, interventi: miei, coda: coda.c, max: INT.MAX_EPISODIO, tipi: INT.TIPI,
-        azioni,
+        azioni, timeout: u?.live && !u.stagioneFinita ? await timeoutGiocatore(DB, id, u) : null,
         presenza: { punti: PRESENZA.PREMIO, minuti: PRESENZA.BLOCCO * PRESENZA.SCATTO / 60000,
           max: PRESENZA.MAX_BLOCCHI / PRESENZA.SCATTO * PRESENZA.PREMIO, giorno: giornoPresenza,
           guadagnati: Math.floor((presenza?.blocchi || 0) / PRESENZA.SCATTO) * PRESENZA.PREMIO },
@@ -1337,6 +1501,8 @@ export async function onRequest(ctx) {
           .bind(b.id, u.id, scelto.o, scelto.n, JSON.stringify(candidati.map((x) => x.o))).run();
         return json({ ok: true });
       }
+      if (["incidente", "negoziati", "mediazione", "alleanza", "opposizione", "ricostruzione", "missile", "scudo"].includes(b.tipo))
+        return json({ errore: "azione non disponibile" }, 400);
       const T = Object.hasOwn(INT.TIPI, b.tipo) ? INT.TIPI[b.tipo] : null, terr = /^[A-Za-z0-9_-]{1,12}$/;
       if (b.missione === true) {
         const o = g.paese && u.mappa?.[g.paese], a = o && u.confini?.[o];
@@ -1395,19 +1561,30 @@ export async function onRequest(ctx) {
         if (!esito.meta?.changes) return json({ errore: "escalation già in coda o coda piena", codice: "coda" }, 409);
         return json({ ok: true });
       }
-      if (b.tipo === "potenziamento") {
-        // sostegno a un paese (Andrea 01/12): importo a scelta, forza in più dal turno successivo per 5 round
+      if (b.tipo === "potenziamento" || (b.tipo === "crisi" && liveQuindici(u))) {
         if (!u.live || u.stagioneFinita || !terr.test(String(b.a || "")) || u.mappa?.[b.a] == null) return json({ errore: "paese non disponibile", codice: "paese" }, 400);
-        if (!INT.monetePotenziamento(b.monete)) return json({ errore: "importo non valido", codice: "importo" }, 400);
+        const monete = b.tipo === "potenziamento" ? b.monete : T.costo;
+        if (b.tipo === "potenziamento" && !INT.monetePotenziamento(monete)) return json({ errore: "importo non valido", codice: "importo" }, 400);
+        const fermo = await inAttesa(DB, b.id, u, b.tipo === "potenziamento" ? "sostegno" : "disordini");
+        if (fermo) return fermo;
+        const ora = Date.now(), mondo = mondoDiretta(u);
+        let o = u.mappa[b.a], k = null;
+        if (liveQuindici(u)) {
+          await schemaDiretta(DB);
+          const ultima = await direttaAvanza(DB, u, ora);
+          const fx = (await effettiDiretta(DB, u))(ora, ultima);
+          o = fx.cambiNucleari[b.a] ?? ultima?.presi?.[b.a] ?? o;
+          k = DIR.prossimoK(DIR.slotDi(ora), mondo);
+        }
         const [esito] = await DB.batch([
-          DB.prepare(`INSERT INTO interventi (id, ep, tipo, a, b, stato, creato, monete, oa)
-            SELECT ?, ?, 'potenziamento', ?, NULL, 'coda', ?, ?, ? FROM giocatori WHERE id = ? AND punti >= ?
+          DB.prepare(`INSERT INTO interventi (id, ep, tipo, a, b, stato, creato, monete, oa, k)
+            SELECT ?, ?, ?, ?, NULL, 'coda', ?, ?, ?, ? FROM giocatori WHERE id = ? AND punti >= ?
             AND (SELECT COUNT(*) FROM interventi WHERE stato = 'coda') < ?`)
-            .bind(b.id, u.id, b.a, new Date().toISOString(), b.monete, u.mappa[b.a], b.id, b.monete, INT.MAX_EPISODIO * 4),
-          DB.prepare("UPDATE giocatori SET punti = punti - ? WHERE id = ? AND changes() = 1").bind(b.monete, b.id),
+            .bind(b.id, u.id, b.tipo, b.a, new Date(ora).toISOString(), monete, o, k, b.id, monete, INT.MAX_EPISODIO * 4),
+          DB.prepare("UPDATE giocatori SET punti = punti - ? WHERE id = ? AND changes() = 1").bind(monete, b.id),
         ]);
         if (!esito.meta?.changes) return json({ errore: "monete insufficienti o coda piena", codice: "coda" }, 409);
-        return json({ ok: true, punti: g.punti - b.monete });
+        return json({ ok: true, punti: g.punti - monete });
       }
       if (T?.live) return json({ errore: "intervento non valido" }, 400);
       if (!T || !terr.test(String(b.a || "")) || (T.due && !terr.test(String(b.b || "")))) return json({ errore: "intervento non valido" }, 400);
@@ -1449,7 +1626,7 @@ export async function onRequest(ctx) {
       if (!g || !u) return json({ errore: "giocatore o turno sconosciuto" }, 400);
       if (!u.live || !Number.isInteger(u.round) || u.stagioneFinita) return json({ errore: "le azioni a tempo funzionano solo nel mondo live, a stagione in corso" }, 400);
       if (via === "attacco") {
-        const T = Object.prototype.hasOwnProperty.call(INT.ATTACCHI, b.tipo) ? INT.ATTACCHI[b.tipo] : null;
+        const T = b.tipo === "attentato" ? INT.ATTACCHI.attentato : null;
         if (!T || !/^[A-Za-z0-9_-]{1,12}$/.test(String(b.a || "")) || (b.da != null && (!/^[A-Za-z0-9_-]{1,12}$/.test(String(b.da)) || String(b.da) === String(b.a)))) return json({ errore: "azione non valida" }, 400);
         // attentato: solo su un volo presidenziale trapelato e non ancora atterrato (ultimo.json, server/interventi.js)
         if (T.viaggio) { const v = (Array.isArray(u.viaggi) ? u.viaggi : []).find((y) => y && String(y.a) === String(b.a) && String(y.da) === String(b.da)); if (!v || v.scopo === "deviazione" || Date.now() > new Date(v.arriva).getTime()) return json({ errore: "nessun volo presidenziale in corso su questa rotta" }, 400); }
@@ -1531,7 +1708,7 @@ export async function onRequest(ctx) {
       if (!g || !u || !Number.isInteger(u.round) || u.stagioneFinita) return json({ errore: "piani solo a stagione in corso" }, 400);
       if (via === "piano") {
         const tipi = Array.isArray(b.tipi) ? b.tipi.map(String) : null, cp = tipi ? INT.costoPiano(tipi) : null;
-        if (!cp || !/^[A-Za-z0-9_-]{1,12}$/.test(String(b.a || ""))) return json({ errore: "piano non valido: da 2 a 4 azioni diverse, tutte a favore o tutte contro" }, 400);
+        if (!cp || tipi.some((t) => ["incidente", "mediazione", "alleanza", "opposizione", "ricostruzione", "missile", "scudo"].includes(t)) || !/^[A-Za-z0-9_-]{1,12}$/.test(String(b.a || ""))) return json({ errore: "piano non valido: da 2 a 4 azioni diverse, tutte a favore o tutte contro" }, 400);
         const quota = Number(b.quota), min = Math.ceil(cp.costo * INT.PIANO.MIN_QUOTA);
         if (!Number.isInteger(quota) || quota < min || quota > cp.costo) return json({ errore: `la tua quota va da ${min} a ${cp.costo} punti` }, 400);
         const aperti = await DB.prepare("SELECT COUNT(*) AS c FROM piani WHERE id = ? AND stato = 'aperto'").bind(b.id).first();

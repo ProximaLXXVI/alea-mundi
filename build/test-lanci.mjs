@@ -3,6 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import { onRequest } from "../functions/api/[[path]].js";
 import LANCI from "../server/lanci.js";
 import INT from "../server/interventi.js";
+import DIR from "../server/diretta.js";
 import { caricaMotore } from "../server/motore.js";
 
 const sql = new DatabaseSync(":memory:");
@@ -54,108 +55,88 @@ async function get(path, body) {
   return data;
 }
 const punti = (id) => sql.prepare("SELECT punti FROM giocatori WHERE id = ?").get(id).punti;
-function prossimoNumero(n) {
-  const s = sql.prepare("UPDATE sqlite_sequence SET seq = ? WHERE name = 'lanci_live'").run(n - 1);
-  if (!s.changes) sql.prepare("INSERT INTO sqlite_sequence (name, seq) VALUES ('lanci_live', ?)").run(n - 1);
-}
+const G = caricaMotore();
+G.newGame("storia");
+U.at = new Date(ora0).toISOString();
+U.diretta = {
+  cadenza: DIR.CADENZA_LIVE, cap: {},
+  adj: { USA: ["FRA"], FRA: ["USA", "DEU"], DEU: ["FRA", "ITA"], ITA: ["DEU"] },
+  classica: { passo: DIR.PASSO_LIVE, stagione: "S01", patti: ["FRA|USA", "DEU|FRA", "DEU|ITA"],
+    potenze: Object.fromEntries(Object.keys(U.mappa).map((o) => [o, { n: o, ma: 1, md: 1, stab: 65 }])) },
+};
 
 try {
   for (const id of [A, B, C]) await get("io?id=" + id);
   sql.prepare("UPDATE giocatori SET punti = 5000").run();
-  await get("lanci");
-  const esempio = { tipo: "missile", capo: "conq", parte: ora0, arriva: ora0 + 180000, costo: 40, base: 20, bersaglio: "FRA" };
-  const scudo = { o: "FRA", creato: ora0, fino: ora0 + 18000000 };
-  const n = Array.from({ length: 100 }, (_, i) => i + 1).find((n) =>
-    LANCI.partenza({ ...esempio, n }).stato === "attivo" &&
-    LANCI.esitoAllaScadenza({ ...esempio, n }, [], []).esito === "colpito" &&
-    LANCI.esitoAllaScadenza({ ...esempio, n }, [], [scudo]).esito === "intercettato");
-  assert.ok(n);
-  prossimoNumero(n);
-  const preparato = await get("lanci/scudo", { id: C, o: "FRA" });
-  assert.equal(preparato.fino, scudo.fino);
-  const attacco = { id: A, tipo: "missile", da: "ITA", a: "FRA" };
-  const l = await get("lanci", attacco);
-  assert.equal(l.n, n);
-  assert.equal(l.stato, "in volo");
-  assert.equal(l.arriva - l.parte, 180000);
-  assert.equal((await get("lanci", attacco)).n, n);
-  assert.equal(punti(A), 4960);
+  assert.equal((await api("lanci", { id: A, tipo: "missile", da: "USA", a: "FRA" }))[0], 400);
+  assert.equal((await api("lanci/scudo", { id: C, o: "FRA" }))[0], 404);
 
-  const difesa = { id: B, n, punti: 10 };
-  await get("lanci/difendi", difesa);
-  assert.ok((await get("lanci/difendi", difesa)).ripetuto);
-  assert.equal(punti(B), 4990);
-
-  // Nessuna richiesta né spettatori tra il lancio e la scadenza.
-  ora += 180001;
-  const [p, q] = await Promise.all([get("lanci?id=" + A), get("lanci?id=" + A)]);
-  const x = p.lanci.find((i) => i.n === n);
-  assert.deepEqual(x, q.lanci.find((i) => i.n === n));
+  const attacco = { id: A, tipo: "nucleare", da: "USA", a: "FRA" };
+  const volo = await get("lanci", attacco);
+  assert.equal(volo.aereo, true);
+  assert.equal(volo.stato, "in volo");
+  assert.equal(volo.arriva - volo.parte, 300000);
+  assert.equal((await get("lanci", attacco)).n, volo.n);
+  assert.equal(punti(A), 5000 - INT.ATTACCHI.nucleare.costo);
+  assert.equal((await get("lanci")).lanci[0].n, volo.n, "volo visibile anche pubblicamente");
+  assert.equal((await api("lanci/difendi", { id: B, n: volo.n, punti: 10 }))[0], 409);
+  ora += 90_000;
+  const contraerea = { id: B, n: volo.n };
+  const due = await Promise.all([api("lanci/contraerea", contraerea), api("lanci/contraerea", { id: C, n: volo.n })]);
+  assert.equal(due.filter(([s]) => s === 200).length, 1);
+  assert.equal(10000 - punti(B) - punti(C), INT.CONTRAEREA);
+  const x = (await get("lanci")).lanci[0];
   assert.equal(x.esito, "intercettato");
-  assert.equal(x.dif, 415); // base ridotta a un quarto (5) + scudo 400 + difesa 10
-  assert.equal(punti(B), 5010);
-  assert.equal(punti(A), 4980);
-  await get("lanci");
-  assert.equal(punti(B), 5010);
-  assert.equal(punti(A), 4980);
-  const storico = await get("io?id=" + A);
-  assert.equal(storico.azioni.find((a) => a.rapido && a.n === n).rimborso, 20);
-  assert.equal((await api("lanci/difendi", { id: C, n, punti: 10 }))[0], 409);
-  assert.equal(punti(C), 4200);
+  assert.equal(x.abbattuto, ora);
+  assert.equal(punti(A), 5000 - INT.ATTACCHI.nucleare.costo / 2);
+  assert.deepEqual(LANCI.applicaAlTurno(G, [x], INT).map((e) => e.type), ["difesa"]);
+  assert.equal(G.state.owner.FRA, "FRA");
+  console.log("Lancio pubblico di 5 minuti, una sola contraerea addebitata, aereo abbattuto senza effetti sulla mappa.");
 
-  const speciali = Array.from({ length: 250 }, (_, i) => i + n + 1).map((n) =>
-    ({ n, ...LANCI.partenza({ n, tipo: "nucleare", capo: "paci", parte: ora }) }));
-  const ok = speciali.find((l) => l.stato === "attivo");
-  prossimoNumero(ok.n);
-  const sp = await get("lanci", { id: A, tipo: "nucleare", da: "USA", a: "DEU" });
-  assert.equal(sp.stato, "in volo");
-  assert.ok(sp.arriva - sp.parte >= 360000 && sp.arriva - sp.parte <= 480000);
-  const no = speciali.find((l) => l.n > ok.n && l.stato === "rifiutato");
-  prossimoNumero(no.n);
-  const prima = punti(B);
-  const rifiuto = await get("lanci", { id: B, tipo: "nucleare", da: "USA", a: "FRA" });
-  assert.equal(rifiuto.stato, "rifiutato");
-  assert.equal(punti(B), prima);
-  await get("lanci");
-  assert.equal(punti(B), prima);
-
-  const G = caricaMotore();
-  G.newGame("storia");
-  assert.equal(LANCI.applicaAlTurno(G, [x], INT)[0].type, "difesa");
-  assert.ok(G.atWar("ITA", "FRA"));
-  assert.equal(LANCI.applicaAlTurno(G, [x], INT).length, 0);
-
-  const spesa = punti(A);
-  U.viaggi = [{ da: "ITA", a: "FRA", arriva: new Date(ora + 300000).toISOString() }];
-  await get("attacco", { id: A, tipo: "attentato", da: "ITA", a: "FRA" });
-  const legacy = sql.prepare("SELECT n FROM attacchi WHERE id = ?").get(A).n;
-  sql.prepare(`INSERT INTO attacchi (id, tipo, a, stagione, impatto, att, stato, creato)
-    VALUES (?, 'attentato', 'FRA', 1, 9, 1000, 'intercettato', ?)`).run(A, new Date(ora - 86400000).toISOString());
-  U.attacchi = [{ n: legacy, tipo: "attentato", esito: "intercettato" }];
-  const [io1] = await Promise.all([get("io?id=" + A), get("io?id=" + A)]);
-  assert.equal(punti(A), spesa - 500);
-  assert.equal(io1.azioni.find((a) => !a.rapido && a.n === legacy).rimborso, 500);
-  assert.equal(io1.azioni.find((a) => !a.rapido && a.n === legacy + 1).rimborso, 0);
-
-  const inizio = punti(C);
-  for (let i = 1; i <= 130; i++) {
-    ora += 30000;
-    const battito = { id: C };
-    const premi = await Promise.all([get("presenza", battito), get("presenza", battito)]);
-    assert.equal(premi[0].premio + premi[1].premio, i <= 120 && i % 10 === 0 ? 20 : 0);
-    if (i === 60) assert.equal(punti(C), inizio + 120);
+  const rimasto = await get("lanci", { id: C, tipo: "nucleare", da: "USA", a: "DEU" });
+  ora = rimasto.arriva - 1;
+  assert.equal((await get("lanci")).lanci.find((l) => l.n === rimasto.n).stato, "in volo");
+  ora++;
+  assert.equal((await api("lanci/contraerea", { id: A, n: rimasto.n }))[0], 409);
+  const y = (await get("lanci")).lanci.find((l) => l.n === rimasto.n);
+  assert.equal(y.esito, "colpito");
+  const lampo = await get("diretta");
+  assert.equal(lampo.presi.DEU, "USA");
+  assert.equal(lampo.zoneNucleari.DEU.o, "DEU");
+  const contaminata = await api("lanci", { id: A, tipo: "nucleare", da: "DEU", a: "ITA" });
+  assert.equal(contaminata[1].codice, "contaminata");
+  assert.equal((await api("lanci", { id: A, tipo: "nucleare", da: "USA", a: "DEU" }))[1].codice, "contaminata");
+  const z = lampo.zoneNucleari.DEU;
+  const primo = DIR.inizio(DIR.prossimoK(DIR.slotDi(y.arriva), { classica: U.diretta.classica }));
+  assert.equal((z.fino - primo) / DIR.CADENZA_LIVE, 40);
+  assert.equal((z.dannoFino - primo) / DIR.CADENZA_LIVE, 10);
+  const scelta = await get("diretta/guerra?o=USA&ta=DEU");
+  assert.ok(scelta.vicini.every((v) => v.ta !== "DEU" && v.td !== "DEU"));
+  const atterra = LANCI.applicaAlTurno(G, [y], INT);
+  assert.equal(atterra[0].type, "nucleare");
+  assert.equal(G.state.owner.DEU, "USA");
+  assert.equal(G.ostilitaTra("USA", "FRA"), 100);
+  assert.deepEqual(G.state.zoneNucleari.DEU, z);
+  assert.deepEqual(LANCI.applicaAlTurno(G, [y], INT), []);
+  const mondo = { mappa: U.mappa, ...U.diretta };
+  for (let k = DIR.slotDi(primo); k < DIR.slotDi(z.fino); k += DIR.PASSO_LIVE) {
+    const preview = DIR.anteprimaClassica({ turno: U.id, k, mondo, effetti: { zoneNucleari: { DEU: z }, cambiNucleari: { DEU: "USA" } }, pressioni: [] });
+    assert.ok(!preview || ![preview.fronte.ta, preview.fronte.td].includes("DEU"));
   }
-  assert.equal(punti(C), inizio + 240);
-  assert.equal((await get("io?id=" + C)).presenza.guadagnati, 240);
-  ora += 86400000;
-  assert.equal((await get("presenza", { id: C })).premio, 0);
-  for (let i = 0; i < 9; i++) {
-    ora += 30000;
-    await get("presenza", { id: C });
-  }
-  assert.equal(punti(C), inizio + 260);
-  console.log("Lanci, scudi, rimborsi e presenza D1 verificati, inclusi richieste simultanee, limite e cambio giorno.");
+  console.log("Scadenza esatta, impatto e conquista, ostilità dei vicini, 10 round di penalità e 40 senza battaglie sulla regione.");
+
+  await get("intervento", { id: A, tipo: "potenziamento", a: "FRA", monete: 300 });
+  await get("intervento", { id: B, tipo: "crisi", a: "FRA" });
+  assert.equal((await get("diretta")).modifiche.FRA, undefined);
+  ora = primo;
+  const spinte = (await get("diretta")).modifiche.FRA;
+  assert.deepEqual(spinte.map((x) => x.m), [1 + INT.bonusSostegno(300), INT.TIPI.crisi.m]);
+  ora = primo + 4 * DIR.CADENZA_LIVE;
+  for (let n = 0; n < 3; n++) await get("diretta");
+  assert.equal((await get("diretta")).modifiche.FRA.length, 2);
+  ora += DIR.CADENZA_LIVE;
+  assert.equal((await get("diretta")).modifiche.FRA, undefined);
+  console.log("Sostegno e Disordini attivi per cinque battaglie dal prossimo sorteggio.");
 } finally {
   Date.now = originale;
-  sql.close();
 }

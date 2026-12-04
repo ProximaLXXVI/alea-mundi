@@ -6,6 +6,8 @@
 // tra loro, nemici comuni). Stesso file per l'API (costi, limiti) e per il server del turno.
 (function (root) {
   const TIPI = {
+    alleanza: { costo: 40, perInvitato: 10, min: 1, max: 6 },
+    interrompi: { costo: 40, perInvitato: 0, min: 1, max: 1 },
     coalizione: { costo: 60, perInvitato: 15, min: 1, max: 6 },
     patto: { costo: 40, perInvitato: 10, min: 1, max: 6, turni: 12 },
     unione: { costo: 150, perInvitato: 30, min: 1, max: 5 },
@@ -32,6 +34,16 @@
     for (const p of coda || []) {
       if (!TIPI[p.tipo] || !G.ownedBy(p.da).length) { out.push({ n: p.n, stato: "fallita", invitati: (p.invitati || []).map((o) => ({ o, stato: "no", motivo: "proposta non valida" })) }); continue; }
       const inv = (p.invitati || []).filter((o) => o !== p.da);
+      if (p.tipo === "interrompi") {
+        const [o] = inv;
+        if (G.rel(p.da, o)?.t === "ally") {
+          delete G.state.dip[G.rkey(p.da, o)];
+          eventi.push({ type: "ally", o: p.da, ids: [G.capital(p.da), G.capital(o)].filter(Boolean),
+            text: `Alleanza interrotta tra ${G.name(p.da)} e ${G.name(o)}` });
+        }
+        out.push({ n: p.n, stato: "partita", invitati: p.risposte });
+        continue;
+      }
       // risposte gia' date dall'API (risposte rapide): non si chiede di nuovo, si applica
       const risposte = Array.isArray(p.risposte) ? p.risposte.filter((r) => r && inv.includes(r.o)).map((r) => ({ o: r.o, stato: r.stato === "si" ? "si" : "no", motivo: r.motivo })) : inv.map((o) => {
         const r = POT.rispostaInvito ? POT.rispostaInvito(p.da, o, inv) : rispostaRiserva(G, p.da, o, inv);
@@ -41,7 +53,19 @@
       let stato = si.length ? "partita" : "fallita", ev = null;
       if (si.length) {
         const membri = [p.da, ...si];
-        if (p.tipo === "coalizione") {
+        if (p.tipo === "alleanza") {
+          for (const q of risposte.filter((x) => x.stato === "si")) {
+            if (!G.ownedBy(q.o).length || G.atWar(p.da, q.o)) {
+              q.stato = "no";
+              q.motivo = G.atWar(p.da, q.o) ? "Guerra con il proponente" : "Paese indisponibile";
+              continue;
+            }
+            G.setRel(p.da, q.o, { t: "ally", until: G.state.round + G.ts(30) });
+            eventi.push({ type: "ally", o: p.da, ids: [G.capital(p.da), G.capital(q.o)].filter(Boolean),
+              text: `Alleanza tra ${G.name(p.da)} e ${G.name(q.o)}` });
+          }
+          if (!risposte.some((x) => x.stato === "si")) stato = "fallita";
+        } else if (p.tipo === "coalizione") {
           const r = POT.formaCoalizione ? POT.formaCoalizione(p.da, si) : null;
           if (r && r.scartati) for (const x of r.scartati) { const q = risposte.find((y) => y.o === x.o); if (q) { q.stato = "no"; q.motivo = x.motivo; } }
           if (!r) for (let i = 0; i < membri.length; i++) for (let j = i + 1; j < membri.length; j++) G.setRel(membri[i], membri[j], { t: "ally", until: G.state.round + G.ts(30) });
@@ -91,7 +115,8 @@
       if (!D[o] || !D[p.da] || o === p.da) return { o, stato: "no", motivo: "Paese indisponibile" };
       if (guerra(p.da, o)) return { o, stato: "no", motivo: "Guerra con il proponente" };
       if (!alleabili(p.da, o)) return { o, stato: "no", motivo: "Governi incompatibili" };
-      const altri = inv.filter((x) => x !== o);
+      if (p.tipo === "alleanza" && !(p.vicini || D[p.da].v).includes(o)) return { o, stato: "no", motivo: "Il confine è cambiato" };
+      const altri = p.tipo === "alleanza" ? [] : inv.filter((x) => x !== o);
       if (altri.length && altri.every((x) => guerra(o, x))) return { o, stato: "no", motivo: "In guerra con gli altri invitati" };
       const comuni = D[p.da].w.filter((x) => guerra(o, x)).length;
       const rapporti = altri.reduce((n, x) => n + (guerra(o, x) ? -2 : D[o].a.includes(x) ? 1 : 0), 0);
@@ -102,7 +127,7 @@
     });
   }
 
-  const api = { TIPI, costo, risolvi, rispostaRiserva, datiDiplomazia, risposteRapide, RAPIDE: ["coalizione", "patto"] };
+  const api = { TIPI, costo, risolvi, rispostaRiserva, datiDiplomazia, risposteRapide, RAPIDE: ["coalizione", "patto", "alleanza"] };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.GD_PROPOSTE = api;
 })(typeof window !== "undefined" ? window : this);

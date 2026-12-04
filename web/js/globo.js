@@ -44,7 +44,7 @@
   // Effetti delle azioni live. Il registro usa gli identificativi del server; il disegno usa il tempo assoluto.
   const lanciLive = new Map(), esitiLive = new Map(), scudiLive = new Map(), deviazioniLive = new Map();
   const invitiLive = new Map(), unioniLive = new Map(), sostegniLive = new Map();
-  let fronteLive = null;
+  let fronteLive = null, zoneNucleari = {}, aereoSeguito = null;
   const orarioLive = (v) => typeof v === "number" ? v : Date.parse(v);
   const territorioLive = (id) => id == null ? null : G.capital?.(id) || (CEN[id] ? id : null);
   const terraLive = (id) => CEN[id] || CEN[territorioLive(id)];
@@ -52,15 +52,19 @@
   const nuovoFX = window.GD_FX || (window.GD_FX = {});
   const lancioPrecedente = nuovoFX.lancio;
 
-  function esitoLancioLive(id, esito) {
+  function esitoLancioLive(id, esito, abbattuto) {
     if (id == null || !["colpito", "intercettato"].includes(esito)) return;
     const k = String(id), precedente = esitiLive.get(k);
     if (precedente?.esito === esito) return;
     const volo = lanciLive.get(k), at = Date.now();
-    const avanzamento = volo ? Math.max(0.08, Math.min(0.96, (at - volo.parte) / (volo.arriva - volo.parte))) : 0.8;
-    const ll = volo && (esito === "colpito" ? volo.target : volo.gi(avanzamento));
-    esitiLive.set(k, { esito, at, ll });
-    if (volo && esito === "colpito" && volo.tipo === "nucleare") nuovoFX.nucleare?.(volo.a, ll);
+    const avanzamento = volo ? Math.max(0, Math.min(1, ((abbattuto || at) - volo.parte) / (volo.arriva - volo.parte))) : 0.8;
+    const ll = volo && (esito === "colpito" ? volo.target : volo.gi(volo.aereo ? posizioneAereo(avanzamento) : avanzamento));
+    esitiLive.set(k, { esito, at, ll, volo, avanzamento });
+    if (volo && esito === "colpito" && volo.tipo === "nucleare") {
+      if (aereoSeguito === k) nuovoFX.vista({ lon: ll[0], lat: ll[1] });
+      nuovoFX.nucleare?.(volo.a, ll, volo.aereo);
+    }
+    if (aereoSeguito === k) aereoSeguito = null;
     if (volo && esito === "intercettato") {
       const o = G.state?.owner[volo.a] ?? volo.a, scudo = scudiLive.get(o);
       if (scudo) scudo.luce = at;
@@ -71,13 +75,13 @@
   Object.assign(nuovoFX, {
     lancio(ordine, ...legacy) {
       if (!ordine || typeof ordine !== "object") return lancioPrecedente?.call(this, ordine, ...legacy);
-      const { id, da, a, tipo } = ordine;
+      const { id, da, a, tipo, aereo } = ordine;
       const parte = orarioLive(ordine.parte), arriva = orarioLive(ordine.arriva);
       const origine = terraLive(da), target = terraLive(a);
       if (id == null || !origine || !target || !Number.isFinite(parte) || !(arriva > parte) || !["missile", "nucleare"].includes(tipo)) return;
       const k = String(id), prima = lanciLive.get(k);
       if (prima?.da === da && prima.a === a && prima.parte === parte && prima.arriva === arriva && prima.tipo === tipo) return;
-      lanciLive.set(k, { da, a, parte, arriva, tipo, target, gi: d3.geoInterpolate(origine, target) });
+      lanciLive.set(k, { da, a, parte, arriva, tipo, aereo, target, gi: d3.geoInterpolate(origine, target) });
       const esito = esitiLive.get(k);
       if (esito && !esito.ll) {
         esitiLive.delete(k);
@@ -86,6 +90,14 @@
       render();
     },
     esitoLancio: esitoLancioLive,
+    zoneNucleari(zone) { zoneNucleari = zone || {}; render(); },
+    seguiAereo(id) {
+      if (!lanciLive.has(id)) return;
+      aereoSeguito = id;
+      ultimoInseguimento = 0;
+      if (!on) window.GD_GLOBO?.set(true);
+      render();
+    },
     scudo(o, attivo) {
       if (o == null || scudiLive.has(o) === !!attivo) return;
       if (attivo) scudiLive.set(o, { luce: 0 });
@@ -152,9 +164,128 @@
     }
   }
 
+  // L'andatura cresce dopo il decollo e rallenta prima dello sgancio.
+  const posizioneAereo = (p) => p - Math.sin(Math.PI * 2 * p) * 0.63 / (2 * Math.PI);
+  const quotaAereo = (p) => 7 + 20 * Math.sin(Math.PI * p) ** 0.6;
+  let ultimoInseguimento = 0, modelloAereo;
+
+  function spriteAereo() {
+    if (modelloAereo) return modelloAereo;
+    const tela = document.createElement("canvas");
+    tela.width = 224; tela.height = 216;
+    const x = tela.getContext("2d");
+    x.translate(112, 108); x.scale(3.2, 3.2);
+    const pezzo = (punti, riempi, bordo = "#1a2630") => {
+      x.beginPath();
+      for (const [i, [a, b]] of punti.entries()) i ? x.lineTo(a, b) : x.moveTo(a, b);
+      x.closePath(); x.fillStyle = riempi; x.fill();
+      x.strokeStyle = bordo; x.lineWidth = 0.48; x.stroke();
+    };
+    const metallo = x.createLinearGradient(-18, -28, 16, 25);
+    for (const [p, tinta] of [[0, "#394652"], [.3, "#85939a"], [.5, "#b0babe"], [.64, "#697b84"], [1, "#344653"]])
+      metallo.addColorStop(p, tinta);
+    pezzo([[10, 0], [5, -6], [-17, -31], [-20, -30], [-17, -16], [-12, 0],
+      [-17, 16], [-20, 30], [-17, 31], [5, 6]], metallo);
+    pezzo([[-16, 0], [-25, -12], [-30, -12], [-28, 0], [-30, 12], [-25, 12]], "#596a73");
+    for (const lato of [-1, 1]) {
+      const y = lato * 9.5, gr = x.createLinearGradient(0, y - 3.2, 0, y + 3.2);
+      gr.addColorStop(0, "#202b35"); gr.addColorStop(.4, "#aac0c9"); gr.addColorStop(.7, "#566973"); gr.addColorStop(1, "#283541");
+      pezzo([[-1, y - 2.2], [1, y - 1.5], [1, y + 1.5], [-2, y + 2.2], [-14, y + 2.5], [-18, y + 1.8], [-18, y - 1.8], [-14, y - 2.5]], gr);
+      x.strokeStyle = "#dae1df"; x.lineWidth = .4; x.beginPath();
+      x.moveTo(-2, lato * 5); x.lineTo(-16.5, lato * 25); x.stroke();
+      x.strokeStyle = "#374651"; x.beginPath(); x.moveTo(-15.5, lato * 15); x.lineTo(-13.8, lato * 15); x.stroke();
+      x.fillStyle = lato < 0 ? "#ff5647" : "#71ebc1";
+      x.beginPath(); x.arc(-17.7, lato * 29.7, .85, 0, Math.PI * 2); x.fill();
+    }
+    const fusoliera = x.createLinearGradient(0, -4, 0, 4);
+    fusoliera.addColorStop(0, "#445561"); fusoliera.addColorStop(.35, "#d5dfe0"); fusoliera.addColorStop(.65, "#9faeb3"); fusoliera.addColorStop(1, "#334650");
+    pezzo([[30, 0], [25, -1.7], [16, -3.2], [-9, -3.4], [-26, -1.8], [-30, 0],
+      [-26, 1.8], [-9, 3.4], [16, 3.2], [25, 1.7]], fusoliera);
+    pezzo([[20, 0], [17.6, -2.2], [14, -2.0], [15.1, 0], [14, 2.0], [17.6, 2.2]], "#142c3d");
+    x.fillStyle = "#bfd6dd"; x.fillRect(16.0, -1.3, 1.8, .38);
+    pezzo([[-15, -.4], [-24, -1.6], [-30, .1], [-25, 1]], "#b2bec1");
+    return (modelloAereo = tela);
+  }
+
+  function disegnaAereo(P, rec, p, distruzione = 0) {
+    const f = posizioneAereo(p), q = P(rec.gi(f));
+    if (!q) return false;
+    const n = P(rec.gi(Math.min(1, f + .003))), prima = P(rec.gi(Math.max(0, f - .003)));
+    const ang = Math.atan2((n || q)[1] - (prima || q)[1], (n || q)[0] - (prima || q)[0]);
+    const alt = quotaAereo(p), y = q[1] - alt;
+    const sc = Math.max(.69, Math.min(.95, innerWidth / 990));
+    X.save();
+    if (!distruzione) {
+      for (let i = 23; i > 0; i--) {
+        const t = Math.max(0, p - i * .00053), s = P(rec.gi(posizioneAereo(t)));
+        if (!s || t === 0) continue;
+        const sy = s[1] - quotaAereo(t), d = 2.2 + i * .18;
+        X.globalAlpha = (1 - i / 24) ** 1.7 * .44;
+        X.fillStyle = "#e5f1f3";
+        for (const l of [-1, 1]) {
+          X.beginPath(); X.ellipse(s[0] - Math.sin(ang) * l * 3.5 - Math.cos(ang) * 12,
+            sy + Math.cos(ang) * l * 3.5 - Math.sin(ang) * 12, d * 1.44, d * .48, ang, 0, Math.PI * 2);
+          X.fill();
+        }
+      }
+      X.globalAlpha = .47;
+      X.fillStyle = "#07101b"; X.filter = "blur(2px)";
+      X.beginPath(); X.ellipse(q[0] + alt * .30, q[1] + 4, 19 * sc, 7 * sc, ang, 0, Math.PI * 2); X.fill();
+      X.filter = "none";
+    }
+    X.globalAlpha = 1 - distruzione;
+    X.translate(q[0] + distruzione * 15, y + distruzione ** 2 * 60);
+    X.rotate(ang + distruzione * 1.8);
+    X.scale(sc, sc * (.86 + .1 * Math.cos(p * 18)));
+    X.drawImage(spriteAereo(), -34, -33, 68, 66);
+    X.restore();
+
+    if (!distruzione && p > .991) {
+      const caduta = Math.min(1, (p - .991) / .009), tx = q[0] + 4, ty = y + alt * caduta ** 2;
+      X.fillStyle = "#e7b46e";
+      X.beginPath(); X.ellipse(tx, ty, 1.6, 4.1, -.38, 0, Math.PI * 2); X.fill();
+    }
+    return true;
+  }
+
+  function disegnaAbbattimento(P, esito, at) {
+    const e = Math.max(0, (at - esito.at) / 1000), { volo, avanzamento } = esito;
+    const q = P(esito.ll);
+    if (!q || e > 3.3) return;
+    const y = q[1] - quotaAereo(avanzamento), scoppio = .58, terra = P(volo.target);
+    disegnaAereo(P, volo, avanzamento, Math.min(1, Math.max(0, e - scoppio)));
+    X.save(); X.globalCompositeOperation = "lighter";
+    for (let i = 0; i < 10; i++) {
+      const f = (e - i * .039) / scoppio;
+      if (f < 0 || f > 1) continue;
+      const origine = terra && Math.hypot(terra[0] - q[0], terra[1] - y) > 25 ? terra : [q[0] + 95, y + 125];
+      const punto = (t) => [origine[0] + (q[0] - origine[0]) * t + Math.sin(t * Math.PI) * (i - 4.5) * 4,
+        origine[1] + (y - origine[1]) * t];
+      X.strokeStyle = i % 3 ? "#ffbe66" : "#f7e6c1";
+      X.lineWidth = i % 3 ? 1.3 : 2;
+      X.beginPath(); X.moveTo(...punto(Math.max(0, f - .17))); X.lineTo(...punto(f)); X.stroke();
+    }
+    const t = e - scoppio;
+    if (t >= 0) {
+      const r = 9 + Math.min(t, 1.5) * 40, lampo = X.createRadialGradient(q[0], y, 0, q[0], y, r);
+      lampo.addColorStop(0, `rgba(255,244,214,${Math.max(0, 1 - t * 1.6)})`);
+      lampo.addColorStop(.4, `rgba(245,124,43,${Math.max(0, .86 - t * .6)})`);
+      lampo.addColorStop(1, "transparent");
+      X.fillStyle = lampo; X.fillRect(q[0] - r, y - r, 2 * r, 2 * r);
+      for (let i = 0; i < 19; i++) {
+        const a = i * 2.39996, d = (26 + i * 2.4) * t;
+        const px = q[0] + Math.cos(a) * d, py = y + Math.sin(a) * d + 70 * t * t;
+        X.globalAlpha = Math.max(0, 1 - t * .8);
+        X.fillStyle = i % 2 ? "#ffd692" : "#e98438";
+        X.fillRect(px, py, i % 2 ? 2 : 1, 2.6);
+      }
+    }
+    X.restore();
+  }
+
   function disegnaAzioniLive(proj, path, at) {
     if (!(lanciLive.size || esitiLive.size || scudiLive.size || deviazioniLive.size ||
-          invitiLive.size || unioniLive.size || sostegniLive.size)) return;
+          invitiLive.size || unioniLive.size || sostegniLive.size || Object.keys(zoneNucleari).length)) return false;
     const P = (ll) => punto(proj, ll);
     const contorno = (ids, colore, riempi = false) => {
       X.beginPath();
@@ -173,6 +304,8 @@
       X.setLineDash(tratto); X.lineWidth = 2; X.strokeStyle = col; X.stroke(); X.setLineDash([]);
     };
     X.save();
+    let animato = false;
+    for (const [id, z] of Object.entries(zoneNucleari)) if (z.fino > at) contorno([id], "#f2ae54", true);
     for (const [o, scudo] of scudiLive) {
       const ids = G.ownedBy(o);
       if (!ids.length) continue;
@@ -209,7 +342,12 @@
     for (const [id, rec] of lanciLive) {
       const esito = esitiLive.get(id);
       if (esito || at < rec.parte || at > rec.arriva) continue;
-      const p = Math.min(1, (at - rec.parte) / (rec.arriva - rec.parte)), q = P(rec.gi(p));
+      const p = Math.min(1, (at - rec.parte) / (rec.arriva - rec.parte));
+      if (rec.aereo) {
+        animato = disegnaAereo(P, rec, p) || animato;
+        continue;
+      }
+      const q = P(rec.gi(p));
       const col = rec.tipo === "nucleare" ? "#ffd073" : "#ff9470";
       // Andrea 23/11 ("il lancio non dev'essere una freccia ma un missile"): scia di fumo che sfuma, razzo con ogiva,
       // alette e fiamma di coda; la testata è più grande, con fasce gialle e nere
@@ -239,12 +377,18 @@
       X.fillStyle = col; X.fillText(label, q[0], q[1] - 10);
     }
     for (const rec of esitiLive.values()) {
+      if (rec.volo?.aereo && rec.esito === "intercettato" && at - rec.at < 3300) {
+        disegnaAbbattimento(P, rec, at);
+        animato = true;
+        continue;
+      }
       const f = (at - rec.at) / 2200;
       if (!rec.ll || f >= 1) continue;
       X.globalAlpha = 1 - f;
       cerchio(P(rec.ll), 6 + 23 * f, rec.esito === "intercettato" ? "#94ecff" : "#ffaf78");
     }
     X.restore();
+    return animato && !reduce;
   }
 
   setInterval(() => {
@@ -869,6 +1013,14 @@ void main(){
     if (!on || !G.state) return;
     geo();
     // niente rotazione automatica (Andrea 17/11): il globo si muove solo se lo muovi tu o se segue una battaglia
+    const inseguito = aereoSeguito && lanciLive.get(aereoSeguito);
+    const adesso = Date.now();
+    if (inseguito && !dragging && adesso - ultimoInseguimento >= 800) {
+      ultimoInseguimento = adesso;
+      const p = Math.max(0, Math.min(1, (adesso - inseguito.parte) / (inseguito.arriva - inseguito.parte)));
+      const [lon, lat] = inseguito.gi(posizioneAereo(p));
+      nuovoFX.vista({ lon, lat });
+    }
     let zoomVa = false;
     if (anim) {
       const t = Math.max(0, Math.min(1, (now - anim.t0) / anim.dur)), e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
@@ -980,7 +1132,7 @@ void main(){
     }
     const fx = window.GD_FX;
     if (fx?.attivo?.()) fx.draw(X, (ll) => punto(proj, ll), now, R);
-    disegnaAzioniLive(proj, path, at);
+    const azioniAnimate = disegnaAzioniLive(proj, path, at);
     if (conquistaGlobo) disegnaConquista(proj, path, now, R);
     if (confiniNotizia) {
       X.save(); X.beginPath();
@@ -990,7 +1142,7 @@ void main(){
       X.stroke(); X.restore();
     }
     const fermo = now - lastTouch > 160;
-    const vivo = anim || zoomVa || cyVa || (!gl && !fermo) || dragging || conquistaGlobo || fx?.attivo?.();
+    const vivo = anim || zoomVa || cyVa || (!gl && !fermo) || dragging || conquistaGlobo || azioniAnimate || fx?.attivo?.();
     if (vivo) render();
     else { if (!gl && !fermo) setTimeout(render, 170); forseDettaglio(); }
   }
