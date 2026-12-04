@@ -753,6 +753,8 @@
     const destra = M.spazioDestro?.() || 0; // colonna fissa a destra (Imperium, Andrea 01/12: potenze fuori dalla mappa)
     baseK = Math.min((sw - destra) / W0, (sh - alto) / H0) * 0.96;
     // M.zoomMassimo: limite di ingrandimento della pagina (Imperium, cartina fisica: oltre si sgrana)
+    // M.copriSchermo (nuova interfaccia, Andrea 04/12): da lontano la cartina intera sta ferma al centro; zoomando ci si sposta solo dentro la cartina
+    if (M.copriSchermo?.()) { baseK = Math.min(sw / W0, sh / H0) * 0.94; zoom.scaleExtent([baseK, baseK * (M.zoomMassimo?.() || 90)]).translateExtent([[0, 0], [W0, H0]]); return; }
     zoom.scaleExtent([baseK * 0.8, baseK * (M.zoomMassimo?.() || 90)]).translateExtent([[-W0 * 0.15, -H0 * 0.2], [W0 * 1.15, H0 * 1.2]]);
   }
   const homeT = () => { const alto = M.spazioAlto?.() || 0, destra = M.spazioDestro?.() || 0; return d3.zoomIdentity.translate((sw - destra - W0 * baseK) / 2, alto + (sh - alto - H0 * baseK) / 2 + (alto ? 0 : 10)).scale(baseK); };
@@ -763,8 +765,8 @@
   M.home = (dur = 900) => { if (M.spazioAlto) setExtents(); return go(homeT(), dur); };
   M.zoomBy = (fattore) => sel.transition().duration(180).call(zoom.scaleBy, fattore);
   M.focus = function (ids, dur = 900, opts = {}) {
-    let b = null;
-    for (const id of ids) if (C[id]) b = union(b, C[id].core);
+    let b = opts.box ? opts.box.slice() : null; // opts.box: riquadro in coordinate mondo (nuova interfaccia: zoom sul confine)
+    if (!opts.box) for (const id of ids) if (C[id]) b = union(b, C[id].core);
     if (!b) return Promise.resolve();
     const top = opts.top ?? 80, bottom = opts.bottom ?? 250, left = opts.left || 0; // left: spazio occupato a sinistra (scheda)
     const vh = Math.max(200, sh - top - bottom), vw = (sw - left) * 0.86;

@@ -75,7 +75,7 @@
     if (TE && !(st.chron || []).some((c) => c.k === "scienza" && c.r >= r - 4)) {
       const av = grandi.map((o) => ({ o, l: TE.livello(o) })).sort((a, b) => b.l - a.l).slice(0, 6);
       const x = pick(av), fatte = TE.di(x.o).filter((t) => t.fatto && TECNO[t.k]), t = fatte[fatte.length - 1];
-      if (t) out.push({ k: ["stazione", "luna", "satelliti", "gps"].includes(t.k) ? "spazio" : "scienza", o: x.o, t: `${cap(SOG(x.o))} ${EN ? TECNO[t.k] : VB(x.o, TECNO[t.k], TECNO[t.k].replace(/^(\S+)/, (w) => PLUR[w] || w))}.` });
+      if (t) out.push({ k: ["stazione", "luna", "satelliti", "gps"].includes(t.k) ? "spazio" : "scienza", foto: { radio: "radio", aereo: "aeroporto", satelliti: "satellite", nucleare: "centrale", internet: "internet", gps: "gps", stazione: "stazione", luna: "luna", fusione: "fusione" }[t.k], o: x.o, t: `${cap(SOG(x.o))} ${EN ? TECNO[t.k] : VB(x.o, TECNO[t.k], TECNO[t.k].replace(/^(\S+)/, (w) => PLUR[w] || w))}.` });
     }
     // salute: un'epidemia vera in corso, altrimenti una scoperta medica
     const malati = imperi.filter((o) => ((st.mods && st.mods[o]) || []).some((m) => m.until >= r && /epidemia/i.test(m.label || "")));
@@ -107,6 +107,7 @@
   // ---------- notizie dell'edizione ----------
   function servizi() {
     const st = G.state; if (!st) return [];
+    if (window.GD_TG_FONTE) { let gen = []; try { gen = cronacaGenerale(); } catch (e) { /* niente */ } return [...window.GD_TG_FONTE().slice(0, 6), ...gen.slice(0, 2)]; }
     const r = st.round || 0, out = [];
     // esclusiva: volo presidenziale trapelato, non ancora atterrato
     const ora = Date.now();
@@ -195,8 +196,8 @@
       .replace(/(\d+)\s*%/g, EN ? "$1 percent" : "$1 per cento").replace(/×\s*(\d)/g, EN ? "times $1" : "per $1")
       .replace(/\(([^)]*)\)/g, ", $1,").replace(/\s+,/g, ",").replace(/,\s*,/g, ",").replace(/\s{2,}/g, " ").trim();
   }
-  function frasi(t) { return pulisci(t).split(/(?<=[.!?;:])\s+/).map((x) => x.trim()).filter(Boolean); }
-  let lettura = 0;
+  function frasi(t) { return pulisci(pronuncia(t)).split(/(?<=[.!?;:])\s+/).map((x) => x.trim()).filter(Boolean); }
+  let lettura = 0, tonoOra = ""; // negativo: più lento e grave · positivo: appena più vivace
   function parla(testo, fatto, mp3) {
     const ms = Math.max(4200, testo.length * 62), mia = ++lettura;
     if (aud) aud.pause();
@@ -220,24 +221,53 @@
         const u = new SpeechSynthesisUtterance(f);
         if (v) u.voice = v;
         u.lang = v ? v.lang : EN ? "en-GB" : "it-IT";
-        u.rate = genere === "f" ? 1.0 : 0.96; u.pitch = genere === "f" ? 1.02 : 0.92; u.volume = 1;
+        const tr = tonoOra === "negativo" ? 0.93 : tonoOra === "positivo" ? 1.03 : 1, tp = tonoOra === "negativo" ? 0.95 : tonoOra === "positivo" ? 1.04 : 1;
+        u.rate = (genere === "f" ? 1.0 : 0.96) * tr; u.pitch = (genere === "f" ? 1.02 : 0.92) * tp; u.volume = 1;
         if (j === pezzi.length - 1) { u.onend = fine; u.onerror = fine; }
         SS.speak(u);
       });
       return sic;
     } catch (e) { return setTimeout(fatto, ms); }
   }
-  // sigla: tre note brevi (Web Audio), solo con la voce accesa
+  // sigla (Andrea 05/12: "più realistica"): stacco da telegiornale sintetizzato con Web Audio, circa 4 secondi.
+  // Timpani, pulsazione da telescrivente, basso, accordi di ottoni (re minore, si bemolle, do) e accordo finale
+  // di re maggiore con riverbero. Solo con la voce accesa.
   function sigla() {
     if (!voce) return;
     try {
-      const A = new (window.AudioContext || window.webkitAudioContext)(), t = A.currentTime;
-      [[523.25, 0], [659.25, 0.16], [783.99, 0.32], [1046.5, 0.5]].forEach(([f, d]) => {
-        const o = A.createOscillator(), g = A.createGain(); o.type = "triangle"; o.frequency.value = f;
-        g.gain.setValueAtTime(0, t + d); g.gain.linearRampToValueAtTime(0.18, t + d + 0.02); g.gain.exponentialRampToValueAtTime(0.001, t + d + 0.6);
-        o.connect(g); g.connect(A.destination); o.start(t + d); o.stop(t + d + 0.65);
-      });
-      setTimeout(() => A.close(), 1500);
+      const A = new (window.AudioContext || window.webkitAudioContext)(), t0 = A.currentTime + 0.05;
+      const out = A.createGain(); out.gain.value = 0.5; out.connect(A.destination);
+      const len = Math.floor(A.sampleRate * 2.2), ir = A.createBuffer(2, len, A.sampleRate);
+      for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3); }
+      const rev = A.createConvolver(), wet = A.createGain(); rev.buffer = ir; wet.gain.value = 0.3; out.connect(rev); rev.connect(wet); wet.connect(A.destination);
+      const ottone = (f, t, dur, vol) => {
+        const g = A.createGain(), lp = A.createBiquadFilter(); lp.type = "lowpass"; lp.Q.value = 1.2;
+        lp.frequency.setValueAtTime(350, t); lp.frequency.linearRampToValueAtTime(2800, t + 0.07); lp.frequency.exponentialRampToValueAtTime(900, t + dur);
+        g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.035); g.gain.setValueAtTime(vol * 0.8, t + dur * 0.6); g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+        for (const dt of [-8, 0, 8]) { const o = A.createOscillator(); o.type = "sawtooth"; o.frequency.value = f; o.detune.value = dt; o.connect(lp); o.start(t); o.stop(t + dur + 0.05); }
+        lp.connect(g); g.connect(out);
+      };
+      const accordo = (t, note, dur, vol) => note.forEach((f) => ottone(f, t, dur, vol));
+      const timpano = (t, f, vol) => {
+        const o = A.createOscillator(), g = A.createGain();
+        o.frequency.setValueAtTime(f * 1.6, t); o.frequency.exponentialRampToValueAtTime(f, t + 0.12);
+        g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + 1.2); o.connect(g); g.connect(out); o.start(t); o.stop(t + 1.3);
+        const nb = A.createBuffer(1, Math.floor(A.sampleRate * 0.25), A.sampleRate), nd = nb.getChannelData(0);
+        for (let i = 0; i < nd.length; i++) nd[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / nd.length, 4);
+        const n = A.createBufferSource(), lp = A.createBiquadFilter(), ng = A.createGain(); n.buffer = nb; lp.type = "lowpass"; lp.frequency.value = 900; ng.gain.value = vol * 0.35;
+        n.connect(lp); lp.connect(ng); ng.connect(out); n.start(t);
+      };
+      const tic = (t, f) => { const o = A.createOscillator(), g = A.createGain(); o.type = "square"; o.frequency.value = f; g.gain.setValueAtTime(0.045, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.06); o.connect(g); g.connect(out); o.start(t); o.stop(t + 0.07); };
+      const basso = (t, f) => { const o = A.createOscillator(), g = A.createGain(), lp = A.createBiquadFilter(); o.type = "sawtooth"; o.frequency.value = f; lp.type = "lowpass"; lp.frequency.value = 320; g.gain.setValueAtTime(0.16, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.22); o.connect(lp); lp.connect(g); g.connect(out); o.start(t); o.stop(t + 0.24); };
+      const s = 0.125, ritmo = [1, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 1];
+      ritmo.forEach((x, b) => { if (x) tic(t0 + b * s, b % 4 === 0 ? 1760 : 1318.5); });
+      [73.42, 73.42, 58.27, 58.27, 65.41, 65.41, 73.42, 73.42].forEach((f, k) => basso(t0 + k * 0.25, f));
+      timpano(t0, 70, 0.9); accordo(t0, [146.83, 220, 293.66], 0.45, 0.06);
+      timpano(t0 + 0.5, 62, 0.6); accordo(t0 + 0.5, [116.54, 233.08, 293.66], 0.45, 0.06);
+      timpano(t0 + 1, 65, 0.6); accordo(t0 + 1, [130.81, 261.63, 329.63], 0.45, 0.06);
+      [0.5, 0.6, 0.7, 0.8].forEach((v, k) => timpano(t0 + 1.5 + k * s, 58, v));
+      timpano(t0 + 2, 73, 1); accordo(t0 + 2, [73.42, 146.83, 220, 293.66, 369.99, 440], 2.2, 0.065);
+      setTimeout(() => A.close(), 5200);
     } catch (e) { /* niente */ }
   }
 
@@ -251,7 +281,9 @@
     const logo = el("div", "tglogo"); logo.append(el("b", null, "TG"), el("span", null, "ALEA MUNDI")); Q.ed = el("small"); logo.append(Q.ed);
     const live = el("div", "tglive"); live.append(el("i"), document.createTextNode(L("IN DIRETTA", "LIVE")));
     Q.low = el("div", "tglow"); Q.cat = el("div", "tgcat"); Q.tit = el("div", "tgtit"); Q.low.append(Q.cat, Q.tit);
-    Q.tick = el("div", "tgtick"); Q.tickIn = el("div", "tgtickin"); Q.tick.append(el("b", null, L("ULTIM'ORA", "BREAKING")), Q.tickIn);
+    Q.tick = el("div", "tgtick"); Q.tickIn = el("div", "tgtickin"); Q.ora = el("i", "tgora"); Q.tick.append(Q.ora, el("b", null, L("ULTIM'ORA", "BREAKING")), Q.tickIn);
+    const orologio = () => { const d = new Date(); Q.ora.textContent = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
+    orologio(); setInterval(orologio, 10000);
     Q.dots = el("div", "tgdots");
     Q.sig = el("div", "tgsigla"); Q.sig.append(el("b", null, "TG"), el("span", null, "ALEA MUNDI"));
     tv.append(Q.studio, Q.win, logo, live, Q.low, Q.tick, Q.dots, Q.sig);
@@ -268,16 +300,44 @@
     document.addEventListener("keydown", (e) => { if (!ov.classList.contains("hidden") && e.key === "Escape") { e.stopPropagation(); chiudi(); } }, true);
     document.body.append(ov);
   }
+  // foto della notizia (Andrea 05/12: "inerenti alla notizia, non alla città"): build/notizie-ai.py, <tipo>-<area>
+  const FOTO_K = { war: "guerra", elim: "caduta", fall: "caduta", ally: "alleanza", coal: "alleanza", peace: "alleanza", truce: "alleanza", rival: "rottura", rise: "unione", secession: "unione", nucleare: "nucleare", attacco: "guerra", civil: "proteste", coup: "proteste", epidemia: "epidemia", salute: "salute", medicina: "medicina", meteo: "uragano", economia: "economia", prezzo: "economia", stretto: "economia", cultura: "cultura", sport: "sport", archeo: "archeologia", ambiente: "ambiente", scoperta: "petrolio" };
+  const AREA_SUB = { "Western Europe": "europa", "Northern Europe": "europa", "Southern Europe": "europa", "Eastern Europe": "europa", "Northern America": "nordamerica",
+    "Central America": "latinoamerica", "Caribbean": "latinoamerica", "South America": "latinoamerica", "Western Africa": "africa", "Eastern Africa": "africa", "Middle Africa": "africa", "Southern Africa": "africa",
+    "Northern Africa": "medioriente", "Western Asia": "medioriente", "Central Asia": "medioriente", "Eastern Asia": "asiaest", "Southern Asia": "asiasud", "South-Eastern Asia": "asiasud",
+    "Melanesia": "oceania", "Polynesia": "oceania", "Micronesia": "oceania", "Australia and New Zealand": "oceania" };
+  const imgNews = {};
+  function fotoNotizia(v) {
+    const F = window.GD_NEWS_FOTO, tipo = v.foto || FOTO_K[v.k];
+    if (!F || !tipo) return null;
+    const M0 = (window.GEO_DATA && window.GEO_DATA.meta) || {}, id = v.id || (G.founder ? G.founder(v.o) : null) || (G.ownedBy(v.o) || [])[0];
+    const area = AREA_SUB[(M0[id] && M0[id].sub) || ""] || "europa", f = F[tipo + "-" + area];
+    if (!f) return null;
+    return (imgNews[f] ||= Object.assign(new Image(), { src: "img/notizie/" + f }));
+  }
   function finestra(v) {
     const X = Q.cv.getContext("2d");
+    const im = v && v.o != null ? fotoNotizia(v) : null;
+    if (im) {
+      X.fillStyle = "#0b1422"; X.fillRect(0, 0, 640, 360);
+      Q.win.classList.remove("vuota"); Q.dove.replaceChildren();
+      Q.cv.classList.remove("kb"); void Q.cv.offsetWidth; Q.cv.classList.add("kb");
+      const disegna = () => { try { X.drawImage(im, 0, 0, 640, 360); } catch (e) { /* niente */ } };
+      if (im.complete && im.naturalWidth) disegna(); else im.addEventListener("load", disegna, { once: true });
+      const src = G.flagSrc ? G.flagSrc(v.o) : null;
+      if (src) { const b = el("img", "tgflag"); b.src = src; b.alt = ""; Q.dove.append(b); }
+      Q.dove.append(el("span", null, nomeO(v.o)));
+      return;
+    }
     X.fillStyle = "#0b1422"; X.fillRect(0, 0, 640, 360);
     Q.dove.replaceChildren();
     if (!v || v.o == null || !window.GD_CAPITALI) { Q.win.classList.add("vuota"); return; }
     Q.win.classList.remove("vuota");
     let f = null; try { f = window.GD_CAPITALI.foto(v.o, v.id ? { id: v.id } : undefined); } catch (e) { /* niente */ }
+    Q.cv.classList.remove("kb"); void Q.cv.offsetWidth; Q.cv.classList.add("kb");
     if (f && f.cv) { const copia = () => { try { X.drawImage(f.cv, 0, 0, 640, 360); } catch (e) { /* niente */ } }; copia(); setTimeout(copia, 700); setTimeout(copia, 1800); }
     const src = G.flagSrc ? G.flagSrc(v.o) : null;
-    if (src) Q.dove.append(GD.flagView(src, "tgflag"));
+    if (src) { if (GD.flagView) Q.dove.append(GD.flagView(src, "tgflag")); else { const im = el("img", "tgflag"); im.src = src; im.alt = ""; Q.dove.append(im); } }
     Q.dove.append(el("span", null, f && f.nome ? f.nome : nomeO(v.o)));
   }
   function vai(n) {
@@ -293,7 +353,9 @@
     finestra(v.tipo === "servizio" ? v : null);
     if (v.tipo === "sigla") sigla();
     if (pausa) return;
-    timer = parla(v.voce || v.titolo || "", () => { if (!pausa && !ov.classList.contains("hidden")) vai(i + 1); }, v.mp3);
+    tonoOra = v.tono || "";
+    if (v.tipo === "sigla") { timer = setTimeout(() => { if (!pausa && !ov.classList.contains("hidden")) vai(i + 1); }, voce ? 4300 : 2600); return; }
+    timer = parla(v.voce || v.titolo || "", () => { if (!pausa && !ov.classList.contains("hidden")) vai(i + 1); }, v.mp3 || mp3Di(v));
   }
   // copione dell'edizione (anche per build/tg-audio.js, che lo legge da un browser senza schermo e ne fa l'audio)
   function copione() {
@@ -302,15 +364,16 @@
     const ap = L("Benvenuti al TG di Alea Mundi. Ecco le notizie dal mondo.", "Welcome to Alea Mundi News. Here is the news from around the world.");
     v.push({ tipo: "apertura", cat: L("IN STUDIO", "IN THE STUDIO"), titolo: ap, voce: ap });
     if (!s.length) { const q = L("Una giornata tranquilla: nessuna notizia importante nel mondo.", "A quiet day: no major news around the world."); v.push({ tipo: "apertura", cat: L("IN STUDIO", "IN THE STUDIO"), titolo: q, voce: q }); }
-    for (const n of s) v.push({ tipo: "servizio", o: n.o, id: n.id, cat: CAT[n.k] || L("DAL MONDO", "WORLD"), rosso: ["attentato", "leak", "nucleare", "attacco", "war", "elim", "coup", "civil"].includes(n.k), titolo: n.t, voce: pulisci(n.t) });
+    for (const n of s) v.push({ tipo: "servizio", o: n.o, id: n.id, cat: CAT[n.k] || L("DAL MONDO", "WORLD"), rosso: ["attentato", "leak", "nucleare", "attacco", "war", "elim", "coup", "civil"].includes(n.k), titolo: n.t, voce: pulisci(n.t), tono: n.tono, foto: n.foto });
     const ch = L("È tutto. Grazie per averci seguito, alla prossima edizione.", "That's all. Thank you for watching, see you at the next edition.");
     v.push({ tipo: "chiusura", cat: L("IN STUDIO", "IN THE STUDIO"), titolo: ch, voce: ch });
-    const r = (G.state && G.state.round) || 0, altre = (G.state.chron || []).filter((c) => c.r >= r - 6).slice(-14).reverse().map((c) => T(c.t, c));
+    const r = (G.state && G.state.round) || 0, altre = window.GD_TG_FONTE ? window.GD_TG_FONTE().slice(0, 14).map((n) => n.t) : (G.state.chron || []).filter((c) => c.r >= r - 6).slice(-14).reverse().map((c) => T(c.t, c));
     return { round: r, lang: LANG, genere: k === "tg-1" ? "m" : "f", voci: v, tick: altre };
   }
   // edizione con le voci neurali (Andrea 23/11: "voce più realistica"): preparata dal server dopo ogni turno
   // (build/tg-audio.js: tg/edizione-it.json + un mp3 per notizia); se manca si usa la voce del dispositivo
   async function edizione() {
+    if (window.GD_TG_FONTE) return null;
     try {
       const r = await fetch(`tg/edizione-${LANG}.json`, { cache: "no-store" });
       if (!r.ok) return null;
@@ -319,6 +382,10 @@
     } catch (err) { return null; }
   }
   let aud = null;
+  // pronuncia (Andrea 05/12: "occhio agli accenti"): accento scritto solo per la voce, dove la sintesi sbaglia
+  const PRONUNCIA = [[/\b(averci|ci hanno|ha|hanno|abbiamo|avete) seguito\b/gi, "$1 seguìto"]];
+  const pronuncia = (t) => PRONUNCIA.reduce((x, [re, b]) => x.replace(re, b), String(t));
+  const mp3Di = (v) => (window.GD_TG_VOCE && (v.voce || v.titolo) ? window.GD_TG_VOCE(pronuncia(v.voce || v.titolo), genere, v.tono) : null);
   async function apri() {
     if (!ov) costruisci();
     const y = anno(), m = MESI[mese()], ora = new Date();
@@ -340,6 +407,8 @@
     voci = c.voci;
     Q.tickIn.textContent = (c.tick && c.tick.length ? c.tick : [L("Nessun'altra notizia", "No other news")]).join("   •   ");
     Q.tickIn.style.animationDuration = Math.max(25, Q.tickIn.textContent.length / 6) + "s";
+    for (const v of voci) if (v.tipo === "servizio") fotoNotizia(v);
+    if (window.GD_TG_VOCE) { for (const v of voci) { const u = mp3Di(v); if (u) fetch(u).catch(() => {}); } return vai(0); }
     if (neu) return vai(0); // voce neurale: conduttore e voce coincidono già
     // voce del dispositivo: conduttore = genere della voce che si sentirà davvero (molti hanno solo voci femminili)
     caricaVoci().then(() => {

@@ -930,58 +930,56 @@ void main(){
     render();
   }
 
+  // Conquista (Andrea 04/12: "migliorerei l'animazione della conquista"): il colore del vincitore si allarga sul territorio
+  // partendo dal punto del confine, come una macchia, con il bordo luminoso davanti; poi la bandiera nuova viene piantata
+  // al centro con un piccolo rimbalzo e il territorio resta bordato per un attimo prima di sfumare.
   function disegnaConquista(proj, path, now, R) {
     const c = conquistaGlobo;
     if (!c) return;
-    const eta = Math.max(0, now - c.t0);
-    if (eta >= 3700) { conquistaGlobo = null; return; }
-    const fade = Math.min(1, (3700 - eta) / 650);
-    const arrivo = reduce ? 1 : Math.min(1, eta / 1250);
+    const eta = Math.max(0, now - c.t0), FINE = 3900, ALLARGA = 1500;
+    if (eta >= FINE) { conquistaGlobo = null; return; }
+    const fade = Math.min(1, (FINE - eta) / 700);
+    const k = reduce ? 1 : Math.min(1, eta / ALLARGA), allarga = 1 - (1 - k) ** 3;
     const coppia = (c.confine || []).map((ll) => punto(proj, ll));
-    const direzione = coppia.length === 2 && coppia.every(Boolean)
-      ? Math.atan2(coppia[1][1] - coppia[0][1], coppia[1][0] - coppia[0][0]) : null;
     X.save();
     X.beginPath(); X.arc(CX, CY, R, 0, 2 * Math.PI); X.clip();
     for (const id of c.paesi) {
       const f = feats[id], [[x0, y0], [x1, y1]] = path.bounds(f);
       if (!Number.isFinite(x0) || x1 < 0 || x0 > w || y1 < 0 || y0 > h) continue;
-      const visibile = id === c.obiettivo && direzione != null && arrivo < 1;
-      X.save(); X.beginPath(); path(f);
-      X.strokeStyle = X.shadowColor = c.colore;
+      // punto da cui parte la macchia: il confine con chi attacca (o il centro, se non c'è)
+      const o = id === c.obiettivo && coppia[1] ? coppia[1] : [(x0 + x1) / 2, (y0 + y1) / 2];
+      const raggio = Math.max(...[[x0, y0], [x1, y0], [x0, y1], [x1, y1]].map(([x, y]) => Math.hypot(x - o[0], y - o[1]))) + 4;
+      X.save(); X.beginPath(); path(f); X.clip();
       X.fillStyle = c.colore;
-      X.globalAlpha = 0.95 * fade;
-      X.lineWidth = 3; X.shadowBlur = 8; X.stroke();
-      X.shadowBlur = 0;
-      if (visibile) {
-        X.clip();
-        const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, dx = (x1 - x0) / 2, dy = (y1 - y0) / 2;
-        const lato = Math.max(1, dx * Math.abs(Math.cos(direzione)) + dy * Math.abs(Math.sin(direzione)));
-        const altezza = Math.hypot(dx, dy) + 2, fronte = -lato + 2 * lato * (arrivo * arrivo * (3 - 2 * arrivo));
-        X.translate(cx, cy); X.rotate(direzione);
-        X.globalAlpha = 0.48 * fade;
-        X.fillRect(-lato - 1, -altezza, fronte + lato + 1, 2 * altezza);
-        X.globalAlpha = 0.95 * fade;
-        X.fillRect(fronte - 1, -altezza, 2, 2 * altezza);
-      } else {
-        X.globalAlpha = (0.21 + 0.13 * (1 - arrivo)) * fade;
-        X.fill();
+      X.globalAlpha = (k < 1 ? 0.5 : 0.5 - 0.3 * Math.min(1, (eta - ALLARGA) / 1200)) * fade;
+      X.beginPath(); X.arc(o[0], o[1], raggio * allarga, 0, 2 * Math.PI); X.fill();
+      if (k < 1) { // bordo luminoso della macchia che avanza
+        X.globalAlpha = 0.9 * (1 - k * 0.5); X.strokeStyle = "#fff4d6"; X.lineWidth = 3;
+        X.beginPath(); X.arc(o[0], o[1], raggio * allarga, 0, 2 * Math.PI); X.stroke();
       }
       X.restore();
+      X.save(); X.beginPath(); path(f);
+      X.strokeStyle = X.shadowColor = c.colore; X.globalAlpha = 0.95 * fade * Math.min(1, k * 1.5);
+      X.lineWidth = 2.5; X.shadowBlur = 8; X.stroke();
+      X.restore();
     }
+    // bandiera piantata: cade dall'alto quando la macchia ha quasi coperto il territorio, rimbalza e si ferma
     const inVista = (q) => q && q[0] > 25 && q[0] < w - 25 && q[1] > 45 && q[1] < h - 10;
     const centro = punto(proj, CEN[c.obiettivo]);
-    const p = inVista(centro) ? centro : coppia[1];
+    const pt = inVista(centro) ? centro : coppia[1];
     const entry = M.flagEntry(G.flagSrc(c.vincitore));
-    if (inVista(p) && entry.ready) {
-      const [x, y] = p;
+    const tb = (eta - ALLARGA * 0.7) / 520;
+    if (!M.saltoBandiera && inVista(pt) && entry.ready && tb > 0) { // con M.saltoBandiera cade la bandierina vera del territorio
+      const t = Math.min(1, tb), salto = t < 1 ? Math.abs(Math.cos(t * Math.PI * 1.5)) * (1 - t) : 0;
+      const sc = t < 0.25 ? t / 0.25 : 1, [x, y] = pt, asta = 22, fw = 26, fh = 17;
+      const yb = y - salto * 18;
       X.globalAlpha = fade;
-      X.strokeStyle = c.colore; X.lineWidth = 2;
-      X.beginPath(); X.arc(x, y, 8 + (1 - arrivo) * 4, 0, 2 * Math.PI); X.stroke();
-      X.fillStyle = "#121c2b";
-      const flag = M.fitFlag(entry.img, x - 13, y - 35, 26, 17);
-      const [left, top, width, height] = flag;
-      X.beginPath(); X.rect(left - 4, top - 4, width + 8, height + 8); X.fill(); X.stroke();
+      X.fillStyle = "rgba(0,0,0,0.35)"; X.beginPath(); X.ellipse(x, y + 1, 5 * sc, 2 * sc, 0, 0, 2 * Math.PI); X.fill();
+      X.strokeStyle = "#d8dde3"; X.lineWidth = 1.6; X.beginPath(); X.moveTo(x, yb); X.lineTo(x, yb - asta * sc); X.stroke();
+      X.fillStyle = "#f0b54a"; X.beginPath(); X.arc(x, yb - asta * sc, 1.8, 0, 2 * Math.PI); X.fill();
+      const flag = M.fitFlag(entry.img, x + 1, yb - asta * sc, fw * sc, fh * sc);
       X.drawImage(entry.lods[256] || entry.img, ...flag);
+      X.strokeStyle = "rgba(0,0,0,0.45)"; X.lineWidth = 0.6; X.strokeRect(...flag);
     }
     X.restore();
   }
@@ -1131,6 +1129,7 @@ void main(){
       X.restore();
     }
     const fx = window.GD_FX;
+    if (fx) fx.centro = [CX, CY];
     if (fx?.attivo?.()) fx.draw(X, (ll) => punto(proj, ll), now, R);
     const azioniAnimate = disegnaAzioniLive(proj, path, at);
     if (conquistaGlobo) disegnaConquista(proj, path, now, R);
@@ -1148,6 +1147,32 @@ void main(){
   }
   // senza WebGL: come prima, bandiere a globo fermo e tinta unita mentre gira
   function evidenziaTerritorio(proj, path) {
+    // pagina da zero (Andrea 04/12): tocchi una nazione e si illumina tutto il suo territorio, non la sola regione
+    // (M.evidenziaImpero dà l'insieme delle nazioni da illuminare: una o più, durante la scelta delle alleanze)
+    // insieme in oro (velo + bordo); con { oro, bianco } anche una nazione col solo bordo bianco (chi agisce)
+    const ev = M.evidenziaImpero?.(spot);
+    if (ev) {
+      const oro = ev instanceof Set ? ev : ev.oro || new Set(), bianco = ev instanceof Set ? null : ev.bianco;
+      geo();
+      const forme = M.formeAccorpate();
+      const traccia = (insieme) => {
+        const fatti = new Set();
+        X.beginPath();
+        for (const [id, o] of Object.entries(G.state.owner)) {
+          if (!insieme.has(o)) continue;
+          const t = M.idVisibile(id), f = forme.get(t) || feats[t];
+          if (!f || fatti.has(t)) continue;
+          fatti.add(t); path(f);
+        }
+      };
+      X.save();
+      if (bianco && bianco.size) { traccia(bianco); X.strokeStyle = X.shadowColor = "#ffffff"; X.lineWidth = 2; X.shadowBlur = 6; X.stroke(); }
+      const rosso = ev instanceof Set ? null : ev.rosso;
+      if (rosso && rosso.size) { traccia(rosso); X.fillStyle = "rgba(217, 68, 47, 0.25)"; X.fill(); X.strokeStyle = X.shadowColor = "#ff6b5b"; X.lineWidth = 2.5; X.shadowBlur = 8; X.stroke(); }
+      if (oro.size) { traccia(oro); X.fillStyle = "rgba(255, 211, 107, 0.3)"; X.fill(); X.strokeStyle = X.shadowColor = "#ffd36b"; X.lineWidth = 2.5; X.shadowBlur = 8; X.stroke(); }
+      X.restore();
+      return;
+    }
     if (!spotTerritorio) return;
     geo();
     const t = M.idVisibile(spotTerritorio), f = M.formeAccorpate().get(t) || feats[t], p = punto(proj, CEN[t]);
@@ -1531,7 +1556,7 @@ void main(){
     }
     return anello.sort(([x, y], [a, b]) => (x * x + y * y) - (a * a + b * b));
   });
-  const SPOSTAMENTO_MAX = 2;
+  const SPOSTAMENTO_MAX = 0; // Andrea 04/12: niente bandierine spostate con l asta storta: senza posto compare zoomando
   // Andrea 01/12: le bandiere di un impero non devono comparire e sparire a caso muovendo o zoomando. I posti sono
   // decisi dalla geografia, non dai pixel: 0 = capitale (sempre), 1 = il territorio più popoloso di ogni area
   // geografica dell'impero (sottoregione di Natural Earth), 2 = tutti gli altri, solo da vicino (R >= R_TUTTE).
@@ -1660,6 +1685,12 @@ void main(){
     }
     // dall'alto in basso: quelle più in basso (più vicine) coprono le altre; la puntata per ultima
     disegna.sort((a, b) => (a.su - b.su) || a.p[1] - b.p[1]);
+    // conquista (Andrea 05/12): la bandierina definitiva del territorio cade dall'alto, rimbalza e resta lì
+    if (M.saltoBandiera) for (let i = disegna.length - 1; i >= 0; i--) {
+      const sb = M.saltoBandiera(disegna[i].id); if (!sb) continue;
+      if (sb.nascosta) { disegna.splice(i, 1); continue; }
+      const d = disegna[i]; disegna[i] = { ...d, p: [d.p[0], d.p[1] - sb.dy], y: d.y - sb.dy, alpha: d.alpha * sb.a };
+    }
     colpi = [];
     const onda = fh0 >= 9;
     X.save();
@@ -1853,6 +1884,6 @@ void main(){
   // pulsante 🌍 e tasto G tolti con la nuova interfaccia (solo globo); pulsante() resta per un eventuale ritorno della mappa piatta
   void pulsante;
 
-  window.GD_GLOBO = { set, evidenziaNotizia, get on() { return on; }, verso, versoCoordinate,
+  window.GD_GLOBO = { spriteAereo, set, evidenziaNotizia, get on() { return on; }, verso, versoCoordinate,
     gira: (ids, dur) => verso(ids, dur, zoom), seguiVolo, anteprimaFronti, livello: (k) => livelli[k] !== false, get gl() { return !!gl; } };
 })();

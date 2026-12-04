@@ -1257,8 +1257,10 @@
   // si sta guardando? (pagina in primo piano, dentro il mondo, nessuna finestra aperta sopra)
   const dentro = () => !document.hidden && $("#intro").classList.contains("hidden");
   const guardando = () => dentro() && !document.querySelector(".overlay:not(.hidden):not(#intro), dialog[open]");
+  // tutorial nuovo aperto (Andrea 04/12): il Live si ferma, il mondo è la simulazione della guida
+  const inGuida = () => document.body.classList.contains("guida-sim");
   async function battito(sincrono = false) {
-    if (!dir || libera || playing || dir.occ || document.hidden) return;
+    if (!dir || libera || playing || dir.occ || document.hidden || inGuida()) return;
     if (assenza && !sincrono) { rientra(); return; }
     const now = Date.now();
     let cambiato = false;
@@ -1582,6 +1584,7 @@
   // (difende) sul globo dal momento dell'annuncio; il globo li inquadra una volta, se non stai esplorando altrove.
   let passiBar = null, annuncioVisto = null;
   function renderPassi() {
+    if (inGuida()) return;
     const r = LP.dati, p = r?.quindici ? r.prossimo : null, ora = oraS();
     const attivo = !!(p && r.turno === ep?.id && !libera && !assenza && guardando());
     // durante uno scontro in onda il globo mostra quello (M.annuncioOwners cede il passo al fronte vero)
@@ -2058,6 +2061,7 @@
     // patto difensivo, coalizione e unione con più invitati: li registra web/js/ui.js (Codex, proposta-*)
   }
   function lampoBattito() {
+    if (inGuida()) return;
     esitoPuntataInOnda();
     renderPassi();
     renderProssimaBattaglia();
@@ -3125,9 +3129,8 @@
     set("#trade .legend .k.mare", "Sea"); set("#trade .legend .k.terra", "Land"); set("#trade .legend .k.aria", "Air"); set("#trade .legend .k.nero", "Smuggling");
     set("#trade .legend span:last-child", "value in billions per year · T shows/hides");
     set("#introK", "LOADING…");
-    set("#introP", "Every minute, two neighbouring powers are drawn at random. Three dice each. The winner takes the territory at stake.");
-    $("#introAgisci").textContent = "Tap a country on the globe. Use coins in its panel to take action.";
-    set("#bWatch", "▶ Replay the latest battles"); set("#bMap", "Watch live"); set("#introB", "Other game modes");
+    set("#introP", "Watch the world change, one battle at a time. Bet, intervene, conquer.");
+    set("#bWatch", "▶ Replay the latest battles"); set("#bMap", "Watch live");
     set("#sumK", "END OF EPISODE"); set("#sumH", "How the world has changed");
     const h3 = document.querySelectorAll("#summary h3"); if (h3[0]) h3[0].textContent = "Most territories"; if (h3[1]) h3[1].textContent = "Key moments";
     set("#bExplore", "Explore the map"); set("#tabSpect", "Viewers"); set("#spH", "Viewers"); set("#pronH", "Your prediction"); set("#pronQ", "Who will gain the most territory before the next world update?"); set("#bShare", "Share"); set("#mioK", "YOUR COUNTRY"); set("#mioH", "Follow a country"); set("#mioOk", "Follow this country"); set("#mioNo", "Close");
@@ -3240,8 +3243,8 @@
       ultimo = await getJSON("dati/ultimo.json");
       if (!/^episodi\/S\d{2}E\d{3}\.json$/.test(String(ultimo.file))) throw new Error("percorso episodio non valido");
       const minuti = Math.round((ultimo.diretta?.cadenza || 0) / 60000);
-      if (minuti >= 3) $("#introP").textContent = L(`Ogni ${minuti} minuti due potenze si sfidano. Guarda lo scontro o punta le tue monete sulla vittoria. Le stesse monete servono per le carte in Imperium Mundi.`,
-        `Two powers battle every ${minuti} minutes. Watch or bet your coins on a winner. Use those same coins for cards in Imperium Mundi.`);
+      // frase d'ingresso fissa (Andrea 04/12): semplice per chi arriva la prima volta
+      void minuti;
       if (ultimo.live && window.GD_GENERA && window.GD_GENERA.regoleLive) {
         window.GD_GENERA.regoleLive(G);
         if (ultimo.diretta?.classica) window.GD_GENERA.regoleDirettaClassica(G);

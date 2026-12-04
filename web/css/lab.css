@@ -1,0 +1,70 @@
+/* Laboratorio: solo locale */
+.labinfo { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); max-width: min(92vw, 760px); text-align: center; z-index: 30;
+  color: #efe6cf; font: 600 15px/1.4 Outfit, system-ui, sans-serif; background: rgba(10, 16, 32, .82); border: 1px solid rgba(240, 190, 90, .35);
+  border-radius: 12px; padding: 10px 16px; pointer-events: none; }
+.labinfo:empty { display: none; }
+.labinfo .rosso { color: #ff6b5b; } .labinfo .blu { color: #6fa8ff; }
+.labpanel { position: fixed; left: 14px; top: 50%; transform: translateY(-50%); z-index: 30; display: flex; flex-direction: column; gap: 6px;
+  background: rgba(10, 16, 32, .88); border: 1px solid rgba(240, 190, 90, .35); border-radius: 12px; padding: 10px; width: 170px; }
+.labpanel b { color: #f0be5a; font: 700 12px/1 Outfit, system-ui, sans-serif; letter-spacing: .12em; text-transform: uppercase; margin-bottom: 4px; }
+.labpanel button { font: 600 13px/1.2 Outfit, system-ui, sans-serif; color: #efe6cf; background: #1a2440; border: 1px solid #2c3a63; border-radius: 8px; padding: 8px 10px; text-align: left; cursor: pointer; }
+.labpanel button:hover { background: #24325a; }
+@media (max-width: 760px) { .labpanel { top: auto; bottom: 86px; left: 8px; right: 8px; transform: none; width: auto; flex-direction: row; flex-wrap: wrap; }
+  .labpanel b { width: 100%; } .labpanel button { flex: 1 1 30%; padding: 7px 6px; font-size: 12px; } }
+/* sul telefono il pannello comandi si nasconde durante il tutorial */
+body:has(.tcard:not([hidden])) .labpanel { display: none; }
+
+/* tutorial e box della sfida (laboratorio) */
+.tcard { position: fixed; top: 92px; left: 50%; transform: translateX(-50%); z-index: 40; width: min(92vw, 460px); padding: 16px 20px;
+  background: rgba(14, 20, 40, .96); border: 1px solid rgba(240, 190, 90, .45); border-radius: 16px; color: #efe6cf; font-family: Outfit, system-ui, sans-serif; box-shadow: 0 12px 40px rgba(0,0,0,.5); }
+.tcard small { color: #f0be5a; font-weight: 700; letter-spacing: .1em; }
+.tcard h3 { margin: 6px 0; font-size: 21px; color: #fff; }
+.tcard p { margin: 0 0 14px; font-size: 16px; line-height: 1.45; }
+.tbtn { display: flex; justify-content: space-between; align-items: center; }
+.tbtn button { font: 700 15px Outfit, system-ui, sans-serif; border-radius: 999px; padding: 9px 22px; cursor: pointer; }
+.tsalta { background: none; border: 0; color: #c9c1ad; text-decoration: underline; }
+.tavanti { background: linear-gradient(#ff7a45, #e9472b); border: 0; color: #fff; }
+.tmonete { position: fixed; top: 16px; left: 300px; z-index: 35; display: flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 999px;
+  background: rgba(14, 20, 40, .9); border: 1px solid rgba(240, 190, 90, .4); color: #efe6cf; font: 600 14px Outfit, system-ui, sans-serif; }
+.tmonete i { width: 16px; height: 16px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #ffe08a, #c8901e); }
+.tmonete b { color: #f0be5a; font-size: 17px; }
+.tsfida { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 38; display: grid; grid-template-columns: 1fr auto 1fr; align-items: start; gap: 10px;
+  width: min(96vw, 620px); padding: 14px; background: rgba(14, 20, 40, .96); border: 1px solid rgba(240, 190, 90, .35); border-radius: 18px; color: #efe6cf; font-family: Outfit, system-ui, sans-serif; box-sizing: border-box; }
+.tsfida[hidden], .tscheda[hidden], .tcard[hidden], .tmano[hidden] { display: none; }
+.tlato { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; padding: 10px; border-radius: 12px; min-width: 0; }
+.tlato.rosso { background: rgba(255, 90, 70, .12); border: 1px solid rgba(255, 90, 70, .5); }
+.tlato.blu { background: rgba(90, 150, 255, .12); border: 1px solid rgba(90, 150, 255, .5); }
+.tlato img { width: 54px; height: 36px; object-fit: cover; border-radius: 4px; box-shadow: 0 1px 4px rgba(0,0,0,.5); }
+.tlato strong { font-size: 16px; color: #fff; }
+.tforza { font-size: 12px; color: #c9c1ad; }
+.triga { display: flex; align-items: center; gap: 5px; width: 100%; justify-content: center; border-radius: 10px; padding: 4px; box-sizing: border-box; }
+.triga em { font-style: normal; font-size: 12px; color: #c9c1ad; width: 54px; text-align: left; }
+.triga button { font: 700 13px Outfit, system-ui, sans-serif; color: #fff; background: #24325a; border: 1px solid #3a4b80; border-radius: 8px; padding: 6px 9px; cursor: pointer; }
+.triga .tq { flex: 1; background: #3a2a10; border-color: #8a6420; color: #f0be5a; }
+.tvs { align-self: center; font: 800 18px Outfit, system-ui, sans-serif; color: #f0be5a; }
+.tdadi { grid-column: 1 / -1; display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
+.tdadi:empty { display: none; }
+.tcoppia { display: flex; gap: 4px; }
+.tcoppia b { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 7px; font-size: 18px; color: #fff; }
+.tcoppia .rosso { background: #d9442f; } .tcoppia .blu { background: #3a6fd8; }
+.tvince { width: 100%; text-align: center; font-weight: 700; color: #f0be5a; }
+.tluce { box-shadow: 0 0 0 2px #f0be5a, 0 0 18px rgba(240, 190, 90, .7) !important; animation: tlampo 1.2s ease-in-out infinite; }
+@keyframes tlampo { 50% { box-shadow: 0 0 0 2px #f0be5a, 0 0 4px rgba(240, 190, 90, .2); } }
+.tscheda { position: fixed; right: 14px; top: 136px; bottom: 18px; z-index: 38; width: min(92vw, 340px); overflow: auto; padding: 16px; background: rgba(14, 20, 40, .97);
+  border: 1px solid rgba(240, 190, 90, .35); border-radius: 18px; color: #efe6cf; font-family: Outfit, system-ui, sans-serif; box-sizing: border-box; }
+.ttesta { display: flex; align-items: center; gap: 12px; } .ttesta img { width: 60px; height: 40px; object-fit: cover; border-radius: 4px; } .ttesta strong { font-size: 20px; color: #fff; }
+.tnum { display: flex; gap: 8px; margin: 12px 0; } .tnum div { flex: 1; text-align: center; padding: 8px; border-radius: 10px; background: #1a2440; }
+.tnum b { display: block; font-size: 18px; color: #fff; } .tnum span { font-size: 12px; color: #c9c1ad; }
+.tazioni { display: flex; flex-direction: column; gap: 8px; }
+.tazioni button { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; text-align: left; padding: 10px 12px; border-radius: 12px; background: #1a2440; border: 1px solid #2c3a63; color: #efe6cf; cursor: pointer; font-family: inherit; }
+.tazioni strong { font-size: 15px; color: #fff; } .tazioni span { grid-column: 1; font-size: 13px; color: #c9c1ad; }
+.tazioni em { grid-row: 1 / 3; grid-column: 2; align-self: center; font-style: normal; font-weight: 700; color: #f0be5a; font-size: 13px; }
+.tmano { position: fixed; left: 50%; top: 55%; z-index: 39; font-size: 44px; pointer-events: none; animation: ttrascina 2.2s ease-in-out infinite; }
+@keyframes ttrascina { 0% { transform: translate(-80px, 0); opacity: 0; } 15% { opacity: 1; } 85% { opacity: 1; } 100% { transform: translate(80px, 0); opacity: 0; } }
+@media (max-width: 760px) {
+  .tcard { top: 64px; padding: 12px 16px; } .tcard h3 { font-size: 19px; } .tcard p { font-size: 15px; margin-bottom: 10px; }
+  .tsfida { bottom: 8px; padding: 8px; gap: 6px; } .tlato { padding: 6px; } .triga em { display: none; } .triga button { padding: 5px 6px; font-size: 12px; }
+  .tlato strong { font-size: 14px; } .tforza { font-size: 11px; }
+  .tscheda { top: auto; height: 58vh; right: 4vw; bottom: 8px; }
+  .tmonete { top: 8px; left: auto; right: 8px; padding: 5px 10px; font-size: 12px; } .tmonete b { font-size: 14px; }
+}

@@ -20,7 +20,7 @@
   // ---- qualità automatica: 2 alta, 1 media, 0 bassa ----
   let Q = (navigator.hardwareConcurrency || 4) <= 2 ? 0 : 1, lento = 0, svelto = 0;
   const MAXP = [50, 90, 140];
-  const RITMO = [1550, 1350, 1150]; // millisecondi tra un colpo e l'altro (Andrea 18/11: "troppi missili, diventa un mappazzone")
+  const RITMO = [2400, 2100, 1850]; // Andrea 04/12: meno colpi ma più visibili (prima 1550, 1350, 1150) // millisecondi tra un colpo e l'altro (Andrea 18/11: "troppi missili, diventa un mappazzone")
 
   // ---- immagini sfumate (una volta sola) ----
   function bolla(r, stops) {
@@ -61,7 +61,7 @@
       scafoD: scafo("#8a7f62", "#5c5340"), torrettaD: torretta("#968b6c", "#5c5340"),
       blindatoA: blindato("#697a51", "#354633"), blindatoD: blindato("#bbb193", "#675d48"),
       fanteriaA: fanteria("#9ea67b"), fanteriaD: fanteria("#d6c5a5"),
-      jet: jet(false), jetOmbra: jet(true),
+      jetA: jet(false, "#5f6b45", "#9aa57a"), jetD: jet(false, "#8a8068", "#cfc5a6"), jetOmbra: jet(true),
       relitto: scafo("#2a2823", "#121110"), relittoT: torretta("#33302a", "#121110"),
       naveA: nave("#56616d", "#2f3740"), naveD: nave("#8d949b", "#525960"),
       torrettaNaveA: cannoneNave("#6a7581", "#2f3740"), torrettaNaveD: cannoneNave("#a3a9af", "#525960"),
@@ -150,10 +150,10 @@
     return c;
   }
   // caccia visto dall'alto, muso a destra (unità 20×16): ala a delta, derive, abitacolo; ombra = sagoma nera
-  function jet(ombra) {
+  function jet(ombra, scuro = "#6f7780", chiaro = "#aab2ba") {
     const c = document.createElement("canvas"); c.width = 80; c.height = 64;
     const x = c.getContext("2d"); x.scale(4, 4);
-    const g = x.createLinearGradient(0, 4, 0, 12); g.addColorStop(0, "#6f7780"); g.addColorStop(0.5, "#aab2ba"); g.addColorStop(1, "#6f7780");
+    const g = x.createLinearGradient(0, 4, 0, 12); g.addColorStop(0, scuro); g.addColorStop(0.5, chiaro); g.addColorStop(1, scuro);
     x.fillStyle = ombra ? "#000" : g;
     x.beginPath(); x.moveTo(19.5, 8); x.lineTo(16, 7.1); x.lineTo(12, 7); x.lineTo(7, 1.2); x.lineTo(5, 1.2); x.lineTo(6.5, 7); x.lineTo(3.4, 7.1); x.lineTo(1.6, 4.4); x.lineTo(0.6, 4.4); x.lineTo(1.2, 7.4); x.lineTo(1.2, 8.6); x.lineTo(0.6, 11.6); x.lineTo(1.6, 11.6); x.lineTo(3.4, 8.9); x.lineTo(6.5, 9); x.lineTo(5, 14.8); x.lineTo(7, 14.8); x.lineTo(12, 9); x.lineTo(16, 8.9); x.closePath(); x.fill();
     if (!ombra) {
@@ -234,7 +234,7 @@
     const ampiezza = Math.max(0.45, r);
     const da = vicino(daDifesa ? f.d : f.a, ampiezza * 0.65);
     const a = vicino(daDifesa ? f.a : f.d, ampiezza);
-    aggiungi({ k: "razzo", tipo: "art", da, a, gi: interp(da, a), t0: now, vita: rnd(850, 1180), h: rnd(17, 30), dif: daDifesa, fine: 1 });
+    aggiungi({ k: "razzo", tipo: "art", da, a, gi: interp(da, a), t0: now, vita: rnd(1250, 1550), h: rnd(12, 20), dif: daDifesa, fine: 1 });
   }
   function impatto(ll, now, forza) {
     aggiungi({ k: "lampo", ll, t0: now, vita: 215, s: 13 * forza });
@@ -268,28 +268,34 @@
   let armata = null;
   const bez = (u, t) => { const k = 1 - t; return [k * k * u.S[0] + 2 * k * t * u.M[0] + t * t * u.E[0], k * k * u.S[1] + 2 * k * t * u.M[1] + t * t * u.E[1]]; };
   const angVerso = (a, b, f) => { let d = b - a; while (d > Math.PI) d -= TAU; while (d < -Math.PI) d += TAU; return a + d * f; };
+  // punto sul tratto di mare tra le due coste: f = 0 costa di chi attacca, 1 costa di chi difende; l = spostamento di lato
+  function inMare(a, d, f, l) {
+    const dx = d[0] - a[0], dy = d[1] - a[1], L = Math.hypot(dx, dy) || 1;
+    return [a[0] + dx * f - (dy / L) * l, a[1] + dy * f + (dx / L) * l];
+  }
   function creaArmata(a, d, r, now, vinceA, navale) {
     const dx = d[0] - a[0], dy = d[1] - a[1], L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L, px = -uy, py = ux;
     const lar = Math.max(1.2, Math.min(2.1, r * 1.25)), pt = (b, f, l) => [b[0] + ux * f + px * l, b[1] + uy * f + py * l];
-    const nT = Q ? 3 : 2, nD = Q === 2 ? 3 : 2, carri = [], difesa = [];
+    const nT = Q ? 3 : 2, nD = nT, carri = [], difesa = [];
     const tipiAttacco = navale ? ["nave", "nave", "nave"] : ["fanteria", "blindato", "carro"], tipiDifesa = navale ? ["nave", "nave", "nave"] : ["carro", "fanteria", "blindato"];
     for (let i = 0; i < nT; i++) {
       // in linea, distanziati, ognuno con la sua strada leggermente curva
       const l = ((i + 0.5) / nT - 0.5) * 2 * lar + rnd(-0.08, 0.08) * lar;
-      const S = pt(a, -(0.1 + 0.18 * (i % 2)) * lar, l), E = pt(d, rnd(-0.4, -0.05) * lar, l * 0.7 + rnd(-0.12, 0.12) * lar);
+      const S = navale ? inMare(a, d, 0.18 + 0.08 * (i % 2), l * 0.3) : pt(a, -(0.1 + 0.18 * (i % 2)) * lar, l);
+      const E = navale ? inMare(a, d, rnd(0.62, 0.74), l * 0.25) : pt(d, rnd(-0.4, -0.05) * lar, l * 0.7 + rnd(-0.12, 0.12) * lar);
       const M = [(S[0] + E[0]) / 2 + px * rnd(-0.35, 0.35) * lar, (S[1] + E[1]) / 2 + py * rnd(-0.35, 0.35) * lar];
       const lim = vinceA === false ? rnd(0.4, 0.58) : rnd(0.7, 0.85);
       carri.push({ tipo: tipiAttacco[i], entra: now + 100 + i * 340, S, M, E, p: 0, v: 1 / rnd(10000, 14000), per: rnd(1400, 2400), fase: rnd(0, TAU), ang: null, tor: null, prossimo: now + rnd(1200, 3000), sosta: 0, lampo: 0, rinc: 0, lim, morto: 0 });
     }
     for (let i = 0; i < nD; i++) {
-      const l = ((i + 0.5) / nD - 0.5) * 1.6 * lar + rnd(-0.08, 0.08) * lar, ll = pt(d, -(0.08 + 0.16 * (i % 2)) * lar, l);
+      const l = ((i + 0.5) / nD - 0.5) * 1.6 * lar + rnd(-0.08, 0.08) * lar, ll = navale ? inMare(a, d, 0.8 + 0.06 * (i % 2), l * 0.25) : pt(d, -(0.08 + 0.16 * (i % 2)) * lar, l);
       difesa.push({ tipo: tipiDifesa[i], entra: now + 220 + i * 370, ll, base: ll, ang: null, tor: null, prossimo: now + rnd(1400, 3200), lampo: 0, rinc: 0, fase: rnd(0, TAU), morto: 0 });
     }
     // Il replay conosce gia l'esito. La diretta passa null fino al verdetto.
     const perdita = (vinceA === true ? difesa : vinceA === false ? carri : []).find((u) => u.tipo !== "fanteria");
     if (perdita) perdita.morto = now + rnd(3800, 4600);
-    const jet = { t0: now + 1300, dur: 0, daA: vinceA ?? (Math.random() < 0.5) };
-    return { a, d, lar, ux, uy, px, py, pt, carri, difesa, jet, t0: now, ult: now, vinceA, navale };
+    const jets = [{ t0: now + 1300, dur: 0, daA: true }, { t0: now + 2500, dur: 0, daA: false }];
+    return { a, d, lar, ux, uy, px, py, pt, carri, difesa, jets, t0: now, ult: now, vinceA, navale };
   }
   function passaggio(j, A, now) {
     // L'aereo attraversa la scena seguendo una curva, con entrata e uscita fuori dal fronte.
@@ -390,7 +396,8 @@
       if (c && !esitoT && now > u.prossimo) { u.prossimo = now + rnd(ritmo[0], ritmo[1]); u.lampo = u.rinc = now; spara(ll, vicino(bersaglio, 0.05), now); }
     }
     // Un solo passaggio aereo, con un impatto distinto dalle altre esplosioni.
-    const Lj = 15 * sc, j = A.jet;
+    const Lj = 15 * sc;
+    for (const j of A.jets) {
     if (!j.dur && !esitoT && now >= j.t0) passaggio(j, A, now);
     if (j.dur && now < j.t0 + j.dur) {
       const e = (now - j.t0) / j.dur, ll = bez(j, e), q = Pf(ll), q2 = Pf(bez(j, Math.min(1, e + 0.01)));
@@ -401,9 +408,10 @@
         X.globalAlpha = alpha * fa * (0.18 + 0.2 * giu); X.save(); X.translate(q[0] + H * 0.25, q[1] + H * 0.35); X.rotate(ang); X.drawImage(IM.jetOmbra, -Lj / 2, -Lj * 0.4, Lj, Lj * 0.8); X.restore();
         X.globalAlpha = alpha * fa; X.save(); X.translate(q[0], q[1] - H * 0.5); X.rotate(ang);
         X.globalCompositeOperation = "lighter"; const fl = Lj * rnd(0.22, 0.34); X.drawImage(IM.fiamma, -Lj / 2 - fl * 0.8, -fl * 0.3, fl, fl * 0.6); X.globalCompositeOperation = "source-over";
-        X.drawImage(IM.jet, -Lj / 2, -Lj * 0.4, Lj, Lj * 0.8); X.restore();
+        X.drawImage(j.daA ? IM.jetA : IM.jetD, -Lj / 2, -Lj * 0.4, Lj, Lj * 0.8); X.restore();
         if (!esitoT && !j.bombe && e > 0.49) { j.bombe = 1; impatto(ll, now + 280, 0.85); }
       }
+    }
     }
     X.restore();
   }
@@ -512,7 +520,7 @@
           continue;
         }
         if (p.k === "razzo" && e >= p.fine) {
-          if (p.tipo === "art") impatto(p.a, now, p.dif ? 0.8 : 1);
+          if (p.tipo === "art") { impatto(p.a, now, p.dif ? 0.8 : 0.95); aggiungi({ k: "fumo", ll: p.a, ox: 0, oy: 0, t0: now + 200, vita: rnd(2400, 3200), s: rnd(6, 9), chiaro: false }); }
           else if (p.tipo === "bal" || p.tipo === "nuke") {
             if (p.fine >= 1) { if (p.tipo === "nuke") FX.nucleare(p.idA, p.a); else impattoGrande(p.a, now); }
             else impattoGrande(p.gi(p.fine), now, p.h * 4 * p.fine * (1 - p.fine)); // abbattuto in volo
@@ -524,11 +532,21 @@
         if (p.k === "bianco") { X.save(); X.setTransform(1, 0, 0, 1, 0, 0); X.globalCompositeOperation = "source-over"; X.globalAlpha = 0.75 * (1 - e) * (1 - e); X.fillStyle = "#fff8e8"; X.fillRect(0, 0, X.canvas.width, X.canvas.height); X.restore(); continue; }
         if (p.k === "razzo") {
           // posizione in quota: arco balistico (la contraerea sale in fretta e poi rallenta)
-          const at = (t) => { const u = p.tipo === "int" ? 1 - (1 - t) * (1 - t) : t, q = Pf(p.gi(u)); return q ? [q[0], q[1] - (p.tipo === "int" ? p.h * u : p.h * 4 * u * (1 - u)) * sc] : null; };
+          const C = FX.centro;
+          const at = (t) => {
+            const u = p.tipo === "int" ? 1 - (1 - t) * (1 - t) : t, q = Pf(p.gi(u));
+            if (!q) return null;
+            const quota = (p.tipo === "int" ? p.h * u : p.h * 4 * u * (1 - u)) * sc;
+            if (!C) return [q[0], q[1] - quota];
+            const vx = q[0] - C[0], vy = q[1] - C[1], d = Math.hypot(vx, vy) || 1;
+            // lontano dal bordo il razzo sale verso chi guarda: lo spostamento sullo schermo è piccolo; vicino al bordo si vede tutto
+            const k = Math.min(1, d / Math.max(1, R)), su = Math.max(0.25, k);
+            return [q[0] + (vx / d) * quota * su, q[1] + (vy / d) * quota * su - quota * (1 - su) * 0.35];
+          };
           const q = at(e);
           if (!q) continue;
           // scia di fumo: dietro il razzo, si allarga e svanisce con l'età (balistici: lunga e persistente)
-          const N = p.tipo === "art" ? 8 : 14, span = p.tipo === "art" ? 0.34 : 0.55;
+          const N = 14, span = p.tipo === "art" ? 0.5 : 0.55;
           let prev = q;
           X.globalCompositeOperation = "source-over"; X.lineCap = "round";
           for (let i = 1; i <= N; i++) {
@@ -538,13 +556,13 @@
             const f = i / N;
             X.globalAlpha = (1 - f) * (p.tipo === "art" ? 0.67 : 0.8);
             X.strokeStyle = p.tipo === "int" ? "rgb(225,235,245)" : "rgb(215,212,205)";
-            X.lineWidth = (p.tipo === "art" ? 1 : 1.6 + f * 4) * sc;
+            X.lineWidth = (p.tipo === "art" ? 0.7 + f * 1.4 : 1.6 + f * 4) * sc;
             X.beginPath(); X.moveTo(prev[0], prev[1]); X.lineTo(r[0], r[1]); X.stroke();
             prev = r;
           }
           // corpo orientato come la traiettoria, fiamma dell'ugello che tremola
           const b = at(Math.max(0, e - 0.02)) || q, ang = Math.atan2(q[1] - b[1], q[0] - b[0]);
-          const L = (p.tipo === "art" ? 10 : p.tipo === "int" ? 10 : p.tipo === "nuke" ? 18 : 15) * sc, Hh = L / 4;
+          const L = (p.tipo === "art" ? 6.5 : p.tipo === "int" ? 8 : p.tipo === "nuke" ? 18 : 15) * sc, Hh = L / 4;
           X.save(); X.translate(q[0], q[1]); X.rotate(ang);
           X.globalCompositeOperation = "lighter"; X.globalAlpha = 1;
           const fl = L * (0.55 + Math.random() * 0.35); X.drawImage(IM.fiamma, -L / 2 - fl * 0.9, -fl * 0.35, fl, fl * 0.7);

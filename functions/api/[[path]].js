@@ -41,7 +41,7 @@ import MERCATO from "../../server/mercato-live.js";
 import QUOTE from "../../server/quote-live.js";
 import XP from "../../server/esperienza.js";
 
-const BENVENUTO = 1000; // punti di partenza (Andrea 23/11: 1000; il 22/11 erano 5000, prima 20). I saldi già fatti restano
+const BENVENUTO = 250; // punti di partenza (Andrea 04/12: 250; il 23/11: 1000; il 22/11 erano 5000, prima 20). I saldi già fatti restano
 const REGALO = { k: "benvenuto5000", punti: 5000 }; // regalo una tantum ai giocatori già iscritti (Andrea 22/11)
 const NUOVI_PER_IP = 5; // codici nuovi al giorno dallo stesso indirizzo (contro chi ne crea a migliaia)
 const ID_RE = /^[0-9a-f]{32}$/;
