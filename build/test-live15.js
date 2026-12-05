@@ -74,9 +74,10 @@ for (const x of ["a", "d", "pari"]) {
 // sostegno cumulativo (Andrea 25/11): il bonus del lato dipende dalle monete raccolte, stessa formula in motore e quote
 for (const m of [0, 10, 20, 35, 60, 180, 2000, 100000]) assert.equal(DIR.bonusSostegno(m), Q.bonus(m), `bonus per ${m} monete`);
 // Andrea 03/12: +0,03% a moneta, al massimo 100 monete a testa (+3%), tetto +15% (almeno 5 sostenitori pieni)
-assert.equal(DIR.bonusSostegno(20), 0.6); assert.equal(DIR.bonusSostegno(DIR.P.SOSTEGNO_MAX_MONETE), 3);
-assert(DIR.bonusSostegno(4 * DIR.P.SOSTEGNO_MAX_MONETE) < DIR.P.SOSTEGNO_TETTO, "4 sostenitori pieni: sotto il tetto");
-assert.equal(DIR.bonusSostegno(5 * DIR.P.SOSTEGNO_MAX_MONETE), 15, "5 sostenitori pieni: tetto");
+// Andrea 05/12: fino a 2000 monete a testa; il tetto +15% resta (si raggiunge con 500 monete)
+assert.equal(DIR.bonusSostegno(20), 0.6); assert.equal(DIR.P.SOSTEGNO_MAX_MONETE, 2000);
+assert(DIR.bonusSostegno(400) < DIR.P.SOSTEGNO_TETTO, "400 monete: sotto il tetto");
+assert.equal(DIR.bonusSostegno(500), 15, "500 monete: tetto"); assert.equal(DIR.bonusSostegno(DIR.P.SOSTEGNO_MAX_MONETE), 15, "oltre: sempre il tetto");
 assert.equal(DIR.bonusSostegno(100000), 15, "mai oltre il tetto");
 const fr = ant.fronte, chiave = [fr.a, fr.d, fr.ta, fr.td].join("|");
 const aiuti = [{ n: 1, k: k0, fronte: chiave, lato: "d", costo: 15 }, { n: 2, k: k0, fronte: chiave, lato: "d", costo: 25 }, { n: 3, k: k0 + DIR.PASSO_LIVE, fronte: chiave, lato: "a", costo: 50 }];

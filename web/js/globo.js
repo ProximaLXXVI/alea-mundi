@@ -1885,5 +1885,5 @@ void main(){
   void pulsante;
 
   window.GD_GLOBO = { spriteAereo, set, evidenziaNotizia, get on() { return on; }, verso, versoCoordinate,
-    gira: (ids, dur) => verso(ids, dur, zoom), seguiVolo, anteprimaFronti, livello: (k) => livelli[k] !== false, get gl() { return !!gl; } };
+    gira: (ids, dur) => verso(ids, dur, zoom), seguiVolo, anteprimaFronti, livello: (k) => livelli[k] !== false, accendi: (k, v = true) => { if (k in livelli) { livelli[k] = !!v; render(); } }, get gl() { return !!gl; } };
 })();
