@@ -52,7 +52,7 @@ cp("web/js/en.js", "js/en.js"); // traduttore inglese dei testi del motore
 cp("icon.png", "icon.png");
 // "La tua potenza": la stessa mappa per le nuove partite nel browser e sul server.
 cp("web/potenza.html", "potenza.html");
-cp("web/potenza.webmanifest", "potenza.webmanifest"); // gioco aperto come app dalla schermata Home, senza barre del browser (Andrea 29/11)
+cp("web/potenza.webmanifest", "potenza.webmanifest"); cp("web/alea.webmanifest", "alea.webmanifest"); // nuova interfaccia dalla schermata Home (Andrea 05/12) // gioco aperto come app dalla schermata Home, senza barre del browser (Andrea 29/11)
 cp("web/css/potenza.css", "css/potenza.css");
 cp("web/js/potenza.js", "js/potenza.js");
 cp("web/js/potenza-truppe.js", "js/potenza-truppe.js");
@@ -60,6 +60,7 @@ cp("web/js/potenza-motore.js", "js/potenza-motore.js");
 cp("web/js/potenza-stile.js", "js/potenza-stile.js");
 cpDir(path.join(ROOT, "web/img/carte"), "img/carte", (f) => f.endsWith(".webp")); // illustrazioni delle 32 carte (Andrea 29/11)
 if (fs.existsSync(path.join(ROOT, "web/img/notizie"))) cpDir(path.join(ROOT, "web/img/notizie"), "img/notizie", (f) => /\.(jpg|webp|png)$/.test(f)); // foto del TG e delle notizie (Andrea 05/12)
+if (fs.existsSync(path.join(ROOT, "web/audio"))) cpDir(path.join(ROOT, "web/audio"), "audio", (f) => f.endsWith(".mp3")); // musica del TG: intro, sottofondo, chiusura (Andrea 05/12)
 const datiMappa = require("node:vm").runInNewContext(fs.readFileSync(path.join(ROOT, "js/data.js"), "utf8") + "\nwindow.GEO_DATA", { window: {} });
 const mappaPotenza = require("./potenza-mappa").preparaMappa(datiMappa);
 fs.writeFileSync(path.join(DIST, "js", "potenza-mondo.json"), JSON.stringify(mappaPotenza.mondo));

@@ -5,6 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Alea Mundi</title>
 <link rel="icon" href="icon.png">
+<!-- aperto dalla schermata Home come un app, senza barre del browser (Andrea 05/12) -->
+<link rel="manifest" href="alea.webmanifest">
+<link rel="apple-touch-icon" href="icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Alea Mundi">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#05080f">
 <link rel="stylesheet" href="css/sala.css">
 <link rel="stylesheet" href="css/zero.css">
 </head>
@@ -24,6 +32,7 @@
   <div class="zinpiede">Stagione in corso</div>
 </div>
 <header class="top" aria-hidden="true"><div class="brand"></div><div id="hud"></div></header>
+<div class="zruota" role="alert"><div class="zruotabox"><div class="zruotalogo"><span class="logo-w">Alea</span> <span class="logo-m">Mundi</span></div><p class="zruotatit">Ruota il telefono</p><p class="zruotatxt">Alea Mundi si gioca in orizzontale.</p><div class="zruotahome"><b>A tutto schermo, come un app</b><span>iPhone: tocca Condividi, poi «Aggiungi alla schermata Home».</span><span>Android: apri il menu del browser, poi «Installa app».</span></div></div></div>
 <div class="zlogo"><span class="logo-w">Alea</span> <span class="logo-m">Mundi</span><time id="zData" class="zdata"></time></div>
 <div id="zSfida" class="zsfida" hidden></div>
 <div id="zVelo" class="zvelo" hidden></div>

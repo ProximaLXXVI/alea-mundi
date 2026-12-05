@@ -232,10 +232,27 @@
   // sigla (Andrea 05/12: "più realistica"): stacco da telegiornale sintetizzato con Web Audio, circa 4 secondi.
   // Timpani, pulsazione da telescrivente, basso, accordi di ottoni (re minore, si bemolle, do) e accordo finale
   // di re maggiore con riverbero. Solo con la voce accesa.
+  let siglaAC = null; // per fermare la sigla quando si chiude il TG
+  function zittisci() { clearTimeout(timer); lettura++; if (SS) SS.cancel(); if (aud) aud.pause(); if (siglaAC && siglaAC.state !== "closed") siglaAC.close(); siglaAC = null; }
+  // musica del TG (Andrea 05/12): intro al posto della sigla, sottofondo in loop sotto la voce, chiusura a fine edizione.
+  // Se i file non si caricano resta la sigla sintetizzata qui sotto.
+  const MUS = { intro: null, sotto: null, fine: null };
+  let musOk = true;
+  function musica(k) {
+    if (!MUS[k]) {
+      const a = new Audio("audio/tg-" + k + ".mp3"); a.preload = "auto";
+      if (k === "sotto") { a.loop = true; a.volume = 0.22; }
+      a.onerror = () => { musOk = false; };
+      MUS[k] = a;
+    }
+    return MUS[k];
+  }
+  function fermaMusica() { for (const k in MUS) if (MUS[k]) MUS[k].pause(); }
   function sigla() {
     if (!voce) return;
+    if (musOk) { const a = musica("intro"); try { a.currentTime = 0; } catch (e) { /* niente */ } const pr = a.play(); if (pr && pr.catch) pr.catch(() => { musOk = false; }); return; }
     try {
-      const A = new (window.AudioContext || window.webkitAudioContext)(), t0 = A.currentTime + 0.05;
+      const A = new (window.AudioContext || window.webkitAudioContext)(), t0 = A.currentTime + 0.05; siglaAC = A;
       const out = A.createGain(); out.gain.value = 0.5; out.connect(A.destination);
       const len = Math.floor(A.sampleRate * 2.2), ir = A.createBuffer(2, len, A.sampleRate);
       for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3); }
@@ -267,7 +284,7 @@
       timpano(t0 + 1, 65, 0.6); accordo(t0 + 1, [130.81, 261.63, 329.63], 0.45, 0.06);
       [0.5, 0.6, 0.7, 0.8].forEach((v, k) => timpano(t0 + 1.5 + k * s, 58, v));
       timpano(t0 + 2, 73, 1); accordo(t0 + 2, [73.42, 146.83, 220, 293.66, 369.99, 440], 2.2, 0.065);
-      setTimeout(() => A.close(), 5200);
+      setTimeout(() => { if (A.state !== "closed") A.close(); if (siglaAC === A) siglaAC = null; }, 5200);
     } catch (e) { /* niente */ }
   }
 
@@ -290,9 +307,9 @@
     const ctl = el("div", "tgctl");
     const bt = (ico, lab, fn) => { const b = el("button"); b.type = "button"; b.append(ICO(ico)); b.setAttribute("aria-label", lab); b.title = lab; b.onclick = fn; ctl.append(b); return b; };
     bt("avanti", L("Notizia precedente", "Previous story"), () => vai(i - 1)).classList.add("indietro");
-    Q.bp = bt("pausa", L("Pausa", "Pause"), () => { pausa = !pausa; Q.bp.replaceChildren(ICO(pausa ? "play" : "pausa")); if (pausa) { clearTimeout(timer); lettura++; if (SS) SS.cancel(); if (aud) aud.pause(); } else vai(i); });
+    Q.bp = bt("pausa", L("Pausa", "Pause"), () => { pausa = !pausa; Q.bp.replaceChildren(ICO(pausa ? "play" : "pausa")); if (pausa) { clearTimeout(timer); lettura++; if (SS) SS.cancel(); if (aud) aud.pause(); fermaMusica(); } else vai(i); });
     bt("avanti", L("Notizia successiva", "Next story"), () => vai(i + 1));
-    Q.bv = bt(voce ? "megafono" : "chiudi", L("Voce", "Voice"), () => { voce = !voce; try { localStorage.setItem("alea.tg.voce", voce ? "1" : "0"); } catch (e) { /* niente */ } Q.bv.replaceChildren(ICO(voce ? "megafono" : "chiudi")); Q.bv.classList.toggle("spento", !voce); if (!voce) { if (SS) SS.cancel(); if (aud) aud.pause(); } });
+    Q.bv = bt(voce ? "megafono" : "chiudi", L("Voce", "Voice"), () => { voce = !voce; try { localStorage.setItem("alea.tg.voce", voce ? "1" : "0"); } catch (e) { /* niente */ } Q.bv.replaceChildren(ICO(voce ? "megafono" : "chiudi")); Q.bv.classList.toggle("spento", !voce); if (!voce) { if (SS) SS.cancel(); if (aud) aud.pause(); fermaMusica(); } });
     Q.bv.classList.toggle("spento", !voce);
     bt("chiudi", L("Chiudi il TG", "Close the news"), chiudi).classList.add("x");
     ov.append(tv, ctl);
@@ -341,9 +358,20 @@
     Q.dove.append(el("span", null, f && f.nome ? f.nome : nomeO(v.o)));
   }
   function vai(n) {
-    clearTimeout(timer); lettura++; if (SS) SS.cancel(); if (aud) aud.pause();
+    zittisci();
+    if (!ov || ov.classList.contains("hidden")) return; // chiuso mentre caricava: non riparte
     if (n < 0) n = 0;
-    if (n >= voci.length) return chiudi();
+    if (n >= voci.length) { // fine edizione: chiusura musicale, poi il TG si chiude da solo
+      if (!voce || !musOk) return chiudi();
+      Q.sig.classList.add("on");
+      const fine = musica("fine");
+      // dopo l arrivederci del conduttore: si spegne il sottofondo e parte la chiusura, poi il TG si chiude
+      fermaMusica(); fine.volume = 1; try { fine.currentTime = 0; } catch (e) { /* niente */ }
+      fine.onended = () => { if (!ov.classList.contains("hidden")) chiudi(); };
+      const pr = fine.play(); if (pr && pr.catch) pr.catch(() => chiudi());
+      timer = setTimeout(chiudi, 14000);
+      return;
+    }
     i = n;
     const v = voci[i];
     Q.dots.replaceChildren(...voci.map((_, j) => el("i", j === i ? "on" : j < i ? "ok" : "")));
@@ -354,7 +382,9 @@
     if (v.tipo === "sigla") sigla();
     if (pausa) return;
     tonoOra = v.tono || "";
-    if (v.tipo === "sigla") { timer = setTimeout(() => { if (!pausa && !ov.classList.contains("hidden")) vai(i + 1); }, voce ? 4300 : 2600); return; }
+    if (v.tipo === "sigla") { if (MUS.sotto) MUS.sotto.pause(); timer = setTimeout(() => { if (!pausa && !ov.classList.contains("hidden")) vai(i + 1); }, !voce ? 2600 : musOk ? 10200 : 4300); return; }
+    if (MUS.fine) MUS.fine.pause();
+    if (voce && musOk) { const sot = musica("sotto"); if (sot.paused) { const pr = sot.play(); if (pr && pr.catch) pr.catch(() => {}); } }
     timer = parla(v.voce || v.titolo || "", () => { if (!pausa && !ov.classList.contains("hidden")) vai(i + 1); }, v.mp3 || mp3Di(v));
   }
   // copione dell'edizione (anche per build/tg-audio.js, che lo legge da un browser senza schermo e ne fa l'audio)
@@ -396,6 +426,7 @@
     if (voce && SS && window.SpeechSynthesisUtterance) { try { const u = new SpeechSynthesisUtterance(" "); u.volume = 0; SS.speak(u); } catch (e) { /* niente */ } }
     if (!aud) aud = new Audio();
     try { aud.muted = true; aud.play().catch(() => {}); aud.pause(); aud.muted = false; } catch (e) { /* niente */ }
+    if (voce) for (const k of ["intro", "sotto", "fine"]) { const a = musica(k); try { a.muted = true; const pr = a.play(); if (pr && pr.catch) pr.catch(() => {}); a.pause(); } catch (e) { /* niente */ } a.muted = false; }
     pausa = false; Q.bp.replaceChildren(ICO("pausa"));
     ov.classList.remove("hidden");
     const neu = await edizione();
@@ -420,7 +451,7 @@
       vai(0);
     });
   }
-  function chiudi() { clearTimeout(timer); lettura++; if (SS) SS.cancel(); if (aud) aud.pause(); if (ov) ov.classList.add("hidden"); }
+  function chiudi() { zittisci(); fermaMusica(); if (ov) ov.classList.add("hidden"); }
 
   // pulsante "TG" sopra le ultime notizie
   const b = el("button", "cub tgb hidden"); b.type = "button"; b.id = "bTg"; b.setAttribute("aria-haspopup", "dialog");
