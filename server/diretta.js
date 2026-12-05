@@ -30,7 +30,8 @@
     // Andrea 25/11: sostegno cumulativo, tutti gli spettatori possono sostenere e ciascuno sceglie quante monete mettere.
     // Andrea 03/12: tetto +15% raggiungibile solo in tanti. Ogni moneta vale +0,03%, al massimo 100 monete a testa (+3%):
     // servono almeno 5 sostenitori pieni sullo stesso lato, nessuno ci arriva da solo.
-    SOSTEGNO_MIN: 10, SOSTEGNO_MAX_MONETE: 100, SOSTEGNO_TETTO: 15, SOSTEGNO_PER_MONETA: 0.03,
+    SOSTEGNO_MIN: 10, SOSTEGNO_MAX_MONETE: 2000, // Andrea 05/12: 2000 (prima 100)
+    SOSTEGNO_TETTO: 15, SOSTEGNO_PER_MONETA: 0.03,
     RECUPERO: 120,      // scontri recuperati al massimo in una volta (un.ora); prima si riparte puliti
     LONTANO_KM: 3000,   // il secondo fronte proposto, se c'è, sta lontano dal primo
   };

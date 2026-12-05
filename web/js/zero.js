@@ -131,12 +131,22 @@
   // Come un tabellone: nomi in alto ai due lati, dadi veri (con i puntini) rossi per chi attacca e blu per chi difende,
   // punteggi uno di fronte all'altro al centro che contano fino al totale, striscia dell'esito nel colore di chi vince.
   const PUNTI_DADO = { 1: [5], 2: [1, 9], 3: [1, 5, 9], 4: [1, 3, 7, 9], 5: [1, 3, 5, 7, 9], 6: [1, 3, 4, 6, 7, 9] };
-  function faccia(e, v) {
-    const celle = [];
-    for (let i = 1; i <= 9; i++) celle.push(el("i", PUNTI_DADO[v]?.includes(i) ? "on" : null));
-    e.replaceChildren(...celle);
+  // dado 3D nello stile del logo (Andrea 05/12): corpo blu notte con filo oro, puntini rossi per chi attacca e blu per chi
+  // difende; sei facce vere (opposte fanno 7), il lancio è una rotazione con giri interi che finisce sulla faccia uscita
+  const FACCE_DADO = [[1, "rotateY(0deg)"], [6, "rotateY(180deg)"], [2, "rotateY(90deg)"], [5, "rotateY(-90deg)"], [3, "rotateX(90deg)"], [4, "rotateX(-90deg)"]];
+  const POSA = { 1: [0, 0], 2: [0, -90], 3: [-90, 0], 4: [90, 0], 5: [0, 90], 6: [0, 180] };
+  function dado(cls) {
+    const d = el("span", "zbdado" + (cls ? " " + cls : "")), cubo = el("span", "zcubo");
+    for (const [v, t] of FACCE_DADO) {
+      const f = el("span", "zfac"); f.style.setProperty("--r", t);
+      for (let i = 1; i <= 9; i++) f.append(el("i", PUNTI_DADO[v].includes(i) ? "on" : null));
+      cubo.append(f);
+    }
+    d.append(cubo);
+    return d;
   }
-  const dado = (cls) => el("span", "zbdado" + (cls ? " " + cls : ""));
+  // gira il cubo sulla faccia v (giri = rotazione in più, multipli di 360: stessa faccia, ma ci arriva girando)
+  function faccia(e, v, gx = 0, gy = 0) { const [x, y] = POSA[v] || POSA[1]; e.firstChild.style.transform = `rotateX(${x + gx}deg) rotateY(${y + gy}deg)`; }
   const punti = (n) => (Math.round(n * 10) / 10).toFixed(1).replace(".", ",");
   function lato(o, colore, forza) {
     const d = el("div", "zblato " + colore), nome = el("div", "zbnaz");
@@ -145,10 +155,10 @@
     return d;
   }
   async function lanciaDadi(cont, valori, alleato, tieni, chi) {
-    // tutti i dadi rotolano insieme, poi si fermano uno alla volta con un piccolo rimbalzo
+    // lancio (Andrea 05/12): i dadi cadono dall'alto girando su sé stessi, rimbalzano e si fermano sulla faccia uscita,
+    // uno dopo l'altro di poco; sotto un'ombra che si stringe quando toccano il riquadro
     const tutti = [...valori, ...(alleato || [])];
-    const els = tutti.map((_, i) => dado("rotola" + (i >= valori.length ? " alleato" : "")));
-    els.forEach((e, i) => { e.style.animationDelay = `${-i * 0.11}s`; faccia(e, 1 + Math.floor(Math.random() * 6)); });
+    const els = tutti.map((_, i) => dado(i >= valori.length ? "alleato" : null));
     // Andrea 04/12 ("come capisco chi è di chi?"): i dadi degli alleati vanno su una riga a parte, ognuno con sotto la bandiera
     // e il nome dell'alleato che l'ha tirato
     const n = valori.length, riga = el("div", "zballeati");
@@ -158,11 +168,20 @@
       c.append(els[i], o ? bandiera(o, "zbalb") : el("span"), el("span", "zbaln", o ? G.name(o) : ""));
       riga.append(c);
     }
+    const caso = () => Math.floor(Math.random() * 360);
+    for (const e of els) { e.firstChild.style.transition = "none"; e.firstChild.style.transform = `rotateX(${caso()}deg) rotateY(${caso()}deg)`; }
     cont.replaceChildren(...els.slice(0, n), ...(els.length > n ? [riga] : []));
-    const giro = setInterval(() => { for (const e of els) if (e.classList.contains("rotola")) faccia(e, 1 + Math.floor(Math.random() * 6)); }, 90);
-    await pausa(800);
-    for (let i = 0; i < els.length; i++) { els[i].classList.remove("rotola"); els[i].classList.add("fermo"); faccia(els[i], tutti[i]); await pausa(220); }
-    clearInterval(giro);
+    void cont.offsetWidth;
+    const DUR = 1150, PASSO = 120;
+    els.forEach((e, i) => {
+      const segno = () => (Math.random() < 0.5 ? -1 : 1), gx = segno() * (2 + Math.floor(Math.random() * 2)) * 360, gy = segno() * (1 + Math.floor(Math.random() * 2)) * 360;
+      e.style.animationDelay = `${i * PASSO}ms`;
+      e.firstChild.style.transition = `transform ${DUR}ms cubic-bezier(0.15, 0.75, 0.25, 1) ${i * PASSO}ms`;
+      e.classList.add("lancia");
+      faccia(e, tutti[i], gx, gy);
+    });
+    await pausa(DUR + (els.length - 1) * PASSO + 120);
+    for (const e of els) { e.classList.remove("lancia"); e.classList.add("fermo"); }
     // il dado scartato (il più basso, se il dado alleato è più alto) si spegne
     if (tieni) els.forEach((e, i) => { if (!tieni[i]) (i >= n ? e.parentNode : e).classList.add("scartato"); });
   }
@@ -323,10 +342,12 @@
   // ---------- box al centro: Aiuta / Ostacola ----------
   velo.onclick = (e) => { if (e.target === velo) chiudiBox(); };
   function chiudiBox() { velo.hidden = true; velo.replaceChildren(); }
+  // X di un riquadro azione: chiude riquadro, scelta sul globo e scheda del paese
+  function chiudiTutto() { if (scelta) fineScelta(); chiudiBox(); apri(null); }
   // stile sala operativa (Andrea 04/12): angoli dritti, filo dorato, righe separate da linee, costo a destra, monete in alto
   function boxCentro(cls, o, corpo, piede) {
     const b = el("div", "zbox " + cls), testa = el("div", "zbtesta");
-    testa.append(bandiera(o), el("h2", null, G.name(o)), bottone("zx", "×", chiudiBox));
+    testa.append(bandiera(o), el("h2", null, G.name(o)), bottone("zx", "×", chiudiTutto)); // Andrea 05/12: la X chiude tutto, anche la scheda
     testa.lastChild.setAttribute("aria-label", "Chiudi");
     b.append(testa, ...corpo, piede || el("div", "zbfine"));
     velo.replaceChildren(b); velo.hidden = false;
@@ -352,7 +373,7 @@
     const chips = el("div", "zbchips"), prima = G.multiplier(o), anteprima = el("div", "zbforza"), ok = bottone(su ? "zbok pro" : "zbok contro", "");
     const base = molt0(o) * (1 + bonusRisorse(o)), dopo = () => LIVE ? Math.round(prima * (1 + (window.GD_INTERVENTI?.bonusSostegno?.(quante) || 0)) * 100) / 100
       : Math.round(base * Math.max(0.5, 1 + spinta(o) + (su ? 1 : -1) * effetto(quante)) * 100) / 100;
-    const MAX_LIVE = window.GD_INTERVENTI?.TIPI?.potenziamento?.max || 500;
+    const MAX_LIVE = window.GD_INTERVENTI?.TIPI?.potenziamento?.max || 10000;
     const aggiorna = () => {
       for (const c of chips.children) if (c.dataset.v) c.classList.toggle("on", Number(c.dataset.v) === quante && !libero.value);
       libero.classList.toggle("on", !!libero.value);
@@ -579,6 +600,7 @@
   function disegnaBarra() {
     const n = scelta.sel.size, costo = costoScelta(), amico = scelta.tipo === "alleanza" || scelta.tipo === "unione", volo = !!scelta.voli;
     const sez = el("div", "zbsez"); sez.append(el("span", null, TITOLO[scelta.tipo]));
+    const xs = bottone("zx piccola", "×", chiudiTutto); xs.setAttribute("aria-label", "Chiudi tutto"); sez.append(xs);
     const lista = el("div", "zslista");
     if (!n) lista.append(el("div", "zsvuota", scelta.tipo === "attacco" ? "Nessuna nazione scelta: toccala sul globo" : "Nessuna nazione scelta: toccale sul globo"));
     for (const x of scelta.sel) {
@@ -592,7 +614,7 @@
       if (volo) {
         // dopo la conferma: stato di ogni offerta (in volo, poi la risposta)
         const v = scelta.voli.get(x);
-        r.append(v.esito == null ? el("em", "zsstato", "in volo") : v.esito === "attesa" ? el("em", "zsstato", "risponde al prossimo turno") : el("em", "zsstato " + (v.esito ? "si" : "no"), v.rotta ? "Rompe l'alleanza" : RISPOSTA[scelta.tipo][v.esito ? 0 : 1]));
+        r.append(v.esito == null ? el("em", "zsstato", "in volo") : v.esito === "attesa" ? el("em", "zsstato", "risponde al prossimo turno") : el("em", "zsstato " + (v.esito ? "si" : "no"), v.rotta ? "Rompe l'alleanza" : RISPOSTA[scelta.tipo][v.esito ? 0 : 1] + (v.motivo ? " · " + v.motivo : "")));
       } else {
         r.append(bottone("zx piccola", "×", () => { scelta.sel.delete(x); disegnaBarra(); M.render(); }));
         r.lastChild.setAttribute("aria-label", "Togli " + G.name(x));
@@ -649,13 +671,16 @@
       avviso(`Guerra dichiarata tra ${G.name(o)} e ${G.name([...sel][0])}: la loro sfida è la prossima libera`, true);
       return;
     }
-    const fatti = new Set(r.fatti || sel), da = sede(o), ora = performance.now();
+    // alleanza: il server risponde subito (Andrea 05/12), l'aereo atterra con la risposta vera di ogni governo
+    const risp = tipo === "alleanza" ? new Map((r.proposta?.invitati || []).map((y) => [y.o, y.stato === "si"])) : null;
+    const motivi = new Map((r.proposta?.invitati || []).map((y) => [y.o, y.motivo]));
+    const fatti = new Set(risp ? [...sel].filter((x) => risp.get(x)) : r.fatti || sel), da = sede(o), ora = performance.now();
     scelta.voli = new Map();
     for (const x of sel) {
       const a = sede(x), dist = da && a ? d3.geoDistance(da, a) : 0.3;
-      scelta.voli.set(x, { da, a, t0: ora, dur: 2000 + 6000 * Math.min(1, dist / 1.6), esito: null, ok: fatti.has(x) });
+      scelta.voli.set(x, { da, a, t0: ora, dur: 2000 + 6000 * Math.min(1, dist / 1.6), esito: null, ok: fatti.has(x), motivo: motivi.get(x) });
     }
-    testaScelta.textContent = tipo === "alleanza" ? "Le offerte sono in viaggio" : "Le richieste sono in viaggio";
+    testaScelta.textContent = tipo === "alleanza" ? "Le offerte sono in viaggio: aspetta le risposte" : "Le richieste sono in viaggio";
     disegnaBarra(); anima();
   }
   function conferma() {
@@ -714,22 +739,19 @@
     const ora = performance.now();
     let cambiato = false;
     for (const [x, v] of scelta.voli) if (v.esito == null && ora - v.t0 >= v.dur) {
-      // Live: l'invito è arrivato, il governo risponde al prossimo turno del mondo (server/proposte.js)
-      if (LIVE && scelta.tipo === "alleanza") { v.esito = "attesa"; cambiato = true; continue; }
       v.esito = v.ok; cambiato = true;
       // se va molto male (Andrea 04/12): chi rifiuta l'unione può rompere l'alleanza con effetto immediato
       if (!v.ok && scelta.tipo === "unione" && Math.random() < 0.35) { rompiRel(scelta.o, x); v.rotta = true; cronaca(TITOLI_NEWS.rifiuto(x, scelta.o), x, "diplomazia", null, "rival", "rottura"); }
       if (!v.ok) continue;
       if (scelta.tipo === "unione") { const n1 = G.name(scelta.nuova ?? scelta.o), n2 = G.name(x); scelta.nuova = fondi(scelta.nuova ?? scelta.o, x); cronaca(TITOLI_NEWS.unione(n1, n2, G.name(scelta.nuova)), scelta.nuova, "nascita", null, "rise", "unione"); }
-      else if (scelta.tipo === "alleanza") { alleaRel(scelta.o, x); scadenze.push({ a: scelta.o, b: x, fino: mesi + DURATA_ALLEANZA }); cronaca(TITOLI_NEWS.alleanza(scelta.o, x), scelta.o, "diplomazia", null, "ally", "alleanza"); }
+      else if (scelta.tipo === "alleanza") { alleaRel(scelta.o, x); if (!LIVE) scadenze.push({ a: scelta.o, b: x, fino: mesi + DURATA_ALLEANZA }); cronaca(TITOLI_NEWS.alleanza(scelta.o, x), scelta.o, "diplomazia", null, "ally", "alleanza"); }
       else if (G.rel(scelta.o, x)?.t === "ally") { rompiRel(scelta.o, x); cronaca(TITOLI_NEWS.rottura(x, scelta.o), x, "diplomazia", null, "rival", "rottura"); } // Isola: chi rompe perde l'alleanza
     }
     if (cambiato) {
       disegnaBarra();
       if ([...scelta.voli.values()].every((v) => v.esito != null)) {
         const si = [...scelta.voli].filter(([, v]) => v.esito).map(([x]) => G.name(x));
-        testaScelta.textContent = LIVE && scelta.tipo === "alleanza" ? "Inviti arrivati: i governi rispondono al prossimo turno del mondo"
-          : scelta.tipo === "unione"
+        testaScelta.textContent = scelta.tipo === "unione"
           ? (scelta.nuova ? `Nasce ${G.name(scelta.nuova)}` : "Nessuno ha accettato l'unione")
           : scelta.tipo === "alleanza"
           ? (si.length ? `Hanno accettato: ${si.join(", ")}` : "Nessuna nazione ha accettato")
@@ -1398,7 +1420,33 @@
   // ---------- avviso breve in alto ----------
   const avvisoEl = el("div", "zavviso"); avvisoEl.hidden = true; document.body.append(avvisoEl);
   let avvisoT = 0;
-  function avviso(t, ok) { avvisoEl.textContent = t; avvisoEl.hidden = false; avvisoEl.classList.toggle("ok", !!ok); avvisoEl.classList.remove("scatta"); void avvisoEl.offsetWidth; avvisoEl.classList.add("scatta"); clearTimeout(avvisoT); avvisoT = setTimeout(() => { avvisoEl.hidden = true; }, 3500); }
+  // notifiche (Andrea 05/12): a sinistra sotto il logo, come una chat (la più recente in basso), ognuna cancellabile e
+  // "Cancella tutte"; spariscono quando è aperta la scheda di un paese e tornano quando si chiude. Con la scheda aperta
+  // (anche durante una scelta sul globo) la notifica nuova compare per un attimo come avviso al centro.
+  const notifEl = el("aside", "znotif"), notifLista = el("div", "znlista"), notifTesta = el("div", "zntesta");
+  notifEl.setAttribute("aria-label", "Notifiche"); notifLista.setAttribute("role", "log");
+  notifTesta.append(el("span", null, "Notifiche"), bottone("zncanc", "Cancella tutte", () => { notifiche.length = 0; disegnaNotif(); }));
+  notifEl.append(notifTesta, notifLista); notifEl.hidden = true; document.body.append(notifEl);
+  const notifiche = []; let notifN = 0;
+  const schedaAperta = () => scheda.classList.contains("aperta");
+  function disegnaNotif(nuova) {
+    notifEl.hidden = !notifiche.length || schedaAperta();
+    if (notifEl.hidden) return;
+    notifLista.replaceChildren(...notifiche.map((n) => {
+      const r = el("div", "znriga " + (n.ok ? "ok" : "ko") + (nuova && n === notifiche.at(-1) ? " nuova" : ""));
+      const x = bottone("znx", "×", () => { const i = notifiche.indexOf(n); if (i >= 0) notifiche.splice(i, 1); disegnaNotif(); });
+      x.setAttribute("aria-label", "Cancella notifica");
+      r.append(el("span", "zntesto", n.t), el("small", "znora", `${String(n.ora.getHours()).padStart(2, "0")}:${String(n.ora.getMinutes()).padStart(2, "0")}`), x);
+      return r;
+    }));
+    notifLista.scrollTop = notifLista.scrollHeight;
+  }
+  new MutationObserver(() => disegnaNotif()).observe(scheda, { attributes: true, attributeFilter: ["class"] });
+  function avviso(t, ok) {
+    notifiche.push({ t, ok: !!ok, ora: new Date(), n: ++notifN }); if (notifiche.length > 30) notifiche.shift();
+    disegnaNotif(true);
+    if (!notifEl.hidden) return;
+    avvisoEl.textContent = t; avvisoEl.hidden = false; avvisoEl.classList.toggle("ok", !!ok); avvisoEl.classList.remove("scatta"); void avvisoEl.offsetWidth; avvisoEl.classList.add("scatta"); clearTimeout(avvisoT); avvisoT = setTimeout(() => { avvisoEl.hidden = true; }, 3500); }
 
   // ---------- avvio ----------
   G.newGame("storia");
@@ -1450,6 +1498,9 @@
     return { dy: Math.abs(Math.cos(t * Math.PI * 1.5)) * (1 - t) * 34, a: Math.min(1, t / 0.12) };
   };
   if (window.GD_SIMBOLI) window.GD_SIMBOLI.set(false); // niente feste e animazioni
+  // tratte commerciali del mondo sul globo (Andrea 05/12: "non vedo le tratte"): navi, aerei e convogli accesi di base,
+  // senza toccare le preferenze salvate dal sito; voli, satelliti e mezzi militari restano spenti
+  if (window.GD_GLOBO?.accendi) for (const k of ["mare", "aria", "terra"]) GD_GLOBO.accendi(k);
   if (LIVE) for (const b of ["zOra", "zEvento", "zFine"]) document.getElementById(b).hidden = true; // nel Live le fa il server
   if (!LAB) document.getElementById("zLab").hidden = true; // sul sito niente pannello LAB
   document.getElementById("zOra").onclick = () => { programma(); sfida(); };

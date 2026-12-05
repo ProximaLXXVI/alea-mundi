@@ -79,6 +79,13 @@
     return e.passi.map((p, i) => ({ at: e.direttaClassica && p.k !== "scontro" ? at0 : p.t == null ? at0 : at0 + p.t * 1000, i }))
       .sort((a, b) => a.at - b.at);
   }
+  // foto del TG inerente alla notizia (Andrea 05/12): tipo dell'evento del server → raccolta web/img/notizie (<tipo>-<area>)
+  const FOTO_EV = { war: "guerra", attacco: "guerra", truce: "alleanza", peace: "alleanza", ally: "alleanza", coal: "alleanza", rival: "rottura",
+    fall: "caduta", elim: "caduta", revolt: "proteste", civil: "proteste", coup: "proteste", trade: "economia", tradeclose: "economia", blockade: "economia",
+    prezzo: "economia", stretto: "economia", economia: "economia", scienza: "internet", epidemia: "epidemia", salute: "salute", medicina: "medicina",
+    meteo: "uragano", terremoto: "terremoto", nucleare: "nucleare", scoperta: "petrolio", rise: "unione", secession: "unione", cultura: "cultura",
+    sport: "sport", archeo: "archeologia", ambiente: "ambiente" };
+  const fotoEv = (e) => FOTO_EV[e.type] || FOTO_EV[e.k] || null;
   const testo = (t) => (t && typeof t === "object" ? t.it || t.en || "" : String(t || ""));
   // passi dell'episodio arrivati all'ora: cambiano il mondo; con notizie=true gli eventi vanno anche nell'Ultim'ora
   function passiDovuti(notizie) {
@@ -86,7 +93,7 @@
     while (S.fatti < S.passi.length && S.passi[S.fatti].at <= ora()) {
       const p = S.ep.passi[S.passi[S.fatti++].i];
       if (p.patch) { applicaPatch(p.patch); cambiato = true; }
-      if (notizie && S.Z) for (const e of p.eventi || []) if (!e.minor && e.text) S.Z.cronaca(testo(e.text), e.o ?? null, "evento", e.ids?.[0] ?? null, e.type || "crisis", null);
+      if (notizie && S.Z) for (const e of p.eventi || []) if (!e.minor && e.text) S.Z.cronaca(testo(e.text), e.o ?? null, "evento", e.ids?.[0] ?? null, e.type || "crisis", fotoEv(e));
     }
     return cambiato;
   }
@@ -163,7 +170,7 @@
     },
     async azione(path, body) {
       const r = await api(path, { id, ...body });
-      if (r.errore) return { ok: false, errore: maiuscola(r.errore) };
+      if (r.errore) return { ok: false, errore: ERRORI[r.errore] || ERRORI[r.codice] || maiuscola(r.errore) };
       await API.ricarica();
       return { ok: true, ...r };
     },
@@ -200,10 +207,26 @@
       setInterval(nuovoTurno, 30000);
       setInterval(() => API.ricarica().then(() => { Z.profilo(); stagione(); }), 60000);
       Z.puntata(API.puntata());
+      notizieIniziali();
       battito();
     },
   };
+  // Ultim'ora piena da subito (Andrea 05/12: "non vedo ultima ora"): le notizie del turno in corso, poi chi guida la stagione
+  function notizieIniziali() {
+    const ev = S.ep.passi.flatMap((p) => p.eventi || []).filter((e) => !e.minor && e.text && (e.o == null || G.ownedBy(e.o).length)).slice(-8);
+    for (const e of ev) S.Z.cronaca(testo(e.text), e.o ?? null, "evento", e.ids?.find((t) => G.state.owner[t] != null) ?? null, null, fotoEv(e));
+    const testa = Object.entries(S.ultimo?.quote || {}).filter(([o]) => G.ownedBy(o).length).sort((a, b) => b[1].t - a[1].t)[0];
+    if (testa) S.Z.cronaca(`Stagione ${S.ultimo.stagione}: in testa ${G.name(testa[0])} con ${G.ownedBy(testa[0]).length} territori`, testa[0], "evento", null, null, "unione");
+  }
   const chiave = () => (crypto.randomUUID ? crypto.randomUUID() : [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join(""));
+  // codici del server in parole (Andrea 05/12: compariva "Saldo_quota")
+  const ERRORI = {
+    saldo_quota: "Monete insufficienti o quota non disponibile", chiuso: "Puntate chiuse: la sfida sta per iniziare",
+    duplicato: "Hai già fatto questa giocata", richiesta: "Richiesta non valida: riprova", scaduto: "La sfida è iniziata o il fronte è cambiato",
+    non_disponibile: "Monete insufficienti o sfida già iniziata", importo: "Importo non valido", attesa: "Uno dei due paesi è già in una guerra forzata",
+    confine: "I due paesi non confinano più", sorteggio: "Le sfide ora sono sorteggiate",
+    "punti insufficienti": "Monete insufficienti", "hai già scommesso su questa stagione": "Hai già puntato su questa stagione",
+  };
   const maiuscola = (t) => { t = String(t || ""); return t.charAt(0).toUpperCase() + t.slice(1); };
   window.ZERO_API = API;
 
@@ -279,11 +302,29 @@
   // ---------- prossima sfida: riquadro con Sostieni (prima) e Punta (poi) ----------
   const box = document.getElementById("zSfida");
   let annK = null, annT = 0;
-  function chiudiAnnuncio() { annK = null; clearInterval(annT); }
+  // chiuso con la X resta una linguetta sopra l'Ultim'ora: un tocco lo riapre (Andrea 05/12)
+  const riapri = bottone("zriapri", "", () => { S.chiuso = -1; annK = null; riapri.hidden = true; annuncio(); });
+  riapri.hidden = true; document.body.append(riapri);
+  function chiudiAnnuncio() { annK = null; clearInterval(annT); riapri.hidden = true; }
   function annuncio() {
     const p = S.diretta?.prossimo;
-    if (!p || S.Z.occupato() || document.body.classList.contains("in-scelta")) return;
-    if (p.k === S.chiuso) return; // chiuso a mano: torna con la sfida dopo
+    if (!p || S.Z.occupato() || document.body.classList.contains("in-scelta")) { riapri.hidden = true; return; }
+    if (p.k === S.chiuso) { // chiuso a mano: linguetta con il conto alla rovescia, torna da solo con la sfida dopo
+      const s = Math.max(0, Math.round((p.at - ora()) / 1000));
+      riapri.replaceChildren(el("b", null, "Prossima sfida"), el("span", null, `${G.name(p.fronte?.a)} – ${G.name(p.fronte?.d)}`), el("i", null, `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`));
+      // a giocata fatta la linguetta la ricorda (Andrea 05/12)
+      const mia = S.diretta.mercato?.mia, aiuto = (S.diretta.mieiAiuti || []).find((y) => y.k === p.k);
+      const chi = (lt) => G.name(lt === "a" ? p.fronte?.a : p.fronte?.d);
+      if (mia) { const g = el("em", "zrgioc"); g.append(`Hai puntato ${mia.posta} su ${chi(mia.lato)} · Se vince ricevi `, el("b", null, `${Math.floor(mia.posta * mia.quota)} monete`)); riapri.append(g); }
+      else if (aiuto) riapri.append(el("em", "zrgioc", `Hai sostenuto ${chi(aiuto.lato)} con ${aiuto.costo} monete`));
+      // invito all'azione (Andrea 05/12: "come fa a capire che toccando qui può sostenere?")
+      const fSost = p.sostegniAperti && ora() < p.apre && !aiuto, fPunta = !!S.diretta.mercato?.aperto && !mia;
+      riapri.append(el("span", "zrcta" + (fSost || fPunta ? "" : " tenue"), fSost ? "Sostieni" : fPunta ? "Punta" : "Apri"));
+      riapri.setAttribute("aria-label", fSost ? "Apri la prossima sfida per sostenere un paese" : fPunta ? "Apri la prossima sfida per puntare" : "Apri la prossima sfida");
+      riapri.hidden = false;
+      return;
+    }
+    riapri.hidden = true;
     const sostegni = p.sostegniAperti && ora() < p.apre, m = S.diretta.mercato, puntate = !!m?.aperto;
     const firma = `${p.k}|${sostegni}|${puntate}|${m?.mia ? 1 : 0}|${(S.diretta.mieiAiuti || []).filter((x) => x.k === p.k).length}`;
     if (annK === firma && !box.hidden) return;
@@ -311,44 +352,73 @@
     const PASSI = sostegni ? [10, 50, 100] : [10, 50, 100, 250];
     let quante = PASSI[1];
     const chips = el("div", "zbchips");
+    let segnaDopo = null;
     const segna = () => { for (const y of chips.children) y.classList.toggle("on", y === libero ? !!libero.value : !libero.value && Number(y.textContent) === quante); };
-    for (const v of PASSI) chips.append(bottone(null, String(v), () => { quante = v; libero.value = ""; segna(); }));
+    const segnaTutto = () => (segnaDopo ? segnaDopo() : segna());
+    for (const v of PASSI) chips.append(bottone(null, String(v), () => { quante = v; libero.value = ""; segnaTutto(); }));
     // importo a scelta (Andrea 05/12): sempre la casella dove scrivere il numero
-    const MAX = sostegni ? (p.max || 100) : (m?.max || 2000), MIN = sostegni ? (p.min || 10) : (m?.min || 10);
+    const MAX = sostegni ? (p.max || 2000) : (m?.max || 10000), MIN = sostegni ? (p.min || 10) : (m?.min || 10);
     const libero = el("input", "zblibero"); libero.type = "number"; libero.min = MIN; libero.max = MAX; libero.step = 1; libero.inputMode = "numeric";
     libero.placeholder = "Altro"; libero.setAttribute("aria-label", `Altro importo, da ${MIN} a ${MAX}`);
-    libero.oninput = () => { quante = libero.value ? Math.max(0, Math.floor(Number(libero.value) || 0)) : PASSI[1]; segna(); };
+    libero.oninput = () => { quante = libero.value ? Math.max(0, Math.floor(Number(libero.value) || 0)) : PASSI[1]; segnaTutto(); };
     chips.append(libero); segna();
-    const fuori = () => (quante < MIN || quante > MAX ? `Da ${MIN} a ${MAX} monete` : null);
+    const fuori = () => (quante < MIN || quante > MAX ? `Da ${MIN} a ${MAX} monete` : quante > API.monete() ? `Monete insufficienti: ne hai ${API.monete()}` : null);
     const esito = el("div", "zbesito");
     if (sostegni) {
       const mio = (S.diretta.mieiAiuti || []).find((y) => y.k === p.k);
       if (mio) esito.append(el("span", "zt", `Hai sostenuto ${G.name(mio.lato === "a" ? fa : fd)} con ${mio.costo} monete`));
       else {
-        const az = el("div", "zbazioni");
-        for (const [lt, o, cls] of [["a", fa, "rosso"], ["d", fd, "blu"]]) az.append(bottone("zbok " + (cls === "rosso" ? "contro" : "blu"), "Sostieni " + G.name(o), async (ev) => {
+        const az = el("div", "zbazioni"), forze = [];
+        // quanto sale la forza con le monete scelte (Andrea 05/12: "non vedo il moltiplicatore"): stessa formula del server
+        // (server/diretta.js, bonusSostegno): ogni moneta +0,03%, al massimo +15% per lato, sommando quelle già messe dagli altri
+        const PER = p.perMoneta ?? 0.03, TETTO = p.tetto ?? 15, gia = { a: p.monete?.a || p.sa || 0, d: p.monete?.d || p.sd || 0 }, base = { a: p.ma, d: p.md };
+        const bonus = (m) => (m > 0 ? Math.min(TETTO, m * PER) : 0);
+        const scriviForze = () => { for (const [lt, e] of forze) {
+          const ora0 = base[lt] * (1 + bonus(gia[lt]) / 100), dopo = base[lt] * (1 + bonus(gia[lt] + quante) / 100), piu = bonus(gia[lt] + quante) - bonus(gia[lt]);
+          e.replaceChildren(`forza ×${fmtN(ora0)} → `, el("b", null, `×${fmtN(dopo)}`), ` (+${String(Math.round(piu * 100) / 100).replace(".", ",")}%)`);
+        } };
+        const segna1 = segna; segnaDopo = () => { segna1(); scriviForze(); };
+        for (const [lt, o, cls] of [["a", fa, "rosso"], ["d", fd, "blu"]]) {
+          const col = el("div", "zbcol"), v = el("small", "zbvincita"); forze.push([lt, v]);
+          col.append(bottone("zbok " + (cls === "rosso" ? "contro" : "blu"), "Sostieni " + G.name(o), async (ev) => {
           if (fuori()) { S.Z.avviso(fuori()); return; }
           ev.target.disabled = true;
           const r = await API.azione("diretta/sostegno-classico", { k: p.k, fronte: p.chiave, turno: S.diretta.turno, lato: lt, monete: quante });
           if (!r.ok) { ev.target.disabled = false; S.Z.avviso(r.errore || "Sostegno non disponibile"); return; }
           S.Z.profilo(); S.Z.avviso(`Hai sostenuto ${G.name(o)} con ${quante} monete`, true);
           await leggiDiretta(); annK = null; annuncio();
-        }));
+        }), v);
+          az.append(col);
+        }
+        scriviForze();
         kids.push(el("div", "zbsez", "Sostieni un lato: più monete, più forza in questa sfida"), chips);
         esito.append(az);
       }
     } else if (puntate) {
-      if (m.mia) esito.append(el("span", "zt", `Hai puntato ${m.mia.posta} monete su ${G.name(m.mia.lato === "a" ? fa : fd)} a ×${fmtN(m.mia.quota)}`));
+      if (m.mia) {
+        // dopo la puntata (Andrea 05/12): quanto ricevi se vince
+        const t = el("span", "zt");
+        t.append(`Hai puntato ${m.mia.posta} monete su ${G.name(m.mia.lato === "a" ? fa : fd)} a ×${fmtN(m.mia.quota)} · se vince ricevi `, el("b", "zbvinci", `${Math.floor(m.mia.posta * m.mia.quota)} monete`));
+        esito.append(t);
+      }
       else {
-        const az = el("div", "zbazioni"), q = m.stime?.quote || {};
-        for (const [lt, o, cls] of [["a", fa, "rosso"], ["d", fd, "blu"]]) az.append(bottone("zbok " + (cls === "rosso" ? "contro" : "blu"), `Punta su ${G.name(o)} ×${fmtN(q[lt] || 1)}`, async (ev) => {
+        const az = el("div", "zbazioni"), q = m.stime?.quote || {}, vincite = [];
+        // sotto ogni pulsante quanto si riceve se vince quel paese, con l'importo scelto (Andrea 05/12)
+        const scriviVincite = () => { for (const [lt, e] of vincite) e.textContent = `se vince ricevi ${Math.floor(quante * (q[lt] || 1))} monete`; };
+        const segna0 = segna; segnaDopo = () => { segna0(); scriviVincite(); };
+        for (const [lt, o, cls] of [["a", fa, "rosso"], ["d", fd, "blu"]]) {
+          const col = el("div", "zbcol"), v = el("small", "zbvincita"); vincite.push([lt, v]);
+          col.append(bottone("zbok " + (cls === "rosso" ? "contro" : "blu"), `Punta su ${G.name(o)} ×${fmtN(q[lt] || 1)}`, async (ev) => {
           if (fuori()) { S.Z.avviso(fuori()); return; }
           ev.target.disabled = true;
           const r = await API.azione("diretta/punta", { mercato: m.id, lato: lt, posta: quante });
           if (!r.ok) { ev.target.disabled = false; S.Z.avviso(r.errore === "Chiuso" ? "Puntate chiuse" : r.errore || "Puntata non disponibile"); return; }
           S.Z.profilo(); S.Z.avviso(`Hai puntato ${quante} monete su ${G.name(o)}`, true);
           await leggiDiretta(); annK = null; annuncio();
-        }));
+        }), v);
+          az.append(col);
+        }
+        scriviVincite();
         kids.push(el("div", "zbsez", "Chi vincerà? Punta sulla sfida"), chips);
         esito.append(az);
       }

@@ -2,7 +2,7 @@
    Stile unico "sala operativa": pannelli scuri pieni, angoli dritti, filo dorato (rosso per le azioni ostili),
    numeri e saldi in caratteri a larghezza fissa come la data. Niente icone ed emoji. */
 body.zero { margin: 0; overflow: hidden; background: #05080f; }
-body.zero > :not(canvas, script, #zSfida, #zLab, .zlogo, #zScheda, #zVelo, .zbarra, .ztscelta, .zavviso, .zprofilo, .zvista, .zstag, .zevento, .zfine, .zlegris, .zultima, .znews, #tg, .zintro, .zbenv) { display: none !important; }
+body.zero > :not(canvas, script, #zSfida, #zLab, .zlogo, #zScheda, #zVelo, .zbarra, .ztscelta, .zavviso, .zprofilo, .zvista, .zstag, .zevento, .zfine, .zlegris, .zultima, .znews, #tg, .zintro, .zbenv, .zriapri, .znotif) { display: none !important; }
 
 @font-face { font-family: "Outfit"; font-weight: 400; font-display: swap; src: url(../fonts/outfit-400.woff2) format("woff2"); }
 @font-face { font-family: "Outfit"; font-weight: 500; font-display: swap; src: url(../fonts/outfit-500.woff2) format("woff2"); }
@@ -207,22 +207,31 @@ body.in-scelta .zscheda .zsaz, body.in-scelta .zscheda .zbtesta > .zx { display:
 @keyframes zbvince { 40% { transform: scale(1.25); } }
 .zbsep { font: 400 28px/1 var(--mono); color: var(--spento); }
 
-/* dado vero: faccia con i puntini su una griglia 3x3 */
-.zbdado { width: 34px; height: 34px; box-sizing: border-box; padding: 5px; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr);
-  place-items: center; border-radius: 7px; box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.28), 0 2px 4px rgba(0, 0, 0, 0.4); }
-.zbdado i { width: 6px; height: 6px; border-radius: 50%; }
-.zbdado i.on { background: #fff; box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.35); }
-.zbdadi.rosso .zbdado { background: linear-gradient(160deg, #ef5a47, #b8301f); }
-.zbdadi.blu .zbdado { background: linear-gradient(160deg, #4f8ef0, #2558b8); }
-.zbdado.coperto { background: rgba(255, 255, 255, 0.07) !important; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12); }
-.zbdado.rotola { animation: zbrotola 0.33s linear infinite; }
-@keyframes zbrotola { 0% { transform: rotate(0) translateY(0); } 25% { transform: rotate(90deg) translateY(-5px); } 50% { transform: rotate(180deg) translateY(0); }
-  75% { transform: rotate(270deg) translateY(-3px); } 100% { transform: rotate(360deg) translateY(0); } }
-.zbdado.fermo { animation: zbferma 0.3s ease-out; }
-@keyframes zbferma { 0% { transform: scale(1.3); } 60% { transform: scale(0.92); } 100% { transform: scale(1); } }
-.zbdadi .zbdado.alleato { background: linear-gradient(160deg, #ffd77a, #c98a23) !important; }
-.zbdadi .zbdado.alleato i.on { background: #2a1d05; }
-.zbdado.scartato { opacity: 0.25; filter: grayscale(1); }
+/* dado 3D nello stile del logo (Andrea 05/12): blu notte, filo oro, puntini rossi (attacco) o blu (difesa) */
+.zbdado { --l: 36px; position: relative; display: inline-block; width: var(--l); height: var(--l); perspective: 260px; flex: none; }
+.zbdado::after { content: ""; position: absolute; left: 12%; right: 12%; bottom: -7px; height: 6px; border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(0, 0, 0, 0.55), transparent); }
+.zcubo { position: absolute; inset: 0; transform-style: preserve-3d; }
+.zfac { position: absolute; inset: 0; box-sizing: border-box; padding: 17%; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr);
+  place-items: center; border-radius: 22%; backface-visibility: hidden; transform: var(--r) translateZ(calc(var(--l) / 2));
+  background: radial-gradient(120% 90% at 30% 15%, #2b3856 0%, #172036 45%, #0b111e 100%);
+  border: 1px solid var(--oro-scuro); box-shadow: inset 0 0 0 1px rgba(255, 227, 163, 0.10), inset 0 1px 0 rgba(255, 227, 163, 0.45), inset 0 -2px 4px rgba(0, 0, 0, 0.5); }
+.zfac i { width: 72%; aspect-ratio: 1; border-radius: 50%; }
+.zbdadi.rosso .zfac i.on { background: radial-gradient(circle at 35% 30%, #ffb1a5, #ef4a36 45%, #a51d10); box-shadow: 0 0 5px rgba(239, 74, 54, 0.65), inset 0 -1px 1px rgba(0, 0, 0, 0.4); }
+.zbdadi.blu .zfac i.on { background: radial-gradient(circle at 35% 30%, #b9d3ff, #3f86f5 45%, #1647a8); box-shadow: 0 0 5px rgba(63, 134, 245, 0.65), inset 0 -1px 1px rgba(0, 0, 0, 0.4); }
+.zbdadi .zbdado.alleato .zfac i.on { background: radial-gradient(circle at 35% 30%, #fff2c9, var(--oro) 50%, var(--oro-scuro)); box-shadow: 0 0 5px rgba(240, 181, 74, 0.6); }
+/* coperto: dado fermo di sbieco, senza puntini */
+.zbdado.coperto .zcubo { transform: rotateX(-18deg) rotateY(28deg); }
+.zbdado.coperto .zfac i { visibility: hidden; }
+.zbdado.coperto .zfac { opacity: 0.55; }
+/* lancio: cade girando, rimbalza due volte; l'ombra si allarga quando tocca */
+.zbdado.lancia { animation: zblancio 1.15s cubic-bezier(0.3, 0.6, 0.4, 1) both; }
+.zbdado.lancia::after { animation: zbombra 1.15s cubic-bezier(0.3, 0.6, 0.4, 1) both; animation-delay: inherit; }
+@keyframes zblancio { 0% { transform: translateY(-34px) scale(1.18); } 38% { transform: translateY(0) scale(1); } 52% { transform: translateY(-10px); }
+  66% { transform: translateY(0); } 76% { transform: translateY(-3px); } 86%, 100% { transform: translateY(0); } }
+@keyframes zbombra { 0% { opacity: 0.2; transform: scale(0.5); } 38%, 66%, 86%, 100% { opacity: 1; transform: scale(1); } 52% { opacity: 0.5; transform: scale(0.75); } }
+.zbdado.fermo .zfac { border-color: var(--oro); }
+.zbdado.scartato { opacity: 0.3; filter: grayscale(1); }
 
 /* striscia dell'esito: neutra durante l'attesa, poi nel colore di chi vince */
 .zbesito { display: flex; justify-content: center; align-items: center; gap: 12px; min-height: 46px; padding: 8px 14px; border-top: 1px solid var(--linea);
@@ -235,8 +244,7 @@ body.in-scelta .zscheda .zsaz, body.in-scelta .zscheda .zbtesta > .zx { display:
 
 @media (max-width: 520px) {
   .zbtab { grid-template-columns: 1fr auto auto auto 1fr; gap: 6px; padding: 8px 10px 12px; }
-  .zbdado { width: 24px; height: 24px; padding: 3px; border-radius: 5px; }
-  .zbdado i { width: 4px; height: 4px; }
+  .zbdado { --l: 26px; }
   .zbpunti { font-size: 24px; }
   .zbtesta2 { padding: 10px 10px 2px; }
   .zbnaz b { font-size: 14px; }
@@ -556,7 +564,7 @@ body.in-scelta .zscheda .zsaz, body.in-scelta .zscheda .zbtesta > .zx { display:
 .znewst { flex: 1; line-height: 1.3; }
 .znewstg { margin-top: 12px; padding: 10px; font: 700 13px var(--sans); letter-spacing: 0.08em; color: #fff; background: #b0342b; border: 0; border-radius: 2px; cursor: pointer; }
 .znewstg:disabled { opacity: 0.5; cursor: default; }
-@media (max-width: 760px) { .zultima { width: calc(100vw - 24px); } }
+@media (max-width: 760px) { .zultima { width: calc(100vw - 24px); bottom: calc(env(safe-area-inset-bottom, 0px) + 72px); } }
 
 .znewst { display: flex; flex-direction: column; gap: 2px; }
 .znewscat { font: 700 10px var(--sans); letter-spacing: 0.14em; text-transform: uppercase; color: var(--oro); }
@@ -663,3 +671,53 @@ body.in-scelta .zscheda .zsaz, body.in-scelta .zscheda .zbtesta > .zx { display:
 .zsfida.zbatt > .zx { top: 0; right: 4px; margin: 0; }
 .zannuncio .zbchips .zblibero { border-left: 1px solid rgba(255, 255, 255, 0.15); }
 .zlab[hidden], .zlab button[hidden] { display: none; }
+/* linguetta per riaprire il riquadro della prossima sfida (Andrea 05/12), sopra la striscia dell'Ultim'ora */
+.zriapri { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 54px); transform: translateX(-50%); z-index: 20;
+  display: flex; align-items: center; gap: 10px; max-width: calc(100vw - 24px); padding: 8px 14px; cursor: pointer;
+  background: var(--fondo); border: 1px solid var(--oro-scuro); border-radius: 3px; box-shadow: var(--ombra); color: var(--testo); font: 500 13px var(--sans); }
+.zriapri[hidden] { display: none; }
+.zriapri b { color: var(--oro); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; font-size: 12px; white-space: nowrap; }
+.zriapri span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.zriapri i { font: 400 13px var(--mono); font-style: normal; color: var(--spento); }
+.zriapri:hover { border-color: var(--oro); }
+/* puntata sulla sfida: quanto si riceve sotto ogni pulsante (Andrea 05/12) */
+.zannuncio .zbcol { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.zannuncio .zbvincita { text-align: center; font: 400 12px var(--mono); color: var(--spento); }
+.zannuncio .zbvinci { color: var(--oro); }
+.zriapri .zrgioc { font-style: normal; white-space: nowrap; padding-left: 10px; border-left: 1px solid var(--linea); color: var(--testo); }
+.zriapri .zrgioc b { color: var(--oro); }
+@media (max-width: 560px) { .zriapri { flex-wrap: wrap; justify-content: center; row-gap: 4px; } .zriapri .zrgioc { flex-basis: 100%; text-align: center; padding: 4px 0 0; border-left: 0; border-top: 1px solid var(--linea); white-space: normal; } }
+
+/* notifiche a sinistra sotto il logo, come una chat (Andrea 05/12) */
+.znotif { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 70px); left: 18px; z-index: 21; width: min(290px, calc(100vw - 36px));
+  display: flex; flex-direction: column; max-height: 32vh; background: rgba(9, 14, 24, 0.55); border: 1px solid rgba(201, 138, 35, 0.6); border-radius: 3px; box-shadow: var(--ombra); }
+.znotif[hidden] { display: none; }
+.zntesta { display: flex; justify-content: space-between; align-items: center; padding: 6px 8px 5px 10px; border-bottom: 1px solid rgba(240, 181, 74, 0.35);
+  font: 600 10px/1 var(--sans); letter-spacing: 0.12em; text-transform: uppercase; color: var(--oro); }
+.zncanc { font: 500 11px var(--sans); letter-spacing: 0; text-transform: none; color: var(--spento); background: none; border: 0; padding: 2px 4px; cursor: pointer; }
+.zncanc:hover { color: #fff; }
+.znlista { display: flex; flex-direction: column; gap: 4px; padding: 6px; overflow-y: auto; overscroll-behavior: contain; }
+.znriga { display: grid; grid-template-columns: 1fr auto auto; align-items: start; gap: 6px; padding: 5px 4px 5px 8px; border-left: 2px solid var(--rosso);
+  background: rgba(255, 255, 255, 0.04); border-radius: 2px; font: 500 12px/1.3 var(--sans); color: var(--testo); }
+.znriga.ok { border-left-color: var(--oro); }
+.znriga.nuova { animation: znentra 0.35s ease-out; }
+@keyframes znentra { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.znora { font: 400 10px/1.6 var(--mono); color: var(--spento); }
+.znx { width: 18px; height: 18px; padding: 0; border: 0; background: none; color: var(--spento); font-size: 15px; line-height: 1; cursor: pointer; }
+.znx:hover { color: #fff; }
+@media (max-width: 560px) { .znotif { top: calc(env(safe-area-inset-top, 0px) + 150px); max-height: 24vh; } }
+.zannuncio .zbvincita b { color: var(--testo); font-weight: 700; }
+.zriapri { padding-right: 6px; }
+.zriapri .zrcta { margin-left: 2px; padding: 5px 12px; border-radius: 2px; background: var(--oro); color: #1a1206; font: 800 13px var(--sans); white-space: nowrap; animation: zrcta 2.4s ease-in-out infinite; }
+.zriapri .zrcta.tenue { background: none; color: var(--oro); border: 1px solid var(--oro-scuro); animation: none; }
+@keyframes zrcta { 0%, 70%, 100% { box-shadow: 0 0 0 0 rgba(240, 181, 74, 0); } 85% { box-shadow: 0 0 0 4px rgba(240, 181, 74, 0.35); } }
+@media (prefers-reduced-motion: reduce) { .zriapri .zrcta { animation: none; } }
+/* punteggio nel font del logo (Andrea 05/12): Cinzel, argento; chi vince prende l'oro di "Mundi" */
+.zbpunti { min-width: 4.2ch; font: 700 38px/1 "Cinzel", Georgia, serif; font-variant-numeric: tabular-nums lining-nums; letter-spacing: 0.02em;
+  background-image: linear-gradient(180deg, #ffffff, #eef0f5 55%, #c4c9d4); -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.6)); }
+.zbpunti.vince { color: transparent; text-shadow: none; background-image: linear-gradient(180deg, var(--oro-chiaro), var(--oro) 55%, var(--oro-scuro));
+  filter: drop-shadow(0 0 10px rgba(240, 181, 74, 0.45)) drop-shadow(0 2px 4px rgba(0, 0, 0, 0.6)); }
+.zbpunti.perde { opacity: 0.4; }
+.zbsep { font: 700 30px/1 "Cinzel", Georgia, serif; color: var(--oro-scuro); }
+@media (max-width: 520px) { .zbpunti { font-size: 26px; } .zbsep { font-size: 22px; } }

@@ -68,7 +68,7 @@
     scudo: { costo: 800, bonus: 1, round: 10, it: "Scudo antimissile: missili e testate su questo impero quasi sempre intercettati per 10 round", en: "Missile shield: missiles and warheads on this empire almost always intercepted for 10 rounds" },
     // 01/12 (Andrea): solo nel Live, dalla scheda del paese. Sostegno con importo a scelta (scaglioni nascosti: l'utente vede
     // solo la forza che sale) e guerra immediata tra due confinanti, che non si può fermare; poi 5 round di attesa sui due paesi.
-    potenziamento: { costo: 10, min: 10, max: 500, round: 5, live: 1, it: "Sostieni un paese: più monete, più forza per 5 round", en: "Back a country: more coins, more strength for 5 rounds" },
+    potenziamento: { costo: 10, min: 10, max: 10000, round: 5, live: 1, it: "Sostieni un paese: più monete, più forza per 5 round", en: "Back a country: more coins, more strength for 5 rounds" },
     guerra: { costo: 100, due: 1, male: 1, live: 1, attesa: 5, it: "Guerra forzata: due paesi confinanti entrano subito in guerra", en: "Forced war: two neighbouring countries go to war at once" },
     ispettori: { costo: 600, bonus: 1, round: 10, it: "Ispettori internazionali: per 10 round questo impero non può lanciare testate nucleari", en: "International inspectors: for 10 rounds this empire cannot launch nuclear warheads" },
   };

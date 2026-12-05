@@ -45,7 +45,7 @@ const BENVENUTO = 250; // punti di partenza (Andrea 04/12: 250; il 23/11: 1000; 
 const REGALO = { k: "benvenuto5000", punti: 5000 }; // regalo una tantum ai giocatori già iscritti (Andrea 22/11)
 const NUOVI_PER_IP = 5; // codici nuovi al giorno dallo stesso indirizzo (contro chi ne crea a migliaia)
 const ID_RE = /^[0-9a-f]{32}$/;
-const POSTA_MIN = 10, POSTA_MAX = 2000; // punti per scommessa sulla stagione (Andrea 03/12, prima 500)
+const POSTA_MIN = 10, POSTA_MAX = 10000; // Andrea 05/12: 10000 (prima 2000) // punti per scommessa sulla stagione (Andrea 03/12, prima 500)
 const GIORNALIERO = 50; // punti per ogni giorno in cui si torna sul sito (giorno italiano; Andrea 23/11: da 5 a 50, "più semplice guadagnare")
 // pronostici live (Andrea 23/11): chi guadagna più territori nel prossimo turno (mezz'ora). Giusto = 100 + 25 per ogni
 // pronostico giusto di fila prima di questo (massimo +100); cresciuto ma non primo = 25
@@ -737,6 +737,7 @@ async function azioneFronte(DB, u, ultima, ora, request, url) {
 // round. Il nucleare: uno al giorno (giorno italiano), al massimo 7 a stagione. Si legge dalle tabelle delle azioni della
 // stagione in corso, così a inizio stagione tutto riparte da zero senza azzeramenti.
 const TIMEOUT = { sostegno: 10, disordini: 10, guerra: 5, contraerea: 20, alleanza: 5, interrompi: 5 };
+const TIMEOUT_ATTIVI = false; // Andrea 05/12: "non mettermi timeout per adesso" (resta il limite di nucleari al giorno e a stagione)
 const NUCLEARI = { giorno: 1, stagione: 7 };
 const roundLive = (ms) => Math.floor(ms / DIR.CADENZA_LIVE);
 const righe = async (q) => { try { return (await q.all()).results || []; } catch (e) { return []; } };
@@ -763,7 +764,7 @@ async function timeoutGiocatore(DB, id, u, ora = Date.now()) {
   for (const x of [...interventi, ...prop]) if (nomi[x.tipo] && x.t) ultimi[nomi[x.tipo]] = Math.max(ultimi[nomi[x.tipo]] || 0, Date.parse(x.t) || 0);
   for (const [k, n] of Object.entries(TIMEOUT)) {
     const tra = ultimi[k] ? roundLive(ultimi[k]) + n - adesso : 0;
-    out[k] = tra > 0 ? { pronta: false, prontaTra: tra } : { pronta: true, prontaTra: 0 };
+    out[k] = tra > 0 && TIMEOUT_ATTIVI ? { pronta: false, prontaTra: tra } : { pronta: true, prontaTra: 0 };
   }
   const giorno = oggi(ora), oggiN = nucleari.filter((x) => oggi(x.parte) === giorno).length, usati = nucleari.length;
   out.nucleare = usati >= NUCLEARI.stagione ? { pronta: false, prontaTra: 0, motivo: "stagione", usati, max: NUCLEARI.stagione }
@@ -773,6 +774,7 @@ async function timeoutGiocatore(DB, id, u, ora = Date.now()) {
 }
 // risposta 409 se l'azione è ancora in attesa per questo giocatore, altrimenti null
 async function inAttesa(DB, id, u, azione) {
+  if (!TIMEOUT_ATTIVI && azione !== "nucleare") return null;
   const t = (await timeoutGiocatore(DB, id, u))?.[azione];
   if (!t || t.pronta) return null;
   const errore = azione === "nucleare" && t.motivo === "stagione" ? `hai già lanciato ${NUCLEARI.stagione} nucleari in questa stagione`
@@ -1150,13 +1152,17 @@ async function rispondiProposte(DB, u) {
     const partenza = DIR.slotDi(Date.parse(x.creato));
     const risposta = x.tipo === "alleanza" ? DIR.prossimoK(partenza, mondoDiretta(u)) : partenza + 1;
     if (!PROP.RAPIDE.includes(x.tipo) || risposta > DIR.slotDi(ora)) continue;
-    const vicini = x.tipo === "alleanza" ? confinantiAlleanza(u, mappa ||= await mappaAlleanze(DB, u), x.da) : null;
-    const risposte = PROP.risposteRapide(u.dip, { n: x.n, tipo: x.tipo, da: x.da, vicini, invitati: JSON.parse(x.invitati).map((y) => y.o) });
-    const stato = risposte.some((y) => y.stato === "si") ? "partita" : "fallita";
-    const r = await DB.prepare("UPDATE proposte SET stato = ?, invitati = ? WHERE n = ? AND stato = 'attesa'").bind(stato, JSON.stringify(risposte), x.n).run();
-    if (r.meta && r.meta.changes && stato === "fallita") await DB.prepare("UPDATE giocatori SET punti = punti + ? WHERE id = ?").bind(Math.floor(x.costo / 2), x.id).run();
-    if (r.meta && r.meta.changes && stato === "partita") await influenza(DB, x.id, INFL.ESEGUITO);
+    await rispondiUna(DB, u, x, x.tipo === "alleanza" ? (mappa ||= await mappaAlleanze(DB, u)) : null);
   }
+}
+// una proposta: risposte dei governi con la regola del motore (server/proposte.js, risposteRapide)
+async function rispondiUna(DB, u, x, mappa) {
+  const vicini = x.tipo === "alleanza" ? confinantiAlleanza(u, mappa, x.da) : null;
+  const risposte = PROP.risposteRapide(u.dip, { n: x.n, tipo: x.tipo, da: x.da, vicini, invitati: JSON.parse(x.invitati).map((y) => y.o) });
+  const stato = risposte.some((y) => y.stato === "si") ? "partita" : "fallita";
+  const r = await DB.prepare("UPDATE proposte SET stato = ?, invitati = ? WHERE n = ? AND stato = 'attesa'").bind(stato, JSON.stringify(risposte), x.n).run();
+  if (r.meta && r.meta.changes && stato === "fallita") await DB.prepare("UPDATE giocatori SET punti = punti + ? WHERE id = ?").bind(Math.floor(x.costo / 2), x.id).run();
+  if (r.meta && r.meta.changes && stato === "partita") await influenza(DB, x.id, INFL.ESEGUITO);
 }
 const vistaProposta = (x) => ({ n: x.n, tipo: x.tipo, da: x.da, invitati: JSON.parse(x.invitati), stato: x.stato, creato: x.creato });
 async function mappaAlleanze(DB, u) {
@@ -1253,8 +1259,14 @@ async function proposte(ctx, via, DB, url) {
       return x?.id === b.id ? json({ ok: true, proposta: vistaProposta(x), ripetuta: true }) :
         json({ errore: "saldo, alleanza o coda non disponibile" }, 409);
     }
-    const x = await DB.prepare("SELECT * FROM proposte WHERE n = ?").bind(r.meta.last_row_id).first();
-    return json({ ok: true, punti: g.punti - c, proposta: vistaProposta(x) });
+    let x = await DB.prepare("SELECT * FROM proposte WHERE n = ?").bind(r.meta.last_row_id).first();
+    // Andrea 05/12: la risposta all'alleanza subito, non alla battaglia dopo (stessa regola, stesso esito ripetibile)
+    if (b.tipo === "alleanza" && u.dip && x?.stato === "attesa") {
+      await rispondiUna(DB, u, x, mappa);
+      x = await DB.prepare("SELECT * FROM proposte WHERE n = ?").bind(x.n).first();
+    }
+    const saldo = await DB.prepare("SELECT punti FROM giocatori WHERE id = ?").bind(b.id).first();
+    return json({ ok: true, punti: saldo ? saldo.punti : g.punti - c, proposta: vistaProposta(x) });
   }
   return json({ errore: "non trovato" }, 404);
 }
