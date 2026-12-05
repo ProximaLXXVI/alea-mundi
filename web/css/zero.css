@@ -2,7 +2,7 @@
    Stile unico "sala operativa": pannelli scuri pieni, angoli dritti, filo dorato (rosso per le azioni ostili),
    numeri e saldi in caratteri a larghezza fissa come la data. Niente icone ed emoji. */
 body.zero { margin: 0; overflow: hidden; background: #05080f; }
-body.zero > :not(canvas, script, #zSfida, #zLab, .zlogo, #zScheda, #zVelo, .zbarra, .ztscelta, .zavviso, .zprofilo, .zvista, .zstag, .zevento, .zfine, .zlegris, .zultima, .znews, #tg, .zintro, .zbenv, .zriapri, .znotif) { display: none !important; }
+body.zero > :not(canvas, script, #zSfida, #zLab, .zlogo, #zScheda, #zVelo, .zbarra, .ztscelta, .zavviso, .zprofilo, .zvista, .zstag, .zevento, .zfine, .zlegris, .zultima, .znews, #tg, .zintro, .zbenv, .zriapri, .znotif, .zruota) { display: none !important; }
 
 @font-face { font-family: "Outfit"; font-weight: 400; font-display: swap; src: url(../fonts/outfit-400.woff2) format("woff2"); }
 @font-face { font-family: "Outfit"; font-weight: 500; font-display: swap; src: url(../fonts/outfit-500.woff2) format("woff2"); }
@@ -159,7 +159,7 @@ body.in-scelta .zscheda .zsaz, body.in-scelta .zscheda .zbtesta > .zx { display:
 .zlab button { font: inherit; color: #fff; background: rgba(255, 255, 255, 0.15); border: 0; border-radius: 2px; padding: 6px 9px; cursor: pointer; }
 
 /* ---------- telefono ---------- */
-@media (max-width: 520px) {
+@media all {
   .zlogo { font-size: 16px; letter-spacing: 0.1em; left: 12px; }
   .zlogo .zdata { font-size: 11px; gap: 6px; margin-left: 8px; padding: 4px 6px; }
   .zlogo .zrec { width: 8px; height: 8px; }
@@ -242,7 +242,7 @@ body.in-scelta .zscheda .zsaz, body.in-scelta .zscheda .zbtesta > .zx { display:
 .zbesito.rosso, .zbesito.blu { animation: zbesito 0.4s ease-out; }
 @keyframes zbesito { from { filter: brightness(1.8); } }
 
-@media (max-width: 520px) {
+@media all {
   .zbtab { grid-template-columns: 1fr auto auto auto 1fr; gap: 6px; padding: 8px 10px 12px; }
   .zbdado { --l: 26px; }
   .zbpunti { font-size: 24px; }
@@ -413,8 +413,8 @@ body.in-scelta .zscheda .zsaz, body.in-scelta .zscheda .zbtesta > .zx { display:
   animation: zraggi 24s linear infinite; }
 .zfine.liv4 .zfineraggi { background: repeating-conic-gradient(from 0deg, rgba(255, 211, 107, 0.28) 0deg 5deg, rgba(217, 68, 47, 0.12) 5deg 9deg, transparent 9deg 15deg); animation-duration: 14s; }
 @keyframes zraggi { to { transform: rotate(360deg); } }
-.zfine.liv4::before { content: ""; position: absolute; inset: 0; z-index: 3; background: #fff; pointer-events: none; animation: zlampo 0.9s ease-out forwards; }
-@keyframes zlampo { from { opacity: 0.85; } to { opacity: 0; } }
+.zfine.liv4::before { content: ""; position: absolute; inset: 0; z-index: 3; background: #fff; pointer-events: none; animation: zflash 0.9s ease-out forwards; }
+@keyframes zflash { from { opacity: 0.85; } to { opacity: 0; } }
 
 .zfinebox { position: relative; z-index: 4; width: min(460px, 92vw); box-sizing: border-box; padding: 0 26px 18px; text-align: center;
   background: var(--fondo); border: 1px solid var(--oro-scuro); border-radius: 3px; box-shadow: var(--ombra); color: var(--testo); font-family: var(--sans);
@@ -542,7 +542,7 @@ body.in-scelta .zscheda .zsaz, body.in-scelta .zscheda .zbtesta > .zx { display:
 .zultima > b { flex: none; display: flex; align-items: center; padding: 0 12px; background: #b0342b; color: #fff; font-weight: 800; font-size: 12px; letter-spacing: 0.12em; }
 .zultvia { flex: 1; min-width: 0; overflow: hidden; display: flex; align-items: center; }
 .zulttesto { white-space: nowrap; padding-left: 100%; animation: zscorre linear infinite; }
-.zultima:hover .zulttesto { animation-play-state: paused; }
+/* Andrea 05/12: il passaggio del mouse non ferma più lo scorrimento */
 @keyframes zscorre { to { transform: translateX(-100%); } }
 .zultima.nuova > b { animation: zlampo 0.5s ease-in-out 3; }
 @keyframes zlampo { 50% { background: #ff5a47; } }
@@ -720,4 +720,515 @@ body.in-scelta .zscheda .zsaz, body.in-scelta .zscheda .zbtesta > .zx { display:
   filter: drop-shadow(0 0 10px rgba(240, 181, 74, 0.45)) drop-shadow(0 2px 4px rgba(0, 0, 0, 0.6)); }
 .zbpunti.perde { opacity: 0.4; }
 .zbsep { font: 700 30px/1 "Cinzel", Georgia, serif; color: var(--oro-scuro); }
-@media (max-width: 520px) { .zbpunti { font-size: 26px; } .zbsep { font-size: 22px; } }
+@media all { .zbpunti { font-size: 26px; } .zbsep { font-size: 22px; } }
+
+/* ---------- telefono, sistemazione (Andrea 05/12) ---------- */
+/* nomi lunghi nel riquadro della sfida: le colonne possono stringersi, il nome non esce dal box */
+.zbtesta2 { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+.zbtab { grid-template-columns: minmax(0, 1fr) auto auto auto minmax(0, 1fr); }
+@media all {
+  /* barra alta: logo con la data sotto, profilo compatto, niente sovrapposizioni */
+  :root { --altezza-barra: 46px; }
+  .zlogo { display: block; height: auto; left: 12px; padding-top: 4px; font-size: 15px; letter-spacing: 0.08em; }
+  .zlogo .zdata { display: flex; width: max-content; margin: 5px 0 0; }
+  .zprofilo { right: 12px; }
+  .zpliv { min-width: 0; padding: 0 9px; }
+  .zpnome { max-width: 92px; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .zplv { font-size: 11px; }
+  .zpmon { padding: 0 9px; }
+  .zpmon span { font-size: 9px; }
+  .zpmon b { font-size: 15px; }
+  .zpava { font-size: 17px; }
+  .zstag { right: 12px; top: calc(var(--alto) + var(--altezza-barra) + 10px); }
+  /* riquadro della sfida: bandiera sopra il nome, il nome va a capo invece di uscire */
+  .zbtesta2 { align-items: start; gap: 6px; }
+  .zbvs { align-self: center; padding: 0 4px; }
+  .zbnaz, .zblato.blu .zbnaz { flex-direction: column; gap: 5px; }
+  .zbnaz { align-items: flex-start; }
+  .zblato.blu .zbnaz { align-items: flex-end; }
+  .zbnaz b { white-space: normal; overflow-wrap: break-word; hyphens: auto; line-height: 1.15; }
+  /* in basso, dal fondo: Globo/Mappa, Ultim'ora, poi riquadro e linguetta sopra */
+  .zsfida { bottom: calc(env(safe-area-inset-bottom, 0px) + 68px); }
+  .zriapri { bottom: calc(env(safe-area-inset-bottom, 0px) + 114px); }
+}
+/* data accanto al logo: su telefono "S1 01/2027 12:08" invece di "Stagione 1 01/2027 12:08:33" */
+.zlogo .zcorto { display: none; }
+@media all {
+  .zlogo .zlungo { display: none; }
+  .zlogo .zcorto { display: inline; }
+  .zlogo .zdata { font-size: 10px; letter-spacing: 0.06em; }
+}
+@media (max-width: 370px) {
+  .zlogo { font-size: 14px; }
+  .zpnome { max-width: 76px; }
+  .zpliv, .zpmon { padding: 0 7px; }
+}
+
+/* presentazione (Andrea 05/12): righe equilibrate senza parola sola in fondo, hover sui pulsanti */
+.zbenvbox h2, .zbenvbox p { text-wrap: pretty; }
+.zbenvok, .zbenvind { transition: background 0.15s, border-color 0.15s, color 0.15s, box-shadow 0.15s; }
+.zbenvok:hover:not(:disabled), .zbenvok:focus-visible { outline: none; background: linear-gradient(180deg, #fff1cc, var(--oro-chiaro)); box-shadow: 0 0 0 1px var(--oro), 0 6px 18px rgba(240, 181, 74, 0.35); }
+.zbenvind:hover, .zbenvind:focus-visible { outline: none; border-color: var(--oro); color: #fff; background: rgba(240, 181, 74, 0.1); }
+.zbenvsalta:focus-visible { outline: none; color: var(--testo); text-decoration: underline; }
+
+/* ---------- telefono: tutto più piccolo e proporzionato (Andrea 05/12) ---------- */
+@media all {
+  /* barra alta e stagione */
+  :root { --altezza-barra: 40px; }
+  .zlogo { font-size: 13px; }
+  .zpava { font-size: 15px; }
+  .zpnome { font-size: 11px; }
+  .zplv { font-size: 10px; }
+  .zpbar { height: 3px; }
+  .zpmon span { font-size: 8px; }
+  .zpmon b { font-size: 13px; }
+  .zstag { width: 230px; }
+  .zsttesta { padding: 8px 10px; gap: 5px 8px; }
+  .zsttit, .zstapri { font-size: 10px; }
+  .zstriass { grid-template-columns: 20px 1fr auto; gap: 8px; }
+  .zstriass b { font-size: 13px; }
+  .zstq { font-size: 13px; min-width: 0; }
+  .zstb { width: 20px; height: 13px; }
+  .zstriga { padding: 7px 10px; gap: 8px; grid-template-columns: 20px 1fr auto auto; }
+  .zstnome { font-size: 13px; }
+
+  /* riquadro della sfida */
+  .zsfida.zbatt { width: calc(100vw - 24px); padding-top: 20px; }
+  .zsfida.zbatt > .zx { width: 26px; height: 26px; font-size: 22px; }
+  .zbtesta2 { padding: 4px 12px 2px; }
+  .zbnaz img { width: 24px; height: 16px; }
+  .zbnaz b { font-size: 13px; }
+  .zbfz { font-size: 10px; }
+  .zbvs { font-size: 9px; }
+  .zannuncio .zbconto { padding: 6px 12px 0; font-size: 10px; }
+  .zannuncio .zbsez { padding: 8px 12px 4px; font-size: 9px; letter-spacing: 0.08em; }
+  .zannuncio .zbchips { margin: 0 12px 8px; }
+  .zannuncio .zbchips button, .zannuncio .zbchips .zblibero { padding: 7px 0; font-size: 14px; }
+  .zannuncio .zbchips .zblibero::placeholder { font-size: 12px; }
+  .zbesito { min-height: 0; padding: 8px 12px; font-size: 13px; }
+  .zannuncio .zbazioni { gap: 6px; }
+  .zannuncio .zbazioni .zbok { font-size: 12px; padding: 8px 6px; }
+  .zannuncio .zbcol { gap: 3px; }
+  .zannuncio .zbvincita { font-size: 10px; }
+
+  /* linguetta, Ultim'ora, Globo/Mappa/Risorse */
+  .zriapri { padding: 6px 6px 6px 10px; font-size: 12px; gap: 8px; }
+  .zriapri b { font-size: 10px; }
+  .zriapri .zrcta { padding: 4px 10px; font-size: 12px; }
+  .zultima { height: 26px; font-size: 12px; bottom: calc(env(safe-area-inset-bottom, 0px) + 56px); }
+  .zultima > b { font-size: 10px; padding: 0 9px; }
+  .zvista { right: 12px; bottom: calc(env(safe-area-inset-bottom, 0px) + 14px); }
+  .zvista button { font-size: 12px; padding: 9px 13px; }
+  .zsfida { bottom: calc(env(safe-area-inset-bottom, 0px) + 50px); }
+  .zriapri { bottom: calc(env(safe-area-inset-bottom, 0px) + 90px); }
+  .znotif { top: calc(env(safe-area-inset-top, 0px) + 128px); }
+}
+
+/* ---------- telefono: ancora più piccolo (Andrea 05/12, secondo giro) ---------- */
+@media all {
+  :root { --alto: calc(env(safe-area-inset-top, 0px) + 10px); --altezza-barra: 34px; }
+  .zlogo { left: 10px; padding-top: 2px; font-size: 11px; }
+  .zlogo .zdata { font-size: 9px; margin-top: 3px; padding: 3px 5px; gap: 5px; }
+  .zlogo .zrec { width: 6px; height: 6px; }
+  .zprofilo { right: 10px; }
+  .zpava { font-size: 13px; }
+  .zpliv { padding: 0 7px; gap: 3px; }
+  .zpnome { font-size: 10px; max-width: 80px; }
+  .zplv { font-size: 9px; }
+  .zpmon { padding: 0 7px; gap: 2px; }
+  .zpmon span { font-size: 7px; }
+  .zpmon b { font-size: 12px; }
+  .zstag { right: 10px; width: 200px; top: calc(var(--alto) + var(--altezza-barra) + 8px); }
+  .zsttesta { padding: 6px 8px; gap: 4px 6px; }
+  .zsttit, .zstapri { font-size: 9px; }
+  .zstriass { grid-template-columns: 18px 1fr auto; gap: 6px; }
+  .zstriass b, .zstnome { font-size: 12px; }
+  .zstq { font-size: 12px; }
+  .zstb { width: 18px; height: 12px; }
+
+  .zsfida.zbatt { width: calc(100vw - 20px); padding-top: 16px; }
+  .zsfida.zbatt > .zx { width: 22px; height: 22px; font-size: 18px; }
+  .zbtesta2 { padding: 2px 10px 0; }
+  .zbnaz { gap: 3px; }
+  .zbnaz img { width: 20px; height: 13px; }
+  .zbnaz b { font-size: 12px; }
+  .zbfz { font-size: 9px; }
+  .zbvs { font-size: 8px; }
+  .zannuncio .zbconto { padding: 4px 10px 0; font-size: 9px; }
+  .zannuncio .zbsez { padding: 6px 10px 3px; font-size: 8px; }
+  .zannuncio .zbchips { margin: 0 10px 6px; }
+  .zannuncio .zbchips button, .zannuncio .zbchips .zblibero { padding: 5px 0; font-size: 12px; }
+  .zannuncio .zbchips .zblibero::placeholder { font-size: 11px; }
+  .zbesito { padding: 6px 10px; font-size: 12px; }
+  .zannuncio .zbazioni { gap: 5px; }
+  .zannuncio .zbazioni .zbok { font-size: 11px; padding: 6px 6px; }
+  .zannuncio .zbvincita { font-size: 9px; }
+  .zbtab { padding: 6px 10px 10px; gap: 5px; }
+  .zbdado { --l: 22px; }
+  .zbpunti { font-size: 22px; }
+  .zbsep { font-size: 18px; }
+
+  .zriapri { padding: 5px 5px 5px 8px; font-size: 11px; gap: 6px; }
+  .zriapri b { font-size: 9px; }
+  .zriapri i { font-size: 11px; }
+  .zriapri .zrcta { padding: 3px 8px; font-size: 11px; }
+  .zultima { height: 22px; font-size: 11px; bottom: calc(env(safe-area-inset-bottom, 0px) + 46px); }
+  .zultima > b { font-size: 9px; padding: 0 7px; }
+  .zvista { right: 10px; bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); }
+  .zvista button { font-size: 11px; padding: 7px 11px; }
+  .zsfida { bottom: calc(env(safe-area-inset-bottom, 0px) + 42px); }
+  .zriapri { bottom: calc(env(safe-area-inset-bottom, 0px) + 74px); }
+  .znotif { top: calc(env(safe-area-inset-top, 0px) + 104px); width: min(240px, calc(100vw - 20px)); left: 10px; }
+}
+
+/* ---------- telefono: stessa scala per tutto il resto dell'interfaccia (Andrea 05/12) ----------
+   scheda della nazione, box Aiuta/Ostacola, scelta sul globo, avvisi, eventi, fine stagione, notizie,
+   presentazione e bentornato, legenda risorse, schermata iniziale. zoom riduce tutto in proporzione. */
+@media all {
+  .zscheda, .zvelo .zbox, .zbarra, .ztscelta, .zavviso, .zevento, .zfinebox, .znews, .zbenvbox, .zlegris, .zincentro, .znotif, .zlab { zoom: 0.75; }
+  /* le larghezze in vw dentro gli elementi ridotti vanno ricompensate per occupare lo stesso spazio sullo schermo */
+  .zscheda { width: min(117vw, 340px); }
+  .zvelo .zbox { width: min(122vw, 440px); }
+  .zbarra { width: min(125vw, 560px); }
+  .zevento { width: min(440px, 122vw); }
+  .zfinebox { width: min(460px, 122vw); }
+  .znews { width: min(520px, calc(133vw - 32px)); bottom: calc((env(safe-area-inset-bottom, 0px) + 74px) / 0.75); }
+  .zbenvbox { width: min(460px, calc(133vw - 43px)); }
+  .zslista { max-height: 53vh; }
+  .znews { max-height: min(80vh, 520px); }
+}
+@media all {
+  /* zoom riduce anche top/bottom: posizioni divise per 0.75 per restare dove servono sullo schermo */
+  .znotif { top: calc((env(safe-area-inset-top, 0px) + 104px) / 0.75); left: calc(10px / 0.75); width: min(320px, calc(133vw - 27px)); }
+  .ztscelta { top: calc((var(--alto) + var(--altezza-barra) + 8px) / 0.75); max-width: 122vw; }
+  .zavviso { top: calc((var(--alto) + var(--altezza-barra) + 50px) / 0.75); max-width: 120vw; }
+  .zevento { top: calc((var(--alto) + var(--altezza-barra) + 8px) / 0.75); }
+  .zbarra { bottom: calc((env(safe-area-inset-bottom, 0px) + 12px) / 0.75); }
+  .zlegris { right: calc(10px / 0.75); bottom: calc((env(safe-area-inset-bottom, 0px) + 50px) / 0.75); }
+}
+
+/* linguetta della prossima sfida su telefono: tutta la larghezza, meno righe (Andrea 05/12)
+   riga 1: PROSSIMA SFIDA · nazioni · tempo   |  pulsante a destra su due righe
+   riga 2: la tua giocata */
+@media all {
+  .zriapri { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-areas: "tit nomi tempo cta" "gioc gioc gioc cta";
+    align-items: center; column-gap: 8px; row-gap: 2px; width: calc(100vw - 20px); max-width: none; box-sizing: border-box; text-align: left; }
+  .zriapri > b { grid-area: tit; }
+  .zriapri > span:not(.zrcta) { grid-area: nomi; }
+  .zriapri > i { grid-area: tempo; }
+  .zriapri .zrgioc { grid-area: gioc; padding: 2px 0 0; border-top: 0; border-left: 0; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 0.9em; color: var(--spento); }
+  .zriapri .zrcta { grid-area: cta; align-self: stretch; display: flex; align-items: center; }
+}
+
+/* ---------- telefono in verticale: avviso a tutto schermo "Ruota il telefono" (Andrea 05/12) ----------
+   il sito non può bloccare la rotazione su iPhone: finché il telefono è in verticale copre tutto */
+.zruota { display: none; }
+@media (orientation: portrait) and (hover: none) and (pointer: coarse) and (max-width: 600px) {
+  .zruota { position: fixed; inset: 0; z-index: 500; display: grid; place-items: center; padding: 24px;
+    background: radial-gradient(ellipse at 50% 45%, #13203a 0%, #070b14 62%, #03050a 100%); color: var(--testo); font-family: var(--sans); text-align: center; }
+  .zruotabox { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .zruotalogo { font: 700 26px/1 "Cinzel", Georgia, serif; letter-spacing: 0.14em; text-transform: uppercase; margin-bottom: 18px; }
+  .zruotalogo :is(.logo-w, .logo-m) { -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .zruotalogo .logo-w { background-image: linear-gradient(180deg, #ffffff, #eef0f5 55%, #c4c9d4); }
+  .zruotalogo .logo-m { background-image: linear-gradient(180deg, var(--oro-chiaro), var(--oro) 55%, var(--oro-scuro)); }
+  .zruotatit { margin: 0; padding-top: 16px; border-top: 1px solid var(--oro-scuro); font: 700 20px var(--sans); color: #fff; }
+  .zruotatxt { margin: 0; font: 400 14px var(--sans); color: var(--spento); }
+}
+/* avviso: come salvarlo sulla Home; nascosto se è già aperto come app */
+.zruotahome { display: flex; flex-direction: column; gap: 6px; max-width: 300px; margin-top: 22px; padding: 14px 16px; border: 1px solid var(--linea); border-radius: 3px;
+  background: rgba(13, 19, 32, 0.8); font: 400 13px/1.4 var(--sans); color: rgba(233, 228, 216, 0.8); text-wrap: pretty; }
+.zruotahome b { font: 600 11px/1 var(--sans); letter-spacing: 0.1em; text-transform: uppercase; color: var(--oro); margin-bottom: 2px; }
+@media (display-mode: standalone), (display-mode: fullscreen) { .zruotahome { display: none; } }
+
+/* ---------- telefono in orizzontale (Andrea 05/12): stesse misure ridotte, ma lo schermo è largo e basso ----------
+   in basso: Ultim'ora a sinistra e Globo/Mappa a destra sulla stessa riga; riquadro della sfida e linguetta
+   centrati sopra, larghi al massimo 520 px; tendina e box centrali scorrono se non ci stanno in altezza */
+@media all {
+  .zlogo { left: calc(env(safe-area-inset-left, 0px) + 10px); }
+  .zprofilo, .zstag { right: calc(env(safe-area-inset-right, 0px) + 10px); }
+  .zvista { right: calc(env(safe-area-inset-right, 0px) + 10px); bottom: calc(env(safe-area-inset-bottom, 0px) + 10px); }
+  .zultima { left: calc(env(safe-area-inset-left, 0px) + 10px); transform: none; bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
+    width: min(460px, calc(100vw - 250px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px))); min-width: 0; }
+  .zsfida.zbatt, .zriapri { width: min(520px, calc(100vw - 280px)); }
+  .zsfida { bottom: calc(env(safe-area-inset-bottom, 0px) + 44px); }
+  .zriapri { bottom: calc(env(safe-area-inset-bottom, 0px) + 44px); }
+  .zsfida.zbatt { max-height: calc(100vh - 100px); overflow-y: auto; }
+  .zbnaz, .zblato.blu .zbnaz { flex-direction: row; align-items: center; }
+  .zblato.blu .zbnaz { flex-direction: row-reverse; }
+  .zbnaz b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .znotif { left: calc((env(safe-area-inset-left, 0px) + 10px) / 0.75); top: calc((var(--alto) + var(--altezza-barra) + 34px) / 0.75); max-height: 30vh; width: calc(220px / 0.75); }
+  .zscheda { max-height: calc((100vh - 20px) / 0.75); overflow-y: auto; }
+  .zvelo .zbox { max-height: calc((100vh - 20px) / 0.75); overflow-y: auto; }
+  .znews { left: 50%; max-height: calc((100vh - 120px) / 0.75); bottom: calc((env(safe-area-inset-bottom, 0px) + 44px) / 0.75); }
+  .zfinebox, .zbenvbox { max-height: calc((100vh - 20px) / 0.75); overflow-y: auto; }
+  .zevento { left: 50%; }
+}
+
+/* telefono in orizzontale (Andrea 05/12): Sostieni/Punta e linguetta a sinistra sopra l'Ultim'ora,
+   notifiche a destra sotto la scommessa della stagione; aprendo l'elenco della stagione le notifiche spariscono */
+@media all {
+  .zsfida.zbatt, .zriapri { left: calc(env(safe-area-inset-left, 0px) + 10px); transform: none; width: min(440px, calc(50vw - 20px)); }
+  .zsfida.zbatt.entra { animation: zbentrasx 0.35s ease-out; }
+  .znotif { left: auto; right: calc((env(safe-area-inset-right, 0px) + 10px) / 0.75); top: calc((var(--alto) + var(--altezza-barra) + 74px) / 0.75); width: calc(200px / 0.75); max-height: 34vh; }
+  body:has(.zstag.aperto) .znotif { display: none; }
+}
+@keyframes zbentrasx { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* ---------- telefono, terzo giro (Andrea 05/12) ---------- */
+.zvapri { display: none; }
+@media all {
+  /* data allineata al logo: niente rientro a sinistra */
+  .zlogo .zdata { padding-left: 0; background: none; }
+  /* Globo / Mappa / Risorse: tendina sotto il logo, aperta dal tasto con il disegno della mappa */
+  .zvista { top: calc(var(--alto) + var(--altezza-barra) + 6px); bottom: auto; left: calc(env(safe-area-inset-left, 0px) + 10px); right: auto;
+    flex-direction: column; align-items: stretch; background: none; border: 0; box-shadow: none; z-index: 22; }
+  .zvista .zvapri { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; color: var(--oro);
+    background: var(--fondo); border: 1px solid var(--oro-scuro); border-radius: 3px; box-shadow: var(--ombra); cursor: pointer; }
+  .zvista .zvapri svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
+  .zvista.aperta .zvapri { background: var(--oro); color: #1a1205; }
+  .zvista > button:not(.zvapri) { display: none; }
+  .zvista.aperta > button:not(.zvapri) { display: block; min-width: 110px; text-align: left; padding: 9px 12px; background: var(--fondo);
+    border: 1px solid var(--oro-scuro); border-top: 0; font-size: 12px; }
+  .zvista.aperta > button:nth-child(2) { margin-top: 4px; border-top: 1px solid var(--oro-scuro); }
+  .zvista.aperta > button.on:not(.strato) { background: var(--oro); color: #1a1205; }
+  .zvista button + button { border-left: 1px solid var(--oro-scuro); }
+  .zvista button.strato { border-left: 1px solid var(--oro-scuro); }
+  /* in basso solo l'Ultim'ora, su tutta la larghezza; riquadro e linguetta sopra */
+  .zultima { left: calc(env(safe-area-inset-left, 0px) + 10px); right: calc(env(safe-area-inset-right, 0px) + 10px); width: auto; min-width: 0; transform: none;
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 10px); }
+  .zsfida, .zriapri { bottom: calc(env(safe-area-inset-bottom, 0px) + 40px); }
+  .zlegris { bottom: calc((env(safe-area-inset-bottom, 0px) + 40px) / 0.75); }
+}
+/* telefono in orizzontale: Sostieni/Punta in colonna a sinistra, dalla tendina della mappa all'Ultim'ora */
+@media all {
+  .zsfida.zbatt.zannuncio { width: 230px; top: calc(var(--alto) + var(--altezza-barra) + 46px); bottom: calc(env(safe-area-inset-bottom, 0px) + 40px);
+    max-height: none; overflow-y: auto; overscroll-behavior: contain; }
+  .zannuncio .zbtesta2 { grid-template-columns: 1fr; gap: 4px; padding: 2px 10px 4px; }
+  .zannuncio .zblato.blu { justify-items: start; text-align: left; }
+  .zannuncio .zblato.blu .zbnaz { flex-direction: row; }
+  .zannuncio .zbvs { justify-self: start; padding: 0; }
+  .zannuncio .zbchips { grid-template-columns: repeat(3, 1fr); }
+  .zannuncio .zbchips button:nth-child(3n) { border-right: 0; }
+  .zannuncio .zbchips > :nth-child(n+4) { border-top: 1px solid rgba(255, 255, 255, 0.15); }
+  .zannuncio .zbchips .zblibero { grid-column: span 2; }
+  .zannuncio .zbazioni { grid-template-columns: 1fr; }
+  .zbesito { flex-direction: column; align-items: stretch; }
+  .zriapri { width: 230px; }
+  .zriapri { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "tit tempo" "nomi nomi" "gioc gioc" "cta cta"; }
+  .zriapri .zrgioc { white-space: normal; }
+  .zriapri .zrcta { justify-content: center; }
+}
+
+/* ---------- telefono, quarto giro (Andrea 05/12) ---------- */
+@media all {
+  /* data a destra del logo, sulla stessa riga */
+  .zlogo { display: flex; align-items: center; height: var(--altezza-barra); padding-top: 0; }
+  .zlogo .zdata { display: inline-flex; margin: 0 0 0 10px; }
+  /* tendina della mappa: si apre in orizzontale accanto al tasto, sulla sua riga, senza coprire i riquadri sotto */
+  .zvista { flex-direction: row; align-items: stretch; gap: 0; }
+  .zvista.aperta > button:not(.zvapri) { min-width: 0; padding: 0 12px; border: 1px solid var(--oro-scuro); border-left: 0; margin: 0; }
+  .zvista.aperta > button:nth-child(2) { margin: 0 0 0 4px; border-left: 1px solid var(--oro-scuro); border-top: 1px solid var(--oro-scuro); }
+  /* Ultim'ora più stretta, centrata */
+  .zultima { left: 50%; right: auto; transform: translateX(-50%); width: min(460px, 56vw); }
+}
+@media all {
+  /* colonna Sostieni/Punta alta quanto il contenuto, al massimo fino all'Ultim'ora */
+  .zsfida.zbatt.zannuncio { bottom: auto; max-height: calc(100vh - var(--alto) - var(--altezza-barra) - 46px - 40px - env(safe-area-inset-bottom, 0px)); }
+}
+
+/* elenco della stagione su telefono: ricerca e righe in proporzione (Andrea 05/12) */
+@media all {
+  .zstcerca { width: calc(100% - 16px); margin: 6px 8px 4px; padding: 5px 8px; font-size: 12px; }
+  .zstriga { padding: 6px 8px; gap: 6px; }
+  .zstter { font-size: 10px; }
+  .zstpiede, .zstvuota { padding: 6px 8px 8px; font-size: 10px; }
+}
+
+/* notifiche su telefono: più alte e un po' più trasparenti (Andrea 05/12) */
+@media all {
+  .znotif { background: rgba(9, 14, 24, 0.38); border-color: rgba(201, 138, 35, 0.45); }
+  .znriga { background: rgba(255, 255, 255, 0.03); }
+}
+@media all {
+  .znotif { max-height: calc((100vh - var(--alto) - var(--altezza-barra) - 74px - 44px - env(safe-area-inset-bottom, 0px)) / 0.75); }
+}
+
+/* telefono in orizzontale: Sostieni/Punta (e la sua linguetta) a sinistra, centrati in altezza (Andrea 05/12) */
+@media all {
+  .zsfida.zbatt.zannuncio, .zriapri { top: 50%; bottom: auto; transform: translateY(-50%); }
+  .zsfida.zbatt.zannuncio.entra { animation: zbentracentro 0.35s ease-out; }
+}
+@keyframes zbentracentro { from { transform: translateY(calc(-50% + 24px)); opacity: 0; } to { transform: translateY(-50%); opacity: 1; } }
+
+/* telefono: spazio tra "Alea" e "Mundi" (con display flex lo spazio del testo si perdeva) */
+@media all {
+  .zlogo .logo-m { margin-left: 0.32em; }
+}
+/* telefono in orizzontale: scheda della nazione più bassa e compatta, lontana da barra alta e Ultim'ora (Andrea 05/12) */
+@media all {
+  .zscheda { zoom: 0.66; width: min(340px, 150vw); max-height: calc((100vh - var(--alto) - var(--altezza-barra) - 56px - env(safe-area-inset-bottom, 0px)) / 0.66); }
+  .zscheda .zbtesta { padding: 12px 0 10px; }
+  .zscheda .zsnum div { padding: 10px 0; }
+  .zscheda .zsalleati, .zscheda .zsris, .zscheda .zsstag { padding: 9px 0; }
+  .zscheda .zsaz { padding-top: 10px; }
+  .zscheda .zbfine { height: 12px; }
+}
+
+/* telefono in orizzontale: linguetta chiusa di Sostieni/Punta con gli stessi margini e lo stesso stile del riquadro aperto (Andrea 05/12) */
+@media all {
+  .zriapri { width: 230px; padding: 8px 10px; column-gap: 8px; row-gap: 4px; border-left: 3px solid var(--oro); }
+  .zriapri > b { font-size: 9px; letter-spacing: 0.1em; }
+  .zriapri > i { font-size: 11px; justify-self: end; }
+  .zriapri > span:not(.zrcta) { font-size: 12px; font-weight: 600; color: #fff; }
+  .zriapri .zrgioc { font-size: 10px; padding: 0; }
+  .zriapri .zrcta { margin: 2px 0 0; padding: 5px 0; justify-content: center; font-size: 11px; letter-spacing: 0.04em; }
+  .zriapri .zrcta.tenue { border-color: var(--oro-scuro); }
+}
+
+/* telefono in orizzontale: Sostieni/Punta come tendina da sinistra (Andrea 05/12)
+   chiusa = linguetta verticale attaccata al bordo; aperta = riquadro che scorre fuori dal bordo sinistro */
+@media all {
+  .zsfida.zbatt.zannuncio { left: env(safe-area-inset-left, 0px); border-left: 0; border-radius: 0 3px 3px 0; }
+  .zsfida.zbatt.zannuncio.entra { animation: ztendinasx 0.3s ease-out; }
+  .zriapri { left: env(safe-area-inset-left, 0px); width: auto; display: flex; flex-direction: row; align-items: center; gap: 10px;
+    writing-mode: vertical-rl; transform: translateY(-50%) rotate(180deg); padding: 12px 7px; border: 1px solid var(--oro-scuro); border-right: 0;
+    border-radius: 3px 0 0 3px; box-shadow: var(--ombra); }
+  .zriapri > span:not(.zrcta), .zriapri .zrgioc { display: none; }
+  .zriapri > b { font-size: 10px; letter-spacing: 0.14em; }
+  .zriapri > i { font-size: 11px; }
+  .zriapri .zrcta { margin: 0; padding: 8px 4px; font-size: 11px; letter-spacing: 0.06em; }
+}
+@keyframes ztendinasx { from { transform: translate(-100%, -50%); } to { transform: translate(0, -50%); } }
+/* linguetta: scritta dall'alto in basso (Andrea 05/12: al contrario non si leggeva) */
+@media all {
+  .zriapri { transform: translateY(-50%); border: 1px solid var(--oro-scuro); border-left: 0; border-radius: 0 3px 3px 0; }
+}
+/* linguetta chiusa: piccola, testo orizzontale su più righe, attaccata al bordo sinistro (Andrea 05/12) */
+@media all {
+  .zriapri { writing-mode: horizontal-tb; flex-direction: column; align-items: stretch; gap: 5px; width: 84px; padding: 8px 8px 8px 7px; text-align: center; }
+  .zriapri > b { font-size: 9px; line-height: 1.25; white-space: normal; }
+  .zriapri > i { font-size: 12px; }
+  .zriapri .zrcta { padding: 5px 0; font-size: 11px; }
+}
+
+/* telefono: tasto della mappa in basso a sinistra, la tendina si apre verso l'alto; il pannello LAB va in basso a destra (Andrea 05/12) */
+@media all {
+  .zvista { top: auto; bottom: calc(env(safe-area-inset-bottom, 0px) + 10px); left: calc(env(safe-area-inset-left, 0px) + 10px); flex-direction: column-reverse; align-items: flex-start; }
+  .zvista .zvapri { height: 26px; width: 30px; }
+  .zvista .zvapri svg { width: 16px; height: 16px; }
+  .zvista.aperta > button:not(.zvapri) { min-width: 104px; padding: 8px 12px; margin: 0; border: 1px solid var(--oro-scuro); border-bottom: 0; text-align: left; }
+  .zvista.aperta > button:nth-child(2) { margin: 0 0 4px; border-bottom: 1px solid var(--oro-scuro); }
+  .zlab { left: auto; right: calc(10px / 0.75); bottom: calc(10px / 0.75); }
+}
+/* tendina della mappa: si apre verso destra, sulla riga del tasto (Andrea 05/12) */
+@media all {
+  .zvista { flex-direction: row; align-items: stretch; }
+  .zvista.aperta > button:not(.zvapri) { min-width: 0; padding: 0 11px; margin: 0; border: 1px solid var(--oro-scuro); border-left: 0; font-size: 11px; }
+  .zvista.aperta > button:nth-child(2) { margin: 0 0 0 4px; border-left: 1px solid var(--oro-scuro); border-bottom: 1px solid var(--oro-scuro); }
+}
+
+/* telefono in orizzontale: Vincitore della stagione (Andrea 05/12)
+   chiuso = riga corta sotto il profilo (bandiera, nazione, quota); aperto = tendina dal bordo destro, dal profilo in giù */
+@media all {
+  .zstag:not(.aperto) { width: auto; max-width: 230px; }
+  .zstag:not(.aperto) .zsttit, .zstag:not(.aperto) .zstapri, .zstag:not(.aperto) .zstnews { display: none; }
+  .zstag:not(.aperto) .zsttesta { padding: 6px 9px; grid-template-columns: 1fr; }
+  .zstag:not(.aperto) .zstpunt { font-size: 9px; }
+  .zstag:not(.aperto) .zstpunt b { font-size: 10px; }
+  .zstag.aperto { right: env(safe-area-inset-right, 0px); top: calc(var(--alto) + var(--altezza-barra) + 6px); bottom: calc(env(safe-area-inset-bottom, 0px) + 10px);
+    width: 250px; display: flex; flex-direction: column; border-right: 0; border-radius: 3px 0 0 3px; z-index: 23; animation: ztendinadx 0.3s ease-out; }
+  .zstag.aperto .zstlista { flex: 1; min-height: 0; max-height: none; }
+}
+@keyframes ztendinadx { from { transform: translateX(100%); } to { transform: none; } }
+
+.znvuota { padding: 6px 4px; font: 400 11px var(--sans); color: var(--spento); }
+@media all {
+  /* tendina della stagione: si ferma sopra l'Ultim'ora */
+  .zstag.aperto { bottom: calc(env(safe-area-inset-bottom, 0px) + 42px); }
+  /* riquadro Sostieni/Punta più ordinato nella colonna stretta (Andrea 05/12):
+     ogni nazione su una riga (bandiera, nome, forza a destra), "sfida" come filo tra le due, conto alla rovescia su una riga */
+  .zsfida.zbatt.zannuncio { padding-top: 0; }
+  .zsfida.zbatt.zannuncio > .zx { top: 4px; right: 4px; width: 22px; height: 22px; font-size: 17px; }
+  .zannuncio .zbtesta2 { gap: 0; padding: 8px 10px 6px; }
+  .zannuncio .zblato { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+  .zannuncio .zblato.rosso { padding-right: 24px; }
+  .zannuncio .zbnaz { min-width: 0; }
+  .zannuncio .zbnaz b { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .zannuncio .zbfz { font-size: 10px; white-space: nowrap; }
+  .zannuncio .zbvs { display: flex; align-items: center; gap: 6px; justify-self: stretch; margin: 5px 0; font-size: 8px; color: var(--spento); }
+  .zannuncio .zbvs::before, .zannuncio .zbvs::after { content: ""; flex: 1; height: 1px; background: var(--linea); }
+  .zannuncio .zbconto { padding: 4px 10px 2px; text-align: left; font-size: 9px; letter-spacing: 0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .zannuncio .zbsez { padding: 8px 10px 4px; }
+  .zannuncio .zbesito { padding: 8px 10px 10px; align-items: stretch; text-align: left; }
+  .zannuncio .zbesito > .zt, .zannuncio .zbesito > span:not(.zbcol) { font-size: 12px; text-align: left; }
+}
+/* allineamento (Andrea 05/12): riga di titolo con la X, poi le due nazioni con la forza nella stessa colonna a destra */
+@media all {
+  .zannuncio .zbtesta2::before { content: "Prossima sfida"; display: block; padding: 0 26px 6px 0; margin-bottom: 6px; border-bottom: 1px solid rgba(240, 181, 74, 0.35);
+    font: 600 9px/1 var(--sans); letter-spacing: 0.12em; text-transform: uppercase; color: var(--oro); }
+  .zannuncio .zbtesta2 { padding-top: 9px; }
+  .zannuncio .zblato.rosso { padding-right: 0; }
+  .zannuncio .zbfz { text-align: right; min-width: 9ch; }
+  .zsfida.zbatt.zannuncio > .zx { top: 3px; right: 5px; }
+  .zannuncio .zbconto, .zannuncio .zbesito, .zannuncio .zbsez { padding-left: 10px; padding-right: 10px; }
+}
+/* "Chiudi" della tendina della stagione: pulsante grande abbastanza per il pollice (Andrea 05/12) */
+@media all {
+  .zstag.aperto .zstapri { display: inline-flex; align-items: center; justify-content: center; min-width: 64px; min-height: 32px; padding: 0 12px; box-sizing: border-box;
+    font: 600 12px/1 var(--sans); color: #fff; border: 1px solid var(--oro-scuro); border-radius: 2px; background: rgba(240, 181, 74, 0.08); }
+  .zstag.aperto .zsttesta { padding-top: 8px; padding-bottom: 8px; }
+}
+
+
+/* ---------- PC uguale al telefono in orizzontale, in proporzione (Andrea 05/12) ----------
+   la disposizione costruita per il telefono vale per tutti gli schermi; su schermi più grandi tutto si ingrandisce
+   con --sc (zoom). Le altezze in vh dentro gli elementi ingranditi si dividono per --sc, altrimenti uscirebbero dallo schermo. */
+:root { --sc: 1; }
+@media (min-width: 900px) and (min-height: 560px) { :root { --sc: 1.25; } }
+@media (min-width: 1200px) and (min-height: 700px) { :root { --sc: 1.5; } }
+@media (min-width: 1600px) and (min-height: 900px) { :root { --sc: 1.8; } }
+.zlogo, .zprofilo, .zstag, .zsfida, .zriapri, .zultima, .zvista { zoom: var(--sc); }
+.zvelo .zbox, .zbarra, .ztscelta, .zavviso, .zevento, .zfinebox, .znews, .zbenvbox, .zlegris, .zincentro, .znotif, .zlab { zoom: calc(0.75 * var(--sc)); }
+.zscheda { zoom: calc(0.66 * var(--sc)); max-height: calc((100vh / var(--sc) - var(--alto) - var(--altezza-barra) - 56px) / 0.66); }
+.zsfida.zbatt { max-height: calc(100vh / var(--sc) - 100px); }
+.zsfida.zbatt.zannuncio { max-height: calc(100vh / var(--sc) - var(--alto) - var(--altezza-barra) - 86px); }
+.zvelo .zbox, .zfinebox, .zbenvbox { max-height: calc((100vh / var(--sc) - 20px) / 0.75); }
+.znews { max-height: calc((100vh / var(--sc) - 120px) / 0.75); }
+.znotif { max-height: calc((100vh / var(--sc) - var(--alto) - var(--altezza-barra) - 118px) / 0.75); }
+.zslista { max-height: calc(60vh / var(--sc)); }
+
+/* registro delle notifiche (Andrea 05/12): pulsante nel profilo, a sinistra dell'immagine; il registro si apre sotto il profilo */
+.zpreg { display: flex; align-items: center; gap: 6px; padding: 0 10px; border: 0; border-right: 1px solid var(--oro-scuro); background: none; cursor: pointer;
+  font: 600 11px/1 var(--sans); letter-spacing: 0.06em; text-transform: uppercase; color: rgba(255, 255, 255, 0.75); }
+.zpreg:hover { background: rgba(240, 181, 74, 0.1); color: #fff; }
+.zpreg.on { background: var(--oro); color: #1a1205; }
+.zpregn { min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; display: grid; place-items: center; border-radius: 8px;
+  background: var(--rosso); color: #fff; font: 700 10px/1 var(--mono); letter-spacing: 0; }
+.zpregn[hidden] { display: none; }
+.znotif { left: auto; right: calc((env(safe-area-inset-right, 0px) + 10px) / 0.75); top: calc((var(--alto) + var(--altezza-barra) + 6px) / 0.75);
+  width: calc(260px / 0.75); z-index: 24; background: rgba(9, 14, 24, 0.92); border-color: var(--oro-scuro);
+  max-height: calc((100vh / var(--sc) - var(--alto) - var(--altezza-barra) - 56px) / 0.75); }
+body:has(.zstag.aperto) .znotif:not([hidden]) { display: flex; }
+/* "Registro" nella stessa misura di "Monete" accanto (Andrea 05/12) */
+.zpreg { gap: 4px; padding: 0 7px; font: 500 8px/1 var(--sans); letter-spacing: 0.08em; color: rgba(255, 255, 255, 0.6); }
+.zpregn { min-width: 13px; height: 13px; padding: 0 3px; border-radius: 7px; font-size: 8px; }
+/* coppa accanto al vincitore della stagione, per far capire cos'è la riga chiusa (Andrea 05/12) */
+.zstag:not(.aperto) .zsttesta { grid-template-columns: auto minmax(0, 1fr); column-gap: 8px; }
+.zstag:not(.aperto) .zsttesta::before { content: ""; grid-row: 1 / span 3; align-self: center; width: 18px; height: 18px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f0b54a' stroke-width='1.7' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M7 4h10v5a5 5 0 0 1-10 0z'/%3E%3Cpath d='M7 6H4v1.5A3.5 3.5 0 0 0 7.5 11M17 6h3v1.5A3.5 3.5 0 0 1 16.5 11'/%3E%3Cpath d='M12 14v3M8.5 20h7M9.5 17h5v3h-5z'/%3E%3C/svg%3E") center / contain no-repeat; }
+.zstag:not(.aperto) .zsttesta > * { grid-column: 2; }
+/* coppa in un riquadro oro a tutta altezza, separato dal resto come l'immagine del profilo (Andrea 05/12) */
+.zstag:not(.aperto) .zsttesta { padding: 0; column-gap: 10px; align-items: center; min-height: 34px; }
+.zstag:not(.aperto) .zsttesta::before { align-self: stretch; width: 34px; height: auto; border-right: 1px solid var(--oro-scuro);
+  background: var(--oro) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231a1205' stroke-width='1.8' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M7 4h10v5a5 5 0 0 1-10 0z'/%3E%3Cpath d='M7 6H4v1.5A3.5 3.5 0 0 0 7.5 11M17 6h3v1.5A3.5 3.5 0 0 1 16.5 11'/%3E%3Cpath d='M12 14v3M8.5 20h7M9.5 17h5v3h-5z'/%3E%3C/svg%3E") center / 18px no-repeat; }
+.zstag:not(.aperto) .zstriass { padding: 6px 10px 6px 0; align-items: center; }
+.zstag:not(.aperto) .zstriass > * { align-self: center; }
+/* testo centrato sulla bandiera: altezza di riga 1, senza lo spazio in più sotto le lettere */
+.zstag:not(.aperto) .zstriass b, .zstag:not(.aperto) .zstriass .zstq { line-height: 1; text-box: trim-both cap alphabetic; }
+.zstag:not(.aperto) .zstriass .zstb { display: block; }
+/* niente taglio delle lettere (tagliava la "p"): riga normale e testo alzato di poco, al centro della bandiera */
+.zstag:not(.aperto) .zstriass b, .zstag:not(.aperto) .zstriass .zstq { line-height: 1.25; text-box: normal; position: relative; top: -0.1em; }
+/* la coppa occupa una riga sola: niente righe vuote sotto che spingevano il contenuto in alto */
+.zstag:not(.aperto) .zsttesta { row-gap: 0; }
+.zstag:not(.aperto) .zsttesta::before { grid-row: 1; }
+.zstag:not(.aperto) .zstriass b, .zstag:not(.aperto) .zstriass .zstq { top: 0; }

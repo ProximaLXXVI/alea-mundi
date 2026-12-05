@@ -1048,14 +1048,17 @@
     const mare = X.createLinearGradient(0, v.y, 0, v.y + v.h);
     mare.addColorStop(0, "#0b1426"); mare.addColorStop(0.5, "#10203a"); mare.addColorStop(1, "#0b1426");
     X.save(); X.fillStyle = mare; X.fillRect(v.x - 1, v.y - 1, v.w + 2, v.h + 2); X.restore();
-    const prq = M.proiezionePiatta(), bx0 = prq([-180, 0])[0], Wm = prq([180, 0])[0] - bx0;
-    for (const off of [-Wm, Wm]) {
-      if (v.x + v.w < bx0 + off || v.x > bx0 + off + Wm) continue;
-      X.save(); X.translate(off, 0);
-      mondoPiatto(X, k, { x: v.x - off, y: v.y, w: v.w, h: v.h }, true);
-      X.restore();
-    }
+    // Andrea 05/12: il mondo una volta sola, dentro una cornice; fuori resta il fondo scuro della pagina (niente copie ai lati)
+    const prq = M.proiezionePiatta(), bx0 = prq([-180, 0])[0], bx1 = prq([180, 0])[0], by0 = prq([0, 83])[1], by1 = prq([0, -57])[1];
     mondoPiatto(X, k, v, false);
+    X.save();
+    X.fillStyle = "#05080f";
+    X.fillRect(v.x - 1, v.y - 1, v.w + 2, by0 - v.y + 1); // sopra
+    X.fillRect(v.x - 1, by1, v.w + 2, v.y + v.h - by1 + 1); // sotto
+    X.fillRect(v.x - 1, by0, bx0 - v.x + 1, by1 - by0); // sinistra
+    X.fillRect(bx1, by0, v.x + v.w - bx1 + 1, by1 - by0); // destra
+    X.strokeStyle = "rgba(201, 138, 35, 0.75)"; X.lineWidth = 1.2 / k; X.strokeRect(bx0, by0, bx1 - bx0, by1 - by0);
+    X.restore();
     const now = performance.now();
     let anima = disegnaConquistaPiatta(X, k, now);
     if (window.GD_FX?.attivo?.()) {
@@ -1429,9 +1432,24 @@
   notifEl.append(notifTesta, notifLista); notifEl.hidden = true; document.body.append(notifEl);
   const notifiche = []; let notifN = 0;
   const schedaAperta = () => scheda.classList.contains("aperta");
+  // registro delle notifiche (Andrea 05/12): si apre col pulsante a sinistra dell immagine del profilo; chiuso, le notifiche
+  // nuove compaiono come avviso breve e il pulsante conta quelle non ancora viste
+  let regAperto = false, regVisti = 0;
+  const regBtn = el("button", "zpreg"); regBtn.type = "button"; regBtn.setAttribute("aria-expanded", "false");
+  const regN = el("b", "zpregn");
+  regBtn.append(el("span", null, "Registro"), regN);
+  regBtn.onclick = (e) => { e.stopPropagation(); regAperto = !regAperto; disegnaNotif(); };
+  document.getElementById("zProfilo")?.prepend(regBtn);
+  document.addEventListener("click", (e) => { if (regAperto && !notifEl.contains(e.target) && !regBtn.contains(e.target)) { regAperto = false; disegnaNotif(); } });
   function disegnaNotif(nuova) {
-    notifEl.hidden = !notifiche.length || schedaAperta();
+    // Andrea 05/12: la sezione resta anche dopo "Cancella tutte" (vuota, con una riga che lo dice); sparisce solo con la scheda aperta
+    if (regAperto) regVisti = notifN;
+    const nuove = notifiche.filter((n) => n.n > regVisti).length;
+    regN.textContent = nuove ? String(nuove) : ""; regN.hidden = !nuove;
+    regBtn.classList.toggle("on", regAperto); regBtn.setAttribute("aria-expanded", String(regAperto));
+    notifEl.hidden = !regAperto || schedaAperta();
     if (notifEl.hidden) return;
+    if (!notifiche.length) { notifLista.replaceChildren(el("div", "znvuota", "Nessuna notifica")); return; }
     notifLista.replaceChildren(...notifiche.map((n) => {
       const r = el("div", "znriga " + (n.ok ? "ok" : "ko") + (nuova && n === notifiche.at(-1) ? " nuova" : ""));
       const x = bottone("znx", "×", () => { const i = notifiche.indexOf(n); if (i >= 0) notifiche.splice(i, 1); disegnaNotif(); });
@@ -1447,6 +1465,15 @@
     disegnaNotif(true);
     if (!notifEl.hidden) return;
     avvisoEl.textContent = t; avvisoEl.hidden = false; avvisoEl.classList.toggle("ok", !!ok); avvisoEl.classList.remove("scatta"); void avvisoEl.offsetWidth; avvisoEl.classList.add("scatta"); clearTimeout(avvisoT); avvisoT = setTimeout(() => { avvisoEl.hidden = true; }, 3500); }
+
+  // nel laboratorio le notifiche partono già piene, per vederle subito (Andrea 05/12)
+  if (LAB) setTimeout(() => {
+    if (notifiche.length) return;
+    const ora = Date.now();
+    [["Hai sostenuto Lussemburgo con 500 monete", true], ["Alleanza rifiutata dalla Spagna", false], ["Puntata registrata: 100 monete sul Belgio", true], ["Disordini in Algeria: forza ridotta per 5 sfide", false]]
+      .forEach(([t, ok], k) => notifiche.push({ t, ok, ora: new Date(ora - (4 - k) * 60000), n: ++notifN }));
+    disegnaNotif();
+  }, 1500);
 
   // ---------- avvio ----------
   G.newGame("storia");
@@ -1510,8 +1537,16 @@
   // cambio visuale (Andrea 04/12): Globo | Mappa, la scelta attiva in oro
   {
     const vista = document.getElementById("zVista");
+    // su telefono (Andrea 05/12): tendina sotto il logo, si apre col tasto con il disegno della mappa
+    const apri = el("button", "zvapri"); apri.type = "button"; apri.setAttribute("aria-label", "Visuale della mappa"); apri.setAttribute("aria-expanded", "false");
+    const NS = "http://www.w3.org/2000/svg", ico = document.createElementNS(NS, "svg"); ico.setAttribute("viewBox", "0 0 24 24"); ico.setAttribute("aria-hidden", "true");
+    const tr = document.createElementNS(NS, "path"); tr.setAttribute("d", "M3 6.5 9 4l6 2.5L21 4v13.5L15 20l-6-2.5L3 20z M9 4v13.5 M15 6.5V20"); ico.append(tr); apri.append(ico);
+    apri.onclick = (e) => { e.stopPropagation(); const a = vista.classList.toggle("aperta"); apri.setAttribute("aria-expanded", String(a)); };
+    vista.prepend(apri);
+    document.addEventListener("click", (e) => { if (!vista.contains(e.target) && vista.classList.contains("aperta")) { vista.classList.remove("aperta"); apri.setAttribute("aria-expanded", "false"); } });
     const segna = () => { const g = !!window.GD_GLOBO?.on; for (const x of vista.children) if (x.dataset.v) x.classList.toggle("on", (x.dataset.v === "globo") === g); };
     vista.onclick = (e) => {
+      if (e.target.closest(".zvapri")) return;
       const st = e.target.closest("button")?.dataset.s;
       if (st === "risorse") {
         stratoRis = !stratoRis;
@@ -1533,9 +1568,9 @@
   const testo = el("span"), stagione = el("b");
   let EN = false;
   try { EN = (localStorage.getItem("alea.lang") || (/^it/i.test(navigator.language || "") ? "it" : "en")) === "en"; } catch (e) { /* niente */ }
-  fetch("dati/ultimo.json").then((r) => r.json()).then((u) => { if (u.stagione) stagione.textContent = (EN ? "Season " : "Stagione ") + u.stagione; }).catch(() => {});
+  fetch("dati/ultimo.json").then((r) => r.json()).then((u) => { if (u.stagione) stagione.replaceChildren(el("span", "zlungo", EN ? "Season " : "Stagione "), el("span", "zcorto", "S"), String(u.stagione)); }).catch(() => {});
   document.getElementById("zData").replaceChildren(el("i", "zrec"), stagione, testo);
-  const scriviData = () => { const ora = new Date(); testo.textContent = `${due((mesi % 12) + 1)}/${2026 + Math.floor(mesi / 12)} ${due(ora.getHours())}:${due(ora.getMinutes())}:${due(ora.getSeconds())}`; };
+  const scriviData = () => { const ora = new Date(); testo.replaceChildren(`${due((mesi % 12) + 1)}/${2026 + Math.floor(mesi / 12)} ${due(ora.getHours())}:${due(ora.getMinutes())}`, el("span", "zlungo", `:${due(ora.getSeconds())}`)); };
   scriviData(); setInterval(scriviData, 1000);
   window.addEventListener("zero:sfida", () => { mesi++; scriviData(); });
 
@@ -1702,7 +1737,7 @@
   if (!LIVE) bentornato();
   const PASSI = [
     ["Benvenuto in Alea Mundi", "Ogni pochi minuti due nazioni confinanti si sfidano ai dadi. Chi vince conquista territori, chi perde tutto scompare dalla mappa."],
-    ["Tu muovi i fili", "Tocca una nazione: con le monete puoi sostenerla o crearle disordini, proporre alleanze, isolarla o unirla a un alleato."],
+    ["Tu muovi i fili", "Tocca una nazione. Con le monete puoi sostenerla o crearle disordini. Puoi anche cercarle alleati, isolarla dagli altri o fonderla con un alleato in un’unica nazione."],
     ["La stagione", "Dura 6 giorni. Punta sulla nazione che alla fine avrà più territori: più la vittoria è improbabile, più monete vinci."],
   ];
   function presentazione() {

@@ -306,6 +306,13 @@
   const riapri = bottone("zriapri", "", () => { S.chiuso = -1; annK = null; riapri.hidden = true; annuncio(); });
   riapri.hidden = true; document.body.append(riapri);
   function chiudiAnnuncio() { annK = null; clearInterval(annT); riapri.hidden = true; }
+  // aprendo la scheda di una nazione il riquadro Sostieni/Punta si chiude come con la X e resta la linguetta (Andrea 05/12)
+  const schedaEl = document.getElementById("zScheda");
+  if (schedaEl) new MutationObserver(() => {
+    if (!schedaEl.classList.contains("aperta") || box.hidden || !box.classList.contains("zannuncio")) return;
+    box.querySelector(":scope > .zx")?.click();
+    setTimeout(annuncio, 0);
+  }).observe(schedaEl, { attributes: true, attributeFilter: ["class"] });
   function annuncio() {
     const p = S.diretta?.prossimo;
     if (!p || S.Z.occupato() || document.body.classList.contains("in-scelta")) { riapri.hidden = true; return; }
