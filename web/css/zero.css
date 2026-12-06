@@ -1494,3 +1494,19 @@ body.zero .zannuncio .zbnaz b { white-space: normal; overflow: visible; text-ove
 .zannuncio .zbazioni .zbok.zbpunta { display: flex; justify-content: center; align-items: baseline; gap: 0.35em; min-width: 0; }
 .zbpunta .zbpnome { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .zbpunta .zbpq { flex: none; font-weight: 800; }
+
+/* Puntata persa (Andrea 06/12): linguetta rossa con freccia; il messaggio esce da destra verso sinistra e rientra al contrario */
+.zstag.persa { width: auto !important; max-width: none !important; display: flex; align-items: stretch; border-color: rgba(255, 107, 85, 0.7);
+  background: linear-gradient(90deg, rgba(255, 107, 85, 0.16), rgba(255, 107, 85, 0.08)), var(--fondo); }
+.zstag.persa .zstpfreccia { flex: none; width: 34px; padding: 0; background: rgba(255, 107, 85, 0.85); border: 0; color: #fff; cursor: pointer;
+  font: 700 22px/1 var(--sans); }
+.zstag.persa .zstpfreccia:hover { background: #ff6b55; }
+.zstag.persa .zstpcorpo { display: flex; flex-direction: column; justify-content: center; gap: 4px; max-width: 0; padding: 8px 0; overflow: hidden;
+  background: none; border: 0; color: inherit; text-align: left; cursor: pointer; white-space: nowrap; opacity: 0;
+  transition: max-width 0.4s ease, padding 0.4s ease, opacity 0.3s ease; }
+.zstag.persa.estesa .zstpcorpo { max-width: 260px; padding: 8px 12px; opacity: 1; }
+.zstptit { font: 600 var(--t-et, 11px)/1 var(--sans); letter-spacing: 0.1em; text-transform: uppercase; color: #ff6b55; }
+.zstpnome { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.zstpnome b { font: 600 var(--t-txt, 14px)/1.2 var(--sans); color: #fff; overflow: hidden; text-overflow: ellipsis; }
+.zstptxt { font: 400 var(--t-sec, 12px)/1.2 var(--sans); color: rgba(255, 255, 255, 0.7); }
+@media (prefers-reduced-motion: reduce) { .zstag.persa .zstpcorpo { transition: none; } }
