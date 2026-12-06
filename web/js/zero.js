@@ -543,12 +543,35 @@
     firmaStag = ""; disegnaStagione();
     pannelloStag.classList.remove("novita"); void pannelloStag.offsetWidth; pannelloStag.classList.add("novita");
   });
-  let firmaStag = "", stagAperto = false; // Andrea 04/12: di base chiuso, una riga sola; si apre toccandolo
+  let firmaStag = "", stagAperto = false, persaAperta = true; // Andrea 04/12: di base chiuso, una riga sola; si apre toccandolo
   function disegnaStagione() {
     const q = quote(), primi = [...q.keys()].sort((a, b) => G.ownedBy(b).length - G.ownedBy(a).length); // tutte, con scorrimento (Andrea 04/12)
     const firma = JSON.stringify([primi.map((o) => [o, G.ownedBy(o).length, q.get(o)]), puntata, stagAperto, notizia]);
     if (firma === firmaStag) return;
     firmaStag = firma;
+    // puntata persa (Andrea 06/12): niente più "se vince ricevi"; linguetta rossa con freccia, il messaggio esce da destra
+    // verso sinistra e rientra al contrario
+    const persa = !!puntata && !G.ownedBy(puntata.o).length;
+    pannelloStag.classList.toggle("persa", persa && !stagAperto);
+    if (persa && !stagAperto) {
+      // la freccia cambia solo la classe: gli elementi restano gli stessi, così l'apertura e la chiusura scorrono
+      const segna = () => {
+        pannelloStag.classList.toggle("estesa", persaAperta);
+        freccia.textContent = persaAperta ? "›" : "‹";
+        freccia.setAttribute("aria-expanded", String(persaAperta));
+        freccia.setAttribute("aria-label", persaAperta ? "Chiudi" : "Puntata persa");
+      };
+      const freccia = bottone("zstpfreccia", null, () => { persaAperta = !persaAperta; segna(); });
+      const corpo = bottone("zstpcorpo", null, () => { stagAperto = true; firmaStag = ""; disegnaStagione(); });
+      const riga = el("span", "zstpnome");
+      riga.append(bandiera(puntata.o, "zstb"), el("b", null, G.name(puntata.o)));
+      corpo.append(el("span", "zstptit", "Puntata persa"), riga,
+        el("span", "zstptxt", `è stata eliminata: ${puntata.posta.toLocaleString("it-IT")} monete perse`));
+      pannelloStag.replaceChildren(corpo, freccia);
+      segna();
+      return;
+    }
+    pannelloStag.classList.remove("estesa");
     // riga sempre visibile: titolo, poi la tua puntata (se c'è) o chi è in testa, e Apri / Chiudi
     const testa = bottone("zsttesta", null, () => { stagAperto = !stagAperto; firmaStag = ""; disegnaStagione(); });
     testa.setAttribute("aria-expanded", String(stagAperto));
