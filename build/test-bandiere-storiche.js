@@ -35,6 +35,8 @@ for (const { nome, info, attesa } of scenari) {
     continue;
   }
   assert.equal(rec.v, 6, nome);
+  assert(!["diagonale", "cerchio di stelle", "costellazione"].includes(rec.schema), nome);
+  assert.notEqual(rec.emblema, "stelle dei membri", nome);
   assert(rec.colori.length <= 4 && rec.colori.length >= 2, nome);
   const mini = decodeURIComponent(F.render(rec, { width: 36, height: 24 }));
   assert.match(mini, /width="36" height="24"/, nome);
@@ -44,6 +46,14 @@ for (const { nome, info, attesa } of scenari) {
   layouts.add(rec.schema);
 }
 assert(layouts.size >= 8, "Schemi distinti: " + [...layouts].join(", "));
+const ande = "ARG BOL BRA CHL COL ECU GUY PRY PER SUR URY VEN CRI PAN NIC FLK GUF".split(" ");
+assert.equal(S.corrispondenza("Confederazione delle Ande", { gov: "F", capitale: "COL", territori: ande })?.voce.id, "unasur");
+assert.equal(S.corrispondenza("Confederazione delle Ande", { gov: "D", capitale: "COL", territori: ande }), null);
+assert.equal(S.corrispondenza("Confederazione delle Ande", {
+  gov: "F", capitale: "COL", territori: ande.filter((id) => id !== "ECU"),
+}), null);
+assert.equal(S.corrispondenza("Unione della Valle del Nilo", { gov: "D", capitale: "EGY", territori: ["EGY", "SDN"] })?.voce.id,
+  "egitto-1952");
 const { caricaMotore } = require("../server/motore");
 const G = caricaMotore();
 const keys = [

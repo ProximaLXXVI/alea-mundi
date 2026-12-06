@@ -11,6 +11,9 @@
     csi: /\bcsi\b|\bcis\b|\bstati indipendenti\b|\bindependent states\b/i,
     mercosur: /\bmercosur\b|\bsouthern common market\b/i,
     gcc: /\bgcc\b|\bcooperazione del golfo\b|\bgulf cooperation\b/i,
+    cplp: /\bcplp\b|\bcommonwealth atlantico\b|\bpaesi di lingua portoghese\b/i,
+    "comunita-andina": /\bcomunità andina\b|\bandean community\b|\bcomunità incas\b/i,
+    unasur: /\bunasur\b|\bunione delle nazioni sudamericane\b|\bconfederazione delle ande\b/i,
   };
   const iso = (id) => alias[id] || id;
 
@@ -28,13 +31,16 @@
     for (const voce of root.GD_BANDIERE_STORICHE || []) {
       if (!voce.minimo || !voce.sedi.includes(capitale) || !voce.regimi.includes(info.gov)) continue;
       const organizzazione = organizzazioni[voce.id];
-      if (organizzazione && (!info.union || !organizzazione.test(nome))) continue;
+      if (organizzazione && (!organizzazione.test(nome) ||
+        (!info.union && !(voce.id === "unasur" && info.gov === "F")))) continue;
+      if (voce.richiede?.some((id) => !attuali.has(id))) continue;
       const comuni = voce.membri.filter((id) => attuali.has(id)).length;
       const precisione = comuni / attuali.size;
       const copertura = comuni / voce.membri.length;
-      const soglia = voce.membri.length === 2 ? 1 : 0.8;
-      if (comuni < voce.minimo || precisione < soglia || (!organizzazione && copertura < 0.55)) continue;
-      candidati.push({ voce, comuni, precisione, copertura, voto: precisione + copertura });
+      const soglia = voce.precisioneMinima ?? (voce.membri.length === 2 ? 1 : 0.8);
+      if (comuni < voce.minimo || precisione < soglia) continue;
+      if (!organizzazione && !voce.continuita && copertura < 0.55) continue;
+      candidati.push({ voce, comuni, precisione, copertura, voto: precisione + copertura - Number(!!voce.continuita) });
     }
     candidati.sort((a, b) => b.voto - a.voto || b.comuni - a.comuni);
     if (!candidati.length || candidati[0].voto === candidati[1]?.voto) return null;

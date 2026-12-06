@@ -226,7 +226,7 @@
       const insegna = this.insegnaMovimento(id);
       if (insegna) {
         const { tipo, base } = insegna, fonte = this.fonteInsegna(base);
-        if (tipo === 'composta') return (GD.flagComp && this.compFlag(id)) || fonte || GD.fallbackFlag(id);
+        if (tipo === 'composta') return (GD.flagComp && this.bandieraComposta(id)) || fonte || GD.fallbackFlag(id);
         if (tipo === 'base') return fonte || GD.flagMovimento.disegna(insegna.id, 'civile');
         const info = this.identitaBandiera(id);
         const membri = this.membriBandieraUnione(id, info.territori);
@@ -238,7 +238,7 @@
       const lf = this.libFlag(id);
       if (lf) return lf;
       const n = this.nation(id);
-      if (GD.flagComp && this.composesFlag(id)) { const cf = this.compFlag(id); if (cf) return cf; }
+      if (GD.flagComp && this.composesFlag(id)) { const cf = this.bandieraComposta(id); if (cf) return cf; }
       if (n && n.flag) {
         const f = n.flag;
         if (f[0] === "=") return (META[f.slice(1)] && window.FLAG_DATA[META[f.slice(1)].f]) || GD.fallbackFlag(id);
@@ -368,6 +368,20 @@
       if (legacy === 4) return previous + "|4:" + profile;
       if (info.bandieraUnione) return this.identityKey(name) + (legacy === "unione-1" ? "|unione-1|" : "|unione-2|") + info.gov + "|" + info.members.join(",");
       return previous + "|5:" + profile + ":" + (info.protector || "");
+    },
+    bandieraComposta(id) {
+      // I vecchi episodi possono ancora puntare agli SVG del generatore precedente.
+      // La riserva attuale è leggera e si usa anche durante il replay.
+      const disegnatore = window.GD_BANDIERE_NUOVE;
+      if (disegnatore) {
+        const info = this.compInfo(id);
+        if (info.territori?.length && info.members.length) {
+          const nome = this.flagName(id), chiave = this.compKey(nome, info);
+          this._bandiereRiserva ||= Object.create(null);
+          return this._bandiereRiserva[chiave] ||= disegnatore.disegna(disegnatore.ricetta(nome, info));
+        }
+      }
+      return GD.flagComp && this.compFlag(id);
     },
     compFlag(id) {
       const name = this.flagName(id), info = this.compInfo(id);
