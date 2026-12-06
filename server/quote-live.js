@@ -1,9 +1,10 @@
 // Alea Mundi — probabilità e quote di uno scontro del Live a 15 minuti (server/diretta.js, risolviClassica).
 // Funzione pura, senza dipendenze: la usano l'API (blocco della quota alla conferma) e il sito (anteprima).
 //
-// Regole riprodotte esattamente: tre dadi a testa, punti = somma × forza × (1 + 5% per sostegno), arrotondati a due
-// decimali come nel motore; vince chi ha più punti, a parità pareggio (nessuna conquista). La distribuzione della somma di
-// tre dadi è esatta (216 casi per lato, 46.656 coppie), quindi le probabilità non sono stime.
+// Regole riprodotte esattamente (Andrea 06/12): tre dadi a testa confrontati a coppie nell'ordine del lancio, chi ha il dado
+// più alto prende la differenza; punti = punti delle coppie × forza × (1 + bonus del sostegno), arrotondati a due decimali
+// come nel motore; vince chi ha più punti, a parità pareggio (nessuna conquista). Le probabilità contano tutti i 46.656
+// lanci possibili, quindi non sono stime.
 //
 // Quote (ipotesi del prototipo, da confermare con Andrea prima della pubblicazione):
 //   - il pareggio restituisce la posta;
@@ -19,14 +20,20 @@
   const SORPRESA = 0.12;
   const SOSTEGNO = 0.6; // percentuale di un sostegno da 20 monete, come P.SOSTEGNO_CLASSICO in server/diretta.js
   // sostegno cumulativo (Andrea 25/11): sa/sd sono le monete raccolte da ciascun lato; stessa formula di DIR.bonusSostegno
-  const TETTO = 15, PER_MONETA = 0.03; // Andrea 03/12: +0,03% a moneta, tetto +15%
+  const TETTO = 30, PER_MONETA = 0.03; // Andrea 06/12: tetto +30% (1000 monete) // Andrea 03/12: +0,03% a moneta, tetto +15%
   const bonus = (m) => (m > 0 ? +Math.min(TETTO, m * PER_MONETA).toFixed(1) : 0);
 
   // somma di tre dadi: valori 3..18 e numero di casi su 216
-  const SOMME = (() => {
+  // Andrea 06/12: punti a coppie (dado 1 contro 1, 2 contro 2, 3 contro 3, chi è più alto prende la differenza).
+  // COPPIE = [punti A, punti D, casi] su tutti i 46.656 lanci; stessa tabella di server/diretta.js
+  const COPPIE = (() => {
     const c = {};
-    for (let a = 1; a <= 6; a++) for (let b = 1; b <= 6; b++) for (let d = 1; d <= 6; d++) c[a + b + d] = (c[a + b + d] || 0) + 1;
-    return Object.entries(c).map(([s, n]) => [+s, n]);
+    for (let i = 0; i < 46656; i++) {
+      let x = i, pa = 0, pd = 0;
+      for (let j = 0; j < 3; j++) { const a = x % 6; x = Math.floor(x / 6); const d = x % 6; x = Math.floor(x / 6); if (a > d) pa += a - d; else pd += d - a; }
+      c[pa + "," + pd] = (c[pa + "," + pd] || 0) + 1;
+    }
+    return Object.entries(c).map(([k, n]) => [...k.split(",").map(Number), n]);
   })();
   const punti = (n, m, b) => +(n * m * (1 + b / 100)).toFixed(2); // identico a risolviClassica (b = bonus %)
 
@@ -35,14 +42,11 @@
     if (!(ma > 0) || !(md > 0)) throw new Error("forze non valide");
     const ba = bonus(Math.max(0, sa | 0)), bd = bonus(Math.max(0, sd | 0));
     let a = 0, d = 0, x = 0;
-    for (const [s1, n1] of SOMME) {
-      const ta = punti(s1, ma, ba);
-      for (const [s2, n2] of SOMME) {
-        const td = punti(s2, md, bd), n = n1 * n2;
-        if (ta > td) a += n; else if (td > ta) d += n; else x += n;
-      }
+    for (const [s1, s2, n] of COPPIE) {
+      const ta = punti(s1, ma, ba), td = punti(s2, md, bd);
+      if (ta > td) a += n; else if (td > ta) d += n; else x += n;
     }
-    const tot = 216 * 216, pa = a / tot, pd = d / tot, px = x / tot;
+    const tot = 46656, pa = a / tot, pd = d / tot, px = x / tot;
     const debole = pa < pd ? "a" : pd < pa ? "d" : null, pw = debole === "a" ? pa : pd;
     if (debole && pw < SORPRESA) {
       const q = (SORPRESA - pw) / (1 - pw), k = 1 - q;
@@ -65,8 +69,8 @@
     if (fa.coalizione || fd.coalizione) fattori.push({ k: "coalizione", lato: fa.coalizione ? "a" : "d", testo: "Coalizione: +8% alla forza" });
     if (fa.colpi || fd.colpi) fattori.push({ k: "colpi", a: fa.colpi, d: fd.colpi, testo: "Colpito da missili: forza ridotta" });
     if (sa || sd) fattori.push({ k: "sostegni", a: bonus(sa), d: bonus(sd), testo: `Sostegni: +${bonus(sa)}% attacco, +${bonus(sd)}% difesa` });
-    // punti attesi (media della somma 10,5 × forza): aiutano a capire chi parte avanti
-    fattori.push({ k: "attesi", a: punti(10.5, ma, bonus(sa)), d: punti(10.5, md, bonus(sd)), testo: "Punti medi attesi" });
+    // punti attesi (media a coppie 35/12 ≈ 2,92 × forza): aiutano a capire chi parte avanti
+    fattori.push({ k: "attesi", a: punti(35 / 12, ma, bonus(sa)), d: punti(35 / 12, md, bonus(sd)), testo: "Punti medi attesi" });
     return {
       prob: { a: tondo(p.a), d: tondo(p.d), pari: tondo(p.pari) },
       quote: { a: quota(p.a, p.pari), d: quota(p.d, p.pari) },
@@ -112,7 +116,7 @@
     };
   }
 
-  const api = { probabilita, quote, quota, paga, confronta, bonus, SOMME, SOSTEGNO, SORPRESA };
+  const api = { probabilita, quote, quota, paga, confronta, bonus, COPPIE, SOSTEGNO, SORPRESA };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.GD_QUOTE = api;
 })(typeof window !== "undefined" ? window : this);

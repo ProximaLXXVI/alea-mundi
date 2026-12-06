@@ -19,6 +19,7 @@ const cpDir = (from, to, filter) => {
 cp("web/zero.html", "index.html");
 cp("web/index.html", "classico.html");
 cp("web/css/zero.css", "css/zero.css"); cp("web/js/zero.js", "js/zero.js"); cp("web/js/zero-live.js", "js/zero-live.js"); cp("web/js/notizie-foto.js", "js/notizie-foto.js");
+cp("web/privacy.html", "privacy.html"); cp("web/css/privacy.css", "css/privacy.css"); // informativa privacy, richiesta da Google per "Entra con Google" (Andrea 06/12)
 cp("web/404.html", "404.html"); // senza questa Cloudflare risponde con la pagina principale anche agli indirizzi inesistenti
 if (process.env.ALEA_LAB) { fs.mkdirSync(path.join(DIST, "__lab"), { recursive: true }); cp("web/lab/tempo.js", "__lab/tempo.js"); cp("web/lab/pannello.js", "__lab/pannello.js"); cp("web/css/lab.css", "css/lab.css"); cp("web/zero.html", "zero.html"); } // laboratorio solo locale (Andrea 04/12), mai pubblicato
 cp("web/css/sala.css", "css/sala.css");
@@ -60,6 +61,7 @@ cp("web/js/potenza-motore.js", "js/potenza-motore.js");
 cp("web/js/potenza-stile.js", "js/potenza-stile.js");
 cpDir(path.join(ROOT, "web/img/carte"), "img/carte", (f) => f.endsWith(".webp")); // illustrazioni delle 32 carte (Andrea 29/11)
 if (fs.existsSync(path.join(ROOT, "web/img/notizie"))) cpDir(path.join(ROOT, "web/img/notizie"), "img/notizie", (f) => /\.(jpg|webp|png)$/.test(f)); // foto del TG e delle notizie (Andrea 05/12)
+if (fs.existsSync(path.join(ROOT, "web/video"))) cpDir(path.join(ROOT, "web/video"), "video", (f) => f.endsWith(".mp4")); // video di apertura e chiusura del TG (Andrea 06/12, generati con Veo)
 if (fs.existsSync(path.join(ROOT, "web/audio"))) cpDir(path.join(ROOT, "web/audio"), "audio", (f) => f.endsWith(".mp3")); // musica del TG: intro, sottofondo, chiusura (Andrea 05/12)
 const datiMappa = require("node:vm").runInNewContext(fs.readFileSync(path.join(ROOT, "js/data.js"), "utf8") + "\nwindow.GEO_DATA", { window: {} });
 const mappaPotenza = require("./potenza-mappa").preparaMappa(datiMappa);

@@ -41,7 +41,7 @@ import MERCATO from "../../server/mercato-live.js";
 import QUOTE from "../../server/quote-live.js";
 import XP from "../../server/esperienza.js";
 
-const BENVENUTO = 250; // punti di partenza (Andrea 04/12: 250; il 23/11: 1000; il 22/11 erano 5000, prima 20). I saldi già fatti restano
+const BENVENUTO = 500; // punti di partenza (Andrea 06/12: 500 col reset degli account; 04/12: 250; il 23/11: 1000; il 22/11 erano 5000, prima 20). I saldi già fatti restano
 const REGALO = { k: "benvenuto5000", punti: 5000 }; // regalo una tantum ai giocatori già iscritti (Andrea 22/11)
 const NUOVI_PER_IP = 5; // codici nuovi al giorno dallo stesso indirizzo (contro chi ne crea a migliaia)
 const ID_RE = /^[0-9a-f]{32}$/;
@@ -631,7 +631,7 @@ async function effettiDiretta(DB, u, conDanni = true) {
     const modifiche = {};
     for (const s of spinte || []) {
       if (DIR.inizio(s.k) > t0 || t0 >= DIR.inizio(s.k + INT.TIPI[s.tipo].round * passo)) continue;
-      const bonus = s.tipo === "potenziamento" ? 1 + INT.bonusSostegno(s.monete) : INT.TIPI.crisi.m;
+      const bonus = s.tipo === "potenziamento" ? 1 + INT.bonusSostegno(s.monete) : 1 - INT.bonusSostegno(s.monete);
       m[s.oa] = (m[s.oa] || 1) * bonus;
       (modifiche[s.oa] ||= []).push({ tipo: s.tipo, m: bonus });
     }
@@ -1575,8 +1575,9 @@ export async function onRequest(ctx) {
       }
       if (b.tipo === "potenziamento" || (b.tipo === "crisi" && liveQuindici(u))) {
         if (!u.live || u.stagioneFinita || !terr.test(String(b.a || "")) || u.mappa?.[b.a] == null) return json({ errore: "paese non disponibile", codice: "paese" }, 400);
-        const monete = b.tipo === "potenziamento" ? b.monete : T.costo;
-        if (b.tipo === "potenziamento" && !INT.monetePotenziamento(monete)) return json({ errore: "importo non valido", codice: "importo" }, 400);
+        // Andrea 06/12: anche i disordini a importo libero, con la stessa scala del sostegno (forza giù invece che su)
+        const monete = b.tipo === "potenziamento" || b.monete != null ? b.monete : T.costo;
+        if (!INT.monetePotenziamento(monete)) return json({ errore: "importo non valido", codice: "importo" }, 400);
         const fermo = await inAttesa(DB, b.id, u, b.tipo === "potenziamento" ? "sostegno" : "disordini");
         if (fermo) return fermo;
         const ora = Date.now(), mondo = mondoDiretta(u);
