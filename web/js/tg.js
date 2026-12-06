@@ -30,6 +30,10 @@
     scienza: L("SCIENZA", "SCIENCE"), spazio: L("SPAZIO", "SPACE"), medicina: L("MEDICINA", "MEDICINE"), salute: L("SALUTE", "HEALTH"), meteo: L("METEO", "WEATHER"), economia: L("ECONOMIA", "ECONOMY"),
     stretto: L("STRETTI · ECONOMIA", "STRAITS · ECONOMY"), prezzo: L("MERCATI", "MARKETS"), scoperta: L("SCOPERTE", "DISCOVERIES"), cultura: L("CULTURA", "CULTURE"), sport: L("SPORT", "SPORT"), ambiente: L("AMBIENTE", "ENVIRONMENT"), archeo: L("SCOPERTE", "DISCOVERIES"),
   };
+  // notizie generiche della UI zero (k "crisis" = qualunque evento): la categoria la dà la foto, non "CALAMITÀ" (Andrea 06/12)
+  const CAT_FOTO = { unione: L("POLITICA", "POLITICS"), alleanza: CAT.ally, rottura: L("DIPLOMAZIA", "DIPLOMACY"), guerra: CAT.war, caduta: CAT.fall, proteste: L("PROTESTE", "PROTESTS"),
+    terremoto: L("TERREMOTO", "EARTHQUAKE"), uragano: CAT.meteo, petrolio: CAT.scoperta, archeologia: L("ARCHEOLOGIA", "ARCHAEOLOGY"), centrale: CAT.scienza, aeroporto: CAT.economia };
+  const catDi = (n) => (n.k === "crisis" && n.foto ? CAT_FOTO[n.foto] || CAT[n.foto] : null) || CAT[n.k] || L("DAL MONDO", "WORLD");
   const PESO = { stretto: 6, prezzo: 4, attentato: 10, leak: 9, nucleare: 9, elim: 8, coup: 7, civil: 7, war: 6, attacco: 6, fall: 6, rise: 5, peace: 5, epidemia: 5, coal: 5, truce: 4, ally: 4, secession: 4, election: 3, leader: 3, crisis: 3, crisi: 4, plan: 3 };
 
   // ---------- cronaca generale (Andrea 23/11: "notizie più realistiche, anche scoperte mondiali, malattie o altro,
@@ -188,8 +192,17 @@
       if (/compact|eloquence|espeak|robot/i.test(n)) p -= 50;
       return p;
     };
-    return VOCI.map((v) => [v, punti(v)]).filter((x) => x[1] >= 0).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
+    const prima = (g) => { const era = genere; genere = g; const v = VOCI.map((x) => [x, punti(x)]).filter((x) => x[1] >= 0).sort((a, b) => b[1] - a[1])[0]?.[0] || null; genere = era; return v; };
+    // Andrea 06/12 ("l'uomo è molto robotico"): sul dispositivo l'uomo solo se la voce è di buona qualità
+    // e davvero maschile, altrimenti legge la voce femminile (di solito Google o Siri, già buona)
+    voceGenere = genere;
+    if (genere !== "m") return prima("f");
+    const m = prima("m"), buona = m && /natural|neural|online|enhanced|premium|siri|google/i.test(m.name || "") && UOMINI.test(m.name || "");
+    if (buona) return m;
+    voceGenere = "f";
+    return prima("f");
   }
+  let voceGenere = "f"; // il genere della voce del dispositivo davvero scelta (per tono e velocità)
   function pulisci(t) {
     return String(t)
       .replace(/→/g, EN ? " to " : " verso ").replace(/[·•|]/g, ", ").replace(/−/g, EN ? "minus " : "meno ")
@@ -222,7 +235,7 @@
         if (v) u.voice = v;
         u.lang = v ? v.lang : EN ? "en-GB" : "it-IT";
         const tr = tonoOra === "negativo" ? 0.93 : tonoOra === "positivo" ? 1.03 : 1, tp = tonoOra === "negativo" ? 0.95 : tonoOra === "positivo" ? 1.04 : 1;
-        u.rate = (genere === "f" ? 1.0 : 0.96) * tr; u.pitch = (genere === "f" ? 1.02 : 0.92) * tp; u.volume = 1;
+        u.rate = (voceGenere === "f" ? 1.0 : 0.96) * tr; u.pitch = (voceGenere === "f" ? 1.02 : 0.92) * tp; u.volume = 1;
         if (j === pezzi.length - 1) { u.onend = fine; u.onerror = fine; }
         SS.speak(u);
       });
@@ -295,14 +308,22 @@
     const tv = el("div", "tgtv");
     Q.studio = el("img", "tgstudio"); Q.studio.alt = "";
     Q.win = el("div", "tgwin"); Q.cv = el("canvas"); Q.cv.width = 640; Q.cv.height = 360; Q.dove = el("div", "tgdove"); Q.win.append(Q.cv, Q.dove);
-    const logo = el("div", "tglogo"); logo.append(el("b", null, "TG"), el("span", null, "ALEA MUNDI")); Q.ed = el("small"); logo.append(Q.ed);
+    // marchio del TG nello stile del logo di Alea Mundi (Andrea 06/12): Cinzel, Alea argento, Mundi oro, TG in oro
+    const marchio = () => { const n = el("span", "tgnome"); n.append(el("span", "logo-w", "Alea"), " ", el("span", "logo-m", "Mundi")); return n; };
+    const logo = el("div", "tglogo"); logo.append(el("b", null, L("TG", "NEWS")), marchio()); Q.ed = el("small"); logo.append(Q.ed);
     const live = el("div", "tglive"); live.append(el("i"), document.createTextNode(L("IN DIRETTA", "LIVE")));
     Q.low = el("div", "tglow"); Q.cat = el("div", "tgcat"); Q.tit = el("div", "tgtit"); Q.low.append(Q.cat, Q.tit);
     Q.tick = el("div", "tgtick"); Q.tickIn = el("div", "tgtickin"); Q.ora = el("i", "tgora"); Q.tick.append(Q.ora, el("b", null, L("ULTIM'ORA", "BREAKING")), Q.tickIn);
     const orologio = () => { const d = new Date(); Q.ora.textContent = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
     orologio(); setInterval(orologio, 10000);
     Q.dots = el("div", "tgdots");
-    Q.sig = el("div", "tgsigla"); Q.sig.append(el("b", null, "TG"), el("span", null, "ALEA MUNDI"));
+    Q.sig = el("div", "tgsigla"); Q.sig.append(el("b", null, L("TG", "NEWS")), marchio());
+    // video di apertura (Andrea 06/12: generato con Veo, senza scritte; la scritta vera la mettiamo noi sopra)
+    Q.vid = el("video", "tgsigvid"); Q.vid.muted = true; Q.vid.playsInline = true; Q.vid.preload = "none";
+    Q.vid.setAttribute("muted", ""); Q.vid.setAttribute("playsinline", ""); Q.vid.setAttribute("aria-hidden", "true");
+    Q.vid.onerror = () => Q.sig.classList.remove("convideo");
+    Q.sigData = el("small", "tgsigdata");
+    Q.sig.prepend(Q.vid); Q.sig.append(Q.sigData);
     tv.append(Q.studio, Q.win, logo, live, Q.low, Q.tick, Q.dots, Q.sig);
     const ctl = el("div", "tgctl");
     const bt = (ico, lab, fn) => { const b = el("button"); b.type = "button"; b.append(ICO(ico)); b.setAttribute("aria-label", lab); b.title = lab; b.onclick = fn; ctl.append(b); return b; };
@@ -318,7 +339,9 @@
     document.body.append(ov);
   }
   // foto della notizia (Andrea 05/12: "inerenti alla notizia, non alla città"): build/notizie-ai.py, <tipo>-<area>
-  const FOTO_K = { war: "guerra", elim: "caduta", fall: "caduta", ally: "alleanza", coal: "alleanza", peace: "alleanza", truce: "alleanza", rival: "rottura", rise: "unione", secession: "unione", nucleare: "nucleare", attacco: "guerra", civil: "proteste", coup: "proteste", epidemia: "epidemia", salute: "salute", medicina: "medicina", meteo: "uragano", economia: "economia", prezzo: "economia", stretto: "economia", cultura: "cultura", sport: "sport", archeo: "archeologia", ambiente: "ambiente", scoperta: "petrolio" };
+  const FOTO_K = { war: "guerra", elim: "caduta", fall: "caduta", ally: "alleanza", coal: "alleanza", peace: "alleanza", truce: "alleanza", rival: "rottura", rise: "unione", secession: "unione", nucleare: "nucleare", attacco: "guerra", civil: "proteste", coup: "proteste", epidemia: "epidemia", salute: "salute", medicina: "medicina", meteo: "uragano", economia: "economia", prezzo: "economia", stretto: "economia", cultura: "cultura", sport: "sport", archeo: "archeologia", ambiente: "ambiente", scoperta: "petrolio",
+    // foto nuove di Codex (Andrea 06/12: niente più città al posto della notizia)
+    attentato: "attentato", blockade: "blocco", crisi: "crisi", election: "elezioni", embargo: "embargo", leader: "leader", leak: "fuga", plan: "piano", trade: "commercio", scienza: "scienza", spazio: "spazio" };
   const AREA_SUB = { "Western Europe": "europa", "Northern Europe": "europa", "Southern Europe": "europa", "Eastern Europe": "europa", "Northern America": "nordamerica",
     "Central America": "latinoamerica", "Caribbean": "latinoamerica", "South America": "latinoamerica", "Western Africa": "africa", "Eastern Africa": "africa", "Middle Africa": "africa", "Southern Africa": "africa",
     "Northern Africa": "medioriente", "Western Asia": "medioriente", "Central Asia": "medioriente", "Eastern Asia": "asiaest", "Southern Asia": "asiasud", "South-Eastern Asia": "asiasud",
@@ -357,13 +380,31 @@
     if (src) { if (GD.flagView) Q.dove.append(GD.flagView(src, "tgflag")); else { const im = el("img", "tgflag"); im.src = src; im.alt = ""; Q.dove.append(im); } }
     Q.dove.append(el("span", null, f && f.nome ? f.nome : nomeO(v.o)));
   }
+  let vidT = 0;
+  function videoApertura(durata, fine) {
+    clearTimeout(vidT);
+    const d = new Date();
+    Q.sigData.textContent = d.toLocaleDateString(EN ? "en-GB" : "it-IT", { day: "numeric", month: "long", year: "numeric" }) + " · " + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+    Q.sig.classList.remove("titolo");
+    // chiusura (Andrea 06/12): l'apertura al contrario, la scritta c'è subito e sparisce mentre la camera si allontana
+    const file = fine ? "video/tg-chiusura.mp4" : "video/tg-apertura.mp4";
+    if (!Q.vid.src.endsWith(file)) Q.vid.src = file;
+    Q.sig.classList.add("convideo");
+    try { Q.vid.currentTime = 0; } catch (e) { /* niente */ }
+    const pr = Q.vid.play(); if (pr && pr.catch) pr.catch(() => Q.sig.classList.remove("convideo"));
+    // la scritta entra quando nel video il globo scende e il centro resta libero (circa a metà)
+    if (fine) { Q.sig.classList.add("titolo"); vidT = setTimeout(() => Q.sig.classList.remove("titolo"), 4200); }
+    else vidT = setTimeout(() => Q.sig.classList.add("titolo"), Math.min(5600, durata * 450));
+  }
   function vai(n) {
     zittisci();
     if (!ov || ov.classList.contains("hidden")) return; // chiuso mentre caricava: non riparte
     if (n < 0) n = 0;
     if (n >= voci.length) { // fine edizione: chiusura musicale, poi il TG si chiude da solo
-      if (!voce || !musOk) return chiudi();
       Q.sig.classList.add("on");
+      videoApertura(11.7, true);
+      // senza voce o senza musica (Andrea 06/12: "l'outro non ha il video"): il video di chiusura c'è lo stesso, muto
+      if (!voce || !musOk) { fermaMusica(); timer = setTimeout(chiudi, 11600); return; }
       const fine = musica("fine");
       // dopo l arrivederci del conduttore: si spegne il sottofondo e parte la chiusura, poi il TG si chiude
       fermaMusica(); fine.volume = 1; try { fine.currentTime = 0; } catch (e) { /* niente */ }
@@ -379,7 +420,7 @@
     Q.low.classList.remove("entra"); void Q.low.offsetWidth; Q.low.classList.add("entra");
     Q.cat.textContent = v.cat || ""; Q.cat.classList.toggle("rosso", !!v.rosso); Q.tit.textContent = v.titolo || "";
     finestra(v.tipo === "servizio" ? v : null);
-    if (v.tipo === "sigla") sigla();
+    if (v.tipo === "sigla") { sigla(); videoApertura(!voce ? 2.6 : musOk ? 10.2 : 4.3); }
     if (pausa) return;
     tonoOra = v.tono || "";
     if (v.tipo === "sigla") { if (MUS.sotto) MUS.sotto.pause(); timer = setTimeout(() => { if (!pausa && !ov.classList.contains("hidden")) vai(i + 1); }, !voce ? 2600 : musOk ? 10200 : 4300); return; }
@@ -394,7 +435,7 @@
     const ap = L("Benvenuti al TG di Alea Mundi. Ecco le notizie dal mondo.", "Welcome to Alea Mundi News. Here is the news from around the world.");
     v.push({ tipo: "apertura", cat: L("IN STUDIO", "IN THE STUDIO"), titolo: ap, voce: ap });
     if (!s.length) { const q = L("Una giornata tranquilla: nessuna notizia importante nel mondo.", "A quiet day: no major news around the world."); v.push({ tipo: "apertura", cat: L("IN STUDIO", "IN THE STUDIO"), titolo: q, voce: q }); }
-    for (const n of s) v.push({ tipo: "servizio", o: n.o, id: n.id, cat: CAT[n.k] || L("DAL MONDO", "WORLD"), rosso: ["attentato", "leak", "nucleare", "attacco", "war", "elim", "coup", "civil"].includes(n.k), titolo: n.t, voce: pulisci(n.t), tono: n.tono, foto: n.foto });
+    for (const n of s) v.push({ tipo: "servizio", k: n.k, o: n.o, id: n.id, cat: catDi(n), rosso: ["attentato", "leak", "nucleare", "attacco", "war", "elim", "coup", "civil"].includes(n.k), titolo: n.t, voce: pulisci(n.t), tono: n.tono, foto: n.foto });
     const ch = L("È tutto. Grazie per averci seguito, alla prossima edizione.", "That's all. Thank you for watching, see you at the next edition.");
     v.push({ tipo: "chiusura", cat: L("IN STUDIO", "IN THE STUDIO"), titolo: ch, voce: ch });
     const r = (G.state && G.state.round) || 0, altre = window.GD_TG_FONTE ? window.GD_TG_FONTE().slice(0, 14).map((n) => n.t) : (G.state.chron || []).filter((c) => c.r >= r - 6).slice(-14).reverse().map((c) => T(c.t, c));
@@ -434,7 +475,8 @@
     let k = c.genere === "m" ? "tg-1" : "tg-0";
     genere = c.genere;
     const studio = () => { Q.studio.src = F[k] ? "img/capitali/" + F[k].f : F["tg-0"] ? "img/capitali/" + F["tg-0"].f : ""; };
-    studio();
+    // con la voce del dispositivo il conduttore si sceglie dopo aver visto quali voci ci sono (Andrea 06/12: mai l'uomo con la voce da donna)
+    if (neu || window.GD_TG_VOCE || !voce) studio(); else Q.studio.src = "";
     voci = c.voci;
     Q.tickIn.textContent = (c.tick && c.tick.length ? c.tick : [L("Nessun'altra notizia", "No other news")]).join("   •   ");
     Q.tickIn.style.animationDuration = Math.max(25, Q.tickIn.textContent.length / 6) + "s";
@@ -445,13 +487,14 @@
     caricaVoci().then(() => {
       if (voce) {
         const v = sceltaVoce(), n = v ? v.name || "" : "";
-        const g = UOMINI.test(n) && !DONNE.test(n) ? "m" : DONNE.test(n) ? "f" : genere;
-        if (g !== genere) { genere = g; k = g === "m" ? "tg-1" : "tg-0"; studio(); }
+        const g = genere === "m" && voceGenere === "f" ? "f" : UOMINI.test(n) && !DONNE.test(n) ? "m" : DONNE.test(n) ? "f" : genere;
+        if (g !== genere) { genere = g; k = g === "m" ? "tg-1" : "tg-0"; }
       }
+      studio();
       vai(0);
     });
   }
-  function chiudi() { zittisci(); fermaMusica(); if (ov) ov.classList.add("hidden"); }
+  function chiudi() { zittisci(); fermaMusica(); clearTimeout(vidT); if (Q.vid) Q.vid.pause(); if (ov) ov.classList.add("hidden"); }
 
   // pulsante "TG" sopra le ultime notizie
   const b = el("button", "cub tgb hidden"); b.type = "button"; b.id = "bTg"; b.setAttribute("aria-haspopup", "dialog");

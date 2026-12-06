@@ -1,3 +1,4 @@
+:root { --sl: env(safe-area-inset-left, 0px); --sr: env(safe-area-inset-right, 0px); --st: env(safe-area-inset-top, 0px); --sb: env(safe-area-inset-bottom, 0px); } /* margini dell'iPhone (isola, angoli, barra Home): in variabili per poterli provare */
 /* Ripartenza da zero (Andrea 04/12): solo il globo; tutto il resto della vecchia interfaccia resta nascosto.
    Stile unico "sala operativa": pannelli scuri pieni, angoli dritti, filo dorato (rosso per le azioni ostili),
    numeri e saldi in caratteri a larghezza fissa come la data. Niente icone ed emoji. */
@@ -115,7 +116,7 @@ body.in-scelta .zscheda .zsaz, body.in-scelta .zscheda .zbtesta > .zx { display:
 .zstot b { font: 400 18px var(--mono); color: var(--oro); }
 
 /* ---------- logo e data in alto a sinistra ---------- */
-.zlogo { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 16px); left: 18px; z-index: 20; pointer-events: none;
+.zlogo { position: fixed; top: calc(var(--st) + 16px); left: 18px; z-index: 20; pointer-events: none;
   font: 700 22px/1 "Cinzel", Georgia, serif; letter-spacing: 0.14em; text-transform: uppercase; filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.7)); }
 .zlogo :is(.logo-w, .logo-m) { -webkit-background-clip: text; background-clip: text; color: transparent; }
 .zlogo .logo-w { background-image: linear-gradient(180deg, #ffffff, #eef0f5 55%, #c4c9d4); }
@@ -128,7 +129,7 @@ body.in-scelta .zscheda .zsaz, body.in-scelta .zscheda .zbtesta > .zx { display:
 @keyframes zrec { 50% { opacity: 0; } }
 
 /* ---------- riga della sfida in basso ---------- */
-.zsfida { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 22px); transform: translateX(-50%); z-index: 20;
+.zsfida { position: fixed; left: 50%; bottom: calc(var(--sb) + 22px); transform: translateX(-50%); z-index: 20;
   display: flex; align-items: center; gap: 12px; max-width: 94vw; padding: 8px 8px 8px 16px; white-space: nowrap; font: 500 16px/1 var(--sans); }
 .zsfida[hidden] { display: none; }
 .znaz { display: inline-flex; align-items: center; gap: 8px; }
@@ -140,9 +141,9 @@ body.in-scelta .zscheda .zsaz, body.in-scelta .zscheda .zbtesta > .zx { display:
 .zpunta { font: 800 14px var(--sans); color: #1a1206; padding: 8px 16px; margin-left: 4px; border: 0; border-radius: 2px; cursor: pointer; background: var(--oro); }
 
 /* ---------- scelta delle nazioni sul globo: scritta in alto, barra fissa in basso ---------- */
-.ztscelta { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 64px); left: 50%; transform: translateX(-50%); z-index: 30; max-width: 92vw;
+.ztscelta { position: fixed; top: calc(var(--st) + 64px); left: 50%; transform: translateX(-50%); z-index: 30; max-width: 92vw;
   padding: 10px 18px; font: 700 16px/1.2 var(--sans); color: #fff; text-align: center; }
-.zbarra { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 16px); transform: translateX(-50%); z-index: 30;
+.zbarra { position: fixed; left: 50%; bottom: calc(var(--sb) + 16px); transform: translateX(-50%); z-index: 30;
   display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 10px; width: min(94vw, 560px); padding: 10px 10px 10px 18px; }
 .zbinfo { display: grid; gap: 4px; min-width: 0; }
 .zbinfo b { font-size: 16px; color: #fff; }
@@ -150,7 +151,7 @@ body.in-scelta .zscheda .zsaz, body.in-scelta .zscheda .zbtesta > .zx { display:
 .ztscelta[hidden], .zbarra[hidden], .zavviso[hidden] { display: none; }
 
 /* ---------- avviso breve in alto ---------- */
-.zavviso { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 112px); left: 50%; transform: translateX(-50%); z-index: 50; max-width: 90vw;
+.zavviso { position: fixed; top: calc(var(--st) + 112px); left: 50%; transform: translateX(-50%); z-index: 50; max-width: 90vw;
   padding: 10px 18px; font: 600 15px/1.3 var(--sans); color: #fff; text-align: center; }
 
 /* ---------- comandi del laboratorio: solo per le prove ---------- */
@@ -277,7 +278,7 @@ body.in-scelta .zscheda .zsaz, body.in-scelta .zscheda .zbtesta > .zx { display:
 .zbal.scartato .zbdado { filter: grayscale(1); }
 
 /* ---------- profilo in alto a destra: avatar, livello con barra, monete ---------- */
-.zprofilo { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 16px); right: 18px; z-index: 20; display: flex; align-items: stretch;
+.zprofilo { position: fixed; top: calc(var(--st) + 16px); right: 18px; z-index: 20; display: flex; align-items: stretch;
   background: var(--fondo); border: 1px solid var(--oro-scuro); border-radius: 3px; box-shadow: var(--ombra); color: var(--testo); font-family: var(--sans); }
 .zpava { display: grid; place-items: center; width: 48px; background: #1a2336; border-right: 1px solid var(--oro-scuro);
   font: 700 20px var(--sans); color: var(--oro); }
@@ -297,7 +298,7 @@ body.in-scelta .zscheda .zsaz, body.in-scelta .zscheda .zbtesta > .zx { display:
 .zpava.foto { background-color: #000; }
 
 /* barra alta (Andrea 04/12): logo, data e profilo sulla stessa linea di mezzo, sempre in alto */
-:root { --alto: calc(env(safe-area-inset-top, 0px) + 14px); --altezza-barra: 52px; }
+:root { --alto: calc(var(--st) + 14px); --altezza-barra: 52px; }
 .zlogo { top: var(--alto); height: var(--altezza-barra); display: flex; align-items: center; }
 .zlogo .zdata { vertical-align: 0; }
 .zprofilo { top: var(--alto); height: var(--altezza-barra); }
@@ -305,7 +306,7 @@ body.in-scelta .zscheda .zsaz, body.in-scelta .zscheda .zbtesta > .zx { display:
 .zpliv, .zpmon { padding-top: 0; padding-bottom: 0; }
 
 /* ---------- cambio visuale: in basso a destra, due voci, quella attiva in oro ---------- */
-.zvista { position: fixed; right: 18px; bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); z-index: 20; display: flex;
+.zvista { position: fixed; right: 18px; bottom: calc(var(--sb) + 18px); z-index: 20; display: flex;
   background: var(--fondo); border: 1px solid var(--oro-scuro); border-radius: 3px; box-shadow: var(--ombra); }
 .zvista button { font: 600 14px/1 var(--sans); color: rgba(255, 255, 255, 0.75); background: none; border: 0; padding: 12px 20px; cursor: pointer; }
 .zvista button + button { border-left: 1px solid rgba(240, 181, 74, 0.3); }
@@ -469,7 +470,7 @@ body.in-scelta .zscheda .zsaz, body.in-scelta .zscheda .zbtesta > .zx { display:
 /* tasto Risorse (strato acceso/spento) e legenda */
 .zvista button.strato { border-left: 2px solid rgba(240, 181, 74, 0.45); }
 .zvista button.strato.on { background: rgba(240, 181, 74, 0.2); color: var(--oro); cursor: pointer; box-shadow: inset 0 -2px 0 var(--oro); }
-.zlegris { position: fixed; right: 18px; bottom: calc(env(safe-area-inset-bottom, 0px) + 72px); z-index: 20; display: flex; flex-direction: column; gap: 6px;
+.zlegris { position: fixed; right: 18px; bottom: calc(var(--sb) + 72px); z-index: 20; display: flex; flex-direction: column; gap: 6px;
   padding: 12px 14px; background: var(--fondo); border: 1px solid var(--oro-scuro); border-radius: 3px; box-shadow: var(--ombra); color: var(--testo); font-family: var(--sans); }
 .zlegris[hidden] { display: none; }
 .zlegris .zsrisc { border: 0; padding: 0; }
@@ -525,7 +526,7 @@ body.in-scelta .zscheda .zsaz, body.in-scelta .zscheda .zbtesta > .zx { display:
 .tgctl button.spento { opacity: 0.55; }
 .tgctl button.x { margin-left: 10px; }
 @media (max-width: 760px) {
-  .tgb { left: 12px; bottom: calc(70px + env(safe-area-inset-bottom, 0px)); padding: 10px 13px; }
+  .tgb { left: 12px; bottom: calc(70px + var(--sb)); padding: 10px 13px; }
   .tgwin { right: 3%; top: 14%; width: 56%; }
   .tgtit { font-size: 2.9cqi; }
   .tgcat { font-size: 1.8cqi; }
@@ -534,8 +535,8 @@ body.in-scelta .zscheda .zsaz, body.in-scelta .zscheda .zbtesta > .zx { display:
 @media (prefers-reduced-motion: reduce) { .tgtickin, .tglive i, .tglow.entra, .tgsigla.on b { animation: none; } }
 
 /* ---------- Ultim'ora e notizie ---------- */
-.zsfida { bottom: calc(env(safe-area-inset-bottom, 0px) + 58px); }
-.zultima { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 14px); transform: translateX(-50%); z-index: 19;
+.zsfida { bottom: calc(var(--sb) + 58px); }
+.zultima { position: fixed; left: 50%; bottom: calc(var(--sb) + 14px); transform: translateX(-50%); z-index: 19;
   width: min(620px, calc(100vw - 420px)); min-width: 280px; height: 32px; display: flex; align-items: stretch; padding: 0; overflow: hidden; cursor: pointer;
   background: var(--fondo); border: 1px solid var(--oro-scuro); border-radius: 3px; box-shadow: var(--ombra); color: var(--testo); font: 500 13px var(--sans); }
 .zultima[hidden] { display: none; }
@@ -546,7 +547,7 @@ body.in-scelta .zscheda .zsaz, body.in-scelta .zscheda .zbtesta > .zx { display:
 @keyframes zscorre { to { transform: translateX(-100%); } }
 .zultima.nuova > b { animation: zlampo 0.5s ease-in-out 3; }
 @keyframes zlampo { 50% { background: #ff5a47; } }
-.znews { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 56px); transform: translateX(-50%); z-index: 40;
+.znews { position: fixed; left: 50%; bottom: calc(var(--sb) + 56px); transform: translateX(-50%); z-index: 40;
   width: min(520px, calc(100vw - 24px)); max-height: min(60vh, 520px); display: flex; flex-direction: column; padding: 0 16px 14px; box-sizing: border-box;
   background: var(--fondo); border: 1px solid var(--oro-scuro); border-radius: 3px; box-shadow: var(--ombra); color: var(--testo); font-family: var(--sans); }
 .znews[hidden] { display: none; }
@@ -564,7 +565,7 @@ body.in-scelta .zscheda .zsaz, body.in-scelta .zscheda .zbtesta > .zx { display:
 .znewst { flex: 1; line-height: 1.3; }
 .znewstg { margin-top: 12px; padding: 10px; font: 700 13px var(--sans); letter-spacing: 0.08em; color: #fff; background: #b0342b; border: 0; border-radius: 2px; cursor: pointer; }
 .znewstg:disabled { opacity: 0.5; cursor: default; }
-@media (max-width: 760px) { .zultima { width: calc(100vw - 24px); bottom: calc(env(safe-area-inset-bottom, 0px) + 72px); } }
+@media (max-width: 760px) { .zultima { width: calc(100vw - 24px); bottom: calc(var(--sb) + 72px); } }
 
 .znewst { display: flex; flex-direction: column; gap: 2px; }
 .znewscat { font: 700 10px var(--sans); letter-spacing: 0.14em; text-transform: uppercase; color: var(--oro); }
@@ -631,7 +632,7 @@ body.in-scelta .zscheda .zsaz, body.in-scelta .zscheda .zbtesta > .zx { display:
   background: linear-gradient(180deg, var(--oro-chiaro), var(--oro)); border: 0; border-radius: 2px; box-shadow: 0 0 0 1px var(--oro-scuro), 0 10px 30px rgba(240, 181, 74, 0.25); animation: zinentra 0.6s ease both; }
 .zinentra:hover, .zinentra:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--oro-chiaro), 0 10px 36px rgba(240, 181, 74, 0.45); }
 .zinentra[hidden] { display: none; }
-.zinpiede { position: absolute; bottom: calc(env(safe-area-inset-bottom, 0px) + 22px); font: 400 11px var(--mono); letter-spacing: 0.3em; text-transform: uppercase; color: rgba(138, 145, 165, 0.7); }
+.zinpiede { position: absolute; bottom: calc(var(--sb) + 22px); font: 400 11px var(--mono); letter-spacing: 0.3em; text-transform: uppercase; color: rgba(138, 145, 165, 0.7); }
 @media (prefers-reduced-motion: reduce) { .zinscan, .zinsopra, .zinlogo, .zinfilo, .zinmotto, .zincarica, .zinentra { animation: none; } .zinfilo { width: 100%; } }
 
 /* ---------- bentornato e presentazione per il nuovo giocatore ---------- */
@@ -672,7 +673,7 @@ body.in-scelta .zscheda .zsaz, body.in-scelta .zscheda .zbtesta > .zx { display:
 .zannuncio .zbchips .zblibero { border-left: 1px solid rgba(255, 255, 255, 0.15); }
 .zlab[hidden], .zlab button[hidden] { display: none; }
 /* linguetta per riaprire il riquadro della prossima sfida (Andrea 05/12), sopra la striscia dell'Ultim'ora */
-.zriapri { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 54px); transform: translateX(-50%); z-index: 20;
+.zriapri { position: fixed; left: 50%; bottom: calc(var(--sb) + 54px); transform: translateX(-50%); z-index: 20;
   display: flex; align-items: center; gap: 10px; max-width: calc(100vw - 24px); padding: 8px 14px; cursor: pointer;
   background: var(--fondo); border: 1px solid var(--oro-scuro); border-radius: 3px; box-shadow: var(--ombra); color: var(--testo); font: 500 13px var(--sans); }
 .zriapri[hidden] { display: none; }
@@ -689,7 +690,7 @@ body.in-scelta .zscheda .zsaz, body.in-scelta .zscheda .zbtesta > .zx { display:
 @media (max-width: 560px) { .zriapri { flex-wrap: wrap; justify-content: center; row-gap: 4px; } .zriapri .zrgioc { flex-basis: 100%; text-align: center; padding: 4px 0 0; border-left: 0; border-top: 1px solid var(--linea); white-space: normal; } }
 
 /* notifiche a sinistra sotto il logo, come una chat (Andrea 05/12) */
-.znotif { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 70px); left: 18px; z-index: 21; width: min(290px, calc(100vw - 36px));
+.znotif { position: fixed; top: calc(var(--st) + 70px); left: 18px; z-index: 21; width: min(290px, calc(100vw - 36px));
   display: flex; flex-direction: column; max-height: 32vh; background: rgba(9, 14, 24, 0.55); border: 1px solid rgba(201, 138, 35, 0.6); border-radius: 3px; box-shadow: var(--ombra); }
 .znotif[hidden] { display: none; }
 .zntesta { display: flex; justify-content: space-between; align-items: center; padding: 6px 8px 5px 10px; border-bottom: 1px solid rgba(240, 181, 74, 0.35);
@@ -705,7 +706,7 @@ body.in-scelta .zscheda .zsaz, body.in-scelta .zscheda .zbtesta > .zx { display:
 .znora { font: 400 10px/1.6 var(--mono); color: var(--spento); }
 .znx { width: 18px; height: 18px; padding: 0; border: 0; background: none; color: var(--spento); font-size: 15px; line-height: 1; cursor: pointer; }
 .znx:hover { color: #fff; }
-@media (max-width: 560px) { .znotif { top: calc(env(safe-area-inset-top, 0px) + 150px); max-height: 24vh; } }
+@media (max-width: 560px) { .znotif { top: calc(var(--st) + 150px); max-height: 24vh; } }
 .zannuncio .zbvincita b { color: var(--testo); font-weight: 700; }
 .zriapri { padding-right: 6px; }
 .zriapri .zrcta { margin-left: 2px; padding: 5px 12px; border-radius: 2px; background: var(--oro); color: #1a1206; font: 800 13px var(--sans); white-space: nowrap; animation: zrcta 2.4s ease-in-out infinite; }
@@ -748,8 +749,8 @@ body.in-scelta .zscheda .zsaz, body.in-scelta .zscheda .zbtesta > .zx { display:
   .zblato.blu .zbnaz { align-items: flex-end; }
   .zbnaz b { white-space: normal; overflow-wrap: break-word; hyphens: auto; line-height: 1.15; }
   /* in basso, dal fondo: Globo/Mappa, Ultim'ora, poi riquadro e linguetta sopra */
-  .zsfida { bottom: calc(env(safe-area-inset-bottom, 0px) + 68px); }
-  .zriapri { bottom: calc(env(safe-area-inset-bottom, 0px) + 114px); }
+  .zsfida { bottom: calc(var(--sb) + 68px); }
+  .zriapri { bottom: calc(var(--sb) + 114px); }
 }
 /* data accanto al logo: su telefono "S1 01/2027 12:08" invece di "Stagione 1 01/2027 12:08:33" */
 .zlogo .zcorto { display: none; }
@@ -815,18 +816,18 @@ body.in-scelta .zscheda .zsaz, body.in-scelta .zscheda .zbtesta > .zx { display:
   .zriapri { padding: 6px 6px 6px 10px; font-size: 12px; gap: 8px; }
   .zriapri b { font-size: 10px; }
   .zriapri .zrcta { padding: 4px 10px; font-size: 12px; }
-  .zultima { height: 26px; font-size: 12px; bottom: calc(env(safe-area-inset-bottom, 0px) + 56px); }
+  .zultima { height: 26px; font-size: 12px; bottom: calc(var(--sb) + 56px); }
   .zultima > b { font-size: 10px; padding: 0 9px; }
-  .zvista { right: 12px; bottom: calc(env(safe-area-inset-bottom, 0px) + 14px); }
+  .zvista { right: 12px; bottom: calc(var(--sb) + 14px); }
   .zvista button { font-size: 12px; padding: 9px 13px; }
-  .zsfida { bottom: calc(env(safe-area-inset-bottom, 0px) + 50px); }
-  .zriapri { bottom: calc(env(safe-area-inset-bottom, 0px) + 90px); }
-  .znotif { top: calc(env(safe-area-inset-top, 0px) + 128px); }
+  .zsfida { bottom: calc(var(--sb) + 50px); }
+  .zriapri { bottom: calc(var(--sb) + 90px); }
+  .znotif { top: calc(var(--st) + 128px); }
 }
 
 /* ---------- telefono: ancora più piccolo (Andrea 05/12, secondo giro) ---------- */
 @media all {
-  :root { --alto: calc(env(safe-area-inset-top, 0px) + 10px); --altezza-barra: 34px; }
+  :root { --alto: calc(var(--st) + 10px); --altezza-barra: 34px; }
   .zlogo { left: 10px; padding-top: 2px; font-size: 11px; }
   .zlogo .zdata { font-size: 9px; margin-top: 3px; padding: 3px 5px; gap: 5px; }
   .zlogo .zrec { width: 6px; height: 6px; }
@@ -872,13 +873,13 @@ body.in-scelta .zscheda .zsaz, body.in-scelta .zscheda .zbtesta > .zx { display:
   .zriapri b { font-size: 9px; }
   .zriapri i { font-size: 11px; }
   .zriapri .zrcta { padding: 3px 8px; font-size: 11px; }
-  .zultima { height: 22px; font-size: 11px; bottom: calc(env(safe-area-inset-bottom, 0px) + 46px); }
+  .zultima { height: 22px; font-size: 11px; bottom: calc(var(--sb) + 46px); }
   .zultima > b { font-size: 9px; padding: 0 7px; }
-  .zvista { right: 10px; bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); }
+  .zvista { right: 10px; bottom: calc(var(--sb) + 12px); }
   .zvista button { font-size: 11px; padding: 7px 11px; }
-  .zsfida { bottom: calc(env(safe-area-inset-bottom, 0px) + 42px); }
-  .zriapri { bottom: calc(env(safe-area-inset-bottom, 0px) + 74px); }
-  .znotif { top: calc(env(safe-area-inset-top, 0px) + 104px); width: min(240px, calc(100vw - 20px)); left: 10px; }
+  .zsfida { bottom: calc(var(--sb) + 42px); }
+  .zriapri { bottom: calc(var(--sb) + 74px); }
+  .znotif { top: calc(var(--st) + 104px); width: min(240px, calc(100vw - 20px)); left: 10px; }
 }
 
 /* ---------- telefono: stessa scala per tutto il resto dell'interfaccia (Andrea 05/12) ----------
@@ -892,19 +893,19 @@ body.in-scelta .zscheda .zsaz, body.in-scelta .zscheda .zbtesta > .zx { display:
   .zbarra { width: min(125vw, 560px); }
   .zevento { width: min(440px, 122vw); }
   .zfinebox { width: min(460px, 122vw); }
-  .znews { width: min(520px, calc(133vw - 32px)); bottom: calc((env(safe-area-inset-bottom, 0px) + 74px) / 0.75); }
+  .znews { width: min(520px, calc(133vw - 32px)); bottom: calc((var(--sb) + 74px) / 0.75); }
   .zbenvbox { width: min(460px, calc(133vw - 43px)); }
   .zslista { max-height: 53vh; }
   .znews { max-height: min(80vh, 520px); }
 }
 @media all {
   /* zoom riduce anche top/bottom: posizioni divise per 0.75 per restare dove servono sullo schermo */
-  .znotif { top: calc((env(safe-area-inset-top, 0px) + 104px) / 0.75); left: calc(10px / 0.75); width: min(320px, calc(133vw - 27px)); }
+  .znotif { top: calc((var(--st) + 104px) / 0.75); left: calc(10px / 0.75); width: min(320px, calc(133vw - 27px)); }
   .ztscelta { top: calc((var(--alto) + var(--altezza-barra) + 8px) / 0.75); max-width: 122vw; }
   .zavviso { top: calc((var(--alto) + var(--altezza-barra) + 50px) / 0.75); max-width: 120vw; }
   .zevento { top: calc((var(--alto) + var(--altezza-barra) + 8px) / 0.75); }
-  .zbarra { bottom: calc((env(safe-area-inset-bottom, 0px) + 12px) / 0.75); }
-  .zlegris { right: calc(10px / 0.75); bottom: calc((env(safe-area-inset-bottom, 0px) + 50px) / 0.75); }
+  .zbarra { bottom: calc((var(--sb) + 12px) / 0.75); }
+  .zlegris { right: calc(10px / 0.75); bottom: calc((var(--sb) + 50px) / 0.75); }
 }
 
 /* linguetta della prossima sfida su telefono: tutta la larghezza, meno righe (Andrea 05/12)
@@ -944,22 +945,22 @@ body.in-scelta .zscheda .zsaz, body.in-scelta .zscheda .zbtesta > .zx { display:
    in basso: Ultim'ora a sinistra e Globo/Mappa a destra sulla stessa riga; riquadro della sfida e linguetta
    centrati sopra, larghi al massimo 520 px; tendina e box centrali scorrono se non ci stanno in altezza */
 @media all {
-  .zlogo { left: calc(env(safe-area-inset-left, 0px) + 10px); }
-  .zprofilo, .zstag { right: calc(env(safe-area-inset-right, 0px) + 10px); }
-  .zvista { right: calc(env(safe-area-inset-right, 0px) + 10px); bottom: calc(env(safe-area-inset-bottom, 0px) + 10px); }
-  .zultima { left: calc(env(safe-area-inset-left, 0px) + 10px); transform: none; bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
-    width: min(460px, calc(100vw - 250px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px))); min-width: 0; }
+  .zlogo { left: calc(var(--sl) + 10px); }
+  .zprofilo, .zstag { right: calc(var(--sr) + 10px); }
+  .zvista { right: calc(var(--sr) + 10px); bottom: calc(var(--sb) + 10px); }
+  .zultima { left: calc(var(--sl) + 10px); transform: none; bottom: calc(var(--sb) + 12px);
+    width: min(460px, calc(100vw - 250px - var(--sl) - var(--sr))); min-width: 0; }
   .zsfida.zbatt, .zriapri { width: min(520px, calc(100vw - 280px)); }
-  .zsfida { bottom: calc(env(safe-area-inset-bottom, 0px) + 44px); }
-  .zriapri { bottom: calc(env(safe-area-inset-bottom, 0px) + 44px); }
+  .zsfida { bottom: calc(var(--sb) + 44px); }
+  .zriapri { bottom: calc(var(--sb) + 44px); }
   .zsfida.zbatt { max-height: calc(100vh - 100px); overflow-y: auto; }
   .zbnaz, .zblato.blu .zbnaz { flex-direction: row; align-items: center; }
   .zblato.blu .zbnaz { flex-direction: row-reverse; }
   .zbnaz b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .znotif { left: calc((env(safe-area-inset-left, 0px) + 10px) / 0.75); top: calc((var(--alto) + var(--altezza-barra) + 34px) / 0.75); max-height: 30vh; width: calc(220px / 0.75); }
+  .znotif { left: calc((var(--sl) + 10px) / 0.75); top: calc((var(--alto) + var(--altezza-barra) + 34px) / 0.75); max-height: 30vh; width: calc(220px / 0.75); }
   .zscheda { max-height: calc((100vh - 20px) / 0.75); overflow-y: auto; }
   .zvelo .zbox { max-height: calc((100vh - 20px) / 0.75); overflow-y: auto; }
-  .znews { left: 50%; max-height: calc((100vh - 120px) / 0.75); bottom: calc((env(safe-area-inset-bottom, 0px) + 44px) / 0.75); }
+  .znews { left: 50%; max-height: calc((100vh - 120px) / 0.75); bottom: calc((var(--sb) + 44px) / 0.75); }
   .zfinebox, .zbenvbox { max-height: calc((100vh - 20px) / 0.75); overflow-y: auto; }
   .zevento { left: 50%; }
 }
@@ -967,9 +968,9 @@ body.in-scelta .zscheda .zsaz, body.in-scelta .zscheda .zbtesta > .zx { display:
 /* telefono in orizzontale (Andrea 05/12): Sostieni/Punta e linguetta a sinistra sopra l'Ultim'ora,
    notifiche a destra sotto la scommessa della stagione; aprendo l'elenco della stagione le notifiche spariscono */
 @media all {
-  .zsfida.zbatt, .zriapri { left: calc(env(safe-area-inset-left, 0px) + 10px); transform: none; width: min(440px, calc(50vw - 20px)); }
+  .zsfida.zbatt, .zriapri { left: calc(var(--sl) + 10px); transform: none; width: min(440px, calc(50vw - 20px)); }
   .zsfida.zbatt.entra { animation: zbentrasx 0.35s ease-out; }
-  .znotif { left: auto; right: calc((env(safe-area-inset-right, 0px) + 10px) / 0.75); top: calc((var(--alto) + var(--altezza-barra) + 74px) / 0.75); width: calc(200px / 0.75); max-height: 34vh; }
+  .znotif { left: auto; right: calc((var(--sr) + 10px) / 0.75); top: calc((var(--alto) + var(--altezza-barra) + 74px) / 0.75); width: calc(200px / 0.75); max-height: 34vh; }
   body:has(.zstag.aperto) .znotif { display: none; }
 }
 @keyframes zbentrasx { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
@@ -980,7 +981,7 @@ body.in-scelta .zscheda .zsaz, body.in-scelta .zscheda .zbtesta > .zx { display:
   /* data allineata al logo: niente rientro a sinistra */
   .zlogo .zdata { padding-left: 0; background: none; }
   /* Globo / Mappa / Risorse: tendina sotto il logo, aperta dal tasto con il disegno della mappa */
-  .zvista { top: calc(var(--alto) + var(--altezza-barra) + 6px); bottom: auto; left: calc(env(safe-area-inset-left, 0px) + 10px); right: auto;
+  .zvista { top: calc(var(--alto) + var(--altezza-barra) + 6px); bottom: auto; left: calc(var(--sl) + 10px); right: auto;
     flex-direction: column; align-items: stretch; background: none; border: 0; box-shadow: none; z-index: 22; }
   .zvista .zvapri { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; color: var(--oro);
     background: var(--fondo); border: 1px solid var(--oro-scuro); border-radius: 3px; box-shadow: var(--ombra); cursor: pointer; }
@@ -994,14 +995,14 @@ body.in-scelta .zscheda .zsaz, body.in-scelta .zscheda .zbtesta > .zx { display:
   .zvista button + button { border-left: 1px solid var(--oro-scuro); }
   .zvista button.strato { border-left: 1px solid var(--oro-scuro); }
   /* in basso solo l'Ultim'ora, su tutta la larghezza; riquadro e linguetta sopra */
-  .zultima { left: calc(env(safe-area-inset-left, 0px) + 10px); right: calc(env(safe-area-inset-right, 0px) + 10px); width: auto; min-width: 0; transform: none;
-    bottom: calc(env(safe-area-inset-bottom, 0px) + 10px); }
-  .zsfida, .zriapri { bottom: calc(env(safe-area-inset-bottom, 0px) + 40px); }
-  .zlegris { bottom: calc((env(safe-area-inset-bottom, 0px) + 40px) / 0.75); }
+  .zultima { left: calc(var(--sl) + 10px); right: calc(var(--sr) + 10px); width: auto; min-width: 0; transform: none;
+    bottom: calc(var(--sb) + 10px); }
+  .zsfida, .zriapri { bottom: calc(var(--sb) + 40px); }
+  .zlegris { bottom: calc((var(--sb) + 40px) / 0.75); }
 }
 /* telefono in orizzontale: Sostieni/Punta in colonna a sinistra, dalla tendina della mappa all'Ultim'ora */
 @media all {
-  .zsfida.zbatt.zannuncio { width: 230px; top: calc(var(--alto) + var(--altezza-barra) + 46px); bottom: calc(env(safe-area-inset-bottom, 0px) + 40px);
+  .zsfida.zbatt.zannuncio { width: 230px; top: calc(var(--alto) + var(--altezza-barra) + 46px); bottom: calc(var(--sb) + 40px);
     max-height: none; overflow-y: auto; overscroll-behavior: contain; }
   .zannuncio .zbtesta2 { grid-template-columns: 1fr; gap: 4px; padding: 2px 10px 4px; }
   .zannuncio .zblato.blu { justify-items: start; text-align: left; }
@@ -1033,7 +1034,7 @@ body.in-scelta .zscheda .zsaz, body.in-scelta .zscheda .zbtesta > .zx { display:
 }
 @media all {
   /* colonna Sostieni/Punta alta quanto il contenuto, al massimo fino all'Ultim'ora */
-  .zsfida.zbatt.zannuncio { bottom: auto; max-height: calc(100vh - var(--alto) - var(--altezza-barra) - 46px - 40px - env(safe-area-inset-bottom, 0px)); }
+  .zsfida.zbatt.zannuncio { bottom: auto; max-height: calc(100vh - var(--alto) - var(--altezza-barra) - 46px - 40px - var(--sb)); }
 }
 
 /* elenco della stagione su telefono: ricerca e righe in proporzione (Andrea 05/12) */
@@ -1050,7 +1051,7 @@ body.in-scelta .zscheda .zsaz, body.in-scelta .zscheda .zbtesta > .zx { display:
   .znriga { background: rgba(255, 255, 255, 0.03); }
 }
 @media all {
-  .znotif { max-height: calc((100vh - var(--alto) - var(--altezza-barra) - 74px - 44px - env(safe-area-inset-bottom, 0px)) / 0.75); }
+  .znotif { max-height: calc((100vh - var(--alto) - var(--altezza-barra) - 74px - 44px - var(--sb)) / 0.75); }
 }
 
 /* telefono in orizzontale: Sostieni/Punta (e la sua linguetta) a sinistra, centrati in altezza (Andrea 05/12) */
@@ -1066,7 +1067,7 @@ body.in-scelta .zscheda .zsaz, body.in-scelta .zscheda .zbtesta > .zx { display:
 }
 /* telefono in orizzontale: scheda della nazione più bassa e compatta, lontana da barra alta e Ultim'ora (Andrea 05/12) */
 @media all {
-  .zscheda { zoom: 0.66; width: min(340px, 150vw); max-height: calc((100vh - var(--alto) - var(--altezza-barra) - 56px - env(safe-area-inset-bottom, 0px)) / 0.66); }
+  .zscheda { zoom: 0.66; width: min(340px, 150vw); max-height: calc((100vh - var(--alto) - var(--altezza-barra) - 56px - var(--sb)) / 0.66); }
   .zscheda .zbtesta { padding: 12px 0 10px; }
   .zscheda .zsnum div { padding: 10px 0; }
   .zscheda .zsalleati, .zscheda .zsris, .zscheda .zsstag { padding: 9px 0; }
@@ -1088,9 +1089,9 @@ body.in-scelta .zscheda .zsaz, body.in-scelta .zscheda .zbtesta > .zx { display:
 /* telefono in orizzontale: Sostieni/Punta come tendina da sinistra (Andrea 05/12)
    chiusa = linguetta verticale attaccata al bordo; aperta = riquadro che scorre fuori dal bordo sinistro */
 @media all {
-  .zsfida.zbatt.zannuncio { left: env(safe-area-inset-left, 0px); border-left: 0; border-radius: 0 3px 3px 0; }
+  .zsfida.zbatt.zannuncio { left: var(--sl); border-left: 0; border-radius: 0 3px 3px 0; }
   .zsfida.zbatt.zannuncio.entra { animation: ztendinasx 0.3s ease-out; }
-  .zriapri { left: env(safe-area-inset-left, 0px); width: auto; display: flex; flex-direction: row; align-items: center; gap: 10px;
+  .zriapri { left: var(--sl); width: auto; display: flex; flex-direction: row; align-items: center; gap: 10px;
     writing-mode: vertical-rl; transform: translateY(-50%) rotate(180deg); padding: 12px 7px; border: 1px solid var(--oro-scuro); border-right: 0;
     border-radius: 3px 0 0 3px; box-shadow: var(--ombra); }
   .zriapri > span:not(.zrcta), .zriapri .zrgioc { display: none; }
@@ -1113,7 +1114,7 @@ body.in-scelta .zscheda .zsaz, body.in-scelta .zscheda .zbtesta > .zx { display:
 
 /* telefono: tasto della mappa in basso a sinistra, la tendina si apre verso l'alto; il pannello LAB va in basso a destra (Andrea 05/12) */
 @media all {
-  .zvista { top: auto; bottom: calc(env(safe-area-inset-bottom, 0px) + 10px); left: calc(env(safe-area-inset-left, 0px) + 10px); flex-direction: column-reverse; align-items: flex-start; }
+  .zvista { top: auto; bottom: calc(var(--sb) + 10px); left: calc(var(--sl) + 10px); flex-direction: column-reverse; align-items: flex-start; }
   .zvista .zvapri { height: 26px; width: 30px; }
   .zvista .zvapri svg { width: 16px; height: 16px; }
   .zvista.aperta > button:not(.zvapri) { min-width: 104px; padding: 8px 12px; margin: 0; border: 1px solid var(--oro-scuro); border-bottom: 0; text-align: left; }
@@ -1135,7 +1136,7 @@ body.in-scelta .zscheda .zsaz, body.in-scelta .zscheda .zbtesta > .zx { display:
   .zstag:not(.aperto) .zsttesta { padding: 6px 9px; grid-template-columns: 1fr; }
   .zstag:not(.aperto) .zstpunt { font-size: 9px; }
   .zstag:not(.aperto) .zstpunt b { font-size: 10px; }
-  .zstag.aperto { right: env(safe-area-inset-right, 0px); top: calc(var(--alto) + var(--altezza-barra) + 6px); bottom: calc(env(safe-area-inset-bottom, 0px) + 10px);
+  .zstag.aperto { right: var(--sr); top: calc(var(--alto) + var(--altezza-barra) + 6px); bottom: calc(var(--sb) + 10px);
     width: 250px; display: flex; flex-direction: column; border-right: 0; border-radius: 3px 0 0 3px; z-index: 23; animation: ztendinadx 0.3s ease-out; }
   .zstag.aperto .zstlista { flex: 1; min-height: 0; max-height: none; }
 }
@@ -1144,7 +1145,7 @@ body.in-scelta .zscheda .zsaz, body.in-scelta .zscheda .zbtesta > .zx { display:
 .znvuota { padding: 6px 4px; font: 400 11px var(--sans); color: var(--spento); }
 @media all {
   /* tendina della stagione: si ferma sopra l'Ultim'ora */
-  .zstag.aperto { bottom: calc(env(safe-area-inset-bottom, 0px) + 42px); }
+  .zstag.aperto { bottom: calc(var(--sb) + 42px); }
   /* riquadro Sostieni/Punta più ordinato nella colonna stretta (Andrea 05/12):
      ogni nazione su una riga (bandiera, nome, forza a destra), "sfida" come filo tra le due, conto alla rovescia su una riga */
   .zsfida.zbatt.zannuncio { padding-top: 0; }
@@ -1184,9 +1185,11 @@ body.in-scelta .zscheda .zsaz, body.in-scelta .zscheda .zbtesta > .zx { display:
    la disposizione costruita per il telefono vale per tutti gli schermi; su schermi più grandi tutto si ingrandisce
    con --sc (zoom). Le altezze in vh dentro gli elementi ingranditi si dividono per --sc, altrimenti uscirebbero dallo schermo. */
 :root { --sc: 1; }
-@media (min-width: 900px) and (min-height: 560px) { :root { --sc: 1.25; } }
-@media (min-width: 1200px) and (min-height: 700px) { :root { --sc: 1.5; } }
-@media (min-width: 1600px) and (min-height: 900px) { :root { --sc: 1.8; } }
+/* Andrea 06/12 ("tornato tutto enorme"): con la scala dei caratteri 11-16 l'ingrandimento sul PC è più dolce (prima 1,25 / 1,5 / 1,8) */
+@media (min-width: 900px) and (min-height: 560px) { :root { --sc: 1.1; } }
+@media (min-width: 1200px) and (min-height: 700px) { :root { --sc: 1.2; } }
+@media (min-width: 1600px) and (min-height: 900px) { :root { --sc: 1.32; } }
+@media (min-width: 2400px) and (min-height: 1300px) { :root { --sc: 1.6; } }
 .zlogo, .zprofilo, .zstag, .zsfida, .zriapri, .zultima, .zvista { zoom: var(--sc); }
 .zvelo .zbox, .zbarra, .ztscelta, .zavviso, .zevento, .zfinebox, .znews, .zbenvbox, .zlegris, .zincentro, .znotif, .zlab { zoom: calc(0.75 * var(--sc)); }
 .zscheda { zoom: calc(0.66 * var(--sc)); max-height: calc((100vh / var(--sc) - var(--alto) - var(--altezza-barra) - 56px) / 0.66); }
@@ -1205,7 +1208,7 @@ body.in-scelta .zscheda .zsaz, body.in-scelta .zscheda .zbtesta > .zx { display:
 .zpregn { min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; display: grid; place-items: center; border-radius: 8px;
   background: var(--rosso); color: #fff; font: 700 10px/1 var(--mono); letter-spacing: 0; }
 .zpregn[hidden] { display: none; }
-.znotif { left: auto; right: calc((env(safe-area-inset-right, 0px) + 10px) / 0.75); top: calc((var(--alto) + var(--altezza-barra) + 6px) / 0.75);
+.znotif { left: auto; right: calc((var(--sr) + 10px) / 0.75); top: calc((var(--alto) + var(--altezza-barra) + 6px) / 0.75);
   width: calc(260px / 0.75); z-index: 24; background: rgba(9, 14, 24, 0.92); border-color: var(--oro-scuro);
   max-height: calc((100vh / var(--sc) - var(--alto) - var(--altezza-barra) - 56px) / 0.75); }
 body:has(.zstag.aperto) .znotif:not([hidden]) { display: flex; }
@@ -1232,3 +1235,262 @@ body:has(.zstag.aperto) .znotif:not([hidden]) { display: flex; }
 .zstag:not(.aperto) .zsttesta { row-gap: 0; }
 .zstag:not(.aperto) .zsttesta::before { grid-row: 1; }
 .zstag:not(.aperto) .zstriass b, .zstag:not(.aperto) .zstriass .zstq { top: 0; }
+.zpregn:empty { display: none; }
+
+/* Ultim'ora: divisorio evidente tra le notizie (Andrea 06/12) */
+.zultsep { display: inline-block; width: 18px; height: 3px; margin: 0 16px; vertical-align: middle; border-radius: 1px; background: #d9442f; box-shadow: 0 0 6px rgba(217, 68, 47, 0.6); }
+/* vincitore della stagione con una puntata: tutto su due righe corte, senza andare a capo (Andrea 06/12: "box enorme") */
+.zstag:not(.aperto) { max-width: 300px; }
+.zstag:not(.aperto) .zstriass { row-gap: 3px; }
+.zstag:not(.aperto) .zstpunt { flex-wrap: nowrap; white-space: nowrap; overflow: hidden; gap: 4px; font-size: 9px; line-height: 1.2; }
+.zstag:not(.aperto) .zstpunt b { font-size: 10px; }
+.zstag:not(.aperto) .zstpunt > span:last-child { display: none; }
+
+/* riquadro della battaglia (dadi): di nuovo centrato in basso; a sinistra resta solo Sostieni/Punta (Andrea 06/12) */
+.zsfida.zbatt:not(.zannuncio) { left: 50%; transform: translateX(-50%); width: min(520px, calc(100vw / var(--sc) - 40px)); }
+.zsfida.zbatt.entra:not(.zannuncio) { animation: zbentra 0.35s ease-out; }
+
+/* riquadro Sostieni/Punta più leggibile (Andrea 06/12): stato e tempo su una riga, passi numerati, giocata fatta in un riquadro */
+.zannuncio .zbconto { display: flex; align-items: baseline; gap: 6px; text-align: left; white-space: nowrap; font: 400 10px/1.2 var(--sans); letter-spacing: 0; color: var(--spento); overflow: visible; }
+.zannuncio .zbstato { padding: 2px 6px; border-radius: 2px; background: rgba(95, 209, 122, 0.14); color: #8fe3a1; font: 700 9px/1.2 var(--sans); letter-spacing: 0.08em; text-transform: uppercase; }
+.zannuncio .zbtempo { margin-left: auto; }
+.zannuncio .zbsec { font: 700 14px/1 var(--mono); color: var(--oro); }
+.zannuncio .zbsez { font: 600 10px/1.2 var(--sans); letter-spacing: 0.04em; text-transform: none; color: var(--testo); padding-top: 10px; }
+.zannuncio .zbsez2 { padding: 4px 10px 0; border-top: 0; }
+.zannuncio .zbesito { border-top: 0; padding-top: 6px; }
+.zannuncio .zbvincita { font: 400 10px var(--sans); color: var(--spento); }
+.zannuncio .zbvincita b, .zannuncio .zbvinci { color: var(--oro); font-weight: 700; }
+.zbgiocata { display: grid; gap: 3px; padding: 8px 10px; border-left: 3px solid var(--oro); background: rgba(240, 181, 74, 0.08); text-align: left; }
+.zbgiocata.rosso { border-left-color: #ff7b6b; } .zbgiocata.blu { border-left-color: #7fb0ff; }
+.zbget { font: 700 9px/1 var(--sans); letter-spacing: 0.1em; text-transform: uppercase; color: var(--spento); }
+.zbgcosa { font: 600 13px/1.25 var(--sans); color: #fff; }
+.zbgvinci { font: 400 11px/1.2 var(--sans); color: var(--spento); }
+.zbgsoldi { font: 700 18px/1.1 var(--mono); color: var(--oro); }
+/* trattino dell'Ultim'ora al centro delle lettere maiuscole, non sulla riga di base */
+.zultsep { vertical-align: calc(0.36em - 1.5px); }
+
+/* forza cambiata da sostegni (verde) e disordini (rosso) per i turni in cui vale (Andrea 06/12) */
+.zbfz.su, .zsnum b.su { color: #8fe3a1; }
+.zbfz.giu, .zsnum b.giu { color: var(--rosso-chiaro); }
+.zsmod { display: block; margin-top: 2px; font: 400 10px/1.2 var(--sans); font-style: normal; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.zsmod.su { color: #8fe3a1; } .zsmod.giu { color: var(--rosso-chiaro); }
+/* dopo la giocata: niente forza in testa, giocata su righe corte */
+.zannuncio.giocato .zbfz { display: none; }
+.zbgcosa { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; }
+.zbgriga { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; white-space: nowrap; }
+.zbgiocata .zbgsoldi { color: var(--oro); font-size: 16px; }
+.zannuncio .zbconto { white-space: nowrap; }
+.zannuncio .zbsez { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Andrea 06/12: casella "Altro" senza buchi nella griglia delle monete (3 importi → Altro su tutta la riga) */
+.zannuncio .zbchips .zblibero { border-left: 0; }
+.zannuncio .zbchips .zblibero:nth-child(4) { grid-column: 1 / -1; }
+.zannuncio .zbchips .zblibero:nth-child(5) { grid-column: span 2; }
+
+/* Andrea 06/12: testata della sfida = due colonne, bandiera sopra e nome sotto, "contro" in mezzo, senza forza */
+.zannuncio .zbtesta2 { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 6px; }
+.zannuncio .zbtesta2::before { grid-column: 1 / -1; }
+.zannuncio .zblato, .zannuncio .zblato.rosso, .zannuncio .zblato.blu { display: flex; flex-direction: column; align-items: center; justify-items: center; text-align: center; padding: 0; min-width: 0; }
+.zannuncio .zbnaz, .zannuncio .zblato.blu .zbnaz { flex-direction: column; align-items: center; gap: 5px; max-width: 100%; }
+.zannuncio .zbnaz img { width: 36px; height: 24px; }
+.zannuncio .zbnaz b { max-width: 100%; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.zannuncio .zbfz { display: none; }
+.zannuncio .zbvs { display: block; justify-self: center; align-self: center; margin: 0; padding: 0 4px; font: 400 9px var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--spento); }
+.zannuncio .zbvs::before, .zannuncio .zbvs::after { content: none; }
+
+/* Andrea 06/12: il conto alla rovescia non viene mai tagliato; si accorcia la scritta in mezzo */
+.zannuncio .zbconto { min-width: 0; }
+.zannuncio .zbstato, .zannuncio .zbsec { flex: none; }
+.zannuncio .zbtempo { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 auto; text-align: right; }
+
+/* Andrea 06/12: punti a coppie, sul dado che vince la sua coppia la differenza presa */
+.zbcoppia { position: absolute; left: 50%; top: -15px; transform: translateX(-50%); font: 700 11px/1 var(--mono); color: var(--oro);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8); pointer-events: none; animation: zbcoppia .3s ease-out both; }
+.zbdadi.rosso .zbcoppia { color: #ff9a8c; } .zbdadi.blu .zbcoppia { color: #9cc2ff; }
+@keyframes zbcoppia { from { opacity: 0; transform: translate(-50%, 4px); } to { opacity: 1; transform: translateX(-50%); } }
+/* il "+n" sta sull'angolo del dado, non sopra la forza */
+.zbcoppia { left: auto; right: -7px; top: -7px; transform: none; padding: 2px 4px; border-radius: 6px; font-size: 10px; text-shadow: none;
+  background: #0d1424; border: 1px solid currentColor; z-index: 2; animation-name: zbcoppia2; }
+@keyframes zbcoppia2 { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
+
+/* Andrea 06/12: scala unica dei caratteri in tutto il sito (linee guida di leggibilità: niente sotto gli 11 punti sul
+   telefono). Quattro dimensioni, ognuna con il suo ruolo; su schermi grandi le ingrandisce --sc.
+   11 = etichette in maiuscolo · 12 = testo secondario · 14 = testo, pulsanti, nomi nelle liste · 16 = in evidenza */
+:root { --t-et: 11px; --t-sec: 12px; --t-txt: 14px; --t-big: 16px; }
+body.zero :is(.zbvs, .zbstato, .zsttit, .zultima > b, .zntesta > span, .zpreg > span, .zpmon > span, .zriapri > b, .zsetich, .zdata > b, .zcorto) { font-size: var(--t-et) !important; }
+body.zero :is(.zbtempo, .zbsez, .zbvincita, .zncanc, .znora, .zpnome, .zplv, .zplv > b, .zstter, .zstpiede, .zdata > span, .strato, .zvista > button, .zrcta, .zsrisbon, .zsrisc > b, .zsrisc > span, .zbfz, .zbesito > .zt, .zbget) { font-size: var(--t-sec) !important; }
+body.zero :is(.zbchips > button, .zblibero, .zbok, .zbvinci, .zntesto, .zstnome, .zstq, .zstriass > b, .zstapri, .zulttesto, .zsreg, .zsnessuno, .zspunta, .zsstriga > span, .zriapri > i, .zbgcosa, .zbesito b, .zbgvinci, .zpmon > b) { font-size: var(--t-txt) !important; }
+body.zero :is(.zbnaz > b, .zbsec, .zbgsoldi) { font-size: var(--t-big) !important; }
+.zannuncio .zbesito > .zt, .zbesito > .zt { color: var(--spento); font-weight: 500; }
+body.zero .zannuncio .zbtesta2::before { font-size: var(--t-et) !important; }
+body.zero .zblibero::placeholder { font-size: var(--t-sec) !important; }
+/* con i caratteri più grandi il riquadro della sfida a sinistra si allarga un poco (prima 230) */
+body.zero .zsfida.zbatt.zannuncio, body.zero .zriapri { width: 256px; }
+/* Andrea 06/12: isola dell'iPhone in orizzontale. La scheda del paese si apre dopo il margine sinistro (zoom 0,66 × --sc) */
+body.zero .zscheda { left: calc(var(--sl) / (0.66 * var(--sc))); }
+/* Andrea 06/12: a sinistra una cosa sola. Con la scheda del paese aperta il riquadro della prossima sfida e la sua
+   linguetta aspettano nascosti (tornano alla chiusura); la battaglia invece chiude la scheda (zero.js, sfida) */
+body.zero:has(#zScheda.aperta) #zSfida.zannuncio, body.zero:has(#zScheda.aperta) .zriapri { display: none !important; }
+/* a destra una cosa sola: con il Registro aperto la riga del vincitore della stagione aspetta nascosta */
+body.zero:has(.znotif:not([hidden])) .zstag:not(.aperto) { visibility: hidden; }
+/* Andrea 06/12: esito della battaglia al centro e vincitore evidente */
+.zsfida.zbatt:not(.zannuncio) .zbesito { justify-content: center; text-align: center; }
+.zbvince { justify-self: start; align-self: start; margin-top: 2px; padding: 2px 7px; border-radius: 3px; font: 700 var(--t-et)/1.3 var(--sans); letter-spacing: 0.1em;
+  text-transform: uppercase; color: #1a1206; background: var(--oro); animation: zbcoppia2 .3s ease-out both; }
+.zblato.blu .zbvince { justify-self: end; }
+.zblato.sconfitto { opacity: 0.45; transition: opacity .3s; }
+/* Andrea 06/12: battaglia. Punteggio sotto il paese, dadi a coppie al centro: rosso-blu, rosso-blu, rosso-blu */
+.zsfida.zbatt:not(.zannuncio) .zblato .zbpunti { min-width: 0; margin-top: 4px; font-size: 28px; text-align: inherit; }
+.zbtab.zbcoppie { display: grid; grid-template-columns: repeat(3, auto auto); grid-auto-rows: auto; justify-content: center; column-gap: 6px; row-gap: 6px; padding: 6px 18px 14px; }
+.zbtab.zbcoppie > .zbdadi { display: contents; }
+.zbtab.zbcoppie .zbdado { grid-row: 1; }
+.zbtab.zbcoppie .zbdadi.rosso > .zbdado:nth-child(1) { grid-column: 1; }
+.zbtab.zbcoppie .zbdadi.blu > .zbdado:nth-child(1) { grid-column: 2; margin-right: 14px; }
+.zbtab.zbcoppie .zbdadi.rosso > .zbdado:nth-child(2) { grid-column: 3; }
+.zbtab.zbcoppie .zbdadi.blu > .zbdado:nth-child(2) { grid-column: 4; margin-right: 14px; }
+.zbtab.zbcoppie .zbdadi.rosso > .zbdado:nth-child(3) { grid-column: 5; }
+.zbtab.zbcoppie .zbdadi.blu > .zbdado:nth-child(3) { grid-column: 6; }
+.zbtab.zbcoppie .zballeati { grid-row: 2; grid-column: 1 / -1; }
+.zbtab.zbcoppie .zbdadi.rosso > .zballeati { justify-content: flex-start; }
+/* i dadi a coppie stanno in mezzo ai due paesi: riquadro più basso */
+.zbtesta2.zbtestabatt { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; column-gap: 14px; padding-bottom: 12px; }
+.zbtesta2.zbtestabatt .zbtab.zbcoppie { padding: 8px 0 0; }
+.zbtesta2.zbtestabatt { align-items: start; }
+.zbtesta2.zbtestabatt .zbtab.zbcoppie { align-self: center; }
+.zbtesta2.zbtestabatt .zblato { min-width: 0; overflow: hidden; }
+.zbtesta2.zbtestabatt .zbnaz { align-items: flex-start; }
+.zbtesta2.zbtestabatt .zbnaz b { white-space: normal; overflow-wrap: anywhere; line-height: 1.1; }
+body.zero .zbtesta2.zbtestabatt .zbdado { --l: 30px; }
+/* coppie leggibili: dadi della stessa coppia attaccati, coppie ben separate, tutto sulla stessa riga dei punteggi */
+.zbtab.zbcoppie { column-gap: 3px; }
+.zbtab.zbcoppie .zbdadi.blu > .zbdado:nth-child(1), .zbtab.zbcoppie .zbdadi.blu > .zbdado:nth-child(2) { margin-right: 20px; }
+.zbtesta2.zbtestabatt .zbtab.zbcoppie { align-self: end; padding: 0 0 6px; }
+/* bandiera e nome di un paese si toccano per andare sul suo territorio */
+body.zero [data-paese], body.zero img[data-paese] + :is(b, span) { cursor: pointer; }
+body.zero [data-paese]:hover b, body.zero img[data-paese] + :is(b, span):hover { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+/* Andrea 06/12 ("così è troppo piccolo"): la scheda è rimpicciolita a 0,66; dentro i caratteri della scala si dividono
+   per 0,66, così a schermo sono uguali al resto del sito (11 / 12 / 14 / 16) */
+body.zero .zscheda { --t-et: 16.7px; --t-sec: 18.2px; --t-txt: 21.2px; --t-big: 24.2px; }
+body.zero .zscheda :is(.zsetich, .zsnum span) { font-size: var(--t-et) !important; }
+body.zero .zscheda :is(.zsreg, .zsrisbon, .zsrisc > span, .zsrisc > b, .zsnessuno, .zspunta, .zsstriga > span, .zsriga > span, .zbok) { font-size: var(--t-txt) !important; }
+body.zero .zscheda :is(.zsnum b, .zsstriga > b) { font-size: var(--t-big) !important; }
+body.zero .zscheda h2 { font-size: 25px; line-height: 1.15; }
+body.zero .zscheda .zsreg { font-size: var(--t-sec) !important; }
+.zbtab.zbcoppie { column-gap: 7px; } /* i dadi coperti (di sbieco) non si toccano */
+/* scheda del paese sul telefono: più larga con i caratteri nuovi (340 → 400 prima dello zoom 0,66), etichette dei numeri più strette */
+body.zero .zscheda { width: min(400px, calc((100vw / var(--sc) - var(--sl) - 20px) / 0.66)); }
+body.zero .zscheda .zsnum span { letter-spacing: 0.04em; }
+/* Andrea 06/12: Alleati e Risorse a tendina nella scheda del paese */
+.zscheda .zstend { padding-top: 0; padding-bottom: 0; }
+.zscheda .zstbtn { display: flex; align-items: center; gap: 10px; width: 100%; padding: 14px 0; background: none; border: 0; color: inherit; cursor: pointer; text-align: left; }
+.zscheda .zstbtn .zsetich { flex: none; }
+.zscheda .zstriass2 { flex: 1; min-width: 0; font: 500 var(--t-sec)/1.2 var(--sans); color: var(--testo); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.zscheda .zstfreccia { flex: none; font: 600 var(--t-et)/1 var(--sans); letter-spacing: 0.06em; text-transform: uppercase; color: var(--oro); }
+.zscheda .zstend.aperta .zstfreccia::before { content: "Chiudi"; } .zscheda .zstend.aperta .zstfreccia { font-size: 0; } .zscheda .zstend.aperta .zstfreccia::before { font-size: var(--t-et); }
+.zscheda .zstbtn:hover .zstfreccia { text-decoration: underline; text-underline-offset: 3px; }
+.zscheda .zstcorpo { display: none; padding-bottom: 12px; }
+.zscheda .zstend.aperta .zstcorpo { display: grid; gap: 8px; }
+.zscheda .zstbtn.vuota { cursor: default; } .zscheda .zstbtn.vuota .zstriass2 { color: var(--spento); }
+/* Andrea 06/12: logo e data proporzionati al resto (erano a 11 punti accanto al profilo): logo 18, data e ora 14, "Stagione" 12 */
+body.zero .zlogo :is(.logo-w, .logo-m) { font-size: 18px !important; letter-spacing: 0.08em; }
+body.zero .zlogo .zdata { margin-left: 14px; }
+body.zero .zlogo .zdata > b, body.zero .zlogo .zdata > b * { font-size: var(--t-sec) !important; }
+body.zero .zlogo .zdata > span, body.zero .zlogo .zdata > span * { font-size: var(--t-txt) !important; }
+/* nomi lunghi nel riquadro della sfida: a capo, non tagliati */
+body.zero .zannuncio .zbnaz b { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; text-align: center; line-height: 1.1; }
+/* Andrea 06/12: il punteggio che si ingrandisce quando vince non va tagliato: cresce dal suo lato, i riquadri non tagliano */
+.zbtesta2.zbtestabatt .zblato { overflow: visible; }
+.zbtesta2.zbtestabatt .zblato .zbpunti { width: max-content; max-width: 100%; padding: 0 2px; }
+.zbtesta2.zbtestabatt .zblato.rosso .zbpunti { justify-self: start; transform-origin: left center; }
+.zbtesta2.zbtestabatt .zblato.blu .zbpunti { justify-self: end; transform-origin: right center; }
+
+/* Fasi sostegni · puntate (Andrea 06/12, opzione A): stessa riga, quella in corso accesa */
+.zannuncio .zbfasi { display: inline-flex; gap: 4px; flex: none; }
+.zannuncio .zbfase { padding: 2px 6px; border-radius: 2px; border: 1px solid rgba(255,255,255,0.12); color: var(--spento); font: 700 var(--t-et)/1.2 var(--sans); letter-spacing: 0.06em; text-transform: uppercase; }
+.zannuncio .zbfase.on { background: rgba(95, 209, 122, 0.14); border-color: rgba(95, 209, 122, 0.45); color: #8fe3a1; }
+.zannuncio .zbfase.fatta { opacity: 0.45; text-decoration: line-through; }
+.zannuncio .zbfase.dopo { opacity: 0.7; }
+.zannuncio .zbfasi { gap: 3px; }
+.zannuncio .zbfase { padding: 2px 4px; letter-spacing: 0.02em; }
+.zannuncio .zbconto { gap: 4px; }
+.zannuncio .zbtempo { overflow: visible; text-overflow: clip; }
+.zannuncio .zbfasi { gap: 6px; }
+.zannuncio .zbfase { display: inline-flex; align-items: baseline; gap: 6px; padding: 3px 7px; letter-spacing: 0.06em; }
+.zannuncio .zbfsec { font: 700 var(--t-sec)/1 var(--mono); color: var(--oro); letter-spacing: 0; text-transform: none; }
+
+/* TG: video di apertura (Andrea 06/12, Veo) con sopra la scritta vera, nel centro che il video lascia libero */
+.tgsigvid { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: none; }
+.tgsigdata { display: none; }
+.tgsigla.convideo { flex-wrap: wrap; align-content: flex-start; padding-top: 17cqi; row-gap: 2.2cqi; background: #02060d; }
+.tgsigla.convideo::before { display: none; }
+.tgsigla.convideo .tgsigvid { display: block; }
+.tgsigla.convideo .tgsigdata { display: block; position: relative; z-index: 1; flex-basis: 100%; text-align: center; font: 600 2.1cqi/1.2 var(--sans); letter-spacing: 0.22em; text-transform: uppercase; color: #ffd27a; text-shadow: 0 0.3cqi 1.5cqi rgba(0, 0, 0, 0.8); }
+.tgsigla.convideo b, .tgsigla.convideo span, .tgsigla.convideo .tgsigdata { opacity: 0; transition: opacity 0.8s; }
+.tgsigla.convideo span { text-shadow: 0 0.4cqi 2cqi rgba(0, 0, 0, 0.8); }
+.tgsigla.convideo.on b, .tgsigla.convideo.on span { animation: none; }
+.tgsigla.convideo.on::after { animation: none; }
+.tgsigla.convideo.titolo b, .tgsigla.convideo.titolo span, .tgsigla.convideo.titolo .tgsigdata { opacity: 1; }
+.tgsigla.convideo.titolo b { animation: tgsig 1.1s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.tgsigla.convideo.titolo span { animation: tgsig2 1.1s cubic-bezier(0.2, 0.8, 0.2, 1) 0.2s both; }
+.tgsigla.convideo.titolo .tgsigdata { transition-delay: 0.8s; }
+.tgsigla.convideo.titolo::after { animation: tgluce 1.4s ease-in-out 1.2s; }
+
+/* Marchio del TG nello stile del logo di Alea Mundi (Andrea 06/12): Cinzel, Alea argento, Mundi oro, TG in oro con filetto */
+.tglogo b, .tgsigla b { background: none !important; box-shadow: none !important; border-radius: 0 !important; color: transparent; -webkit-background-clip: text; background-clip: text;
+  background-image: linear-gradient(180deg, var(--oro-chiaro, #ffe3a3), var(--oro, #f0b54a) 55%, var(--oro-scuro, #c98a23)) !important; font-family: "Cinzel", Georgia, serif !important; font-weight: 700 !important; letter-spacing: 0.06em; }
+.tglogo b::after { display: none; }
+.tgnome { font: 700 1em/1 "Cinzel", Georgia, serif; letter-spacing: 0.14em; text-transform: uppercase; white-space: nowrap; }
+.tgnome :is(.logo-w, .logo-m) { -webkit-background-clip: text; background-clip: text; color: transparent; }
+.tgnome .logo-w { background-image: linear-gradient(180deg, #ffffff, #eef0f5 55%, #c4c9d4); }
+.tgnome .logo-m { background-image: linear-gradient(180deg, #ffe3a3, #f0b54a 55%, #c98a23); }
+/* in studio: TG grande, filetto oro verticale, nome accanto */
+.tglogo { column-gap: 1.2cqi; filter: drop-shadow(0 0.3cqi 1cqi rgba(0, 0, 0, 0.7)); }
+.tglogo b { font-size: 3.6cqi !important; padding: 0 1.2cqi 0 0 !important; border-right: 0.18cqi solid rgba(240, 181, 74, 0.8); }
+.tglogo .tgnome { font-size: 1.9cqi; }
+/* sigla: TG, filetto, Alea Mundi grande */
+.tgsigla b { font-size: 8cqi !important; padding: 0 2.4cqi 0 0 !important; border-right: 0.3cqi solid rgba(240, 181, 74, 0.85); line-height: 1 !important; }
+.tgsigla .tgnome { position: relative; z-index: 1; font-size: 5.2cqi; filter: drop-shadow(0 0.4cqi 1.5cqi rgba(0, 0, 0, 0.8)); }
+.tgsigla b { filter: drop-shadow(0 0.4cqi 1.5cqi rgba(0, 0, 0, 0.8)); }
+.tgsigla.convideo .tgnome { opacity: 0; transition: opacity 0.8s; }
+.tgsigla.convideo.titolo .tgnome { opacity: 1; animation: tgsig2 1.1s cubic-bezier(0.2, 0.8, 0.2, 1) 0.2s both; }
+.tgsigla.on .tgnome { animation: tgsig2 1.3s cubic-bezier(0.2, 0.8, 0.2, 1) 0.4s both; }
+@media (prefers-reduced-motion: reduce) { .tgsigla .tgnome { animation: none !important; } }
+.tgsigla .tgnome span, .tglogo .tgnome span { font: inherit !important; letter-spacing: inherit !important; animation: none !important; opacity: 1 !important; text-shadow: none !important; }
+.tgsigla span.tgnome, .tglogo span.tgnome { font-family: "Cinzel", Georgia, serif !important; font-weight: 700 !important; letter-spacing: 0.14em; }
+.tglogo b, .tgsigla b { -webkit-background-clip: text !important; background-clip: text !important; color: transparent !important; -webkit-text-fill-color: transparent; }
+.zannuncio .zbfase.battaglia { background: rgba(240, 181, 74, 0.12); border-color: rgba(240, 181, 74, 0.5); color: var(--oro-chiaro); }
+/* allineamento (Andrea 06/12): fasi e attesa centrate sotto i due paesi, come l'intestazione */
+.zannuncio .zbconto { justify-content: center; }
+.zannuncio .zbesito .zt.zbattesa { display: block; width: 100%; text-align: center; }
+
+/* Account (Andrea 06/12): Google oppure nome + PIN, nella grafica della presentazione */
+.zacgoogle { display: block; width: 100%; margin-top: 16px; padding: 12px 14px; background: #fff; border: 0; border-radius: 2px; color: #1f1f1f; font: 600 15px var(--sans); cursor: pointer; transition: box-shadow 0.15s; }
+.zacgoogle:hover, .zacgoogle:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--oro); }
+.zacoppure { display: flex; align-items: center; gap: 10px; margin: 14px 0 0; color: rgba(233, 228, 216, 0.55); font: 500 12px var(--sans); letter-spacing: 0.08em; text-transform: uppercase; }
+.zacoppure::before, .zacoppure::after { content: ""; flex: 1; height: 1px; background: rgba(255, 255, 255, 0.14); }
+.zbenvbox .zacnota { margin-top: 8px; font-size: 13px; color: rgba(233, 228, 216, 0.6); }
+.zacpin { margin-top: 10px; letter-spacing: 0.3em; }
+.zacpin::placeholder { letter-spacing: 0; }
+.zaclink { display: block; margin: 14px auto 0; padding: 4px 8px; background: none; border: 0; color: var(--oro-chiaro); font: 500 14px var(--sans); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.zbenvbox .zacstato { margin-top: 4px; padding: 10px 12px; border-left: 3px solid rgba(255, 255, 255, 0.25); background: rgba(255, 255, 255, 0.04); }
+.zbenvbox .zacstato.ok { border-left-color: #5fd17a; }
+.zacsalva { margin-top: 10px; }
+#zProfilo .zpliv { cursor: pointer; }
+#zProfilo .zpliv:hover .zpnome { text-decoration: underline; text-underline-offset: 3px; }
+
+/* volume della musica (Andrea 06/12): cursore sopra il tasto della mappa, aperto dal pulsante Musica */
+.zvista { position: fixed; }
+.zvol { position: absolute; left: 0; bottom: calc(100% + 6px); display: flex; align-items: center; gap: 10px; padding: 9px 12px;
+  background: var(--fondo); border: 1px solid var(--oro-scuro); border-radius: 3px; box-shadow: var(--ombra); white-space: nowrap; }
+.zvol[hidden] { display: none; }
+.zvoltit { font: 600 12px/1 var(--sans); color: rgba(255, 255, 255, 0.8); }
+.zvolval { font: 600 12px/1 var(--sans); color: var(--oro); min-width: 44px; text-align: right; }
+.zvol input[type="range"] { -webkit-appearance: none; appearance: none; width: 140px; height: 4px; border-radius: 2px; cursor: pointer;
+  background: linear-gradient(to right, var(--oro) var(--p, 50%), rgba(255, 255, 255, 0.2) var(--p, 50%)); }
+.zvol input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%; background: var(--oro); border: 2px solid #1a1205; }
+.zvol input[type="range"]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--oro); border: 2px solid #1a1205; }
+
+/* pulsanti Punta (Andrea 06/12): con i nomi lunghi si taglia il nome, il moltiplicatore resta sempre in vista */
+.zannuncio .zbazioni .zbok.zbpunta { display: flex; justify-content: center; align-items: baseline; gap: 0.35em; min-width: 0; }
+.zbpunta .zbpnome { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.zbpunta .zbpq { flex: none; font-weight: 800; }

@@ -73,7 +73,7 @@
     ispettori: { costo: 600, bonus: 1, round: 10, it: "Ispettori internazionali: per 10 round questo impero non può lanciare testate nucleari", en: "International inspectors: for 10 rounds this empire cannot launch nuclear warheads" },
   };
   // scaglioni del sostegno a un paese (Andrea 01/12): 10 gradini di forza in base alle monete. Non si mostrano all'utente.
-  const SCAGLIONI = [[10, 0.02], [25, 0.04], [50, 0.06], [75, 0.08], [100, 0.1], [150, 0.13], [200, 0.16], [300, 0.2], [400, 0.25], [500, 0.3]];
+  const SCAGLIONI = [[10, 0.02], [25, 0.04], [50, 0.06], [75, 0.08], [100, 0.1], [150, 0.13], [200, 0.16], [300, 0.2], [400, 0.25], [500, 0.3], [750, 0.35], [1000, 0.4]]; // Andrea 06/12: si sale fino a 1000 monete (+40%)
   function bonusSostegno(monete) {
     const m = Math.floor(Number(monete) || 0);
     let b = 0;
@@ -368,7 +368,7 @@
           const nome = G.name(o), bonus = Math.round(bonusSostegno(iv.monete) * 100);
           ev = { type: "viewer", o, ids: G.ownedBy(o), text: iv.tipo === "potenziamento" ?
             `${pre}sostegno ${G.prep("a", nome)}: forza +${bonus}% per 5 round` :
-            `${pre}disordini ${G.prep("in", nome)}: forza −15% per 5 round` };
+            `${pre}disordini ${G.prep("in", nome)}: forza −${bonus}% per 5 round` };
         }
       }
       else if (iv.tipo === "potenziamento") {

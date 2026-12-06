@@ -1541,7 +1541,7 @@
     const firma = JSON.stringify([p.k, p.chiave, p.monete, p.conta, mio?.lato, mio?.costo, aiutoInInvio, window.AM_UTENTE?.io?.punti]);
     if (pbox.dataset.firma === firma) return;
     pbox.dataset.firma = firma;
-    const max = p.max || p.costo, tetto = p.tetto || 15, perMoneta = p.perMoneta || 0.03;
+    const max = p.max || p.costo, tetto = p.tetto || 30, perMoneta = p.perMoneta || 0.03;
     // stessa formula del server (Andrea 03/12): +0,03% a moneta, tetto +15%
     const bonus = (m) => (m > 0 ? +Math.min(tetto, m * perMoneta).toFixed(1) : 0);
     const pc = (x) => dec(String(x));

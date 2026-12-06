@@ -41,7 +41,7 @@ import MERCATO from "../../server/mercato-live.js";
 import QUOTE from "../../server/quote-live.js";
 import XP from "../../server/esperienza.js";
 
-const BENVENUTO = 250; // punti di partenza (Andrea 04/12: 250; il 23/11: 1000; il 22/11 erano 5000, prima 20). I saldi già fatti restano
+const BENVENUTO = 500; // punti di partenza (Andrea 06/12: 500 col reset degli account; 04/12: 250; il 23/11: 1000; il 22/11 erano 5000, prima 20). I saldi già fatti restano
 const REGALO = { k: "benvenuto5000", punti: 5000 }; // regalo una tantum ai giocatori già iscritti (Andrea 22/11)
 const NUOVI_PER_IP = 5; // codici nuovi al giorno dallo stesso indirizzo (contro chi ne crea a migliaia)
 const ID_RE = /^[0-9a-f]{32}$/;
@@ -631,7 +631,7 @@ async function effettiDiretta(DB, u, conDanni = true) {
     const modifiche = {};
     for (const s of spinte || []) {
       if (DIR.inizio(s.k) > t0 || t0 >= DIR.inizio(s.k + INT.TIPI[s.tipo].round * passo)) continue;
-      const bonus = s.tipo === "potenziamento" ? 1 + INT.bonusSostegno(s.monete) : INT.TIPI.crisi.m;
+      const bonus = s.tipo === "potenziamento" ? 1 + INT.bonusSostegno(s.monete) : 1 - INT.bonusSostegno(s.monete);
       m[s.oa] = (m[s.oa] || 1) * bonus;
       (modifiche[s.oa] ||= []).push({ tipo: s.tipo, m: bonus });
     }
@@ -661,12 +661,14 @@ async function effettiDiretta(DB, u, conDanni = true) {
 }
 
 // sostegni nella prima metà dell'attesa tra due scontri, poi le puntate (Andrea 03/12: 3 minuti = 1:30 + 1:30)
-const COSTO_FRONTE = INT.COSTO_FRONTE_LIVE, MAX_FRONTE = 3, durataSostegni = (cadenza) => Math.round(cadenza / 2);
+const COSTO_FRONTE = INT.COSTO_FRONTE_LIVE, MAX_FRONTE = 3, DURATA_PUNTATE = 90000;
 // sostegno cumulativo (Andrea 25/11): importo a scelta tra min e max, nessun tetto di spettatori per lato
 const regoleSostegno = () => ({ costo: DIR.P.SOSTEGNO_COSTO, min: DIR.P.SOSTEGNO_MIN, max: DIR.P.SOSTEGNO_MAX_MONETE,
   bonus: DIR.P.SOSTEGNO_CLASSICO, tetto: DIR.P.SOSTEGNO_TETTO, perMoneta: DIR.P.SOSTEGNO_PER_MONETA });
 const stagioneLive = (u) => u.id.slice(0, 3);
-const aprePuntate = (p) => p.at - p.cadenza + durataSostegni(p.cadenza);
+// Andrea 06/12: le puntate sono gli ultimi 1:30 prima dei dadi; prima vengono la battaglia precedente sullo schermo
+// (dadi e risultato, ~30 s) e i sostegni, che partono quando il risultato sparisce
+const aprePuntate = (p) => p.at - Math.min(DURATA_PUNTATE, Math.round(p.cadenza / 2));
 async function pressioniLive(DB, stagione, da, a = da) {
   const { results } = await DB.prepare(`SELECT n, k, fronte, passo FROM diretta_fronti_live
     WHERE k BETWEEN ? AND ? AND stagione = ? AND stato = 'attesa' ORDER BY n`).bind(da, a, stagione).all();
@@ -1575,8 +1577,9 @@ export async function onRequest(ctx) {
       }
       if (b.tipo === "potenziamento" || (b.tipo === "crisi" && liveQuindici(u))) {
         if (!u.live || u.stagioneFinita || !terr.test(String(b.a || "")) || u.mappa?.[b.a] == null) return json({ errore: "paese non disponibile", codice: "paese" }, 400);
-        const monete = b.tipo === "potenziamento" ? b.monete : T.costo;
-        if (b.tipo === "potenziamento" && !INT.monetePotenziamento(monete)) return json({ errore: "importo non valido", codice: "importo" }, 400);
+        // Andrea 06/12: anche i disordini a importo libero, con la stessa scala del sostegno (forza giù invece che su)
+        const monete = b.tipo === "potenziamento" || b.monete != null ? b.monete : T.costo;
+        if (!INT.monetePotenziamento(monete)) return json({ errore: "importo non valido", codice: "importo" }, 400);
         const fermo = await inAttesa(DB, b.id, u, b.tipo === "potenziamento" ? "sostegno" : "disordini");
         if (fermo) return fermo;
         const ora = Date.now(), mondo = mondoDiretta(u);

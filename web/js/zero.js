@@ -9,7 +9,7 @@
   const LIVE = !/[?&]sim/.test(location.search);
   const LAB = /^(127\.0\.0\.1|localhost)$/.test(location.hostname); // pulsanti del laboratorio e voce edge-tts solo in locale
   window.ZERO_LIVE = LIVE;
-  const CADENZA = 3 * 60 * 1000, ANNUNCIO = 6000, ESITO = 6000;
+  const CADENZA = 210000, ANNUNCIO = 6000, ESITO = 6000;
   // costi di prova (da decidere con Andrea)
   const COSTO = { alleanza: 20, isola: 20, attacco: 50, unione: 200 }, PASSO_MONETE = [10, 50, 100, 250], MIN_MONETE = 10, DURATA = 5;
   // nessun tetto di monete (Andrea 04/12), ma l effetto rende sempre meno: 10 monete +5%, 40 +10%, 100 +16%, 250 +25%.
@@ -30,7 +30,7 @@
   const pausa = (ms) => new Promise((r) => setTimeout(r, ms));
   const el = (tag, cls, testo) => { const e = document.createElement(tag); if (cls) e.className = cls; if (testo != null) e.textContent = testo; return e; };
   const bottone = (cls, testo, fn) => { const b = el("button", cls, testo); b.type = "button"; if (fn) b.onclick = fn; return b; };
-  const bandiera = (o, cls) => { const src = G.flagSrc(o); if (!src) return el("span"); const i = el("img", cls); i.src = src; i.alt = ""; return i; };
+  const bandiera = (o, cls) => { const src = G.flagSrc(o); if (!src) return el("span"); const i = el("img", cls); i.src = src; i.alt = ""; i.dataset.paese = o; return i; };
   const regioni = window.GD_REGIONI_VISIBILI;
   const fmtPop = (n) => (n >= 1e9 ? (n / 1e9).toFixed(2).replace(".", ",") + " Mld" : n >= 1e6 ? Math.round(n / 1e6) + " M" : Math.round(n / 1e3) + " k");
   const fmtN = (n) => String(Math.round(n * 100) / 100).replace(".", ",");
@@ -150,11 +150,12 @@
   const punti = (n) => (Math.round(n * 10) / 10).toFixed(1).replace(".", ",");
   function lato(o, colore, forza) {
     const d = el("div", "zblato " + colore), nome = el("div", "zbnaz");
-    nome.append(bandiera(o), el("b", null, G.name(o)));
-    d.append(nome, el("div", "zbfz", "forza ×" + fmtN(forza ?? G.multiplier(o, colore === "blu" ? "d" : "a"))));
+    nome.append(bandiera(o), el("b", null, G.name(o))); nome.dataset.paese = o;
+    const mod = window.ZERO_MOD?.(o) || 1;
+    d.append(nome, el("div", "zbfz" + (mod > 1.001 ? " su" : mod < 0.999 ? " giu" : ""), "forza ×" + fmtN(forza ?? G.multiplier(o, colore === "blu" ? "d" : "a"))));
     return d;
   }
-  async function lanciaDadi(cont, valori, alleato, tieni, chi) {
+  async function lanciaDadi(cont, valori, alleato, tieni, chi, finiti) {
     // lancio (Andrea 05/12): i dadi cadono dall'alto girando su sé stessi, rimbalzano e si fermano sulla faccia uscita,
     // uno dopo l'altro di poco; sotto un'ombra che si stringe quando toccano il riquadro
     const tutti = [...valori, ...(alleato || [])];
@@ -180,15 +181,29 @@
       e.classList.add("lancia");
       faccia(e, tutti[i], gx, gy);
     });
+    // Andrea 06/12: il totale compare appena si ferma il terzo dado del paese (gli alleati possono finire dopo)
+    const fineTre = pausa(DUR + (n - 1) * PASSO + 40).then(() => finiti?.());
     await pausa(DUR + (els.length - 1) * PASSO + 120);
+    await fineTre;
     for (const e of els) { e.classList.remove("lancia"); e.classList.add("fermo"); }
     // il dado scartato (il più basso, se il dado alleato è più alto) si spegne
     if (tieni) els.forEach((e, i) => { if (!tieni[i]) (i >= n ? e.parentNode : e).classList.add("scartato"); });
   }
+  // punti a coppie (Andrea 06/12): sul dado che vince la sua coppia "+differenza", gli altri si spengono
+  async function segnaCoppie(dA, dD, r, pari) { // pari: lancio finito in parità, sul globo non salta nessun mezzo
+    const a = [...dA.querySelectorAll(":scope > .zbdado")], d = [...dD.querySelectorAll(":scope > .zbdado")];
+    for (let i = 0; i < Math.min(a.length, d.length, r.A.length, r.D.length); i++) {
+      if (i) await pausa(380);
+      const x = r.A[i], y = r.D[i], v = Math.abs(x - y);
+      const [su, giu] = x > y ? [a[i], d[i]] : y > x ? [d[i], a[i]] : [null, null];
+      if (su) { su.append(el("span", "zbcoppia", "+" + v)); giu.classList.add("scartato"); if (!pari) window.GD_FX?.perdita?.(x > y ? "d" : "a"); } // sul globo salta un mezzo di chi perde la coppia
+      else { a[i].classList.add("scartato"); d[i].classList.add("scartato"); }
+    }
+  }
   // il punteggio sale da 0 al totale in poco meno di un secondo
   function conta(e, fine) {
     return new Promise((ok) => {
-      const t0 = performance.now(), dur = 800;
+      const t0 = performance.now(), dur = 350;
       const passo = (t) => { const k = Math.min(1, (t - t0) / dur), v = fine * (1 - (1 - k) ** 3); e.textContent = punti(v); if (k < 1) requestAnimationFrame(passo); else ok(); };
       requestAnimationFrame(passo);
     });
@@ -201,13 +216,15 @@
       const f = forzata || G.pickFight();
       if (!f) return false;
       window.dispatchEvent(new Event("zero:sfida")); // comincia un nuovo mese nel mondo
+      if (aperta && !scelta) apri(null); // Andrea 06/12: la battaglia ha la precedenza, la scheda del paese si chiude
       M.setAnnuncio({ a: f.ao, d: f.do });
       // Andrea 04/12: zoom sul confine tra le due nazioni; carri, fanteria e jet si scontrano (scena del sito, web/js/battaglia.js)
       const r = srv ? srv.r : G.roll(f), vinceA = r.winner === "a";
       const pf = window.GD_FX?.puntiConfine?.(f.a, f.d)?.filter(Boolean);
       if (pf?.length === 2 && window.GD_GLOBO?.on) {
         const dist = d3.geoDistance(...pf);
-        GD_GLOBO.versoCoordinate(pf, 1100, dist < 0.026 ? Math.min(10, 0.13 / Math.max(dist, 0.013)) : Math.min(8, 0.5 / dist));
+        // Andrea 06/12 (mezzi nuovi): più vicino, si vedono il fronte e i due schieramenti; in mare restano in vista le due coste
+        GD_GLOBO.versoCoordinate(pf, 1100, Math.max(6, Math.min(24, 0.7 / Math.max(dist, 0.029))));
       } else if (window.GD_GLOBO?.on) GD_GLOBO.verso([f.a, f.d], 1100);
       else if (pf?.length === 2) {
         // Mappa (Andrea 04/12): zoom sul tratto di confine, come sul globo
@@ -222,32 +239,51 @@
       const dA = el("div", "zbdadi rosso"), dD = el("div", "zbdadi blu");
       const pA = el("div", "zbpunti rosso", "–"), pD = el("div", "zbpunti blu", "–");
       for (const c of [dA, dD]) c.replaceChildren(dado("coperto"), dado("coperto"), dado("coperto"));
-      const tab = el("div", "zbtab"); tab.append(dA, pA, el("div", "zbsep", ":"), pD, dD);
+      // Andrea 06/12: punteggio sotto bandiera e nome; al centro i dadi a coppie (1 contro 1, 2 contro 2, 3 contro 3)
+      A.append(pA); D.append(pD);
+      const tab = el("div", "zbtab zbcoppie"); tab.append(dA, dD);
       const esito = el("div", "zbesito");
       esito.append(el("span", "zt", "Chi vincerà?"));
       if (!srv) esito.append(bottone("zpunta", "Punta"));
       box.className = "zsfida zbatt";
-      const testa = el("div", "zbtesta2"); testa.append(A, el("div", "zbvs", "sfida"), D);
+      const testa = el("div", "zbtesta2 zbtestabatt"); testa.append(A, tab, D); // dadi a coppie tra i due paesi
       // X per chiuderlo a mano (la battaglia continua, si nasconde solo il riquadro)
       const x = bottone("zx", "×", () => { box.hidden = true; }); x.setAttribute("aria-label", "Chiudi");
-      box.replaceChildren(x, testa, tab, esito); box.hidden = false;
+      box.replaceChildren(x, testa, esito); box.hidden = false;
       box.classList.remove("entra"); void box.offsetWidth; box.classList.add("entra");
       await pausa(srv ? 1500 : ANNUNCIO); // nel Live il riquadro della sfida era già in vista prima (zero-live.js)
       // dadi: i territori lampeggiano sul globo
       let acceso = true;
       const lampo = setInterval(() => { acceso = !acceso; M.setAnnuncio(acceso ? { a: f.ao, d: f.do } : null); }, 380);
       esito.replaceChildren(el("span", "zt", "Si tirano i dadi"));
+      // Andrea 06/12: nel Live il pareggio non esiste, a punti uguali si rilanciano i dadi (lanci pari in r.rilanci)
+      for (const x of r.rilanci || []) {
+        const rx = { ...r, A: x.A, D: x.D };
+        await Promise.all([lanciaDadi(dA, x.A, r.ax, r.ka, r.ahelp), lanciaDadi(dD, x.D, r.dx, r.kd, r.help)]);
+        if (r.coppie) { await segnaCoppie(dA, dD, rx, true); await pausa(350); }
+        await Promise.all([conta(pA, x.ta), conta(pD, x.td)]);
+        esito.replaceChildren(el("b", null, "Pareggio: si rilanciano i dadi"));
+        await pausa(1800);
+        pA.textContent = pD.textContent = "–";
+        esito.replaceChildren(el("span", "zt", "Si tirano di nuovo i dadi"));
+      }
       await Promise.all([lanciaDadi(dA, r.A, r.ax, r.ka, r.ahelp), lanciaDadi(dD, r.D, r.dx, r.kd, r.help)]);
       clearInterval(lampo); M.setAnnuncio({ a: f.ao, d: f.do });
+      // Andrea 06/12: prima la differenza di ogni coppia (una alla volta), poi il totale
+      if (r.coppie || r.res?.length) { await segnaCoppie(dA, dD, r); await pausa(350); }
       await Promise.all([conta(pA, r.apts), conta(pD, r.dpts)]);
       (vinceA ? pA : pD).classList.add("vince"); (vinceA ? pD : pA).classList.add("perde");
+      // Andrea 06/12 ("far capire meglio chi vince"): etichetta VINCE sotto il vincitore, l'altro si spegne
+      if (r.winner !== "tie") { const [w, l] = vinceA ? [A, D] : [D, A]; w.classList.add("vincitore"); w.append(el("span", "zbvince", "Vince")); l.classList.add("sconfitto"); }
       esito.className = "zbesito " + (vinceA ? "rosso" : "blu");
       const rects = M.snapshot ? M.snapshot([f.a, f.d]) : null;
       const out = srv ? srv.applica() : r.winner !== "tie" ? G.apply(f, r) : null;
       if (out?.taken?.length) { M.rebuild(); if (rects && M.conquestFrom) M.conquestFrom(out.taken, out.prev, rects, 1000, { origine: vinceA ? f.a : f.d, contro: !vinceA }); }
       window.GD_FX?.esito?.({ taken: out ? out.taken : [], vinto: vinceA, elim: out?.elim });
       window.dispatchEvent(new CustomEvent("zero:esito", { detail: { a: f.ao, d: f.do, vinceA, presi: out?.taken?.length || 0, ids: out?.taken || [] } }));
-      if (!vinceA && out?.taken?.length) esito.replaceChildren(el("b", null, `${G.name(f.do)} respinge l'attacco e conquista ${G.origName(out.taken[0])}`));
+      // Andrea 06/12: presa la capitale, passa di mano tutto il paese
+      if (out?.capitale) { const [w, l] = vinceA ? [f.ao, f.do] : [f.do, f.ao]; esito.replaceChildren(el("b", null, `${maiusc(G.ar(G.name(w)))} prende la capitale: tutto il paese ${G.pa("di", G.name(l))} passa ${G.pa("a", G.name(w))}`)); }
+      else if (!vinceA && out?.taken?.length) esito.replaceChildren(el("b", null, `${maiusc(G.ar(G.name(f.do)))} respinge l'attacco e conquista ${G.origName(out.taken[0])}`));
       else if (vinceA) esito.replaceChildren(el("b", null, out?.taken?.length ? `${G.name(f.ao)} conquista il territorio` : `${G.name(f.ao)} vince ma non sfonda: il confine regge`)); // stallo del live: vittoria senza conquista
       else esito.replaceChildren(el("b", null, r.winner === "tie" ? `Pareggio: ${G.name(f.do)} resiste` : `${G.name(f.do)} resiste`));
       M.setAnnuncio(null); if (!out?.taken?.length) M.rebuild(); // dopo una conquista il ridisegno lo fa già l animazione
@@ -259,6 +295,20 @@
     } finally { inCorso = false; }
   }
   function programma() { clearInterval(timer); timer = setInterval(sfida, CADENZA); }
+
+  // Andrea 06/12: in ogni riquadro, toccando bandiera o nome di un paese si va sul suo territorio (con la sua scheda).
+  // Vale per [data-paese] e per il nome scritto subito dopo una bandiera; le righe della stagione lo fanno già da sole.
+  document.addEventListener("click", (e) => {
+    let t = e.target.closest?.("[data-paese]");
+    if (!t && e.target.previousElementSibling?.dataset?.paese) t = e.target.previousElementSibling;
+    if (!t || t.closest(".zstriga, .zstriass, #zLab, #labTempo")) return;
+    const o = t.dataset.paese;
+    if (!G.ownedBy(o).length) return;
+    e.preventDefault(); e.stopPropagation();
+    const ids = G.ownedBy(o);
+    if (inCorso) { if (window.GD_GLOBO?.on) GD_GLOBO.verso(ids, 900); else M.focus(ids, 900, { top: 80, bottom: 80 }); return; } // durante la battaglia solo lo zoom
+    const cap = G.capital?.(o); apri(cap && G.state.owner[cap] === o ? cap : ids[0], true);
+  }, true);
 
   // ---------- tendina della nazione (a sinistra) ----------
   function apri(id, inquadra) {
@@ -276,7 +326,13 @@
     testa.append(bandiera(o), nome, x);
     // etichetta sopra (singolare o plurale), dato sotto
     const num = el("div", "zsnum");
-    for (const [k, v] of [[ter === 1 ? "Territorio" : "Territori", String(ter)], [t.pop === 1 ? "Abitante" : "Abitanti", fmtPop(t.pop)], ["Forza", "×" + fmtN(G.multiplier(o))]]) { const c = el("div"); c.append(el("span", null, k), el("b", null, v)); num.append(c); }
+    for (const [k, v] of [[ter === 1 ? "Territorio" : "Territori", String(ter)], [t.pop === 1 ? "Abitante" : "Abitanti", fmtPop(t.pop)], ["Forza", "×" + fmtN(Math.round(G.multiplier(o) * (window.ZERO_MOD?.(o) || 1) * 100) / 100)]]) {
+      const c = el("div"), b = el("b", null, v), mod = k === "Forza" ? window.ZERO_MOD?.(o) || 1 : 1;
+      if (mod > 1.001) b.className = "su"; else if (mod < 0.999) b.className = "giu";
+      c.append(el("span", null, k), b);
+      if (mod !== 1) c.append(el("em", "zsmod" + (mod > 1 ? " su" : " giu"), window.ZERO_MOD_TESTO(o)));
+      num.append(c);
+    }
     const az = el("div", "zsaz");
     az.append(bottone("zbok pro", "Aiuta", () => azioni(o, true)), bottone("zbok contro", "Ostacola", () => azioni(o, false)), bottone("zbok attacca", "Attacca subito", () => scegli(o, "attacco")));
     // riga Alleati (Andrea 04/12): bandiera e nome di ogni alleato; a destra le sfide che restano, se l'alleanza scade
@@ -312,7 +368,7 @@
       c.append(el("i"), el("span", null, NOMI_RIS[k]), el("b", null, fmtPct(qr[k]))); chips.append(c);
     }
     for (const [k, v] of sc) {
-      const c = el("span", "zsrisc scambio"); c.style.setProperty("--c", COL_RIS[k]); c.title = `${NOMI_RIS[k]} da ${G.name(v.da)}`;
+      const c = el("span", "zsrisc scambio"); c.style.setProperty("--c", COL_RIS[k]); c.title = `${NOMI_RIS[k]} ${G.pa("da", G.name(v.da))}`;
       c.append(el("i"), el("span", null, NOMI_RIS[k]), el("em", null, "da " + G.name(v.da))); chips.append(c);
     }
     if (!chips.children.length) chips.append(el("span", "zsnessuno", "Nessuna"));
@@ -335,8 +391,35 @@
         eventiR.append(r);
       }
     }
+    // Andrea 06/12: Alleati e Risorse a tendina, chiuse di partenza; nella testata quanti sono, un tocco apre e richiude
+    const nRis = Object.keys(qr).filter((k) => qr[k] > 0).length + sc.size;
+    tendina(alleati, "alleati", lista.length ? (lista.length === 1 ? "1 alleato" : `${lista.length} alleati`) : "Nessuno", !lista.length);
+    tendina(risR, "risorse", (nRis ? (nRis === 1 ? "1 risorsa" : `${nRis} risorse`) : "Nessuna") + (Math.round(bon * 100) > 0 ? " · forza +" + Math.round(bon * 100) + "%" : ""), !nRis);
     scheda.replaceChildren(testa, num, alleati, risR, ...(attivi.length ? [eventiR] : []), stag, az, pannelloScelta, el("div", "zbfine"));
     scheda.classList.add("aperta");
+  }
+
+  // sezione a tendina della scheda: la prima riga (etichetta) diventa il pulsante, il resto si mostra solo da aperta.
+  // Lo stato resta tra un ridisegno e l'altro della scheda (dopo una battaglia la scheda si ridisegna)
+  const tendineAperte = new Set();
+  function tendina(sez, chiave, riassunto, vuota) {
+    const [capo, ...resto] = [...sez.children];
+    if (vuota) { // niente da aprire: riga fissa con etichetta e "Nessuno"
+      const riga = el("div", "zstbtn vuota"); riga.append(el("span", "zsetich", (capo.classList.contains("zsetich") ? capo : capo.querySelector(".zsetich") || capo).textContent), el("span", "zstriass2", riassunto));
+      sez.classList.add("zstend"); sez.replaceChildren(riga); return;
+    }
+    const corpo = el("div", "zstcorpo"); corpo.append(...resto);
+    const aperta0 = tendineAperte.has(chiave);
+    const btn = bottone("zstbtn", null, () => {
+      const ora = !sez.classList.contains("aperta");
+      sez.classList.toggle("aperta", ora); btn.setAttribute("aria-expanded", String(ora));
+      if (ora) tendineAperte.add(chiave); else tendineAperte.delete(chiave);
+    });
+    const etich = capo.classList.contains("zsetich") ? capo : capo.querySelector(".zsetich") || capo;
+    btn.append(el("span", "zsetich", etich.textContent), el("span", "zstriass2", riassunto), el("span", "zstfreccia", "Apri"));
+    btn.setAttribute("aria-expanded", String(aperta0));
+    sez.classList.add("zstend"); sez.classList.toggle("aperta", aperta0);
+    sez.replaceChildren(btn, corpo);
   }
 
   // ---------- box al centro: Aiuta / Ostacola ----------
@@ -368,10 +451,9 @@
   }
   // Sostieni / Crea disordini: scegli quante monete, vedi subito la forza prima e dopo
   function dona(o, su) {
-    if (LIVE && !su) return disordiniLive(o);
     let quante = PASSO_MONETE[0];
     const chips = el("div", "zbchips"), prima = G.multiplier(o), anteprima = el("div", "zbforza"), ok = bottone(su ? "zbok pro" : "zbok contro", "");
-    const base = molt0(o) * (1 + bonusRisorse(o)), dopo = () => LIVE ? Math.round(prima * (1 + (window.GD_INTERVENTI?.bonusSostegno?.(quante) || 0)) * 100) / 100
+    const base = molt0(o) * (1 + bonusRisorse(o)), dopo = () => LIVE ? Math.round(prima * (1 + (su ? 1 : -1) * (window.GD_INTERVENTI?.bonusSostegno?.(quante) || 0)) * 100) / 100
       : Math.round(base * Math.max(0.5, 1 + spinta(o) + (su ? 1 : -1) * effetto(quante)) * 100) / 100;
     const MAX_LIVE = window.GD_INTERVENTI?.TIPI?.potenziamento?.max || 10000;
     const aggiorna = () => {
@@ -390,16 +472,16 @@
     ok.onclick = async () => {
       if (LIVE) {
         ok.disabled = true;
-        const r = await API().sostieni(o, quante);
-        if (!r.ok) { ok.disabled = false; avviso(r.errore || "Sostegno non disponibile: riprova"); return; }
+        const r = su ? await API().sostieni(o, quante) : await API().disordini(o, quante);
+        if (!r.ok) { ok.disabled = false; avviso(r.errore || (su ? "Sostegno non disponibile: riprova" : "Disordini non disponibili: riprova")); return; }
         profilo(); chiudiBox(); if (aperta) apri(aperta);
-        avviso(`Hai sostenuto ${G.name(o)} con ${quante} monete: più forte dalla prossima sfida per ${DURATA} turni`, true);
+        avviso(su ? `Hai sostenuto ${G.ar(G.name(o))} con ${quante} monete: più forte dalla prossima sfida per ${DURATA} turni` : `Disordini ${G.prep("in", G.name(o))} con ${quante} monete: più debole dalla prossima sfida per ${DURATA} turni`, true);
         return;
       }
       monete -= quante; profilo();
       spinte.push({ o, d: (su ? 1 : -1) * effetto(quante), fino: mesi + DURATA });
       chiudiBox(); if (aperta) apri(aperta);
-      avviso(su ? `Hai sostenuto ${G.name(o)} con ${quante} monete per ${DURATA} sfide` : `Hai creato disordini in ${G.name(o)} con ${quante} monete per ${DURATA} sfide`, true);
+      avviso(su ? `Hai sostenuto ${G.ar(G.name(o))} con ${quante} monete per ${DURATA} sfide` : `Hai creato disordini ${G.prep("in", G.name(o))} con ${quante} monete per ${DURATA} sfide`, true);
     };
     aggiorna();
     const piede = el("div", "zbpiede"); piede.append(bottone("zbtesto", "Indietro", () => azioni(o, su)), ok);
@@ -417,7 +499,7 @@
       const r = await API().disordini(o);
       if (!r.ok) { ok.disabled = false; avviso(r.errore || "Disordini non disponibili: riprova"); return; }
       profilo(); chiudiBox(); if (aperta) apri(aperta);
-      avviso(`Disordini in ${G.name(o)}: valgono dal prossimo turno del mondo`, true);
+      avviso(`Disordini ${G.prep("in", G.name(o))}: valgono dal prossimo turno del mondo`, true);
     };
     const piede = el("div", "zbpiede"); piede.append(bottone("zbtesto", "Indietro", () => azioni(o, false)), ok);
     boxCentro("contro", o, [sezione("Crea disordini"), anteprima], piede);
@@ -451,11 +533,12 @@
   window.addEventListener("zero:esito", (e) => {
     const d = e.detail, o = puntata?.o;
     if (o == null || (d.a !== o && d.d !== o)) return;
-    const io = G.name(o), lui = G.name(d.a === o ? d.d : d.a), vinto = (d.a === o) === d.vinceA;
+    // articoli (Andrea 06/12): "la Francia conquista un territorio della Spagna"
+    const nl = G.name(d.a === o ? d.d : d.a), io = maiusc(G.ar(G.name(o))), lui = G.ar(nl), diLui = G.pa("di", nl), daLui = G.pa("da", nl), vinto = (d.a === o) === d.vinceA;
     let t;
-    if (d.a === o) t = vinto ? (d.presi > 1 ? `${io} conquista ${d.presi} territori di ${lui}` : `${io} conquista un territorio di ${lui}`) : (d.presi ? `${io} attacca ${lui}, viene respinta e perde un territorio` : `${io} attacca ${lui} ma viene respinta`);
-    else if (vinto) t = d.presi ? `${io} respinge l'attacco di ${lui} e le prende un territorio` : `${io} respinge l'attacco di ${lui}`;
-    else t = G.ownedBy(o).length ? `${io} perde un territorio contro ${lui}` : `${io} è stata eliminata da ${lui}: puntata persa`;
+    if (d.a === o) t = vinto ? (d.presi > 1 ? `${io} conquista ${d.presi} territori ${diLui}` : `${io} conquista un territorio ${diLui}`) : (d.presi ? `${io} attacca ${lui}, viene respinta e perde un territorio` : `${io} attacca ${lui} ma viene respinta`);
+    else if (vinto) t = d.presi ? `${io} respinge l'attacco ${diLui} e le prende un territorio` : `${io} respinge l'attacco ${diLui}`;
+    else t = G.ownedBy(o).length ? `${io} perde un territorio contro ${lui}` : `${io} è stata eliminata ${daLui}: puntata persa`;
     notizia = { t, buona: vinto, q: G.ownedBy(o).length ? quote().get(o) : null };
     firmaStag = ""; disegnaStagione();
     pannelloStag.classList.remove("novita"); void pannelloStag.offsetWidth; pannelloStag.classList.add("novita");
@@ -488,7 +571,8 @@
     pannelloStag.classList.toggle("aperto", stagAperto);
     const kids = [testa];
     if (!stagAperto) { pannelloStag.replaceChildren(testa); return; }
-    if (puntata) {
+    // Andrea 06/12: niente riquadro ripetuto, la puntata è già nella testata e la riga è evidenziata nella lista
+    if (false) {
       const m = el("div", "zstmia");
       m.append(el("span", "zstet", "La tua puntata"), bandiera(puntata.o, "zstb"), el("b", null, G.name(puntata.o)),
         el("span", "zstvin", `${puntata.posta.toLocaleString("it-IT")} → ${Math.round(puntata.posta * puntata.quota).toLocaleString("it-IT")} se vince`));
@@ -534,13 +618,13 @@
         if (!r.ok) { ok.disabled = false; avviso(r.errore || "Puntata non disponibile: riprova"); return; }
         puntata = API().puntata() || { o, posta: quante, quota }; notizia = null; profilo();
         chiudiBox(); disegnaStagione(); if (aperta) apri(aperta);
-        avviso(`Hai puntato ${quante} monete su ${G.name(o)}`, true);
+        avviso(`Hai puntato ${quante} monete ${G.pa("su", G.name(o))}`, true);
         return;
       }
       monete -= quante; profilo();
       puntata = { o, posta: quante, quota }; notizia = null;
       chiudiBox(); disegnaStagione(); if (aperta) apri(aperta);
-      avviso(`Hai puntato ${quante} monete su ${G.name(o)}`, true);
+      avviso(`Hai puntato ${quante} monete ${G.pa("su", G.name(o))}`, true);
     };
     aggiorna();
     const piede = el("div", "zbpiede"); piede.append(bottone("zbtesto", "Indietro", chiudiBox), ok);
@@ -570,23 +654,23 @@
     chiudiBox(); document.body.classList.add("in-scelta");
     const attacco = tipo === "attacco", unione = tipo === "unione", uno = attacco, amm = attacco ? vicini(o) : unione ? alleatiVicini(o) : null;
     scelta = { o, tipo, sel: new Set() };
-    testaScelta.textContent = unione ? `Tocca sul globo gli alleati con cui unire ${G.name(o)}, poi premi Conferma` : attacco ? `Tocca sul globo la nazione che ${G.name(o)} deve attaccare, poi premi Conferma` : tipo === "alleanza" ? `Tocca sul globo le nazioni da alleare con ${G.name(o)}, poi premi Conferma` : `Tocca sul globo le nazioni da staccare da ${G.name(o)}, poi premi Conferma`;
+    testaScelta.textContent = unione ? `Tocca sul globo gli alleati con cui unire ${G.ar(G.name(o))}, poi premi Conferma` : attacco ? `Tocca sul globo la nazione che ${G.ar(G.name(o))} deve attaccare, poi premi Conferma` : tipo === "alleanza" ? `Tocca sul globo le nazioni da alleare con ${G.ar(G.name(o))}, poi premi Conferma` : `Tocca sul globo le nazioni da staccare ${G.pa("da", G.name(o))}, poi premi Conferma`;
     testaScelta.hidden = false;
     scelta.tocca = (id) => {
       if (scelta.voli) return; // offerte già partite: il globo non cambia la scelta
       const x = id && G.state.owner[id];
       if (x == null) return;
       if (x === o) return avviso(`Questa è ${G.name(o)}: scegli un'altra nazione`);
-      if (attacco && !amm.has(x)) return avviso(`${G.name(x)} non confina con ${G.name(o)}`);
-      if (unione && !amm.has(x)) return avviso(`${G.name(x)} non è un alleato confinante di ${G.name(o)}`);
-      if (tipo === "alleanza" && (G.allies?.(o) || []).includes(x)) return avviso(`${G.name(x)} è già alleato di ${G.name(o)}`);
-      if (LIVE && tipo === "alleanza" && !vicini(o).has(x)) return avviso(`${G.name(x)} non confina con ${G.name(o)}: l'alleanza si propone ai confinanti`);
+      if (attacco && !amm.has(x)) return avviso(`${maiusc(G.ar(G.name(x)))} non confina con ${G.ar(G.name(o))}`);
+      if (unione && !amm.has(x)) return avviso(`${maiusc(G.ar(G.name(x)))} non è un alleato confinante ${G.pa("di", G.name(o))}`);
+      if (tipo === "alleanza" && (G.allies?.(o) || []).includes(x)) return avviso(`${maiusc(G.ar(G.name(x)))} è già alleato ${G.pa("di", G.name(o))}`);
+      if (LIVE && tipo === "alleanza" && !vicini(o).has(x)) return avviso(`${maiusc(G.ar(G.name(x)))} non confina con ${G.ar(G.name(o))}: l'alleanza si propone ai confinanti`);
       if (LIVE && tipo === "alleanza" && !scelta.sel.has(x) && scelta.sel.size >= 6) return avviso("Al massimo 6 nazioni per proposta");
       if ((tipo === "alleanza" || tipo === "unione") && traQuanto(tipo, o, x)) {
         const n = traQuanto(tipo, o, x);
-        return avviso(`Puoi riproporlo a ${G.name(x)} tra ${n} ${n === 1 ? "sfida" : "sfide"}`);
+        return avviso(`Puoi riproporlo ${G.pa("a", G.name(x))} tra ${n} ${n === 1 ? "sfida" : "sfide"}`);
       }
-      if (tipo === "isola" && !(G.allies?.(o) || []).includes(x)) return avviso(`${G.name(x)} non è alleato di ${G.name(o)}`);
+      if (tipo === "isola" && !(G.allies?.(o) || []).includes(x)) return avviso(`${maiusc(G.ar(G.name(x)))} non è alleato ${G.pa("di", G.name(o))}`);
       if (uno) scelta.sel = new Set(scelta.sel.has(x) ? [] : [x]);
       else if (scelta.sel.has(x)) scelta.sel.delete(x); else scelta.sel.add(x);
       disegnaBarra(); M.render();
@@ -668,7 +752,7 @@
     profilo();
     if (tipo === "attacco") {
       fineScelta();
-      avviso(`Guerra dichiarata tra ${G.name(o)} e ${G.name([...sel][0])}: la loro sfida è la prossima libera`, true);
+      avviso(`Guerra dichiarata tra ${G.ar(G.name(o))} e ${G.ar(G.name([...sel][0]))}: la loro sfida è la prossima libera`, true);
       return;
     }
     // alleanza: il server risponde subito (Andrea 05/12), l'aereo atterra con la risposta vera di ogni governo
@@ -755,7 +839,7 @@
           ? (scelta.nuova ? `Nasce ${G.name(scelta.nuova)}` : "Nessuno ha accettato l'unione")
           : scelta.tipo === "alleanza"
           ? (si.length ? `Hanno accettato: ${si.join(", ")}` : "Nessuna nazione ha accettato")
-          : (si.length ? `Hanno rotto con ${G.name(scelta.o)}: ${si.join(", ")}` : `Nessuna nazione ha rotto con ${G.name(scelta.o)}`);
+          : (si.length ? `Hanno rotto con ${G.ar(G.name(scelta.o))}: ${si.join(", ")}` : `Nessuna nazione ha rotto con ${G.ar(G.name(scelta.o))}`);
       }
     }
     M.render();
@@ -1477,8 +1561,10 @@
 
   // ---------- avvio ----------
   G.newGame("storia");
-  // stesse regole di battaglia del live vero: somma dei 3 dadi × forza (senza, la forza quasi non contava)
+  // stesse regole di battaglia del live vero (Andrea 06/12): dado 1 contro dado 1, 2 contro 2, 3 contro 3, chi è più alto
+  // prende la differenza; poi × forza
   if (window.GD_GENERA?.regoleLive) window.GD_GENERA.regoleLive(G);
+  Object.assign(G.settings, { diceMode: "diff", ordineLancio: true, allyDice: false });
   profilo();
   // immagine del profilo (Andrea 04/12): clic sul quadrato, scegli una foto; viene ritagliata quadrata e rimpicciolita.
   // Nel laboratorio resta solo in questo browser (localStorage), non va su nessun server.
@@ -1548,6 +1634,10 @@
     vista.onclick = (e) => {
       if (e.target.closest(".zvapri")) return;
       const st = e.target.closest("button")?.dataset.s;
+      if (st === "musica") { // Andrea 06/12: il pulsante Musica apre il cursore del volume (web/js/musica.js)
+        const a = volPop.hidden; volPop.hidden = !a; e.target.closest("button").setAttribute("aria-expanded", String(a));
+        return;
+      }
       if (st === "risorse") {
         stratoRis = !stratoRis;
         e.target.closest("button").classList.toggle("on", stratoRis); e.target.closest("button").setAttribute("aria-pressed", String(stratoRis));
@@ -1561,6 +1651,23 @@
       segna();
     };
     segna();
+    // volume della musica (Andrea 06/12): cursore da 0 (spenta) a 100, sopra il pulsante Musica
+    const bm = vista.querySelector('[data-s="musica"]');
+    const volPop = el("div", "zvol"); volPop.hidden = true;
+    const volTit = el("span", "zvoltit", "Volume musica"), volVal = el("b", "zvolval");
+    const volIn = document.createElement("input"); volIn.type = "range"; volIn.min = "0"; volIn.max = "100"; volIn.step = "5"; volIn.setAttribute("aria-label", "Volume musica");
+    const volSegna = () => {
+      const v = window.GD_MUSICA?.volume ?? 0;
+      volIn.value = String(v); volVal.textContent = v ? v + "%" : "Spenta";
+      volIn.style.setProperty("--p", v + "%");
+      if (bm) { bm.classList.toggle("on", v > 0); bm.setAttribute("aria-pressed", String(v > 0)); }
+    };
+    volIn.oninput = () => { if (window.GD_MUSICA) GD_MUSICA.volume = +volIn.value; volSegna(); };
+    volPop.append(volTit, volIn, volVal);
+    volPop.onclick = (e) => e.stopPropagation();
+    vista.append(volPop);
+    document.addEventListener("click", (e) => { if (!volPop.hidden && !vista.contains(e.target)) { volPop.hidden = true; bm?.setAttribute("aria-expanded", "false"); } });
+    volSegna();
   }
 
   // accanto al logo: pallino rosso, stagione, data del mondo (una sfida = un mese) e ora vera
@@ -1568,7 +1675,12 @@
   const testo = el("span"), stagione = el("b");
   let EN = false;
   try { EN = (localStorage.getItem("alea.lang") || (/^it/i.test(navigator.language || "") ? "it" : "en")) === "en"; } catch (e) { /* niente */ }
-  fetch("dati/ultimo.json").then((r) => r.json()).then((u) => { if (u.stagione) stagione.replaceChildren(el("span", "zlungo", EN ? "Season " : "Stagione "), el("span", "zcorto", "S"), String(u.stagione)); }).catch(() => {});
+  // Live (Andrea 06/12: "la data resta 01/2026"): il mese del mondo viene dal round del server (un round = un mese), riletto ogni minuto
+  const leggiUltimo = () => fetch("dati/ultimo.json", { cache: "no-store" }).then((r) => r.json()).then((u) => {
+    if (u.stagione) stagione.replaceChildren(el("span", "zlungo", EN ? "Season " : "Stagione "), el("span", "zcorto", "S"), String(u.stagione));
+    if (LIVE && Number.isFinite(u.round)) { mesi = u.round; scriviData(); }
+  }).catch(() => {});
+  leggiUltimo(); if (LIVE) setInterval(leggiUltimo, 60000);
   document.getElementById("zData").replaceChildren(el("i", "zrec"), stagione, testo);
   const scriviData = () => { const ora = new Date(); testo.replaceChildren(`${due((mesi % 12) + 1)}/${2026 + Math.floor(mesi / 12)} ${due(ora.getHours())}:${due(ora.getMinutes())}`, el("span", "zlungo", `:${due(ora.getSeconds())}`)); };
   scriviData(); setInterval(scriviData, 1000);
@@ -1644,8 +1756,10 @@
   }
   function scriviStriscia() {
     striscia.hidden = !notizie.length;
-    strTesto.textContent = notizie.slice(0, 6).map((n) => n.t).join("     ·     ");
-    strTesto.style.animationDuration = Math.max(18, strTesto.textContent.length / 7) + "s";
+    // divisorio evidente tra una notizia e l altra (Andrea 06/12): trattino rosso tra due spazi
+    const ultime = notizie.slice(0, 6).map((n) => n.t);
+    strTesto.replaceChildren(...ultime.flatMap((t, i) => i ? [el("i", "zultsep"), t] : [t]));
+    strTesto.style.animationDuration = Math.max(18, ultime.join("").length / 7 + ultime.length * 2) + "s";
     striscia.classList.remove("nuova"); void striscia.offsetWidth; striscia.classList.add("nuova");
   }
   function scriviNews() {
@@ -1756,19 +1870,32 @@
         az.append(bottone("zbenvok", "Avanti", () => { i++; passo(); }));
         kids.push(az);
       } else {
-        kids.push(el("h2", null, "Come ti chiami?"), el("p", null, "È il nome che vedranno gli altri giocatori."));
+        // account (Andrea 06/12): Google oppure nome + PIN, così monete e partite si ritrovano su altri dispositivi
+        const io = LIVE ? API()?.io : null;
+        kids.push(el("h2", null, "Crea il tuo profilo"), el("p", null, "Così ritrovi monete e partite anche su altri dispositivi."));
+        if (io?.googleAttivo) kids.push(bottone("zacgoogle", "Entra con Google", () => API().google()), el("div", "zacoppure", "oppure"));
         const campo = el("input", "zbenvnome"); campo.type = "text"; campo.maxLength = 20; campo.placeholder = "Il tuo nome"; campo.autocomplete = "nickname";
-        const az = el("div", "zbenvaz"), vai = bottone("zbenvok", "Inizia a giocare", () => {
-          prof = { nome: campo.value.trim(), creato: Date.now(), visto: Date.now() }; salvaProf(); nomeProfilo();
-          if (LIVE) API().nome(prof.nome).then((r) => { if (!r.ok) avviso(r.errore || "Nome non disponibile: cambialo dal profilo"); nomeProfilo(); });
+        const pin = LIVE ? campoPin() : null;
+        const az = el("div", "zbenvaz"), vai = bottone("zbenvok", "Inizia a giocare", async () => {
+          const nome = campo.value.trim();
+          if (LIVE) {
+            vai.disabled = true;
+            const r = await API().profiloPin(nome, pin.value);
+            if (!r.ok) { vai.disabled = false; return avviso(r.errore || "Nome non disponibile: scegline un altro"); }
+          }
+          prof = { nome, creato: Date.now(), visto: Date.now() }; salvaProf(); nomeProfilo();
           ov.classList.add("esce"); setTimeout(() => ov.remove(), 500);
-          avviso(`Benvenuto, ${prof.nome}: tocca una nazione per iniziare`, true);
+          avviso(`Benvenuto, ${nome}: tocca una nazione per iniziare`, true);
         });
-        vai.disabled = true;
-        campo.oninput = () => { vai.disabled = campo.value.trim().length < 2; };
-        campo.onkeydown = (e) => { if (e.key === "Enter" && !vai.disabled) vai.click(); };
+        const pronto = () => { vai.disabled = campo.value.trim().length < 2 || (pin && !/^[0-9]{4,6}$/.test(pin.value)); };
+        pronto();
+        campo.oninput = pronto; if (pin) pin.oninput = pronto;
+        for (const c of [campo, pin]) if (c) c.onkeydown = (e) => { if (e.key === "Enter" && !vai.disabled) vai.click(); };
         az.append(bottone("zbenvind", "Indietro", () => { i--; passo(); }), vai);
-        kids.push(campo, az);
+        kids.push(campo);
+        if (pin) kids.push(pin, el("p", "zacnota", "Il PIN (da 4 a 6 cifre) serve per entrare da un altro dispositivo."));
+        kids.push(az);
+        if (LIVE) kids.push(bottone("zaclink", "Hai già un profilo? Entra", () => { ov.remove(); accesso(); }));
         setTimeout(() => campo.focus(), 50);
       }
       box.replaceChildren(...kids);
@@ -1776,10 +1903,86 @@
     };
     passo();
   }
+  // ---------- account (Andrea 06/12) ----------
+  const campoPin = (ph) => { const p = el("input", "zbenvnome zacpin"); p.type = "password"; p.inputMode = "numeric"; p.maxLength = 6; p.autocomplete = "off"; p.placeholder = ph || "PIN (4-6 cifre)"; return p; };
+  // finestra semplice nello stile della presentazione: titolo, testo, contenuto, pulsanti
+  function finestra(titolo, testo, corpo, azioni) {
+    const ov = el("div", "zbenv"), box = el("div", "zbenvbox entra");
+    const chiudi = () => { ov.classList.add("esce"); setTimeout(() => ov.remove(), 400); };
+    const testa = el("div", "zbenvtesta"); testa.append(el("span", "zbenvnum", "Account"), bottone("zbenvsalta", "Chiudi", chiudi));
+    box.append(testa, el("h2", null, titolo));
+    if (testo) box.append(el("p", null, testo));
+    box.append(...corpo);
+    if (azioni?.length) { const az = el("div", "zbenvaz"); az.append(...azioni); box.append(az); }
+    ov.append(box); ov.addEventListener("click", (e) => { if (e.target === ov) chiudi(); });
+    document.body.append(ov);
+    return chiudi;
+  }
+  // entra in un profilo che hai già (da un altro dispositivo): Google oppure nome + PIN
+  function accesso() {
+    const io = API()?.io, corpo = [];
+    if (io?.googleAttivo) corpo.push(bottone("zacgoogle", "Entra con Google", () => API().google()), el("div", "zacoppure", "oppure"));
+    const nome = el("input", "zbenvnome"); nome.type = "text"; nome.maxLength = 40; nome.placeholder = "Nome del profilo"; nome.autocomplete = "username";
+    const pin = campoPin("PIN");
+    const entra = bottone("zbenvok", "Entra", async () => {
+      entra.disabled = true;
+      const r = await API().accedi(nome.value.trim(), pin.value);
+      if (!r.ok) { entra.disabled = false; return avviso(r.errore || "Nome o PIN sbagliati"); }
+      API().usaProfilo(r.id);
+    });
+    const pronto = () => { entra.disabled = nome.value.trim().length < 2 || !/^[0-9]{4,6}$/.test(pin.value); };
+    pronto(); nome.oninput = pronto; pin.oninput = pronto;
+    pin.onkeydown = (e) => { if (e.key === "Enter" && !entra.disabled) entra.click(); };
+    corpo.push(nome, pin, el("p", "zacnota", "Il profilo di questo dispositivo verrà sostituito da quello in cui entri."));
+    finestra("Entra nel tuo profilo", null, corpo, [entra]);
+    setTimeout(() => nome.focus(), 50);
+  }
+  // il tuo account: come è collegato, collega Google, imposta nome e PIN, entra in un altro profilo
+  function account() {
+    const io = API()?.io || {}, corpo = [];
+    const stato = io.google ? "Collegato a Google" + (io.pin ? " e protetto da PIN" : "") : io.pin ? "Protetto da nome e PIN" : "Solo su questo dispositivo: collega Google o imposta un PIN per non perderlo";
+    corpo.push(el("p", "zacstato" + (io.google || io.pin ? " ok" : ""), stato));
+    let chiudi = null;
+    if (io.googleAttivo && !io.google) corpo.push(bottone("zacgoogle", "Collega Google", () => API().google()));
+    if (!io.pin) {
+      const pin = campoPin();
+      const salva = bottone("zbenvind zacsalva", "Imposta il PIN", async () => {
+        salva.disabled = true;
+        const r = await API().profiloPin(io.nome || prof?.nome || "", pin.value);
+        if (!r.ok) { salva.disabled = false; return avviso(r.errore || "PIN non salvato"); }
+        avviso("PIN salvato: ora puoi entrare anche da altri dispositivi", true); chiudi?.();
+      });
+      salva.disabled = true; pin.oninput = () => { salva.disabled = !/^[0-9]{4,6}$/.test(pin.value); };
+      corpo.push(el("p", "zacnota", `Nome del profilo: ${io.nome || prof?.nome || "—"}`), pin, salva);
+    }
+    chiudi = finestra("Il tuo account", null, corpo, [bottone("zbenvind", "Entra in un altro profilo", () => { chiudi(); setTimeout(accesso, 420); })]);
+  }
+  // tornando da Google con un profilo nuovo senza nome: si chiede solo il nome
+  function soloNome() {
+    const nome = el("input", "zbenvnome"); nome.type = "text"; nome.maxLength = 20; nome.placeholder = "Il tuo nome"; nome.autocomplete = "nickname";
+    let chiudi = null;
+    const ok = bottone("zbenvok", "Inizia a giocare", async () => {
+      ok.disabled = true;
+      const r = await API().nome(nome.value.trim());
+      if (!r.ok) { ok.disabled = false; return avviso(r.errore || "Nome non disponibile: scegline un altro"); }
+      prof = { nome: nome.value.trim(), creato: Date.now(), visto: Date.now() }; salvaProf(); nomeProfilo(); chiudi();
+      avviso(`Benvenuto, ${prof.nome}: tocca una nazione per iniziare`, true);
+    });
+    ok.disabled = true; nome.oninput = () => { ok.disabled = nome.value.trim().length < 2; };
+    nome.onkeydown = (e) => { if (e.key === "Enter" && !ok.disabled) ok.click(); };
+    chiudi = finestra("Come ti chiami?", "Account Google collegato. È il nome che vedranno gli altri giocatori.", [nome], [ok]);
+    setTimeout(() => nome.focus(), 50);
+  }
+  const MSG_GOOGLE = { ok: ["Account Google collegato", true], annullato: ["Accesso con Google annullato"], errore: ["Accesso con Google non riuscito: riprova"],
+    altro: ["Questo profilo è già collegato a un altro account Google"], spento: ["Accesso con Google non disponibile in questo momento"], scaduto: ["Accesso con Google scaduto: riprova"] };
+  if (LIVE) document.querySelector("#zProfilo .zpliv")?.addEventListener("click", (e) => { e.stopPropagation(); account(); });
+  if (LIVE) { const n = document.querySelector("#zProfilo .zpliv"); if (n) { n.title = "Il tuo account"; n.setAttribute("role", "button"); n.tabIndex = 0; n.onkeydown = (e) => { if (e.key === "Enter") account(); }; } }
   // laboratorio: ripartire come un giocatore nuovo
   document.getElementById("zNuovo")?.addEventListener("click", () => { try { localStorage.removeItem(PROF_K); } catch (e) { /* niente */ } location.reload(); });
   if (inEntra) inEntra.onclick = () => {
-    if (prof) { prof.visto = Date.now(); salvaProf(); } else setTimeout(presentazione, 500);
+    const g = LIVE ? window.ZERO_GOOGLE : null;
+    if (prof) { prof.visto = Date.now(); salvaProf(); } else if (g === "ok" && !API()?.io?.scelto) setTimeout(soloNome, 500); else setTimeout(presentazione, 500);
+    if (g && MSG_GOOGLE[g] && !(g === "ok" && !prof)) setTimeout(() => avviso(...MSG_GOOGLE[g]), 900);
     // un tocco sblocca audio e voce del TG per tutta la sessione
     try { const A = new (window.AudioContext || window.webkitAudioContext)(); A.resume().then(() => A.close()); } catch (e) { /* niente */ }
     intro.classList.add("esce"); if (LIVE) API().avvia(window.ZERO); else programma(); // le sfide automatiche partono quando si entra setTimeout(() => intro.remove(), 900);
@@ -1787,7 +1990,7 @@
 
   // per zero-live.js: la diretta vera usa la stessa sfida, la stessa tendina e gli stessi avvisi
   window.ZERO = {
-    sfida, avviso, profilo, cronaca, finale,
+    sfida, avviso, profilo, cronaca, finale, apri, // apri: per le prove dal browser (scheda del paese)
     occupato: () => inCorso,
     aggiorna() { firmaStag = ""; disegnaStagione(); if (aperta && !scelta) apri(aperta); },
     puntata(p) { if (p !== undefined) { puntata = p; firmaStag = ""; disegnaStagione(); } return puntata; },

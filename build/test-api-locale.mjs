@@ -422,7 +422,7 @@ try {
   const p = prima.prossimo;
   const aiuta = (id = E) => api("diretta/sostegno-classico", { id, k: p.k, turno: prima.turno, fronte: p.chiave, lato: "a" });
   const punta = (id, lato, data = p.id, posta = 20) => api("diretta/punta", { id, mercato: data, lato, posta });
-  ok(!prima.mercato && p.sostegniAperti && p.apre === p.at - DIR.CADENZA_LIVE / 2 && (await punta(C, "a"))[0] === 409,
+  ok(!prima.mercato && p.sostegniAperti && p.apre === p.at - 90000 && (await punta(C, "a"))[0] === 409,
     "prima metà dell'attesa riservata ai sostegni");
   const sostegni = await Promise.all([aiuta(), aiuta()]);
   ok(sostegni.every(([st]) => st === 200) && saldoStanze(E) === 80, "sostegno concorrente addebitato una sola volta");

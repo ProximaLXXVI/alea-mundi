@@ -13,6 +13,14 @@
     id = localStorage.getItem("alea.id");
     if (!ID_RE.test(id || "")) { id = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join(""); localStorage.setItem("alea.id", id); }
   } catch (e) { id = null; }
+  // ritorno da "Entra con Google" (Andrea 06/12: account): ?google=ok|entra|annullato|errore|altro|spento (&t=biglietto).
+  // "entra": l'account Google è già legato a un altro profilo → si ritira il suo codice e si ricarica con quello.
+  let ritornoGoogle = null;
+  try {
+    const q = new URLSearchParams(location.search);
+    if (q.get("google")) { ritornoGoogle = { g: q.get("google"), t: q.get("t") || "" }; history.replaceState(null, "", location.pathname); }
+  } catch (e) { ritornoGoogle = null; }
+  window.ZERO_GOOGLE = ritornoGoogle?.g || null;
   async function api(path, body) {
     try {
       const r = await fetch("api/" + path, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), credentials: "omit" } : { cache: "no-store", credentials: "omit" });
@@ -134,11 +142,17 @@
     if (S.diretta && r.ora < S.diretta.ora) return null;
     S.off = r.ora - (t0 + Date.now()) / 2;
     S.diretta = r;
+    // forza cambiata da sostegni e disordini (Andrea 06/12): per ogni nazione il prodotto dei moltiplicatori attivi, per colorarla
+    window.ZERO_PROSSIMA = () => S.diretta?.prossimo?.at || null; // laboratorio: pulsante Battaglia ora
+    window.ZERO_RILEGGI = () => leggiDiretta().then(dopoDiretta); // laboratorio: dopo un salto di tempo, subito i dati nuovi
+    window.ZERO_MOD = (o) => { const l = S.diretta?.modifiche?.[o]; return l?.length ? l.reduce((t, x) => t * (x.m || 1), 1) : 1; };
+    window.ZERO_MOD_TESTO = (o) => (S.diretta?.modifiche?.[o] || []).map((x) => `${x.tipo === "potenziamento" ? "Sostegno" : "Disordini"} ${x.m >= 1 ? "+" : "−"}${Math.round(Math.abs(x.m - 1) * 100)}%`).join(" · ");
     return r;
   }
   const API = {
     io: null,
     async carica(avanza) {
+      if (await API.ritiraGoogle()) return new Promise(() => {}); // si ricarica col profilo legato a Google
       avanza?.(15, "Mi collego al mondo");
       const u = await getJSON("dati/ultimo.json");
       avanza?.(20, "Carico il turno del mondo");
@@ -175,9 +189,20 @@
       return { ok: true, ...r };
     },
     sostieni: (o, monete) => API.azione("intervento", { tipo: "potenziamento", a: capOf(o), monete }),
-    disordini: (o) => API.azione("intervento", { tipo: "crisi", a: capOf(o) }),
+    disordini: (o, monete) => API.azione("intervento", { tipo: "crisi", a: capOf(o), monete }),
     scommetti: (o, posta) => API.azione("scommessa", { o, posta }),
     async nome(n) { return API.azione("nome", { nome: n }); },
+    // account (Andrea 06/12): nome + PIN per entrare da altri dispositivi, Google, cambio di profilo
+    profiloPin: (nome, pin, vecchio) => API.azione("profilo", { nome, pin, vecchio }),
+    async accedi(nome, pin) { const r = await api("accedi", { nome, pin }); return r.errore ? { ok: false, errore: maiuscola(r.errore) } : { ok: true, ...r }; },
+    google() { if (id) location.assign("api/google?id=" + id); },
+    usaProfilo(nuovo) { if (!ID_RE.test(nuovo || "")) return; try { localStorage.setItem("alea.id", nuovo); } catch (e) { /* niente */ } location.replace(location.pathname); },
+    async ritiraGoogle() {
+      if (ritornoGoogle?.g !== "entra" || !/^[0-9a-f]{48}$/.test(ritornoGoogle.t)) return false;
+      const r = await api("google/ritira", { t: ritornoGoogle.t });
+      if (r && ID_RE.test(r.id || "") && r.id !== id) { API.usaProfilo(r.id); return true; }
+      window.ZERO_GOOGLE = "scaduto"; return false;
+    },
     async guerra(o, b) {
       const v = await api("diretta/guerra?" + new URLSearchParams({ o }));
       const x = v?.vicini?.find((y) => y.o === b);
@@ -216,7 +241,7 @@
     const ev = S.ep.passi.flatMap((p) => p.eventi || []).filter((e) => !e.minor && e.text && (e.o == null || G.ownedBy(e.o).length)).slice(-8);
     for (const e of ev) S.Z.cronaca(testo(e.text), e.o ?? null, "evento", e.ids?.find((t) => G.state.owner[t] != null) ?? null, null, fotoEv(e));
     const testa = Object.entries(S.ultimo?.quote || {}).filter(([o]) => G.ownedBy(o).length).sort((a, b) => b[1].t - a[1].t)[0];
-    if (testa) S.Z.cronaca(`Stagione ${S.ultimo.stagione}: in testa ${G.name(testa[0])} con ${G.ownedBy(testa[0]).length} territori`, testa[0], "evento", null, null, "unione");
+    if (testa) S.Z.cronaca(`Stagione ${S.ultimo.stagione}: in testa ${G.ar(G.name(testa[0]))} con ${G.ownedBy(testa[0]).length} territori`, testa[0], "evento", null, null, "unione");
   }
   const chiave = () => (crypto.randomUUID ? crypto.randomUUID() : [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join(""));
   // codici del server in parole (Andrea 05/12: compariva "Saldo_quota")
@@ -284,7 +309,7 @@
       ? G.pickFight({ a: sf.ta, d: sf.td }) : null;
     if (!f || !t) return;
     const r = { A: t.A, D: t.D, ax: t.extra?.A || [], dx: t.extra?.D || [], ka: null, kd: null, ahelp: [], help: [],
-      apts: t.ta, dpts: t.td, winner: t.vince === "a" ? "a" : t.vince === "d" ? "d" : "tie" };
+      coppie: !!t.diff, apts: t.ta, dpts: t.td, rilanci: t.rilanci, winner: t.vince === "a" ? "a" : t.vince === "d" ? "d" : "tie" };
     const applica = () => {
       const sf2 = s.sfondamento;
       if (!sf2?.o) return null;
@@ -293,7 +318,7 @@
       const vinti = new Set(Object.values(prev));
       proprieta(ids.map((x) => [x, sf2.o]));
       const elim = [...vinti].find((o) => !G.ownedBy(o).length);
-      return { taken: ids, prev, elim };
+      return { taken: ids, prev, elim, capitale: !!sf2.capitale };
     };
     chiudiAnnuncio();
     await S.Z.sfida(f, { r, applica, ma: sf.ma, md: sf.md });
@@ -308,22 +333,26 @@
   function chiudiAnnuncio() { annK = null; clearInterval(annT); riapri.hidden = true; }
   // aprendo la scheda di una nazione il riquadro Sostieni/Punta si chiude come con la X e resta la linguetta (Andrea 05/12)
   const schedaEl = document.getElementById("zScheda");
-  if (schedaEl) new MutationObserver(() => {
-    if (!schedaEl.classList.contains("aperta") || box.hidden || !box.classList.contains("zannuncio")) return;
-    box.querySelector(":scope > .zx")?.click();
-    setTimeout(annuncio, 0);
-  }).observe(schedaEl, { attributes: true, attributeFilter: ["class"] });
+  // Andrea 06/12 (si sovrapponevano): con la scheda aperta il riquadro e la linguetta restano nascosti (zero.css,
+  // body:has(#zScheda.aperta)) e tornano quando la scheda si chiude; niente più chiusura come con la X
+  if (schedaEl) new MutationObserver(() => { if (!schedaEl.classList.contains("aperta")) { annK = null; annuncio(); } })
+    .observe(schedaEl, { attributes: true, attributeFilter: ["class"] });
   function annuncio() {
     const p = S.diretta?.prossimo;
+    // Andrea 06/12: i due paesi della prossima sfida contornati sul globo, rosso chi attacca e blu chi difende
+    // (durante la battaglia i contorni li gestisce zero.js)
+    if (!S.Z.occupato()) M.setAnnuncio?.(p?.fronte && p.at > ora() && !document.body.classList.contains("in-scelta") ? { a: p.fronte.a, d: p.fronte.d } : null);
     if (!p || S.Z.occupato() || document.body.classList.contains("in-scelta")) { riapri.hidden = true; return; }
+    // Andrea 06/12: la sfida dopo si mostra solo a battaglia finita (prima compariva un attimo prima dei dadi)
+    if ((S.diretta.scontri || []).some((s) => s.k > S.giocato && s.at <= ora() && ora() - s.at < 120000)) { riapri.hidden = true; return; }
     if (p.k === S.chiuso) { // chiuso a mano: linguetta con il conto alla rovescia, torna da solo con la sfida dopo
       const s = Math.max(0, Math.round((p.at - ora()) / 1000));
       riapri.replaceChildren(el("b", null, "Prossima sfida"), el("span", null, `${G.name(p.fronte?.a)} – ${G.name(p.fronte?.d)}`), el("i", null, `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`));
       // a giocata fatta la linguetta la ricorda (Andrea 05/12)
       const mia = S.diretta.mercato?.mia, aiuto = (S.diretta.mieiAiuti || []).find((y) => y.k === p.k);
       const chi = (lt) => G.name(lt === "a" ? p.fronte?.a : p.fronte?.d);
-      if (mia) { const g = el("em", "zrgioc"); g.append(`Hai puntato ${mia.posta} su ${chi(mia.lato)} · Se vince ricevi `, el("b", null, `${Math.floor(mia.posta * mia.quota)} monete`)); riapri.append(g); }
-      else if (aiuto) riapri.append(el("em", "zrgioc", `Hai sostenuto ${chi(aiuto.lato)} con ${aiuto.costo} monete`));
+      if (mia) { const g = el("em", "zrgioc"); g.append(`Hai puntato ${mia.posta} ${G.pa("su", chi(mia.lato))} · Se vince ricevi `, el("b", null, `${Math.floor(mia.posta * mia.quota)} monete`)); riapri.append(g); }
+      else if (aiuto) riapri.append(el("em", "zrgioc", `Hai sostenuto ${G.ar(chi(aiuto.lato))} con ${aiuto.costo} monete`));
       // invito all'azione (Andrea 05/12: "come fa a capire che toccando qui può sostenere?")
       const fSost = p.sostegniAperti && ora() < p.apre && !aiuto, fPunta = !!S.diretta.mercato?.aperto && !mia;
       riapri.append(el("span", "zrcta" + (fSost || fPunta ? "" : " tenue"), fSost ? "Sostieni" : fPunta ? "Punta" : "Apri"));
@@ -341,17 +370,28 @@
     if (G.ownedBy(fa).length === 0 || G.ownedBy(fd).length === 0) return;
     const lato = (o, colore, forza) => {
       const d = el("div", "zblato " + colore), nome = el("div", "zbnaz"), src = G.flagSrc(o);
+      nome.dataset.paese = o; // toccando bandiera o nome si va sul paese (zero.js)
       if (src) { const i = el("img"); i.src = src; i.alt = ""; nome.append(i); }
       nome.append(el("b", null, G.name(o)));
-      d.append(nome, el("div", "zbfz", "forza ×" + fmtN(forza)));
+      const mod = window.ZERO_MOD?.(o) || 1, fz = el("div", "zbfz" + (mod > 1.001 ? " su" : mod < 0.999 ? " giu" : ""), "forza ×" + fmtN(forza));
+      if (mod !== 1) fz.title = window.ZERO_MOD_TESTO(o);
+      d.append(nome, fz);
       return d;
     };
     const testa = el("div", "zbtesta2");
-    testa.append(lato(fa, "rosso", p.ma), el("div", "zbvs", "sfida"), lato(fd, "blu", p.md));
+    testa.append(lato(fa, "rosso", p.ma), el("div", "zbvs", "contro"), lato(fd, "blu", p.md));
     const conto = el("div", "zbconto");
     const scrivi = () => {
-      const s = Math.max(0, Math.round((p.at - ora()) / 1000));
-      conto.textContent = (sostegni ? "Sostegni aperti · " : puntate ? "Puntate aperte · " : "") + `si combatte tra ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+      // Andrea 06/12 ("più leggibili e intuitivi"): cosa si può fare adesso a sinistra, il tempo che resta grande a destra
+      // Andrea 06/12 (opzione A): le due fasi in fila, quella in corso accesa, l'altra spenta; il tempo è quello della fase in corso
+      const fin = sostegni ? p.apre : p.at, t = Math.max(0, Math.round((fin - ora()) / 1000));
+      const mmss = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
+      const fase = (nome, stato) => { const f = el("span", "zbfase " + stato, nome); if (stato === "on") { f.append(el("b", "zbfsec", mmss)); f.title = `${nome} aperti ancora per ${mmss}`; } return f; };
+      const passi = el("span", "zbfasi");
+      // tutte e due chiuse (Andrea 06/12: testo sovrapposto al tempo): una sola voce, la battaglia che arriva
+      if (sostegni || puntate) passi.append(fase("Sostegni", sostegni ? "on" : "fatta"), fase("Puntate", puntate ? "on" : sostegni ? "dopo" : "fatta"));
+      else { const b = el("span", "zbfase on battaglia", "Battaglia tra"); b.append(el("b", "zbfsec", mmss)); passi.append(b); }
+      conto.replaceChildren(passi);
     };
     scrivi(); clearInterval(annT); annT = setInterval(scrivi, 1000);
     const x = bottone("zx", "×", () => { S.chiuso = p.k; box.hidden = true; chiudiAnnuncio(); }); x.setAttribute("aria-label", "Chiudi");
@@ -373,12 +413,12 @@
     const esito = el("div", "zbesito");
     if (sostegni) {
       const mio = (S.diretta.mieiAiuti || []).find((y) => y.k === p.k);
-      if (mio) esito.append(el("span", "zt", `Hai sostenuto ${G.name(mio.lato === "a" ? fa : fd)} con ${mio.costo} monete`));
+      if (mio) { const t = el("div", "zbgiocata " + (mio.lato === "a" ? "rosso" : "blu")); t.append(el("span", "zbget", "Il tuo sostegno"), el("span", "zbgcosa", `${mio.costo} monete ${G.pa("a", G.name(mio.lato === "a" ? fa : fd))}`)); esito.append(t); }
       else {
         const az = el("div", "zbazioni"), forze = [];
         // quanto sale la forza con le monete scelte (Andrea 05/12: "non vedo il moltiplicatore"): stessa formula del server
         // (server/diretta.js, bonusSostegno): ogni moneta +0,03%, al massimo +15% per lato, sommando quelle già messe dagli altri
-        const PER = p.perMoneta ?? 0.03, TETTO = p.tetto ?? 15, gia = { a: p.monete?.a || p.sa || 0, d: p.monete?.d || p.sd || 0 }, base = { a: p.ma, d: p.md };
+        const PER = p.perMoneta ?? 0.03, TETTO = p.tetto ?? 30, gia = { a: p.monete?.a || p.sa || 0, d: p.monete?.d || p.sd || 0 }, base = { a: p.ma, d: p.md };
         const bonus = (m) => (m > 0 ? Math.min(TETTO, m * PER) : 0);
         const scriviForze = () => { for (const [lt, e] of forze) {
           const ora0 = base[lt] * (1 + bonus(gia[lt]) / 100), dopo = base[lt] * (1 + bonus(gia[lt] + quante) / 100), piu = bonus(gia[lt] + quante) - bonus(gia[lt]);
@@ -387,51 +427,60 @@
         const segna1 = segna; segnaDopo = () => { segna1(); scriviForze(); };
         for (const [lt, o, cls] of [["a", fa, "rosso"], ["d", fd, "blu"]]) {
           const col = el("div", "zbcol"), v = el("small", "zbvincita"); forze.push([lt, v]);
-          col.append(bottone("zbok " + (cls === "rosso" ? "contro" : "blu"), "Sostieni " + G.name(o), async (ev) => {
+          col.append(bottone("zbok " + (cls === "rosso" ? "contro" : "blu"), "Sostieni " + G.ar(G.name(o)), async (ev) => {
           if (fuori()) { S.Z.avviso(fuori()); return; }
           ev.target.disabled = true;
           const r = await API.azione("diretta/sostegno-classico", { k: p.k, fronte: p.chiave, turno: S.diretta.turno, lato: lt, monete: quante });
           if (!r.ok) { ev.target.disabled = false; S.Z.avviso(r.errore || "Sostegno non disponibile"); return; }
-          S.Z.profilo(); S.Z.avviso(`Hai sostenuto ${G.name(o)} con ${quante} monete`, true);
+          S.Z.profilo(); S.Z.avviso(`Hai sostenuto ${G.ar(G.name(o))} con ${quante} monete`, true);
           await leggiDiretta(); annK = null; annuncio();
         }), v);
           az.append(col);
         }
         scriviForze();
-        kids.push(el("div", "zbsez", "Sostieni un lato: più monete, più forza in questa sfida"), chips);
+        kids.push(el("div", "zbsez", "Quante monete vuoi dare?"), chips, el("div", "zbsez zbsez2", "Chi sostieni? Più monete, più forza"));
         esito.append(az);
       }
     } else if (puntate) {
       if (m.mia) {
         // dopo la puntata (Andrea 05/12): quanto ricevi se vince
-        const t = el("span", "zt");
-        t.append(`Hai puntato ${m.mia.posta} monete su ${G.name(m.mia.lato === "a" ? fa : fd)} a ×${fmtN(m.mia.quota)} · se vince ricevi `, el("b", "zbvinci", `${Math.floor(m.mia.posta * m.mia.quota)} monete`));
+        // riquadro della giocata fatta: etichetta, cosa hai puntato, quanto ricevi in grande
+        const t = el("div", "zbgiocata"), lato = m.mia.lato === "a" ? fa : fd;
+        const riga = el("span", "zbgriga"); riga.append(el("span", "zbgvinci", "Se vince ricevi"), el("b", "zbgsoldi", `${Math.floor(m.mia.posta * m.mia.quota)} monete`));
+        t.append(el("span", "zbget", "La tua puntata"), el("span", "zbgcosa", `${m.mia.posta} ${G.pa("su", G.name(lato))} · quota ×${fmtN(m.mia.quota)}`), riga);
+        t.classList.add(m.mia.lato === "a" ? "rosso" : "blu");
         esito.append(t);
       }
       else {
         const az = el("div", "zbazioni"), q = m.stime?.quote || {}, vincite = [];
         // sotto ogni pulsante quanto si riceve se vince quel paese, con l'importo scelto (Andrea 05/12)
-        const scriviVincite = () => { for (const [lt, e] of vincite) e.textContent = `se vince ricevi ${Math.floor(quante * (q[lt] || 1))} monete`; };
+        const scriviVincite = () => { for (const [lt, e] of vincite) e.replaceChildren("se vince ricevi ", el("b", "zbvinci", `${Math.floor(quante * (q[lt] || 1))} monete`)); };
         const segna0 = segna; segnaDopo = () => { segna0(); scriviVincite(); };
         for (const [lt, o, cls] of [["a", fa, "rosso"], ["d", fd, "blu"]]) {
           const col = el("div", "zbcol"), v = el("small", "zbvincita"); vincite.push([lt, v]);
-          col.append(bottone("zbok " + (cls === "rosso" ? "contro" : "blu"), `Punta su ${G.name(o)} ×${fmtN(q[lt] || 1)}`, async (ev) => {
+          // Andrea 06/12: con i nomi lunghi si taglia il nome, mai il moltiplicatore
+          const bp = bottone("zbok zbpunta " + (cls === "rosso" ? "contro" : "blu"), null, async (ev) => {
           if (fuori()) { S.Z.avviso(fuori()); return; }
-          ev.target.disabled = true;
+          const btn = ev.currentTarget; btn.disabled = true;
           const r = await API.azione("diretta/punta", { mercato: m.id, lato: lt, posta: quante });
-          if (!r.ok) { ev.target.disabled = false; S.Z.avviso(r.errore === "Chiuso" ? "Puntate chiuse" : r.errore || "Puntata non disponibile"); return; }
-          S.Z.profilo(); S.Z.avviso(`Hai puntato ${quante} monete su ${G.name(o)}`, true);
+          if (!r.ok) { btn.disabled = false; S.Z.avviso(r.errore === "Chiuso" ? "Puntate chiuse" : r.errore || "Puntata non disponibile"); return; }
+          S.Z.profilo(); S.Z.avviso(`Hai puntato ${quante} monete ${G.pa("su", G.name(o))}`, true);
           await leggiDiretta(); annK = null; annuncio();
-        }), v);
+        });
+          bp.append(el("span", "zbpnome", `Punta ${G.pa("su", G.name(o))}`), el("b", "zbpq", `×${fmtN(q[lt] || 1)}`));
+          bp.title = `Punta ${G.pa("su", G.name(o))} ×${fmtN(q[lt] || 1)}`;
+          col.append(bp, v);
           az.append(col);
         }
         scriviVincite();
-        kids.push(el("div", "zbsez", "Chi vincerà? Punta sulla sfida"), chips);
+        kids.push(el("div", "zbsez", "Quante monete punti?"), chips, el("div", "zbsez zbsez2", "Chi vince la sfida?"));
         esito.append(az);
       }
-    } else esito.append(el("span", "zt", "Chi vincerà?"));
+    } else esito.append(el("span", "zt zbattesa", "Chi vincerà?"));
     kids.push(esito);
-    box.className = "zsfida zbatt zannuncio";
+    // dopo la giocata la forza in testa non serve più (Andrea 06/12)
+    const giocato = (puntate && !!m?.mia) || (sostegni && (S.diretta.mieiAiuti || []).some((y) => y.k === p.k));
+    box.className = "zsfida zbatt zannuncio" + (giocato ? " giocato" : "");
     box.replaceChildren(...kids);
     if (box.hidden) { box.hidden = false; box.classList.remove("entra"); void box.offsetWidth; box.classList.add("entra"); }
   }
