@@ -40,7 +40,7 @@ function stmt(q, args = []) {
 }
 const DB = { prepare: (q) => stmt(q), batch: async (l) => { const out = []; for (const s of l) out.push(await s.run()); return out; } };
 const TIPI = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json; charset=utf-8",
-  ".webmanifest": "application/manifest+json", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".mp3": "audio/mpeg" };
+  ".webmanifest": "application/manifest+json", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".mp3": "audio/mpeg", ".mp4": "video/mp4" };
 function file(p) {
   let f = path.join(DIST, decodeURIComponent(p));
   if (!f.startsWith(DIST)) return null;
@@ -99,7 +99,7 @@ http.createServer(async (req, res) => {
     res.writeHead(200, { "content-type": TIPI[path.extname(f)] || "application/octet-stream", "cache-control": "no-store" });
     let dati = fs.readFileSync(f);
     // pagina del sito: orologio del laboratorio prima di tutti gli script, pannello alla fine
-    if (path.basename(f) === "index.html") {
+    if (path.basename(f) === "index.html" || path.basename(f) === "zero.html") {
       dati = dati.toString("utf8")
         .replace("<head>", `<head>\n<script>window.LAB_TEMPO=${JSON.stringify(stato())};</script><script src="/__lab/tempo.js"></script>`)
         .replace("</body>", `<script src="/__lab/pannello.js"></script>\n</body>`);

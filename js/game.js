@@ -670,7 +670,8 @@
 
     roll(f) {
       const s = this.settings;
-      const dice = (n) => Array.from({ length: n }, () => 1 + rnd(s.sides)).sort((x, y) => y - x);
+      // ordineLancio (Andrea 06/12, nuova interfaccia): dadi confrontati nell'ordine in cui escono, senza riordinarli
+      const dice = (n) => { const v = Array.from({ length: n }, () => 1 + rnd(s.sides)); return s.ordineLancio ? v : v.sort((x, y) => y - x); };
       const A = dice(s.atkDice), D = dice(s.defDice);
       const help = this.helpers(f);
       const dado = s.allyDice && s.diceMode === "sum";
