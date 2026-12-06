@@ -52,6 +52,17 @@ TIPI = {
     "ambiente": "a large green energy and reforestation project: a vast solar farm next to volunteers planting young trees",
     "sport": "a stadium celebration as a national team wins a world championship: fictional players lifting a trophy, confetti, cheering crowd, no logos",
     "cultura": "a big national festival: crowds in the streets, traditional music and dance performances, decorations and lights",
+    "attentato": "evacuated city street after an attack: distant police and paramedics behind unmarked barriers, stationary ambulances with plain paint, no blood and no visible casualties",
+    "blocco": "naval blockade viewed from shore: gray patrol vessels at the entrance to a harbor, two merchant ships waiting offshore, no firing or flags",
+    "crisi": "tense political crisis at night: wide view of a parliament building, unmarked television crews and reporters outside seen from behind and at a distance, lit windows, no visible branding or distinct faces",
+    "elezioni": "fictional election inside a public polling place: a sealed transparent ballot box with blank folded papers and a small queue of voters seen from the back, natural skin and fabric texture photographed with a documentary camera, no illustration",
+    "embargo": "a commercial port stalled by a trade embargo: long lines of idle freight containers, motionless cranes and a shut customs barrier, container sides without markings",
+    "leader": "the distant inauguration of a fictional head of state: formal ceremony on a government forecourt, honor guard and audience, the new leader seen only in silhouette from behind",
+    "fuga": "a leak of confidential government files: loose papers on a desk in a dim office, a monitor with abstract file tiles, papers face down or fully out of focus",
+    "piano": "a major public works plan at a construction site: officials and engineers seen from behind around a physical scale model, cranes and earthworks in the background",
+    "commercio": "a trade agreement taking effect at a busy container port: cargo ships being unloaded, trucks queued to move goods, active cranes and unmarked containers",
+    "scienza": "an advanced research laboratory: scientists at optical benches, instrument arrays and samples in glass enclosures, all researchers viewed from behind, with no faces in view",
+    "spazio": "a space mission control center: rows of engineers seen from behind and large screens showing a spacecraft trajectory without labels, no insignia",
 }
 # aree del mondo: i riferimenti che la foto deve avere
 AREE = {
