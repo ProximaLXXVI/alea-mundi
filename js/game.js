@@ -210,6 +210,10 @@
         if (propria) return;
         n.insegna = { tipo: base ? 'base' : 'civile', id: paese, base };
       } else return;
+      const conservata = !ripristino && base && ["giunta", "nazionale"].includes(tipo) &&
+        ["base", "giunta", "nazionale"].includes(precedente?.tipo) && precedente.base === base &&
+        this.membriBandieraUnione(o, this.ownedBy(o)).length === 1;
+      if (conservata) return;
       const nota = this.name(o) + (ripristino ? ': ripristinata la bandiera precedente' : ': adottata una nuova bandiera');
       this.state.news?.unshift({ r: this.state.round, at: this.state.total, text: nota, o, type: 'bandiera' });
       this.chron(o, nota, 'bandiera');
@@ -217,13 +221,19 @@
     flagSrc(id) {
       const c = this.custom[id];
       if (c && c.flag) return c.flag;
+      const storica = this.bandieraStorica(id);
+      if (storica) return storica;
       const insegna = this.insegnaMovimento(id);
       if (insegna) {
         const { tipo, base } = insegna, fonte = this.fonteInsegna(base);
         if (tipo === 'composta') return (GD.flagComp && this.compFlag(id)) || fonte || GD.fallbackFlag(id);
         if (tipo === 'base') return fonte || GD.flagMovimento.disegna(insegna.id, 'civile');
-        const immagine = tipo === 'giunta' || tipo === 'nazionale' ? (window.bandieraMovimentoSrc?.(fonte) || fonte) : '';
-        return GD.flagMovimento.disegna(insegna.id, tipo, immagine);
+        const info = this.identitaBandiera(id);
+        const membri = this.membriBandieraUnione(id, info.territori);
+        const members = membri.includes(insegna.id) ? [insegna.id, ...membri.filter((m) => m !== insegna.id)] : membri;
+        return GD.flagMovimento.disegna(insegna.id, tipo, fonte, {
+          ...info, members, nome: this.flagName(id), faith: this.religion(id),
+        });
       }
       const lf = this.libFlag(id);
       if (lf) return lf;
@@ -320,6 +330,19 @@
     identityKey(name) {
       return String(name || "").normalize("NFC").replace(/[’‘`´]/g, "'").replace(/\s+/g, " ").trim().toLowerCase();
     },
+    bandieraStorica(id) {
+      if (!window.GD_BANDIERE_MATCH || !this.nation(id)) return null;
+      const info = this.identitaBandiera(id);
+      const match = window.GD_BANDIERE_MATCH.corrispondenza(this.flagName(id), info);
+      return match ? "bandiere-storiche/" + match.voce.svg : null;
+    },
+    identitaBandiera(id, territori = this.ownedBy(id)) {
+      const n = this.nation(id) || {};
+      return {
+        territori, capitale: this.capital(id) || this.home(id), gov: this.gov(id),
+        union: !!(n.fed || n.kind === "merge" || n.rule?.startsWith("u:")),
+      };
+    },
     composesFlag(id) {
       const insegna = this.insegnaMovimento(id);
       if (insegna) return insegna.tipo === 'composta';
@@ -351,7 +374,7 @@
       if (!info.members.length) return null;
       const k = this.compKey(name, info);
       this._comp = this._comp || {};
-      if (!this._comp[k]) this._comp[k] = GD.flagComp.render(GD.flagComp.recipe(name, info));
+      if (!this._comp[k]) this._comp[k] = GD.flagComp.render(GD.flagComp.recipe(name, info, { storiche: false }));
       return this._comp[k];
     },
     religion(id) {
@@ -416,7 +439,8 @@
       const profile = window.GD_POLITICA?.flagProfile(META, members, territori);
       const flagName = n.n && this.flagName(id);
       return { members, profile, gov, ideo: this.state.pol?.[id]?.ideo, union, origin, bandieraUnione, flagName,
-        faith: this.religion(id), protector: n.prot ? this.founder(n.prot) : undefined };
+        faith: this.religion(id), protector: n.prot ? this.founder(n.prot) : undefined,
+        ...(legacy ? {} : { territori, capitale: this.capital(id) || this.home(id) }) };
     },
     // Le prime edizioni degli episodi usavano una chiave con i territori correnti.
     legacyCompInfo(id) {

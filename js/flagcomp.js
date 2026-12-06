@@ -298,8 +298,15 @@
     }
     return derived;
   }
-  function recipe(name, info) {
+  function recipe(name, info, options) {
     name = info.flagName || name;
+    if (options?.storiche !== false) {
+      const match = window.GD_BANDIERE_MATCH?.corrispondenza(name, info);
+      if (match) return { v: 7, file: match.voce.svg, id: match.voce.id };
+    }
+    if (info.territori?.length && info.members?.length && window.GD_BANDIERE_NUOVE) {
+      return window.GD_BANDIERE_NUOVE.ricetta(name, info);
+    }
     const updated = revision();
     const storico = updated?.insegnaStorica(name, info.members?.[0], info.gov);
     const personale = info.personale && ["M", "A", "V", "K"].includes(info.gov);
@@ -321,6 +328,8 @@
     return revised;
   }
   function render(rec, options) {
+    if (rec.v === 7) return "bandiere-storiche/" + rec.file;
+    if (rec.v === 6) return window.GD_BANDIERE_NUOVE.disegna(rec, options);
     if (rec.v === 5) return disegnaUnione(rec, options);
     if (rec.v === 3 || rec.v === 4) {
       const deriver = rec.v === 4 ? revision() : derivation();
@@ -813,7 +822,7 @@
     return "data:image/svg+xml;utf8," + encodeURIComponent(svg);
   }
 
-  GD.flagComp = { recipe, recipeV1, render, typeOf, version: "derivate-2",
+  GD.flagComp = { recipe, recipeV1, render, typeOf, version: "catalogo-2",
     versioneUnione: (nome, info) => info.bandieraUnione && disegnoUnione(nome, info.members) ? "|ritocchi" :
       info.bandieraUnione && !SIMBOLI_MODERNI[info.gov] && impiantoUnione((info.members || [])[0]) === "verticale" ? "|verticale-fondatore" : "" };
 })();

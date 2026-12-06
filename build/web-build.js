@@ -69,6 +69,12 @@ fs.writeFileSync(path.join(DIST, "js", "potenza-mondo.json"), JSON.stringify(map
 fs.writeFileSync(path.join(DIST, "js", "potenza-mappa.js"), "window.GD_POT_MAPPA=" + JSON.stringify(mappaPotenza) + ";\n");
 // motore del gioco (stessi file dell'app) e librerie, servite dal sito stesso: niente CDN esterni
 for (const f of ["data.js", "flagcolors.js", "flaggen.js", "flagmovimento.js", "names.js", "storici.js", "politica.js", "lore.js", "game.js", "centri.js", "porti.js", "mare.js", "mare-rotta.js", "economia.js", "risorse.js", "tecnica.js", "eventi.js", "potenze.js", "imperi.js"]) cp("js/" + f, "js/" + f);
+// Il Live e il classico condividono game.js. Il catalogo è disponibile prima della prima mappa.
+const logicaBandiere = ["bandiere-storiche-dati.js", "bandiere-storiche.js", "bandiere-nuove.js"];
+const gioco = path.join(DIST, "js", "game.js");
+fs.writeFileSync(gioco, [...logicaBandiere.map((f) => fs.readFileSync(path.join(ROOT, "js", f), "utf8")),
+  fs.readFileSync(gioco, "utf8")].join("\n"));
+cpDir(path.join(ROOT, "bandiere-storiche"), "bandiere-storiche", (f) => f.endsWith(".svg"));
 cp("server/patch.js", "js/patch.js");
 // generatore delle bandiere composte come nell'app (scaricato dal sito dopo l'avvio, ~1,5 MB compresso)
 for (const f of ["emblems.js", "armoria-charges.js", "armoria.js", "armoria-bbox.js", "flagderivata-dati.js", "flagderivata.js", "flagderivata-v4.js", "flagcomp.js"]) cp("js/" + f, "js/" + f);
