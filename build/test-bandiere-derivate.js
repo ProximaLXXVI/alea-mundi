@@ -11,7 +11,7 @@ const root = path.join(__dirname, "..");
 const app = fs.readFileSync(path.join(root, "index.html"), "utf8");
 const files = [...app.matchAll(/<script src="js\/([^"]+)"/g)].map((m) => m[1]);
 const needed = new Set(["data.js", "flagcolors.js", "emblems.js", "armoria-charges.js", "armoria.js",
-  "armoria-bbox.js", "flagderivata-dati.js", "flagderivata.js", "flagderivata-v4.js", "flagcomp.js"]);
+  "armoria-bbox.js", "flagderivata-dati.js", "flagderivata.js", "flagderivata-v4.js", "bandiere-nuove.js", "flagcomp.js"]);
 function load(withDerived, withRevision = withDerived) {
   const ctx = { FLAG_DATA: {} };
   ctx.window = ctx;

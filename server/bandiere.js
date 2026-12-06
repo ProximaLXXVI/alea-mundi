@@ -10,7 +10,8 @@ const crypto = require("crypto");
 const JS = path.join(__dirname, "..", "js");
 const OUTF = path.join(__dirname, "..", "build", "out-flags");
 const FILES = ["data.js", "politica.js", "flagcolors.js", "emblems.js", "armoria-charges.js", "armoria.js", "armoria-bbox.js",
-  "flagderivata-dati.js", "flagderivata.js", "flagderivata-v4.js", "flagcomp.js"];
+  "flagderivata-dati.js", "flagderivata.js", "flagderivata-v4.js",
+  "bandiere-storiche-dati.js", "bandiere-storiche.js", "bandiere-nuove.js", "flagcomp.js"];
 
 // stessa normalizzazione dei nomi di js/flaglib.js
 const key = (n) => String(n || "").normalize("NFC").replace(/[’‘`´]/g, "'").replace(/\s+/g, " ").trim().toLowerCase();
@@ -75,7 +76,10 @@ function bandiereEpisodio(G, P, ep, DATI, statoCorrente) {
     const p = path.join(dir, file);
     if (!fs.existsSync(p)) {
       let uri;
-      try { uri = C.GD.flagComp.render(C.GD.flagComp.recipe(c.name, c.info)); } catch (e) {
+      try {
+        // Le corrispondenze reali vengono servite direttamente dal catalogo.
+        uri = C.GD.flagComp.render(C.GD.flagComp.recipe(c.name, c.info, { storiche: false }));
+      } catch (e) {
         if (statoCorrente) throw new Error(`Bandiera non disegnata: ${c.name}`, { cause: e });
         console.log("bandiera non disegnata:", c.name, e.message);
         continue;

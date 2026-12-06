@@ -217,6 +217,8 @@
     flagSrc(id) {
       const c = this.custom[id];
       if (c && c.flag) return c.flag;
+      const storica = this.bandieraStorica(id);
+      if (storica) return storica;
       const insegna = this.insegnaMovimento(id);
       if (insegna) {
         const { tipo, base } = insegna, fonte = this.fonteInsegna(base);
@@ -320,6 +322,19 @@
     identityKey(name) {
       return String(name || "").normalize("NFC").replace(/[’‘`´]/g, "'").replace(/\s+/g, " ").trim().toLowerCase();
     },
+    bandieraStorica(id) {
+      if (!window.GD_BANDIERE_MATCH || !this.nation(id)) return null;
+      const info = this.identitaBandiera(id);
+      const match = window.GD_BANDIERE_MATCH.corrispondenza(this.flagName(id), info);
+      return match ? "bandiere-storiche/" + match.voce.svg : null;
+    },
+    identitaBandiera(id, territori = this.ownedBy(id)) {
+      const n = this.nation(id) || {};
+      return {
+        territori, capitale: this.capital(id) || this.home(id), gov: this.gov(id),
+        union: !!(n.fed || n.kind === "merge" || n.rule?.startsWith("u:")),
+      };
+    },
     composesFlag(id) {
       const insegna = this.insegnaMovimento(id);
       if (insegna) return insegna.tipo === 'composta';
@@ -351,7 +366,7 @@
       if (!info.members.length) return null;
       const k = this.compKey(name, info);
       this._comp = this._comp || {};
-      if (!this._comp[k]) this._comp[k] = GD.flagComp.render(GD.flagComp.recipe(name, info));
+      if (!this._comp[k]) this._comp[k] = GD.flagComp.render(GD.flagComp.recipe(name, info, { storiche: false }));
       return this._comp[k];
     },
     religion(id) {
@@ -416,7 +431,8 @@
       const profile = window.GD_POLITICA?.flagProfile(META, members, territori);
       const flagName = n.n && this.flagName(id);
       return { members, profile, gov, ideo: this.state.pol?.[id]?.ideo, union, origin, bandieraUnione, flagName,
-        faith: this.religion(id), protector: n.prot ? this.founder(n.prot) : undefined };
+        faith: this.religion(id), protector: n.prot ? this.founder(n.prot) : undefined,
+        ...(legacy ? {} : { territori, capitale: this.capital(id) || this.home(id) }) };
     },
     // Le prime edizioni degli episodi usavano una chiave con i territori correnti.
     legacyCompInfo(id) {
