@@ -1835,19 +1835,32 @@
         az.append(bottone("zbenvok", "Avanti", () => { i++; passo(); }));
         kids.push(az);
       } else {
-        kids.push(el("h2", null, "Come ti chiami?"), el("p", null, "È il nome che vedranno gli altri giocatori."));
+        // account (Andrea 06/12): Google oppure nome + PIN, così monete e partite si ritrovano su altri dispositivi
+        const io = LIVE ? API()?.io : null;
+        kids.push(el("h2", null, "Crea il tuo profilo"), el("p", null, "Così ritrovi monete e partite anche su altri dispositivi."));
+        if (io?.googleAttivo) kids.push(bottone("zacgoogle", "Entra con Google", () => API().google()), el("div", "zacoppure", "oppure"));
         const campo = el("input", "zbenvnome"); campo.type = "text"; campo.maxLength = 20; campo.placeholder = "Il tuo nome"; campo.autocomplete = "nickname";
-        const az = el("div", "zbenvaz"), vai = bottone("zbenvok", "Inizia a giocare", () => {
-          prof = { nome: campo.value.trim(), creato: Date.now(), visto: Date.now() }; salvaProf(); nomeProfilo();
-          if (LIVE) API().nome(prof.nome).then((r) => { if (!r.ok) avviso(r.errore || "Nome non disponibile: cambialo dal profilo"); nomeProfilo(); });
+        const pin = LIVE ? campoPin() : null;
+        const az = el("div", "zbenvaz"), vai = bottone("zbenvok", "Inizia a giocare", async () => {
+          const nome = campo.value.trim();
+          if (LIVE) {
+            vai.disabled = true;
+            const r = await API().profiloPin(nome, pin.value);
+            if (!r.ok) { vai.disabled = false; return avviso(r.errore || "Nome non disponibile: scegline un altro"); }
+          }
+          prof = { nome, creato: Date.now(), visto: Date.now() }; salvaProf(); nomeProfilo();
           ov.classList.add("esce"); setTimeout(() => ov.remove(), 500);
-          avviso(`Benvenuto, ${prof.nome}: tocca una nazione per iniziare`, true);
+          avviso(`Benvenuto, ${nome}: tocca una nazione per iniziare`, true);
         });
-        vai.disabled = true;
-        campo.oninput = () => { vai.disabled = campo.value.trim().length < 2; };
-        campo.onkeydown = (e) => { if (e.key === "Enter" && !vai.disabled) vai.click(); };
+        const pronto = () => { vai.disabled = campo.value.trim().length < 2 || (pin && !/^[0-9]{4,6}$/.test(pin.value)); };
+        pronto();
+        campo.oninput = pronto; if (pin) pin.oninput = pronto;
+        for (const c of [campo, pin]) if (c) c.onkeydown = (e) => { if (e.key === "Enter" && !vai.disabled) vai.click(); };
         az.append(bottone("zbenvind", "Indietro", () => { i--; passo(); }), vai);
-        kids.push(campo, az);
+        kids.push(campo);
+        if (pin) kids.push(pin, el("p", "zacnota", "Il PIN (da 4 a 6 cifre) serve per entrare da un altro dispositivo."));
+        kids.push(az);
+        if (LIVE) kids.push(bottone("zaclink", "Hai già un profilo? Entra", () => { ov.remove(); accesso(); }));
         setTimeout(() => campo.focus(), 50);
       }
       box.replaceChildren(...kids);
@@ -1855,10 +1868,86 @@
     };
     passo();
   }
+  // ---------- account (Andrea 06/12) ----------
+  const campoPin = (ph) => { const p = el("input", "zbenvnome zacpin"); p.type = "password"; p.inputMode = "numeric"; p.maxLength = 6; p.autocomplete = "off"; p.placeholder = ph || "PIN (4-6 cifre)"; return p; };
+  // finestra semplice nello stile della presentazione: titolo, testo, contenuto, pulsanti
+  function finestra(titolo, testo, corpo, azioni) {
+    const ov = el("div", "zbenv"), box = el("div", "zbenvbox entra");
+    const chiudi = () => { ov.classList.add("esce"); setTimeout(() => ov.remove(), 400); };
+    const testa = el("div", "zbenvtesta"); testa.append(el("span", "zbenvnum", "Account"), bottone("zbenvsalta", "Chiudi", chiudi));
+    box.append(testa, el("h2", null, titolo));
+    if (testo) box.append(el("p", null, testo));
+    box.append(...corpo);
+    if (azioni?.length) { const az = el("div", "zbenvaz"); az.append(...azioni); box.append(az); }
+    ov.append(box); ov.addEventListener("click", (e) => { if (e.target === ov) chiudi(); });
+    document.body.append(ov);
+    return chiudi;
+  }
+  // entra in un profilo che hai già (da un altro dispositivo): Google oppure nome + PIN
+  function accesso() {
+    const io = API()?.io, corpo = [];
+    if (io?.googleAttivo) corpo.push(bottone("zacgoogle", "Entra con Google", () => API().google()), el("div", "zacoppure", "oppure"));
+    const nome = el("input", "zbenvnome"); nome.type = "text"; nome.maxLength = 40; nome.placeholder = "Nome del profilo"; nome.autocomplete = "username";
+    const pin = campoPin("PIN");
+    const entra = bottone("zbenvok", "Entra", async () => {
+      entra.disabled = true;
+      const r = await API().accedi(nome.value.trim(), pin.value);
+      if (!r.ok) { entra.disabled = false; return avviso(r.errore || "Nome o PIN sbagliati"); }
+      API().usaProfilo(r.id);
+    });
+    const pronto = () => { entra.disabled = nome.value.trim().length < 2 || !/^[0-9]{4,6}$/.test(pin.value); };
+    pronto(); nome.oninput = pronto; pin.oninput = pronto;
+    pin.onkeydown = (e) => { if (e.key === "Enter" && !entra.disabled) entra.click(); };
+    corpo.push(nome, pin, el("p", "zacnota", "Il profilo di questo dispositivo verrà sostituito da quello in cui entri."));
+    finestra("Entra nel tuo profilo", null, corpo, [entra]);
+    setTimeout(() => nome.focus(), 50);
+  }
+  // il tuo account: come è collegato, collega Google, imposta nome e PIN, entra in un altro profilo
+  function account() {
+    const io = API()?.io || {}, corpo = [];
+    const stato = io.google ? "Collegato a Google" + (io.pin ? " e protetto da PIN" : "") : io.pin ? "Protetto da nome e PIN" : "Solo su questo dispositivo: collega Google o imposta un PIN per non perderlo";
+    corpo.push(el("p", "zacstato" + (io.google || io.pin ? " ok" : ""), stato));
+    let chiudi = null;
+    if (io.googleAttivo && !io.google) corpo.push(bottone("zacgoogle", "Collega Google", () => API().google()));
+    if (!io.pin) {
+      const pin = campoPin();
+      const salva = bottone("zbenvind zacsalva", "Imposta il PIN", async () => {
+        salva.disabled = true;
+        const r = await API().profiloPin(io.nome || prof?.nome || "", pin.value);
+        if (!r.ok) { salva.disabled = false; return avviso(r.errore || "PIN non salvato"); }
+        avviso("PIN salvato: ora puoi entrare anche da altri dispositivi", true); chiudi?.();
+      });
+      salva.disabled = true; pin.oninput = () => { salva.disabled = !/^[0-9]{4,6}$/.test(pin.value); };
+      corpo.push(el("p", "zacnota", `Nome del profilo: ${io.nome || prof?.nome || "—"}`), pin, salva);
+    }
+    chiudi = finestra("Il tuo account", null, corpo, [bottone("zbenvind", "Entra in un altro profilo", () => { chiudi(); setTimeout(accesso, 420); })]);
+  }
+  // tornando da Google con un profilo nuovo senza nome: si chiede solo il nome
+  function soloNome() {
+    const nome = el("input", "zbenvnome"); nome.type = "text"; nome.maxLength = 20; nome.placeholder = "Il tuo nome"; nome.autocomplete = "nickname";
+    let chiudi = null;
+    const ok = bottone("zbenvok", "Inizia a giocare", async () => {
+      ok.disabled = true;
+      const r = await API().nome(nome.value.trim());
+      if (!r.ok) { ok.disabled = false; return avviso(r.errore || "Nome non disponibile: scegline un altro"); }
+      prof = { nome: nome.value.trim(), creato: Date.now(), visto: Date.now() }; salvaProf(); nomeProfilo(); chiudi();
+      avviso(`Benvenuto, ${prof.nome}: tocca una nazione per iniziare`, true);
+    });
+    ok.disabled = true; nome.oninput = () => { ok.disabled = nome.value.trim().length < 2; };
+    nome.onkeydown = (e) => { if (e.key === "Enter" && !ok.disabled) ok.click(); };
+    chiudi = finestra("Come ti chiami?", "Account Google collegato. È il nome che vedranno gli altri giocatori.", [nome], [ok]);
+    setTimeout(() => nome.focus(), 50);
+  }
+  const MSG_GOOGLE = { ok: ["Account Google collegato", true], annullato: ["Accesso con Google annullato"], errore: ["Accesso con Google non riuscito: riprova"],
+    altro: ["Questo profilo è già collegato a un altro account Google"], spento: ["Accesso con Google non disponibile in questo momento"], scaduto: ["Accesso con Google scaduto: riprova"] };
+  if (LIVE) document.querySelector("#zProfilo .zpliv")?.addEventListener("click", (e) => { e.stopPropagation(); account(); });
+  if (LIVE) { const n = document.querySelector("#zProfilo .zpliv"); if (n) { n.title = "Il tuo account"; n.setAttribute("role", "button"); n.tabIndex = 0; n.onkeydown = (e) => { if (e.key === "Enter") account(); }; } }
   // laboratorio: ripartire come un giocatore nuovo
   document.getElementById("zNuovo")?.addEventListener("click", () => { try { localStorage.removeItem(PROF_K); } catch (e) { /* niente */ } location.reload(); });
   if (inEntra) inEntra.onclick = () => {
-    if (prof) { prof.visto = Date.now(); salvaProf(); } else setTimeout(presentazione, 500);
+    const g = LIVE ? window.ZERO_GOOGLE : null;
+    if (prof) { prof.visto = Date.now(); salvaProf(); } else if (g === "ok" && !API()?.io?.scelto) setTimeout(soloNome, 500); else setTimeout(presentazione, 500);
+    if (g && MSG_GOOGLE[g] && !(g === "ok" && !prof)) setTimeout(() => avviso(...MSG_GOOGLE[g]), 900);
     // un tocco sblocca audio e voce del TG per tutta la sessione
     try { const A = new (window.AudioContext || window.webkitAudioContext)(); A.resume().then(() => A.close()); } catch (e) { /* niente */ }
     intro.classList.add("esce"); if (LIVE) API().avvia(window.ZERO); else programma(); // le sfide automatiche partono quando si entra setTimeout(() => intro.remove(), 900);

@@ -50,7 +50,7 @@ function file(p) {
 const ASSETS = { fetch: async (r) => { const f = file(new URL(r.url).pathname); return f ? new Response(fs.readFileSync(f)) : new Response("", { status: 404 }); } };
 const fetch0 = globalThis.fetch;
 globalThis.fetch = async (u, o) => (String(u).includes("api.github.com") ? new Response(null, { status: 204 }) : fetch0(u, o));
-const env = { DB, ASSETS, GH_TOKEN: "locale" };
+const env = { DB, ASSETS, GH_TOKEN: "locale", GOOGLE_CLIENT_ID: "laboratorio", GOOGLE_CLIENT_SECRET: "laboratorio" }; // Google finto: nel laboratorio si vede il pulsante (il clic porta a un errore di Google)
 
 const stato = () => ({ ora: virtuale(), pausa: T.pausa, cadenza: DIR.CADENZA_LIVE });
 const corpo = (req) => new Promise((ok) => { let b = ""; req.on("data", (c) => (b += c)); req.on("end", () => ok(b)); });
