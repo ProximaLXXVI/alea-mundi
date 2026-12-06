@@ -1462,3 +1462,18 @@ body.zero .zannuncio .zbnaz b { white-space: normal; overflow: visible; text-ove
 /* allineamento (Andrea 06/12): fasi e attesa centrate sotto i due paesi, come l'intestazione */
 .zannuncio .zbconto { justify-content: center; }
 .zannuncio .zbesito .zt.zbattesa { display: block; width: 100%; text-align: center; }
+
+/* Account (Andrea 06/12): Google oppure nome + PIN, nella grafica della presentazione */
+.zacgoogle { display: block; width: 100%; margin-top: 16px; padding: 12px 14px; background: #fff; border: 0; border-radius: 2px; color: #1f1f1f; font: 600 15px var(--sans); cursor: pointer; transition: box-shadow 0.15s; }
+.zacgoogle:hover, .zacgoogle:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--oro); }
+.zacoppure { display: flex; align-items: center; gap: 10px; margin: 14px 0 0; color: rgba(233, 228, 216, 0.55); font: 500 12px var(--sans); letter-spacing: 0.08em; text-transform: uppercase; }
+.zacoppure::before, .zacoppure::after { content: ""; flex: 1; height: 1px; background: rgba(255, 255, 255, 0.14); }
+.zbenvbox .zacnota { margin-top: 8px; font-size: 13px; color: rgba(233, 228, 216, 0.6); }
+.zacpin { margin-top: 10px; letter-spacing: 0.3em; }
+.zacpin::placeholder { letter-spacing: 0; }
+.zaclink { display: block; margin: 14px auto 0; padding: 4px 8px; background: none; border: 0; color: var(--oro-chiaro); font: 500 14px var(--sans); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.zbenvbox .zacstato { margin-top: 4px; padding: 10px 12px; border-left: 3px solid rgba(255, 255, 255, 0.25); background: rgba(255, 255, 255, 0.04); }
+.zbenvbox .zacstato.ok { border-left-color: #5fd17a; }
+.zacsalva { margin-top: 10px; }
+#zProfilo .zpliv { cursor: pointer; }
+#zProfilo .zpliv:hover .zpnome { text-decoration: underline; text-underline-offset: 3px; }

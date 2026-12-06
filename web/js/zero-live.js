@@ -13,6 +13,14 @@
     id = localStorage.getItem("alea.id");
     if (!ID_RE.test(id || "")) { id = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join(""); localStorage.setItem("alea.id", id); }
   } catch (e) { id = null; }
+  // ritorno da "Entra con Google" (Andrea 06/12: account): ?google=ok|entra|annullato|errore|altro|spento (&t=biglietto).
+  // "entra": l'account Google è già legato a un altro profilo → si ritira il suo codice e si ricarica con quello.
+  let ritornoGoogle = null;
+  try {
+    const q = new URLSearchParams(location.search);
+    if (q.get("google")) { ritornoGoogle = { g: q.get("google"), t: q.get("t") || "" }; history.replaceState(null, "", location.pathname); }
+  } catch (e) { ritornoGoogle = null; }
+  window.ZERO_GOOGLE = ritornoGoogle?.g || null;
   async function api(path, body) {
     try {
       const r = await fetch("api/" + path, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), credentials: "omit" } : { cache: "no-store", credentials: "omit" });
@@ -144,6 +152,7 @@
   const API = {
     io: null,
     async carica(avanza) {
+      if (await API.ritiraGoogle()) return new Promise(() => {}); // si ricarica col profilo legato a Google
       avanza?.(15, "Mi collego al mondo");
       const u = await getJSON("dati/ultimo.json");
       avanza?.(20, "Carico il turno del mondo");
@@ -183,6 +192,17 @@
     disordini: (o, monete) => API.azione("intervento", { tipo: "crisi", a: capOf(o), monete }),
     scommetti: (o, posta) => API.azione("scommessa", { o, posta }),
     async nome(n) { return API.azione("nome", { nome: n }); },
+    // account (Andrea 06/12): nome + PIN per entrare da altri dispositivi, Google, cambio di profilo
+    profiloPin: (nome, pin, vecchio) => API.azione("profilo", { nome, pin, vecchio }),
+    async accedi(nome, pin) { const r = await api("accedi", { nome, pin }); return r.errore ? { ok: false, errore: maiuscola(r.errore) } : { ok: true, ...r }; },
+    google() { if (id) location.assign("api/google?id=" + id); },
+    usaProfilo(nuovo) { if (!ID_RE.test(nuovo || "")) return; try { localStorage.setItem("alea.id", nuovo); } catch (e) { /* niente */ } location.replace(location.pathname); },
+    async ritiraGoogle() {
+      if (ritornoGoogle?.g !== "entra" || !/^[0-9a-f]{48}$/.test(ritornoGoogle.t)) return false;
+      const r = await api("google/ritira", { t: ritornoGoogle.t });
+      if (r && ID_RE.test(r.id || "") && r.id !== id) { API.usaProfilo(r.id); return true; }
+      window.ZERO_GOOGLE = "scaduto"; return false;
+    },
     async guerra(o, b) {
       const v = await api("diretta/guerra?" + new URLSearchParams({ o }));
       const x = v?.vicini?.find((y) => y.o === b);
