@@ -309,7 +309,7 @@
       ? G.pickFight({ a: sf.ta, d: sf.td }) : null;
     if (!f || !t) return;
     const r = { A: t.A, D: t.D, ax: t.extra?.A || [], dx: t.extra?.D || [], ka: null, kd: null, ahelp: [], help: [],
-      coppie: !!t.diff, apts: t.ta, dpts: t.td, winner: t.vince === "a" ? "a" : t.vince === "d" ? "d" : "tie" };
+      coppie: !!t.diff, apts: t.ta, dpts: t.td, rilanci: t.rilanci, winner: t.vince === "a" ? "a" : t.vince === "d" ? "d" : "tie" };
     const applica = () => {
       const sf2 = s.sfondamento;
       if (!sf2?.o) return null;
@@ -318,7 +318,7 @@
       const vinti = new Set(Object.values(prev));
       proprieta(ids.map((x) => [x, sf2.o]));
       const elim = [...vinti].find((o) => !G.ownedBy(o).length);
-      return { taken: ids, prev, elim };
+      return { taken: ids, prev, elim, capitale: !!sf2.capitale };
     };
     chiudiAnnuncio();
     await S.Z.sfida(f, { r, applica, ma: sf.ma, md: sf.md });
@@ -339,6 +339,9 @@
     .observe(schedaEl, { attributes: true, attributeFilter: ["class"] });
   function annuncio() {
     const p = S.diretta?.prossimo;
+    // Andrea 06/12: i due paesi della prossima sfida contornati sul globo, rosso chi attacca e blu chi difende
+    // (durante la battaglia i contorni li gestisce zero.js)
+    if (!S.Z.occupato()) M.setAnnuncio?.(p?.fronte && p.at > ora() && !document.body.classList.contains("in-scelta") ? { a: p.fronte.a, d: p.fronte.d } : null);
     if (!p || S.Z.occupato() || document.body.classList.contains("in-scelta")) { riapri.hidden = true; return; }
     // Andrea 06/12: la sfida dopo si mostra solo a battaglia finita (prima compariva un attimo prima dei dadi)
     if ((S.diretta.scontri || []).some((s) => s.k > S.giocato && s.at <= ora() && ora() - s.at < 120000)) { riapri.hidden = true; return; }

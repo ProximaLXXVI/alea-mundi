@@ -3,7 +3,7 @@
 //
 // Regole riprodotte esattamente (Andrea 06/12): tre dadi a testa confrontati a coppie nell'ordine del lancio, chi ha il dado
 // più alto prende la differenza; punti = punti delle coppie × forza × (1 + bonus del sostegno), arrotondati a due decimali
-// come nel motore; vince chi ha più punti, a parità pareggio (nessuna conquista). Le probabilità contano tutti i 46.656
+// come nel motore; vince chi ha più punti, a parità si rilanciano i dadi (Andrea 06/12: niente pareggi). Le probabilità contano tutti i 46.656
 // lanci possibili, quindi non sono stime.
 //
 // Quote (ipotesi del prototipo, da confermare con Andrea prima della pubblicazione):
@@ -46,7 +46,8 @@
       const ta = punti(s1, ma, ba), td = punti(s2, md, bd);
       if (ta > td) a += n; else if (td > ta) d += n; else x += n;
     }
-    const tot = 46656, pa = a / tot, pd = d / tot, px = x / tot;
+    // Andrea 06/12: niente pareggi, a punti uguali si rilanciano i dadi (server/diretta.js): contano solo i lanci con un vincitore
+    const tot = 46656, pa = a / (a + d || 1), pd = d / (a + d || 1), px = 0;
     const debole = pa < pd ? "a" : pd < pa ? "d" : null, pw = debole === "a" ? pa : pd;
     if (debole && pw < SORPRESA) {
       const q = (SORPRESA - pw) / (1 - pw), k = 1 - q;

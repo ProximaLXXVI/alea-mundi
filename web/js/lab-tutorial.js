@@ -83,7 +83,7 @@
   const PASSI = [
     { t: "Questo è il mondo nel 2026", d: "Ogni bandiera è una nazione. Col tempo le nazioni si sfidano e diventano imperi. Trascina il globo per girarlo.",
       fai: () => { mano.hidden = false; } },
-    { t: "Ogni 3 minuti, una sfida", d: "Due nazioni vicine si sfidano per un territorio. Rossa attacca, blu difende.",
+    { t: "Ogni 3 minuti e mezzo, una sfida", d: "Due nazioni vicine si sfidano per un territorio. Rossa attacca, blu difende.",
       fai: () => mostraSfida(sfidaItaliaFrancia()) },
     { t: "Aiuta chi vuoi", d: "Dai monete a una delle due. Più monete, più forza.",
       fai: () => { mostraSfida(sfidaItaliaFrancia()); box.querySelectorAll(".tsost").forEach((x) => x.classList.add("tluce")); } },

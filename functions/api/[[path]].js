@@ -661,12 +661,14 @@ async function effettiDiretta(DB, u, conDanni = true) {
 }
 
 // sostegni nella prima metà dell'attesa tra due scontri, poi le puntate (Andrea 03/12: 3 minuti = 1:30 + 1:30)
-const COSTO_FRONTE = INT.COSTO_FRONTE_LIVE, MAX_FRONTE = 3, durataSostegni = (cadenza) => Math.round(cadenza / 2);
+const COSTO_FRONTE = INT.COSTO_FRONTE_LIVE, MAX_FRONTE = 3, DURATA_PUNTATE = 90000;
 // sostegno cumulativo (Andrea 25/11): importo a scelta tra min e max, nessun tetto di spettatori per lato
 const regoleSostegno = () => ({ costo: DIR.P.SOSTEGNO_COSTO, min: DIR.P.SOSTEGNO_MIN, max: DIR.P.SOSTEGNO_MAX_MONETE,
   bonus: DIR.P.SOSTEGNO_CLASSICO, tetto: DIR.P.SOSTEGNO_TETTO, perMoneta: DIR.P.SOSTEGNO_PER_MONETA });
 const stagioneLive = (u) => u.id.slice(0, 3);
-const aprePuntate = (p) => p.at - p.cadenza + durataSostegni(p.cadenza);
+// Andrea 06/12: le puntate sono gli ultimi 1:30 prima dei dadi; prima vengono la battaglia precedente sullo schermo
+// (dadi e risultato, ~30 s) e i sostegni, che partono quando il risultato sparisce
+const aprePuntate = (p) => p.at - Math.min(DURATA_PUNTATE, Math.round(p.cadenza / 2));
 async function pressioniLive(DB, stagione, da, a = da) {
   const { results } = await DB.prepare(`SELECT n, k, fronte, passo FROM diretta_fronti_live
     WHERE k BETWEEN ? AND ? AND stagione = ? AND stato = 'attesa' ORDER BY n`).bind(da, a, stagione).all();
