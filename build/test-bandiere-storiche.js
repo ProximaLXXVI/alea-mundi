@@ -51,4 +51,55 @@ const keys = [
   G.compKey("Stato di prova", { members: ["ITA", "BIH"], gov: "D", origin: "coup", faith: "unspecified" }),
 ];
 assert.deepEqual(keys, ["stato di prova|unione-2|F|ITA,BIH", "stato di prova|ITA,BIH|D|coup|unspecified|5:::"]);
-console.log(`${record.length} SVG verificati, ${scenari.length} scenari, ${layouts.size} schemi distinti, chiavi compatibili.`);
+// Per ciascun governo: un paese singolo e un'unione in otto aree.
+const areeGovernative = [
+  ["ITA", "BIH"], ["USA", "MEX"], ["CHL", "PER"], ["GHA", "BEN"],
+  ["TUN", "DZA"], ["JPN", "KOR"], ["VNM", "KHM"], ["AUS", "NZL"],
+];
+const matrice = [];
+for (const [gov, scheda] of Object.entries(C.GD_POLITICA.GOVS)) {
+  for (const [capitale, vicino] of areeGovernative) {
+    for (const members of [[capitale], [capitale, vicino]]) {
+      const nome = scheda.n + " di prova " + members.join("-");
+      const info = { gov, capitale, members, territori: members, union: members.length > 1,
+        protector: gov === "P" ? "GBR" : undefined };
+      const rec = F.recipe(nome, info, { storiche: false });
+      assert.equal(rec.v, 6, nome);
+      assert(rec.colori.length >= 2 && rec.colori.length <= 4, nome);
+      const src = F.render(rec, { width: 36, height: 24 });
+      const svg = decodeURIComponent(src);
+      assert.match(svg, /width="36" height="24"/, nome);
+      assert.doesNotMatch(svg, /<(?:image|text|foreignObject)\b/, nome);
+      assert.equal(src, F.render(F.recipe(nome, info, { storiche: false }), { width: 36, height: 24 }), nome);
+      matrice.push({ nome, src });
+    }
+  }
+}
+
+G.newGame("storia");
+const insegna = { tipo: "giunta", id: "USA", base: "=USA" };
+G.state.nations.USA = { n: "Giunta degli Stati Uniti", gov: "G", home: "USA", insegna };
+const civileUSA = G.fonteInsegna("=USA");
+assert(civileUSA);
+assert.equal(G.flagSrc("USA"), civileUSA, "continuità del drappo USA");
+const notiziePrima = G.state.news.length;
+G.adottaInsegna("USA", "R", "G", { tipo: "base", id: "USA", base: "=USA" });
+assert.equal(G.state.news.length, notiziePrima, "nessun annuncio di una bandiera rimasta in uso");
+G.state.owner.MEX = "USA";
+G.state.nations.USA.n = "Giunta degli Stati Uniti e del Messico";
+G.buildAdj();
+const nuovaUSA = decodeURIComponent(G.flagSrc("USA"));
+assert.match(nuovaUSA, /#0a3161/);
+assert.match(nuovaUSA, /#006847/);
+assert.doesNotMatch(nuovaUSA, /<image\b/, "nessun distintivo sovrapposto neppure nei salvataggi");
+const civile = C.FLAG_DATA[C.GD.META.ITA.f];
+const attivi = { G: "giunta", D: "nazionale", N: "naz", Y: "rivoluzione", C: "rivoluzione",
+  I: "religioso", E: "religioso", L: "religioso", T: "teocrazia" };
+for (const [gov, tipo] of Object.entries(attivi)) {
+  const scelte = { gov, members: ["ITA", "CHE"], territori: ["ITA", "CHE"], capitale: "ITA" };
+  const insegna = C.GD.flagMovimento.disegna("ITA", tipo, civile, scelte);
+  assert.match(insegna, /^data:image\/svg\+xml/);
+  assert.doesNotMatch(decodeURIComponent(insegna), /<(?:image|text)\b/, gov);
+}
+if (process.argv[2]) fs.writeFileSync(process.argv[2], JSON.stringify(matrice));
+console.log(`${record.length} SVG verificati, ${scenari.length} scenari, ${layouts.size} schemi distinti, ${matrice.length} casi sui governi. Chiavi compatibili e salvataggi verificati.`);
