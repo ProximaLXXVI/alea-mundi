@@ -2,16 +2,18 @@
 (function (root) {
   "use strict";
   const bianco = "#faf5e7", oro = "#e9b847", blu = "#17395d";
-  const linee = ["tricolore orizzontale", "tricolore verticale", "diagonale", "triangolo all’asta",
-    "cantone", "disco", "cerchio di stelle", "costellazione", "croce di Sant’Andrea"];
+  const linee = ["tricolore orizzontale", "tricolore verticale", "fascia all’asta", "triangolo all’asta",
+    "cantone", "disco", "fascia bordata", "losanga", "quartieri", "fasce gemelle"];
   const famiglie = [
-    ["nordica", /nordic|scandinav/i, [blu, "#a82b3a", bianco], ["croce nordica", "croce nordica", "croce di Sant’Andrea", "cantone"]],
-    ["panaraba", /arab|maghreb|levant|gulf/i, ["#141c22", "#14734f", bianco, "#b8273a"], [linee[0], linee[3], linee[2], linee[5]]],
-    ["panafricana", /africa|sahel|bantu/i, ["#176846", "#a9213a", oro], [linee[1], linee[2], linee[3], linee[6], linee[5]]],
-    ["panslava", /slav|balkan/i, ["#1d4173", "#ac293a", bianco], [linee[0], linee[4], linee[8], linee[6]]],
-    ["andina", /andean|andes/i, ["#d9a331", "#214d80", "#a52b42"], [linee[1], linee[2], linee[3], linee[7]]],
-    ["centroamericana", /central america|mesoamerica/i, ["#24659b", bianco, "#173d55"], [linee[0], linee[1], linee[5], linee[6]]],
-    ["sud-est asiatico", /south.east.*asia|indoch|malay/i, ["#a42135", "#193b68", oro, bianco], [linee[2], linee[4], linee[5], linee[7]]],
+    ["nordica", /nordic|scandinav/i, [blu, "#a82b3a", bianco], ["croce nordica", "fascia bordata", "croce nordica", "fasce gemelle"]],
+    ["panaraba", /arab|maghreb|levant|gulf/i, ["#141c22", "#14734f", bianco, "#b8273a"],
+      ["tricolore orizzontale", "triangolo all’asta", "fascia all’asta", "fasce gemelle"]],
+    ["panafricana", /africa|sahel|bantu/i, ["#176846", "#a9213a", oro],
+      ["tricolore verticale", "triangolo all’asta", "fascia bordata", "disco", "quartieri"]],
+    ["panslava", /slav|balkan/i, ["#1d4173", "#ac293a", bianco], ["tricolore orizzontale", "cantone", "fasce gemelle", "fascia bordata"]],
+    ["andina", /andean|andes/i, ["#d9a331", "#214d80", "#a52b42"], ["tricolore orizzontale", "fascia all’asta", "losanga", "disco"]],
+    ["centroamericana", /central america|mesoamerica/i, ["#24659b", bianco, "#173d55"], ["fascia bordata", "tricolore verticale", "disco", "fasce gemelle"]],
+    ["sud-est asiatico", /south.east.*asia|indoch|malay/i, ["#a42135", "#193b68", oro, bianco], ["fasce gemelle", "cantone", "disco", "fascia all’asta"]],
   ];
   const nord = new Set(["DNK", "FIN", "ISL", "NOR", "SWE", "FRO"]);
   const ande = new Set(["COL", "ECU", "VEN", "PER", "BOL"]);
@@ -78,9 +80,6 @@
     const modo = GOV[info.gov] || "civile";
     let emblema = "nessun emblema";
     const quanti = Math.min(7, membri.length);
-    if (membri.length > 1 && (modo === "unione" || (info.union && modo === "civile"))) {
-      emblema = "stelle dei membri";
-    }
     if (modo === "continuità" && fonte === "USA") {
       const verdeMessicano = membri.includes("MEX") ? "#006847" : null;
       return { v: 6, schema: "cantone e fasce americane", area: "nordamericana",
@@ -96,8 +95,8 @@
     }
     if (modo === "socialista") {
       emblema = "stella socialista";
-      schema = "campo e fascia";
-      colori[0] = "#b52236";
+      schema = ["campo e fascia", "fascia all’asta", "cantone"][(seed >>> 4) % 3];
+      colori[0] = ["#b52236", "#9d222e", "#c82933"][(seed >>> 15) % 3];
       colori[1] = "#f3ce62";
       colori[2] = base.find((c) => contrast(c, colori[0]) >= 3 && c !== colori[1]) || bianco;
       if (colori[2] === colori[0]) colori[2] = bianco;
@@ -117,12 +116,7 @@
       schema = "campo e fascia";
       emblema = "fascia del protettore";
     }
-    if (emblema !== "stelle dei membri") {
-      if (schema === "cerchio di stelle") schema = "tricolore orizzontale";
-      if (schema === "costellazione") schema = "diagonale";
-      if (schema === "cantone") schema = "fascia all’asta";
-      if (schema === "disco") emblema = "disco nel tessuto";
-    }
+    if (schema === "disco") emblema = "disco nel tessuto";
     return { v: 6, schema, area: famiglia?.[0] || "colori locali", colori, emblema, quanti, seed };
   }
 
@@ -157,8 +151,9 @@
         break;
       }
       case "campo e fascia":
-        trama = (rec.emblema === "fascia del protettore" ? rect(0, 42, 90, 4, b) : "") + rect(0, 46, 90, 14, c);
-        x = rec.emblema === "stella socialista" ? 22 : 45;
+        trama = (rec.emblema === "fascia del protettore" ? rect(0, 42, 90, 4, b) : "") +
+          rect(0, 46 - scarto * 2, 90, 14 + scarto * 2, c);
+        x = rec.emblema === "stella socialista" ? [22, 33, 45][scarto] : 45;
         y = 23;
         break;
       case "croce di bandiera":
@@ -185,16 +180,39 @@
         x = 14; tinta = a;
         break;
       case "fascia all’asta":
-        trama = rect(0, 0, 22, 60, b) + rect(22, 44, 68, 16, c);
+        trama = rect(0, 0, 22 + scarto * 4, 60, b) + rect(22 + scarto * 4, 44, 68 - scarto * 4, 16, c);
+        x = 56; y = 22;
         break;
       case "cantone":
-        trama = rect(0, 0, 39, 31, b) + rect(0, 45, 90, 15, c);
+        trama = rect(0, 0, 39, 31, b) + rect(0, 45, 90, 15, c) +
+          rect(0, 0, 39 - scarto * 3, 5, c);
         x = 19.5; y = 15.5; tinta = a;
         break;
       case "disco":
-        trama = cerchio(45, 30, 18 + scarto * 2, b) + rect(0, 53, 90, 7, c);
+        trama = cerchio([29, 37, 45][scarto], 30, 16, b) + cerchio([29, 37, 45][scarto], 30, 11, c);
         tinta = a;
         break;
+      case "fascia bordata": {
+        const h = [12, 18, 24][scarto];
+        trama = rect(0, (60 - h) / 2 - 3, 90, h + 6, b) + rect(0, (60 - h) / 2, 90, h, c);
+        break;
+      }
+      case "losanga": {
+        const bordo = 7 + scarto * 3;
+        trama = via(`M${bordo} 30L45 5L${90 - bordo} 30L45 55Z`, b) + cerchio(45, 30, 11, c);
+        break;
+      }
+      case "quartieri": {
+        const w = [36, 45, 54][scarto];
+        trama = rect(0, 0, w, 30, c) + rect(w, 30, 90 - w, 30, c) +
+          rect(w - 2, 0, 4, 60, b) + rect(0, 28, 90, 4, b);
+        break;
+      }
+      case "fasce gemelle": {
+        const h = [5, 8, 11][scarto];
+        trama = rect(0, 18 - h, 90, h, b) + rect(0, 42, 90, h, b) + rect(0, 18, 90, 24, c);
+        break;
+      }
       case "croce nordica":
         trama = rect(0, 23, 90, 14, b) + rect(25, 0, 14, 60, b) +
           rect(0, 27, 90, 6, c) + rect(29, 0, 6, 60, c);

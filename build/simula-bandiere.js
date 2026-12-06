@@ -2,13 +2,19 @@
 const { caricaMotore } = require("../server/motore");
 const { regole } = require("../server/genera");
 
-function campione(Match) {
-  const partite = 6, limite = 32, visti = new Set(), estratti = [];
+function infoMovimento(G, id, insegna) {
+  const info = G.identitaBandiera(id);
+  const membri = G.membriBandieraUnione(id, info.territori);
+  const members = membri.includes(insegna.id) ? [insegna.id, ...membri.filter((m) => m !== insegna.id)] : membri;
+  return { ...info, members, nome: G.flagName(id), faith: G.religion(id) };
+}
+
+function campione() {
+  const partite = 6, limite = 32, visti = new Set(), casi = [];
   const random = Math.random;
   try {
     for (let seed = 1; seed <= partite; seed++) {
-      let x = seed * 8171, esempi = 0;
-      const raccolti = [];
+      let x = seed * 8171;
       Math.random = () => {
         x = (Math.imul(x, 1664525) + 1013904223) >>> 0;
         return x / 4294967296;
@@ -29,28 +35,25 @@ function campione(Match) {
         G.endRound();
         if (r % 4) continue;
         for (const id of G.owners()) {
-          if (!G.composesFlag(id)) continue;
-          const nome = G.flagName(id), info = G.compInfo(id);
+          const insegna = G.insegnaMovimento(id);
+          const movimento = insegna && !["base", "composta"].includes(insegna.tipo);
+          if (!movimento && !G.composesFlag(id)) continue;
+          const nome = G.flagName(id);
+          const info = movimento ? infoMovimento(G, id, insegna) :
+            { ...G.compInfo(id), ...G.identitaBandiera(id) };
           if (!info.territori?.length || !info.members.length) continue;
-          const k = G.compKey(nome, info);
+          const k = [G.compKey(nome, info), info.capitale, info.territori.slice().sort().join(","),
+            info.members.join(","), insegna?.tipo, insegna?.id, insegna?.base].join("|");
           if (visti.has(k)) continue;
           visti.add(k);
-          raccolti.push({ nome, info, r, match: Match.corrispondenza(nome, info) });
+          casi.push({ nome, info, motivo: `Simulazione ${seed}, turno ${r}.`,
+            insegna: movimento ? insegna : null, origine: movimento ? G.fonteInsegna(insegna.base) : null });
         }
-      }
-      const ordinati = raccolti.sort((a, b) => Number(!!b.match) - Number(!!a.match) ||
-        Number(b.info.union) - Number(a.info.union) || b.info.territori.length - a.info.territori.length);
-      const nomi = new Set();
-      for (const s of ordinati) {
-        if (nomi.has(s.nome) || esempi >= 4) continue;
-        nomi.add(s.nome);
-        estratti.push({ ...s, motivo: `Simulazione ${seed}, turno ${s.r}.` });
-        esempi++;
       }
     }
   } finally {
     Math.random = random;
   }
-  return { partite, limite, stati: visti.size, estratti };
+  return { partite, limite, stati: casi.length, casi };
 }
-module.exports = campione;
+module.exports = { campione, infoMovimento };

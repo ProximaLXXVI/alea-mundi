@@ -822,7 +822,7 @@
     return "data:image/svg+xml;utf8," + encodeURIComponent(svg);
   }
 
-  GD.flagComp = { recipe, recipeV1, render, typeOf, version: "catalogo-2",
+  GD.flagComp = { recipe, recipeV1, render, typeOf, version: "catalogo-3",
     versioneUnione: (nome, info) => info.bandieraUnione && disegnoUnione(nome, info.members) ? "|ritocchi" :
       info.bandieraUnione && !SIMBOLI_MODERNI[info.gov] && impiantoUnione((info.members || [])[0]) === "verticale" ? "|verticale-fondatore" : "" };
 })();

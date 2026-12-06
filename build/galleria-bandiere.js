@@ -1,15 +1,17 @@
-// Uso: node build/galleria-bandiere.js <Galleria.html> [riferimento Git dei dati]
+// Uso: node build/galleria-bandiere.js <Galleria.html> [ref o cartella dei dati] [ref o cartella del codice precedente]
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 const { execFileSync } = require("node:child_process");
 const { caricaMotore } = require("../server/motore");
 const campioni = require("./scenari-bandiere");
+const { campione, infoMovimento } = require("./simula-bandiere");
 
 const root = path.join(__dirname, "..");
 const asset = path.join(root, "bandiere-storiche");
 const cache = path.join(__dirname, "out-flags");
-const git = (ref, file) => execFileSync("git", ["show", ref + ":" + file], { cwd: root, maxBuffer: 8 * 1024 * 1024 });
+const leggi = (ref, file) => fs.existsSync(ref) ? fs.readFileSync(path.join(ref, file)) :
+  execFileSync("git", ["show", ref + ":" + file], { cwd: root, maxBuffer: 8 * 1024 * 1024 });
 const uri = (data, ext = ".svg") => "data:image/" + (ext === ".png" ? "png" : "svg+xml") + ";base64," + data.toString("base64");
 const readJS = (file) => fs.readFileSync(path.join(root, "js", file), "utf8");
 const escape = (value) => String(value ?? "").replace(/[&<>"']/g, (c) =>
@@ -20,10 +22,9 @@ function contesto(ref) {
   box.window = box;
   vm.createContext(box);
   const files = ["data.js", "politica.js", "flagcolors.js", "flagmovimento.js", "emblems.js", "armoria-charges.js", "armoria.js", "armoria-bbox.js",
-    "flagderivata-dati.js", "flagderivata.js", "flagderivata-v4.js", "bandiere-storiche-dati.js", "bandiere-storiche.js", "bandiere-nuove.js"];
+    "flagderivata-dati.js", "flagderivata.js", "flagderivata-v4.js", "bandiere-storiche-dati.js", "bandiere-storiche.js", "bandiere-nuove.js", "flagcomp.js"];
   for (const f of files) {
-    const disegni = ["flagmovimento.js", "bandiere-nuove.js"];
-    vm.runInContext(ref && disegni.includes(f) ? git(ref, "js/" + f).toString("utf8") : readJS(f), box, { filename: f });
+    vm.runInContext(ref ? leggi(ref, "js/" + f).toString("utf8") : readJS(f), box, { filename: f });
     if (f === "data.js") box.GD = { META: box.GEO_DATA.meta };
   }
   for (const f of fs.readdirSync(cache)) {
@@ -33,13 +34,10 @@ function contesto(ref) {
   return box;
 }
 
-function galleria(dest, ref) {
+function galleria(dest, ref, base) {
   const C = contesto();
-  const base = "b0dc1f4";
   const CPrima = contesto(base);
-  vm.runInContext(git(base, "js/flagcomp.js").toString("utf8"), CPrima, { filename: "flagcomp-prima.js" });
   const prima = CPrima.GD.flagComp;
-  vm.runInContext(readJS("flagcomp.js"), C, { filename: "flagcomp-dopo.js" });
   const dopo = C.GD.flagComp;
   const catalogo = [...C.GD_BANDIERE_STORICHE, ...JSON.parse(fs.readFileSync(path.join(asset, "stati-attuali.json"), "utf8"))];
   const nomi = new Map(catalogo.filter((v) => v.tipo === "Stato attuale").map((v) => [v.membri[0], v.it]));
@@ -51,21 +49,23 @@ function galleria(dest, ref) {
     if (catalogata) return risolvi(catalogata[1]);
     return locale ? uri(fs.readFileSync(path.join(cache, locale[1])), path.extname(locale[1])) : src;
   }
-  const storico = (match) => "Bandiere vere · " + match.voce.it +
-    " · " + match.comuni + " territori compatibili · " + Math.round(match.precisione * 100) + "% dei territori dello scenario.";
+  const storico = (match) => "Drappo documentato · " + match.voce.it +
+    " · " + match.comuni + " territori compatibili · " + Math.round(match.precisione * 100) + "% di corrispondenza geografica.";
   function confronto(nome, info, src, motivo) {
     const match = C.GD_BANDIERE_MATCH.corrispondenza(nome, info);
     const rec = dopo.recipe(nome, info);
-    const nuovo = rec.v === 7 ? risolvi(rec.file) : dopo.render(rec);
+    const precedente = prima.recipe(nome, info);
     return {
-      nome, info, old: src || immagine(prima.render(prima.recipe(nome, info))), nuovo,
-      motivo: match ? storico(match) :
-        `Generata · ${rec.schema} · ${rec.area} · ${rec.emblema}.${motivo ? " " + motivo : ""}`,
+      nome, info, old: src || immagine(prima.render(precedente)), nuovo: immagine(dopo.render(rec)),
+      genericaPrima: precedente.v === 6, generica: rec.v === 6, fonte: match?.voce.fonte,
+      motivo: (match ? storico(match) :
+        `${rec.v === 6 ? "Riserva generica · " + [rec.schema, rec.area, rec.emblema].join(" · ") : "Insegna derivata"}.`) +
+        (motivo ? " " + motivo : ""),
     };
   }
-  const latest = JSON.parse(git(ref, "ultimo.json"));
-  const stato = JSON.parse(git(ref, "stato.json"));
-  const episodio = JSON.parse(git(ref, latest.file));
+  const latest = JSON.parse(leggi(ref, "ultimo.json"));
+  const stato = JSON.parse(leggi(ref, "stato.json"));
+  const episodio = JSON.parse(leggi(ref, latest.file));
   if (stato.stagione !== latest.stagione || stato.episodio !== latest.episodio) throw new Error("Salvataggi di episodi diversi");
   const G = caricaMotore();
   G.state = stato.state;
@@ -73,37 +73,56 @@ function galleria(dest, ref) {
   const stagione = G.owners().map((id) => {
     const nome = G.name(id);
     const info = G.compInfo(id);
-    const vecchioPath = episodio.bandiere?.[G.compKey(G.flagName(id), info)];
+    const flagName = G.flagName(id);
+    const vecchioPath = episodio.bandiere?.[G.compKey(flagName, info)];
     const fonteInGioco = immagine(G.flagSrc(id));
     const identita = G.identitaBandiera(id);
     const insegna = G.insegnaMovimento(id);
     const match = C.GD_BANDIERE_MATCH.corrispondenza(G.flagName(id), identita);
-    if (match) return { nome, info: { ...info, ...identita },
-      old: risolvi(match.voce.svg), nuovo: risolvi(match.voce.svg), motivo: storico(match) };
+    const matchPrima = CPrima.GD_BANDIERE_MATCH.corrispondenza(flagName, identita);
+    const composta = G.composesFlag(id) && info.members.length;
+    const precedente = composta && prima.recipe(flagName, info, { storiche: false });
+    const vecchio = matchPrima ? risolvi(matchPrima.voce.svg) : vecchioPath ? uri(leggi(ref, vecchioPath)) :
+      precedente ? immagine(prima.render(precedente)) : fonteInGioco;
     if (insegna && !["base", "composta"].includes(insegna.tipo)) {
       const origine = immagine(G.fonteInsegna(insegna.base));
-      const conBase = ["giunta", "nazionale"].includes(insegna.tipo);
-      const old = CPrima.GD.flagMovimento.disegna(insegna.id, insegna.tipo, conBase ? origine : "");
-      const ritocco = conBase ? "Drappo di stato nei colori nazionali." : "Drappo legato alla tradizione del paese e al nuovo ordinamento.";
-      return { nome, info: { ...info, ...identita }, old, nuovo: fonteInGioco, motivo: ritocco };
+      return movimento(nome, infoMovimento(G, id, insegna), insegna, origine);
     }
-    const vecchio = vecchioPath ? uri(git(ref, vecchioPath)) : fonteInGioco;
-    if (G.composesFlag(id) && info.territori?.length) return confronto(nome, info);
+    if (match) return { nome, info: { ...info, ...identita }, old: vecchio, nuovo: risolvi(match.voce.svg),
+      motivo: storico(match), fonte: match.voce.fonte, genericaPrima: !matchPrima && precedente?.v === 6 };
+    if (composta) return { ...confronto(flagName, { ...info, ...identita }, vecchio), nome };
     return { nome, info: { ...info, ...identita }, old: vecchio, nuovo: vecchio,
       motivo: "Insegna già in uso per questo stato o per il suo cambio di regime." };
   }).sort((a, b) => b.info.territori.length - a.info.territori.length);
   const scenari = campioni.map(({ nome, info, motivo }) => confronto(nome, info, null, motivo));
   const usa = C.FLAG_DATA[C.GD.META.USA.f];
-  const giunta = (nome, membri, motivo) => {
+  function movimento(nome, info, insegna, origine, motivo = "") {
+    function disegna(contesto) {
+      const match = contesto.GD_BANDIERE_MATCH.corrispondenza(info.nome, info);
+      if (match) return { src: risolvi(match.voce.svg), match, generica: false };
+      const generatore = contesto.GD_BANDIERE_NUOVE;
+      const originale = generatore.ricetta;
+      let generica = false;
+      generatore.ricetta = (...args) => { generica = true; return originale(...args); };
+      try {
+        return { src: immagine(contesto.GD.flagMovimento.disegna(insegna.id, insegna.tipo, origine, info)), generica };
+      } finally {
+        generatore.ricetta = originale;
+      }
+    }
+    const prima = disegna(CPrima), dopo = disegna(C);
+    const descrizione = dopo.match ? storico(dopo.match) :
+      dopo.generica ? "Riserva generica per il cambio di ordinamento." : "Insegna del paese o del movimento.";
+    return { nome, info, old: prima.src, nuovo: dopo.src, genericaPrima: prima.generica, generica: dopo.generica,
+      fonte: dopo.match?.voce.fonte, motivo: [descrizione, motivo].filter(Boolean).join(" ") };
+  }
+  const giunta = (nome, membri) => {
     const info = { gov: "G", capitale: "USA", members: membri, territori: membri, union: membri.length > 1, nome };
-    return { nome, info, old: CPrima.GD.flagMovimento.disegna("USA", "giunta", usa),
-      nuovo: immagine(C.GD.flagMovimento.disegna("USA", "giunta", usa, info)), motivo };
+    return movimento(nome, info, { id: "USA", tipo: "giunta" }, usa);
   };
   const primoPiano = [
-    giunta("Giunta degli Stati Uniti e del Messico", ["USA", "MEX"],
-      "Cantone blu e fasce statunitensi. Il verde viene dal Messico e le due stelle rappresentano i fondatori."),
-    giunta("Giunta degli Stati Uniti", ["USA"],
-      "Nel cambio di governo il paese conserva il drappo nazionale, come accade anche nei precedenti cileno e argentino."),
+    giunta("Giunta degli Stati Uniti e del Messico", ["USA", "MEX"]),
+    giunta("Giunta degli Stati Uniti", ["USA"]),
   ];
   const esempiGoverno = {
     R: "ITA BIH", F: "AUS NZL FJI", M: "DNK ISL", A: "ESP PRT", I: "PAK BGD", E: "OMN YEM",
@@ -121,18 +140,28 @@ function galleria(dest, ref) {
   const card = (x) => `<article><h3>${escape(x.nome)}</h3><div class="flags">
     <figure>${img(x.old, "Bandiera precedente di " + x.nome)}<figcaption>Prima</figcaption></figure>
     <figure>${img(x.nuovo, "Bandiera proposta per " + x.nome)}<figcaption>Dopo ${img(x.nuovo, "", 'class="mini" width="36" height="24"')}</figcaption></figure>
-    </div><p class="reason">${escape(x.motivo)}</p>
+    </div><p class="reason">${escape(x.motivo)} ${link(x.fonte, "Fonte del drappo")}</p>
     <p class="members"><b>Capitale nel gioco</b> ${escape(paese(x.info.capitale))} · <b>Governo</b> ${escape(C.GD_POLITICA.govInfo(x.info.gov).n)}</p>
     <details><summary>Territori (${x.info.territori.length})</summary><p>${escape(x.info.territori.map(paese).join(" · "))}</p></details></article>`;
-  const simulazioni = require("./simula-bandiere")(C.GD_BANDIERE_MATCH);
-  const simulati = simulazioni.estratti.map(({ nome, info, motivo }) => confronto(nome, info, null, motivo));
+  const simulazioni = campione();
+  const simulati = simulazioni.casi.map(({ nome, info, motivo, insegna, origine }) =>
+    insegna ? movimento(nome, info, insegna, immagine(origine), motivo) : confronto(nome, info, null, motivo));
+  const gruppi = [["Giunte di esempio", primoPiano], ["Forme di governo", governi], ["Scenari controllati", scenari],
+    ["Simulazioni", simulati], ["Stagione in corso", stagione]];
+  const generiche = (casi, chiave) => casi.filter((caso) => caso[chiave]).length;
+  const riepilogo = gruppi.map(([gruppo, casi]) => ({
+    gruppo, casi: casi.length, prima: generiche(casi, "genericaPrima"), dopo: generiche(casi, "generica"),
+  }));
+  const elencoRiserve = gruppi.map(([gruppo, casi]) => `<details><summary>${gruppo} · ${generiche(casi, "genericaPrima")} prima, ${generiche(casi, "generica")} dopo</summary>
+    <ul>${casi.filter((x) => x.genericaPrima || x.generica).map((x) => `<li>${escape(x.nome)} · ${escape(x.info.gov)} ·
+    ${escape(x.info.capitale)} · ${escape(x.info.territori.join(" "))} · ${x.generica ? (x.genericaPrima ? "Prima e dopo" : "Dopo") : "Solo prima"}</li>`).join("")}</ul></details>`).join("");
   const headers = { "Stato attuale": "Stati attuali", "Storica": "Bandiere storiche", "Organizzazione attuale": "Organizzazioni attuali" };
   const conta = (tipo) => catalogo.filter((v) => v.tipo === tipo).length;
   const titoloCatalogo = `${catalogo.length} bandiere · ${conta("Stato attuale")} nazionali attuali · ${conta("Organizzazione attuale")} di organizzazioni attuali · ${conta("Storica")} storiche`;
   const link = (href, label) => href ? `<a href="${escape(href)}">${escape(label)}</a>` : "";
   const versione = (v) => `<article class="record">${img(risolvi(v.svg), "Bandiera di " + v.it)}
     <div><h3>${escape(v.it)}</h3><p class="members">${escape(v.en)} · ${escape(v.anni)}</p>
-    <p>${escape(v.governo)}</p><details><summary>Membri o territori</summary><p>${escape(v.membri.map(paese).join(" · "))}</p></details>
+    <p>${escape(v.governo)}</p>${v.nota ? `<p>${escape(v.nota)}</p>` : ""}<details><summary>Membri o territori</summary><p>${escape(v.membri.map(paese).join(" · "))}</p></details>
     <p class="members">${escape(v.licenza)} · ${escape(v.autore)}</p>
     <p class="sources">${link(v.fonte, "File e licenza")} ${link(v.fonteAnni, "Data")} ${link(v.fonteGoverno, "Governo")} ${link(v.fonteMembri, "Membri")}</p></div></article>`;
   const css = `
@@ -159,10 +188,12 @@ function galleria(dest, ref) {
   `;
   const html = `<!doctype html><html lang="it"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Bandiere di Alea Mundi</title><style>${css}</style><header><h1>Bandiere di Alea Mundi</h1>
-  <p>Revisione del 6 dicembre · ${governi.length} forme di governo · ${scenari.length + simulati.length} scenari di confronto · ${escape(latest.id)}</p>
+  <p>${governi.length} forme di governo · ${scenari.length + simulati.length} scenari di confronto · ${escape(latest.id)}</p>
   <nav aria-label="Sezioni"><button type="button" aria-pressed="true" data-page="confronti">Prima e dopo</button>
   <button type="button" aria-pressed="false" data-page="catalogo">Catalogo</button></nav></header>
-  <main><section id="confronti"><h2>La giunta statunitense</h2><div class="grid">${primoPiano.map(card).join("")}</div>
+  <main><section id="confronti"><h2>Inventario delle riserve generiche</h2>
+  <p>${riepilogo.reduce((n, r) => n + r.prima, 0)} prima, ${riepilogo.reduce((n, r) => n + r.dopo, 0)} dopo.</p>
+  ${elencoRiserve}<h2>La giunta statunitense</h2><div class="grid">${primoPiano.map(card).join("")}</div>
   <h2>Le forme di governo</h2><div class="grid">${governi.map(card).join("")}</div>
   <p class="sources">Riferimenti: <a href="https://www.prd.uscourts.gov/flag-united-states-america">Cantone statunitense</a>
     <a href="https://www.minrel.gob.cl/ceremonial-y-protocolo/emblemas-nacionales">Bandiera cilena</a>
@@ -199,7 +230,9 @@ function galleria(dest, ref) {
   </script></html>`;
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   fs.writeFileSync(dest, html);
-  console.log(`${latest.id}: ${stagione.length} stati, ${governi.length} governi, ${scenari.length} scenari controllati, ${simulati.length} esempi da ${simulazioni.stati} configurazioni simulate, ${titoloCatalogo}`);
+  console.table(riepilogo);
+  console.log(`${latest.id} · ${titoloCatalogo}`);
 }
-if (require.main === module) galleria(process.argv[2] || path.join(__dirname, "shots", "Galleria.html"), process.argv[3] || "origin/dati");
+if (require.main === module) galleria(process.argv[2] || path.join(__dirname, "shots", "Galleria.html"),
+  process.argv[3] || "origin/dati", process.argv[4] || "fbcef9f");
 module.exports = { contesto };

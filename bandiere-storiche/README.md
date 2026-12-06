@@ -6,7 +6,11 @@ Per gli altri SVG, [il catalogo](../js/bandiere-storiche-dati.js) riporta i coll
 
 Le insegne di Germania Est, Vietnam del Sud e Rhodesia sono nel catalogo a scopo storico. La mappa attuale di Alea Mundi non distingue le loro estensioni dal territorio dei rispettivi stati moderni con la precisione necessaria per assegnarle automaticamente.
 
-La galleria offline si ricrea con `node build/galleria-bandiere.js <file.html> [riferimento Git dei dati]`. Usa il pacchetto di bandiere del build e per impostazione predefinita legge `origin/dati`. L’episodio corrente è una fotografia di confronto. Gli altri esempi derivano da scenari controllati e sei simulazioni del motore.
+La galleria offline si ricrea con `node build/galleria-bandiere.js <file.html> [ref o cartella dei dati] [ref o cartella del codice precedente]`. Usa il pacchetto di bandiere del build. Per impostazione predefinita confronta la versione della PR #74 (`fbcef9f`) con il codice locale e legge la fotografia della stagione da `origin/dati`. L’inventario elenca le riserve prima e dopo, per casi controllati, forme di governo, stagione e sei simulazioni ripetibili campionate ogni quattro turni.
+
+Il catalogo richiede una capitale, un ordinamento e una composizione territoriale compatibili. Le voci di continuità documentano l’uso della stessa insegna su parti di uno Stato o della sua area di sovranità. Per l’UNASUR il precedente richiede tutti i dodici firmatari originari e almeno il 70% di corrispondenza geografica. La presidenza a rotazione è prevista dall’articolo 7 del [trattato costitutivo](https://www.cancilleria.gov.co/normograma/compilacion/docs/ley_1440_2011.htm).
+
+Lo stendardo di Filippo II è riprodotto senza modifiche dal file di [Samhanin su Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Royal_banner_of_Philip_II_of_Spain_(1580-1598).svg), sotto licenza [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
 
 
 ## Riferimenti per i drappi immaginari
