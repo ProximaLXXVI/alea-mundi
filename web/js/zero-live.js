@@ -458,14 +458,18 @@
         const segna0 = segna; segnaDopo = () => { segna0(); scriviVincite(); };
         for (const [lt, o, cls] of [["a", fa, "rosso"], ["d", fd, "blu"]]) {
           const col = el("div", "zbcol"), v = el("small", "zbvincita"); vincite.push([lt, v]);
-          col.append(bottone("zbok " + (cls === "rosso" ? "contro" : "blu"), `Punta ${G.pa("su", G.name(o))} ×${fmtN(q[lt] || 1)}`, async (ev) => {
+          // Andrea 06/12: con i nomi lunghi si taglia il nome, mai il moltiplicatore
+          const bp = bottone("zbok zbpunta " + (cls === "rosso" ? "contro" : "blu"), null, async (ev) => {
           if (fuori()) { S.Z.avviso(fuori()); return; }
-          ev.target.disabled = true;
+          const btn = ev.currentTarget; btn.disabled = true;
           const r = await API.azione("diretta/punta", { mercato: m.id, lato: lt, posta: quante });
-          if (!r.ok) { ev.target.disabled = false; S.Z.avviso(r.errore === "Chiuso" ? "Puntate chiuse" : r.errore || "Puntata non disponibile"); return; }
+          if (!r.ok) { btn.disabled = false; S.Z.avviso(r.errore === "Chiuso" ? "Puntate chiuse" : r.errore || "Puntata non disponibile"); return; }
           S.Z.profilo(); S.Z.avviso(`Hai puntato ${quante} monete ${G.pa("su", G.name(o))}`, true);
           await leggiDiretta(); annK = null; annuncio();
-        }), v);
+        });
+          bp.append(el("span", "zbpnome", `Punta ${G.pa("su", G.name(o))}`), el("b", "zbpq", `×${fmtN(q[lt] || 1)}`));
+          bp.title = `Punta ${G.pa("su", G.name(o))} ×${fmtN(q[lt] || 1)}`;
+          col.append(bp, v);
           az.append(col);
         }
         scriviVincite();
