@@ -1510,3 +1510,10 @@ body.zero .zannuncio .zbnaz b { white-space: normal; overflow: visible; text-ove
 .zstpnome b { font: 600 var(--t-txt, 14px)/1.2 var(--sans); color: #fff; overflow: hidden; text-overflow: ellipsis; }
 .zstptxt { font: 400 var(--t-sec, 12px)/1.2 var(--sans); color: rgba(255, 255, 255, 0.7); }
 @media (prefers-reduced-motion: reduce) { .zstag.persa .zstpcorpo { transition: none; } }
+
+/* Musica fuori dalla tendina della mappa (Andrea 06/12: "se no uno non lo vede"): sempre in vista accanto al tasto della
+   mappa; con la tendina aperta scivola a destra dopo Globo, Mappa e Risorse */
+.zvista > button[data-s="musica"] { display: block; height: 26px; margin: 0 0 0 4px; padding: 0 11px; background: var(--fondo);
+  border: 1px solid var(--oro-scuro); border-radius: 3px; box-shadow: var(--ombra); color: rgba(255, 255, 255, 0.8); font-size: 11px; cursor: pointer; }
+.zvista > button[data-s="musica"].on { background: var(--fondo); color: var(--oro); box-shadow: var(--ombra), inset 0 -2px 0 var(--oro); }
+.zvista.aperta > button[data-s="musica"] { margin-left: 4px; border: 1px solid var(--oro-scuro); padding: 0 11px; }
