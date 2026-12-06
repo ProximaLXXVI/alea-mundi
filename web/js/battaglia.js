@@ -61,6 +61,9 @@
       scafoD: scafo("#9a8b66", "#584d36", "#c9b98f", BLU), torrettaD: torretta("#a39470", "#584d36", "#d3c49b", BLU),
       blindatoA: blindato("#64713f", "#2f371d", "#929d68", ROSSO), blindatoD: blindato("#a59672", "#584d36", "#d0c197", BLU),
       fanteriaA: fanteria("#6b7547", "#3a4126", "#9aa476", ROSSO), fanteriaD: fanteria("#a8976f", "#5e5239", "#d6c79d", BLU),
+      soldatoA0: soldato("#6b7547", "#3a4126", "#9aa476", ROSSO, 0), soldatoA1: soldato("#6b7547", "#3a4126", "#9aa476", ROSSO, 1),
+      soldatoD0: soldato("#a8976f", "#5e5239", "#d6c79d", BLU, 0), soldatoD1: soldato("#a8976f", "#5e5239", "#d6c79d", BLU, 1),
+      caduto: soldato("#3b3a33", "#1f1e1a", "#4c4a42", "#3b3a33", 0),
       jetA: jet(false, "#4f5a3a", "#9aa57c", ROSSO), jetD: jet(false, "#7d735c", "#d5cbab", BLU), jetOmbra: jet(true),
       relitto: scafo("#2b2924", "#111010", "#3b3832", "#2b2924"), relittoT: torretta("#33302a", "#111010", "#45413a", "#33302a"),
       naveA: nave("#5b6672", "#2c333b", "#8d98a4", ROSSO), naveD: nave("#8c949c", "#4a5158", "#c3c9cf", BLU),
@@ -152,6 +155,21 @@
       const g = x.createRadialGradient(px - 0.12, py - 0.2, 0.05, px, py, 0.7); g.addColorStop(0, luce); g.addColorStop(1, scuro);
       x.fillStyle = g; x.beginPath(); x.arc(px, py, 0.64, 0, TAU); x.fill(); bordo(x, 0.1); // elmetto
     }
+    return c;
+  }
+  // soldato singolo visto dall'alto (Andrea 06/12: "ogni militare un'entità singola"): elmetto, spalle, zaino, fucile e
+  // fascia al braccio del colore del lato; p = passo della camminata (0 o 1: i piedi si alternano)
+  function soldato(col, scuro, luce, seg, p) {
+    const [c, x] = tela(5, 4), px = 2.1, py = 2, f = p ? 0.42 : -0.42;
+    x.fillStyle = "rgba(0,0,0,0.3)"; x.beginPath(); x.ellipse(px + 0.25, py + 0.3, 1.45, 1.15, 0, 0, TAU); x.fill();
+    x.fillStyle = "#1d1c19"; x.beginPath(); x.ellipse(px + f, py - 0.42, 0.42, 0.24, 0, 0, TAU); x.ellipse(px - f, py + 0.42, 0.42, 0.24, 0, 0, TAU); x.fill(); // scarponi
+    x.strokeStyle = "#141412"; x.lineWidth = 0.3; x.lineCap = "round"; x.beginPath(); x.moveTo(px + 0.2, py + 0.3); x.lineTo(px + 2.4, py + 0.25); x.stroke(); // fucile
+    x.fillStyle = scuro; x.beginPath(); x.roundRect(px - 1.35, py - 0.7, 0.85, 1.4, 0.25); x.fill(); // zaino
+    x.strokeStyle = scuro; x.lineWidth = 0.4; x.beginPath(); x.moveTo(px - 0.05, py - 1.0); x.lineTo(px + 1.0, py + 0.15); x.moveTo(px - 0.05, py + 1.0); x.lineTo(px + 0.85, py + 0.35); x.stroke(); // braccia
+    x.fillStyle = col; x.beginPath(); x.ellipse(px - 0.15, py, 0.7, 1.28, 0, 0, TAU); x.fill(); bordo(x, 0.12); // spalle
+    x.fillStyle = seg; x.fillRect(px - 0.45, py - 1.34, 0.6, 0.36); // fascia al braccio
+    const g = x.createRadialGradient(px - 0.12, py - 0.2, 0.05, px, py, 0.68); g.addColorStop(0, luce); g.addColorStop(1, scuro);
+    x.fillStyle = g; x.beginPath(); x.arc(px, py, 0.62, 0, TAU); x.fill(); bordo(x, 0.1); // elmetto
     return c;
   }
   // nave da guerra (cacciatorpediniere): scafo affusolato con la prua a punta, ponte, sovrastruttura, fumaiolo, radar,
@@ -323,6 +341,9 @@
       out.push({ lato, tipo, fila, corsia: (pos - (nFila - 1) / 2) * (navale ? 1.9 : 1.55) + (fila ? 0.45 : 0) + rnd(-0.12, 0.12),
         entra: now + 1200 + i * 170 + (lato === "D" ? 120 : 0), x: null, ang: null, tor: null, prossimo: now + rnd(900, 2600),
         sosta: 0, lampo: 0, rinc: 0, fase: rnd(0, TAU), morto: 0, esploso: false, fuga: false, lim: rnd(0.55, 1) });
+      // fanteria (Andrea 06/12): non più una squadra disegnata in blocco ma soldati sparsi, ognuno col suo passo
+      if (tipo === "fanteria") out[i].soldati = Array.from({ length: Q ? 6 : 4 }, () => ({ dx: rnd(-1.0, 0.8), dy: rnd(-1.0, 1.0),
+        x: null, y: null, vel: rnd(0.7, 1.35), sosta: 0, prossimo: now + rnd(1500, 4500), fase: rnd(0, TAU), ang: null, lampo: 0, morto: 0, ll: null }));
     }
     return out;
   }
@@ -412,10 +433,54 @@
     if (now - u.lampo < 90) { X.globalCompositeOperation = "lighter"; const s = Lc * 0.32; X.drawImage(IM.lampo, Lc * (nv ? 0.32 : 0.5) - s, -s, s * 2, s * 2); }
     X.restore();
   }
+  // soldati di una squadra: ognuno segue la squadra con un suo scarto che cambia piano, il suo passo e le sue soste;
+  // fermo si gira verso il nemico e ogni tanto spara; in marcia i piedi si alternano
+  function soldati(X, IM, u, A, m, Pf, L, now, dt, lb) {
+    const Ls = L * 0.55, spara0 = !u.fuga && lb && (!A.esitoT || (u.lato === "A") === A.vinto);
+    for (const s of u.soldati) {
+      if (s.morto) continue;
+      const tx = u.x + s.dx + 0.3 * Math.sin(now / 1900 + s.fase), ty = u.corsia + s.dy + 0.35 * Math.sin(now / 2600 + s.fase * 2);
+      if (s.x == null) { s.x = tx; s.y = ty; }
+      const fermo = now < s.sosta;
+      if (!fermo && !A.esitoT && Math.random() < 0.0009 * dt) s.sosta = now + rnd(400, 1400); // si ferma a mirare
+      const v = (A.esitoT ? (u.fuga ? 0.0048 : 0.003) : 0.0014) * s.vel * dt * (fermo ? 0 : 1);
+      const ddx = tx - s.x, ddy = ty - s.y, dd = Math.hypot(ddx, ddy), px = s.x, py = s.y;
+      if (dd > 1e-4) { const k = Math.min(1, v / dd); s.x += ddx * k; s.y += ddy * k; }
+      const ll = m.geo(s.x, s.y), q = Pf(ll); if (!q) continue;
+      const mosso = Math.hypot(s.x - px, s.y - py) > 2e-4;
+      let ang;
+      if (mosso) { const q2 = Pf(m.geo(s.x + (s.x - px) * 40, s.y + (s.y - py) * 40)); ang = q2 ? Math.atan2(q2[1] - q[1], q2[0] - q[0]) : s.ang; }
+      else { const qb = lb && Pf(vicino(lb, 0)); ang = qb ? Math.atan2(qb[1] - q[1], qb[0] - q[0]) : u.ang; }
+      s.ang = s.ang == null ? ang : angVerso(s.ang, ang ?? s.ang, 0.12);
+      if (spara0 && !mosso && now > s.prossimo) {
+        s.prossimo = now + rnd(1600, 4200); s.lampo = now;
+        if (Math.random() < 0.45) spara(ll, vicino(lb, m.U * 0.45), now);
+      }
+      s.llOra = ll;
+      X.save(); X.translate(q[0], q[1]); X.rotate(s.ang || 0);
+      const fr = mosso ? Math.floor(now / 170 + s.fase * 3) % 2 : 0;
+      X.drawImage(IM["soldato" + u.lato + fr], -Ls * 0.42, -Ls * 0.4, Ls, Ls * 0.8);
+      if (now - s.lampo < 80) { X.globalCompositeOperation = "lighter"; const z = Ls * 0.3; X.drawImage(IM.lampo, Ls * 0.55 - z, Ls * 0.05 - z, z * 2, z * 2); }
+      X.restore();
+    }
+  }
+  // soldati colpiti: cadono uno alla volta di traverso e restano a terra, poi svaniscono
+  function caduti(X, IM, u, Pf, L, now) {
+    const Ls = L * 0.55;
+    for (const s of u.soldati || []) {
+      if (!s.ll || now < s.morto) continue;
+      const dopo = now - s.morto, a = Math.max(0, 1 - Math.max(0, dopo - 3500) / 2500); if (a <= 0) continue;
+      const q = Pf(s.ll); if (!q) continue;
+      const giu = Math.min(1, dopo / 260);
+      X.save(); X.translate(q[0], q[1]); X.rotate((s.ang || 0) + giu * 1.35 * (s.fase > Math.PI ? 1 : -1)); X.globalAlpha *= 0.85 * a;
+      X.drawImage(IM.caduto, -Ls * 0.42, -Ls * 0.4, Ls, Ls * 0.8); X.restore();
+    }
+  }
   // relitto: scafo annerito, torretta di traverso, fuoco che tremola e fumo; la nave affonda piano; la fanteria lascia
   // solo fumo e un fuoco che si spegne
-  function relitto(X, IM, q, u, Lc, now) {
+  function relitto(X, IM, q, u, Lc, now, Pf) {
     const nv = u.tipo === "nave", fant = u.tipo === "fanteria", dopo = now - u.morto;
+    if (fant && u.soldati) { caduti(X, IM, u, Pf, Lc, now); return; }
     if (!fant) {
       const giu = nv ? Math.min(1, dopo / 6000) : 0;
       X.save(); X.translate(q[0], q[1]); X.rotate((u.ang || 0) + giu * 0.5); X.globalAlpha *= 1 - giu * 0.75;
@@ -469,10 +534,11 @@
     const gap = m.gap, tutti = A.carri.concat(A.difesa);
     const vivo = (u) => now >= u.entra && !u.esploso && !(u.morto && now >= u.morto);
     const nemici = (u) => (u.lato === "A" ? A.difesa : A.carri).filter(vivo);
-    const muore = (u, ll) => { if (!u.esploso) { u.esploso = true; u.llMorto = ll; impatto(ll, now, u.tipo === "fanteria" ? 0.9 : 1.5); if (u.tipo !== "fanteria") aggiungi({ k: "fumo", ll, ox: 0, oy: 0, t0: now + 150, vita: 2600, s: Lc * 0.22, chiaro: false }); } };
+    const muore = (u, ll) => { if (!u.esploso && u.soldati) { u.esploso = true; u.llMorto = ll; let t = now; for (const s of u.soldati) if (!s.morto) { s.ll = s.llOra || ll; s.morto = t; t += rnd(90, 320); } impatto(ll, now, 0.7); return; }
+      if (!u.esploso) { u.esploso = true; u.llMorto = ll; impatto(ll, now, u.tipo === "fanteria" ? 0.9 : 1.5); if (u.tipo !== "fanteria") aggiungi({ k: "fumo", ll, ox: 0, oy: 0, t0: now + 150, vita: 2600, s: Lc * 0.22, chiaro: false }); } };
     X.save(); X.globalAlpha = alpha;
     // relitti sotto a tutto
-    for (const u of tutti) if (u.esploso) { const q = Pf(u.llMorto); if (q) relitto(X, IM, q, u, u.tipo === "nave" ? Ln : Lc, now); }
+    for (const u of tutti) if (u.esploso) { const q = Pf(u.llMorto); if (q) relitto(X, IM, q, u, u.tipo === "nave" ? Ln : Lc, now, Pf); }
     const lista = [];
     for (const u of tutti) {
       if (now < u.entra || u.esploso) continue;
@@ -504,9 +570,10 @@
       }
     }
     lista.sort((p, q) => p.q[1] - q.q[1]);
-    for (const { u, q, mosso, avanti, via, ll } of lista) {
+    for (const { u, q, mosso, avanti, via, ll, lb } of lista) {
       const L = u.tipo === "nave" ? Ln : u.tipo === "fanteria" ? Lc * 0.95 : Lc;
       X.globalAlpha = alpha * via;
+      if (u.soldati) { soldati(X, IM, u, A, m, Pf, L, now, dt, lb); continue; } // fanteria: soldati singoli, niente polvere
       // polvere dei cingoli o scia bianca della nave
       if (mosso) for (let k = 1; k <= 3; k++) {
         const qd = Pf(m.geo(u.x - avanti * 0.32 * k, u.corsia)); if (!qd) continue;
