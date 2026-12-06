@@ -1635,8 +1635,8 @@
   };
   if (window.GD_SIMBOLI) window.GD_SIMBOLI.set(false); // niente feste e animazioni
   // tratte commerciali del mondo sul globo (Andrea 05/12: "non vedo le tratte"): navi, aerei e convogli accesi di base,
-  // senza toccare le preferenze salvate dal sito; voli, satelliti e mezzi militari restano spenti
-  if (window.GD_GLOBO?.accendi) for (const k of ["mare", "aria", "terra"]) GD_GLOBO.accendi(k);
+  // senza toccare le preferenze salvate dal sito; e satelliti (Andrea 06/12); voli e mezzi militari restano spenti
+  if (window.GD_GLOBO?.accendi) for (const k of ["mare", "aria", "terra", "satelliti"]) GD_GLOBO.accendi(k);
   if (LIVE) for (const b of ["zOra", "zEvento", "zFine"]) document.getElementById(b).hidden = true; // nel Live le fa il server
   if (!LAB) document.getElementById("zLab").hidden = true; // sul sito niente pannello LAB
   document.getElementById("zOra").onclick = () => { programma(); sfida(); };
