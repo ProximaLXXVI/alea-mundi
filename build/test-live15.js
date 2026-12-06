@@ -20,11 +20,11 @@ const base = {
   classica: { potenze, patti: [], passo: DIR.PASSO_LIVE, stagione: "S02" },
 };
 
-// --- 1. cadenza: uno scontro ogni 3 minuti, stesse chiavi da 30 secondi ---
-assert.equal(DIR.CADENZA_LIVE, 3 * 60e3); // 5 battaglie ogni 15 minuti (Andrea 01/12)
+// --- 1. cadenza: uno scontro ogni 3 minuti e mezzo, stesse chiavi da 30 secondi ---
+assert.equal(DIR.CADENZA_LIVE, 3.5 * 60e3); // una battaglia ogni 3 minuti e mezzo (Andrea 06/12)
 assert.equal(DIR.passoDi(base), DIR.PASSO_LIVE);
 assert.equal(DIR.passoDi({ classica: { potenze } }), DIR.PASSO_CLASSICO); // salvataggi vecchi: al minuto
-const k0 = 60 * 1000; // k multiplo di 30
+const k0 = 210 * 1000; // k multiplo del passo Live (7) e di 30
 assert.equal(DIR.prossimoK(k0 - 1, base), k0);
 assert.equal(DIR.prossimoK(k0, base), k0 + DIR.PASSO_LIVE);
 assert.equal(DIR.inizio(DIR.prossimoK(k0, base)) - DIR.inizio(k0), DIR.CADENZA_LIVE);
@@ -66,7 +66,8 @@ for (let i = 0; i < N; i++) {
   esiti[r.tiro.vince || "pari"]++;
 }
 const pr = Q.probabilita({ ma: ant.ma, md: ant.md });
-for (const x of ["a", "d", "pari"]) {
+assert.equal(esiti.pari, 0, "Andrea 06/12: niente pareggi, a parità si rilanciano i dadi");
+for (const x of ["a", "d"]) {
   const atteso = pr[x] * N, sd = Math.sqrt(N * pr[x] * (1 - pr[x]));
   assert(Math.abs(esiti[x] - atteso) < 4 * sd, `frequenza ${x}: ${esiti[x]} contro ${atteso.toFixed(0)} attesi`);
   assert(esiti[x] > 0, "stesso quadro pubblico, esiti diversi al variare del seme");
@@ -161,9 +162,8 @@ function motore(mappa) {
 {
   const pari = Q.quote({ ma: 1, md: 1 });
   assert.equal(pari.prob.a, pari.prob.d);
-  const pp = Q.COPPIE.reduce((s, [x, y, n]) => s + (x === y ? n : 0), 0) / 46656; // punti uguali
-  assert(Math.abs(pari.prob.pari - pp) < 1e-4);
-  assert.equal(pari.quote.a, 2); assert.equal(pari.quote.d, 2); // equo con il rimborso del pareggio
+  assert.equal(pari.prob.pari, 0); // Andrea 06/12: a parità si rilanciano i dadi
+  assert.equal(pari.quote.a, 2); assert.equal(pari.quote.d, 2); // equo
   const forte = Q.quote({ ma: 3, md: 0.5 });
   // Andrea 06/12: con i punti a coppie il più debole vince da solo più del 12% (basta che il più forte faccia 0 punti):
   // la sorpresa resta come garanzia ma non scatta
@@ -179,10 +179,8 @@ function motore(mappa) {
       assert(Math.abs(Math.round(q.quote[x] * 100) - q.quote[x] * 100) < 1e-6, "due decimali");
     }
   }
-  // pareggi con forze diverse: l'arrotondamento dei punti a due decimali li rende possibili (1,5 × 10 = 1 × 15)
-  assert(Q.probabilita({ ma: 1.5, md: 1 }).pari > 0);
-  // con i punti a coppie resta solo lo 0 a 0 (tre coppie pari): 1 lancio su 216
-  assert(Math.abs(Q.probabilita({ ma: 1.01, md: 1 }).pari - 1 / 216) < 1e-9);
+  // niente pareggi (Andrea 06/12): i lanci pari si rilanciano, le probabilità dei due lati sommano a 1
+  for (const [ma, md] of [[1.5, 1], [1.01, 1], [1, 1]]) { const p = Q.probabilita({ ma, md }); assert.equal(p.pari, 0); assert(Math.abs(p.a + p.d - 1) < 1e-9); }
   // liquidazione
   assert.deepEqual(Q.paga({ posta: 100, lato: "a", quota: 2.37 }, "a"), { stato: "vinta", importo: 237 });
   assert.deepEqual(Q.paga({ posta: 100, lato: "a", quota: 2.37 }, "d"), { stato: "persa", importo: 0 });

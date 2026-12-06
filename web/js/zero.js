@@ -9,7 +9,7 @@
   const LIVE = !/[?&]sim/.test(location.search);
   const LAB = /^(127\.0\.0\.1|localhost)$/.test(location.hostname); // pulsanti del laboratorio e voce edge-tts solo in locale
   window.ZERO_LIVE = LIVE;
-  const CADENZA = 3 * 60 * 1000, ANNUNCIO = 6000, ESITO = 6000;
+  const CADENZA = 210000, ANNUNCIO = 6000, ESITO = 6000;
   // costi di prova (da decidere con Andrea)
   const COSTO = { alleanza: 20, isola: 20, attacco: 50, unione: 200 }, PASSO_MONETE = [10, 50, 100, 250], MIN_MONETE = 10, DURATA = 5;
   // nessun tetto di monete (Andrea 04/12), ma l effetto rende sempre meno: 10 monete +5%, 40 +10%, 100 +16%, 250 +25%.
@@ -190,13 +190,13 @@
     if (tieni) els.forEach((e, i) => { if (!tieni[i]) (i >= n ? e.parentNode : e).classList.add("scartato"); });
   }
   // punti a coppie (Andrea 06/12): sul dado che vince la sua coppia "+differenza", gli altri si spengono
-  async function segnaCoppie(dA, dD, r) {
+  async function segnaCoppie(dA, dD, r, pari) { // pari: lancio finito in parità, sul globo non salta nessun mezzo
     const a = [...dA.querySelectorAll(":scope > .zbdado")], d = [...dD.querySelectorAll(":scope > .zbdado")];
     for (let i = 0; i < Math.min(a.length, d.length, r.A.length, r.D.length); i++) {
       if (i) await pausa(380);
       const x = r.A[i], y = r.D[i], v = Math.abs(x - y);
       const [su, giu] = x > y ? [a[i], d[i]] : y > x ? [d[i], a[i]] : [null, null];
-      if (su) { su.append(el("span", "zbcoppia", "+" + v)); giu.classList.add("scartato"); }
+      if (su) { su.append(el("span", "zbcoppia", "+" + v)); giu.classList.add("scartato"); if (!pari) window.GD_FX?.perdita?.(x > y ? "d" : "a"); } // sul globo salta un mezzo di chi perde la coppia
       else { a[i].classList.add("scartato"); d[i].classList.add("scartato"); }
     }
   }
@@ -223,7 +223,8 @@
       const pf = window.GD_FX?.puntiConfine?.(f.a, f.d)?.filter(Boolean);
       if (pf?.length === 2 && window.GD_GLOBO?.on) {
         const dist = d3.geoDistance(...pf);
-        GD_GLOBO.versoCoordinate(pf, 1100, dist < 0.026 ? Math.min(10, 0.13 / Math.max(dist, 0.013)) : Math.min(8, 0.5 / dist));
+        // Andrea 06/12 (mezzi nuovi): più vicino, si vedono il fronte e i due schieramenti; in mare restano in vista le due coste
+        GD_GLOBO.versoCoordinate(pf, 1100, Math.max(6, Math.min(24, 0.7 / Math.max(dist, 0.029))));
       } else if (window.GD_GLOBO?.on) GD_GLOBO.verso([f.a, f.d], 1100);
       else if (pf?.length === 2) {
         // Mappa (Andrea 04/12): zoom sul tratto di confine, come sul globo
@@ -255,6 +256,17 @@
       let acceso = true;
       const lampo = setInterval(() => { acceso = !acceso; M.setAnnuncio(acceso ? { a: f.ao, d: f.do } : null); }, 380);
       esito.replaceChildren(el("span", "zt", "Si tirano i dadi"));
+      // Andrea 06/12: nel Live il pareggio non esiste, a punti uguali si rilanciano i dadi (lanci pari in r.rilanci)
+      for (const x of r.rilanci || []) {
+        const rx = { ...r, A: x.A, D: x.D };
+        await Promise.all([lanciaDadi(dA, x.A, r.ax, r.ka, r.ahelp), lanciaDadi(dD, x.D, r.dx, r.kd, r.help)]);
+        if (r.coppie) { await segnaCoppie(dA, dD, rx, true); await pausa(350); }
+        await Promise.all([conta(pA, x.ta), conta(pD, x.td)]);
+        esito.replaceChildren(el("b", null, "Pareggio: si rilanciano i dadi"));
+        await pausa(1800);
+        pA.textContent = pD.textContent = "–";
+        esito.replaceChildren(el("span", "zt", "Si tirano di nuovo i dadi"));
+      }
       await Promise.all([lanciaDadi(dA, r.A, r.ax, r.ka, r.ahelp), lanciaDadi(dD, r.D, r.dx, r.kd, r.help)]);
       clearInterval(lampo); M.setAnnuncio({ a: f.ao, d: f.do });
       // Andrea 06/12: prima la differenza di ogni coppia (una alla volta), poi il totale
@@ -269,7 +281,9 @@
       if (out?.taken?.length) { M.rebuild(); if (rects && M.conquestFrom) M.conquestFrom(out.taken, out.prev, rects, 1000, { origine: vinceA ? f.a : f.d, contro: !vinceA }); }
       window.GD_FX?.esito?.({ taken: out ? out.taken : [], vinto: vinceA, elim: out?.elim });
       window.dispatchEvent(new CustomEvent("zero:esito", { detail: { a: f.ao, d: f.do, vinceA, presi: out?.taken?.length || 0, ids: out?.taken || [] } }));
-      if (!vinceA && out?.taken?.length) esito.replaceChildren(el("b", null, `${maiusc(G.ar(G.name(f.do)))} respinge l'attacco e conquista ${G.origName(out.taken[0])}`));
+      // Andrea 06/12: presa la capitale, passa di mano tutto il paese
+      if (out?.capitale) { const [w, l] = vinceA ? [f.ao, f.do] : [f.do, f.ao]; esito.replaceChildren(el("b", null, `${maiusc(G.ar(G.name(w)))} prende la capitale: tutto il paese ${G.pa("di", G.name(l))} passa ${G.pa("a", G.name(w))}`)); }
+      else if (!vinceA && out?.taken?.length) esito.replaceChildren(el("b", null, `${maiusc(G.ar(G.name(f.do)))} respinge l'attacco e conquista ${G.origName(out.taken[0])}`));
       else if (vinceA) esito.replaceChildren(el("b", null, out?.taken?.length ? `${G.name(f.ao)} conquista il territorio` : `${G.name(f.ao)} vince ma non sfonda: il confine regge`)); // stallo del live: vittoria senza conquista
       else esito.replaceChildren(el("b", null, r.winner === "tie" ? `Pareggio: ${G.name(f.do)} resiste` : `${G.name(f.do)} resiste`));
       M.setAnnuncio(null); if (!out?.taken?.length) M.rebuild(); // dopo una conquista il ridisegno lo fa già l animazione
@@ -1620,6 +1634,10 @@
     vista.onclick = (e) => {
       if (e.target.closest(".zvapri")) return;
       const st = e.target.closest("button")?.dataset.s;
+      if (st === "musica") { // Andrea 06/12: il pulsante Musica apre il cursore del volume (web/js/musica.js)
+        const a = volPop.hidden; volPop.hidden = !a; e.target.closest("button").setAttribute("aria-expanded", String(a));
+        return;
+      }
       if (st === "risorse") {
         stratoRis = !stratoRis;
         e.target.closest("button").classList.toggle("on", stratoRis); e.target.closest("button").setAttribute("aria-pressed", String(stratoRis));
@@ -1633,6 +1651,23 @@
       segna();
     };
     segna();
+    // volume della musica (Andrea 06/12): cursore da 0 (spenta) a 100, sopra il pulsante Musica
+    const bm = vista.querySelector('[data-s="musica"]');
+    const volPop = el("div", "zvol"); volPop.hidden = true;
+    const volTit = el("span", "zvoltit", "Volume musica"), volVal = el("b", "zvolval");
+    const volIn = document.createElement("input"); volIn.type = "range"; volIn.min = "0"; volIn.max = "100"; volIn.step = "5"; volIn.setAttribute("aria-label", "Volume musica");
+    const volSegna = () => {
+      const v = window.GD_MUSICA?.volume ?? 0;
+      volIn.value = String(v); volVal.textContent = v ? v + "%" : "Spenta";
+      volIn.style.setProperty("--p", v + "%");
+      if (bm) { bm.classList.toggle("on", v > 0); bm.setAttribute("aria-pressed", String(v > 0)); }
+    };
+    volIn.oninput = () => { if (window.GD_MUSICA) GD_MUSICA.volume = +volIn.value; volSegna(); };
+    volPop.append(volTit, volIn, volVal);
+    volPop.onclick = (e) => e.stopPropagation();
+    vista.append(volPop);
+    document.addEventListener("click", (e) => { if (!volPop.hidden && !vista.contains(e.target)) { volPop.hidden = true; bm?.setAttribute("aria-expanded", "false"); } });
+    volSegna();
   }
 
   // accanto al logo: pallino rosso, stagione, data del mondo (una sfida = un mese) e ora vera

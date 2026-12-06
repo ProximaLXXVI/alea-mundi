@@ -18,7 +18,7 @@ const cpDir = (from, to, filter) => {
 // nuova interfaccia sul sito (Andrea 05/12: "la voglio su aleamundi.pages.dev"); la precedente resta a /classico.html
 cp("web/zero.html", "index.html");
 cp("web/index.html", "classico.html");
-cp("web/css/zero.css", "css/zero.css"); cp("web/js/zero.js", "js/zero.js"); cp("web/js/zero-live.js", "js/zero-live.js"); cp("web/js/notizie-foto.js", "js/notizie-foto.js");
+cp("web/css/zero.css", "css/zero.css"); cp("web/js/zero.js", "js/zero.js"); cp("web/js/zero-live.js", "js/zero-live.js"); cp("web/js/notizie-foto.js", "js/notizie-foto.js"); cp("web/js/musica.js", "js/musica.js"); // musica di sottofondo (Andrea 06/12)
 cp("web/privacy.html", "privacy.html"); cp("web/css/privacy.css", "css/privacy.css"); // informativa privacy, richiesta da Google per "Entra con Google" (Andrea 06/12)
 cp("web/404.html", "404.html"); // senza questa Cloudflare risponde con la pagina principale anche agli indirizzi inesistenti
 if (process.env.ALEA_LAB) { fs.mkdirSync(path.join(DIST, "__lab"), { recursive: true }); cp("web/lab/tempo.js", "__lab/tempo.js"); cp("web/lab/pannello.js", "__lab/pannello.js"); cp("web/css/lab.css", "css/lab.css"); cp("web/zero.html", "zero.html"); } // laboratorio solo locale (Andrea 04/12), mai pubblicato

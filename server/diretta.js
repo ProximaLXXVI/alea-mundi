@@ -17,7 +17,9 @@
   // classica.passo usano queste regole; quelli senza restano al minuto e si leggono come prima.
   // Andrea 01/12: 5 battaglie ogni 15 minuti, cioè una ogni 3 minuti (prima una ogni 15). Le cadenze vecchie restano
   // riconosciute: l'ultimo.json pubblicato prima del cambio continua a valere fino al turno successivo del mondo.
-  const PASSO_LIVE = 6, CADENZA_LIVE = PASSO_LIVE * SLOT, CADENZE_LIVE = [CADENZA_LIVE, 30 * SLOT];
+  // Andrea 06/12: una battaglia ogni 3 minuti e mezzo (prima 3), così dopo il risultato restano 1:30 pieni di sostegni e
+  // 1:30 di puntate. 6 * SLOT resta tra le cadenze riconosciute per il passaggio.
+  const PASSO_LIVE = 7, CADENZA_LIVE = PASSO_LIVE * SLOT, CADENZE_LIVE = [CADENZA_LIVE, 6 * SLOT, 30 * SLOT];
   const P = {
     VINCE_A: 0.25,      // pressione in più per ogni vittoria dell'attaccante
     NETTA: 0.1,         // in più se vince con il doppio dei punti
@@ -57,7 +59,7 @@
     const pt = (n, m, b) => +(n * m * (1 + b / 100)).toFixed(2);
     let a = 0, d = 0;
     for (const [s1, s2, n] of COPPIE) { const ta = pt(s1, ma, ba), td = pt(s2, md, bd); if (ta > td) a += n; else if (td > ta) d += n; }
-    const pa = a / 46656, pd = d / 46656, lato = pa < pd ? "a" : pd < pa ? "d" : null, pw = lato === "a" ? pa : pd;
+    const pa = a / (a + d || 1), pd = d / (a + d || 1), lato = pa < pd ? "a" : pd < pa ? "d" : null, pw = lato === "a" ? pa : pd;
     return lato && pw < SORPRESA ? { lato, q: (SORPRESA - pw) / (1 - pw) } : null;
   }
   const slotDi = (ms) => Math.floor(ms / SLOT);
@@ -329,17 +331,24 @@
     const R = live ? rng(segreto + "/" + idScontro(mondo, turno, k)) : sorteggio.R;
     const potenze = mondo.classica.potenze;
     // Live (Andrea 06/12): dadi nell'ordine del lancio e punti a coppie; vecchie regole: dadi ordinati e somma
-    const A = Array.from({ length: 3 }, () => dado(R)), D = Array.from({ length: 3 }, () => dado(R));
-    if (!live) { A.sort((x, y) => y - x); D.sort((x, y) => y - x); }
     const { ma, md } = forze(mondo, a, d, effetti, ta, td);
-    const { pa, pd } = live ? puntiCoppie(A, D) : { pa: A.reduce((n, x) => n + x, 0), pd: D.reduce((n, x) => n + x, 0) };
     // Live: il sostegno vale per lo scontro k (id stabile), anche se nel frattempo il motore ha pubblicato un turno
     const validi = aiuti.filter((x) => x.fronte === chiaveClassica(fronte) && (live ? x.k === k : x.turno === turno));
     const sa = validi.filter((x) => x.lato === "a"), sd = validi.filter((x) => x.lato === "d");
     const monete = (xs) => xs.reduce((n, x) => n + (x.costo || P.SOSTEGNO_COSTO), 0);
     const mA = monete(sa), mD = monete(sd);
     const punti = (n, m, bonus = 0) => +(n * m * (1 + bonus / 100)).toFixed(2);
-    const taP = punti(pa, ma, bonusSostegno(mA)), tdP = punti(pd, md, bonusSostegno(mD));
+    // Andrea 06/12: nel Live il pareggio non esiste, a punti uguali si rilanciano i dadi (i lanci pari restano in "rilanci")
+    let A, D, pa, pd, taP, tdP;
+    const rilanci = [];
+    for (;;) {
+      A = Array.from({ length: 3 }, () => dado(R)); D = Array.from({ length: 3 }, () => dado(R));
+      if (!live) { A.sort((x, y) => y - x); D.sort((x, y) => y - x); }
+      ({ pa, pd } = live ? puntiCoppie(A, D) : { pa: A.reduce((n, x) => n + x, 0), pd: D.reduce((n, x) => n + x, 0) });
+      taP = punti(pa, ma, bonusSostegno(mA)); tdP = punti(pd, md, bonusSostegno(mD));
+      if (!live || taP !== tdP || rilanci.length >= 20) break;
+      rilanci.push({ A, D, pa, pd, ta: taP, td: tdP });
+    }
     const vincitore = (a, d) => a > d ? "a" : d > a ? "d" : null;
     const naturale = vincitore(taP, tdP);
     // Live: colpo di fortuna del più debole (regola della sorpresa, sopra); le vecchie regole restano identiche
@@ -351,6 +360,7 @@
     if (live) { riga.id = idScontro(mondo, turno, k); riga.firma = firma({ a, d, ta, td, ma, md }); }
     riga.tiro = { A, D, pa, pd, ta: taP, td: tdP, vince, extra: { A: [], D: [] }, ...(live ? { diff: true } : { somma: true }) };
     if (fortuna) riga.tiro.sorpresa = true;
+    if (rilanci.length) riga.tiro.rilanci = rilanci;
     if (sa.length || sd.length) {
       const baseA = punti(pa, ma), baseD = punti(pd, md);
       const delta = (x, y) => +(x - y).toFixed(2);
@@ -365,10 +375,12 @@
     const contro = vince === "d", da = contro ? a : d, o = contro ? d : a, t = contro ? ta : td;
     const terre = Object.keys(own).filter((id) => own[id] === da);
     const resa = terre.length > 1 && potenze[da].stab <= 35 && Math.abs(pa - pd) >= 10 && R() < 0.02;
-    const ids = resa ? terre.filter((id) => !effetti?.zoneNucleari?.[id] &&
+    // Andrea 06/12: chi vince sulla capitale di chi perde prende tutto il paese (Live; le vecchie regole restano uguali)
+    const capitale = live && terre.length > 1 && mondo.cap?.[da] === t;
+    const ids = resa || capitale ? terre.filter((id) => !effetti?.zoneNucleari?.[id] &&
       (id === t || mondo.classica.lontani?.[id]?.o !== da)) : [t];
     for (const id of ids) presi[id] = o;
-    riga.sfondamento = { t, o, da, contro, ids, resa: resa || undefined, a: ta, d: td, tiro: riga.tiro, classica: true };
+    riga.sfondamento = { t, o, da, contro, ids, resa: resa || undefined, capitale: capitale || undefined, a: ta, d: td, tiro: riga.tiro, classica: true };
     // Live: chi prende l'ultimo territorio giocabile unisce il mondo; il motore chiude la stagione al turno (genera.chiudiSeUnico)
     if (live && Object.values({ ...own, ...presi }).every((x) => x === o)) riga.mondoUnito = o;
     return riga;
