@@ -1040,8 +1040,9 @@ void main(){
       disegnaGL();
       X.setTransform(1, 0, 0, 1, 0, 0); X.clearRect(0, 0, cv.width, cv.height);
       X.setTransform(dpr, 0, 0, dpr, 0, 0);
-      // I membri dello stesso patto condividono il colore del bordo.
-      if (G.state?.blocchi?.length) {
+      // I membri dello stesso patto condividevano il colore del bordo: tolto (Andrea 06/12, un paese "sempre azzurro" che si
+      // confondeva col blu di chi difende)
+      if (false) {
         const colori = new Map(G.state.blocchi.flatMap((b) => b.membri.map((o) => [o, b.colore])));
         X.lineWidth = 1.65;
         X.lineJoin = "round";
@@ -1078,8 +1079,11 @@ void main(){
           // forma già a punti fitti (semplice): niente ricampionamento adattivo della proiezione, che costava più del tratto
           const Xc = C.getContext("2d"), pathC = d3.geoPath(proiezione().precision(0), Xc);
           Xc.setTransform(1, 0, 0, 1, 0, 0); Xc.clearRect(0, 0, C.width, C.height); Xc.setTransform(dpr, 0, 0, dpr, 0, 0);
+          // Andrea 06/12 ("confini che sembrano rotti"): ogni contorno si disegna solo dentro il suo paese, così sul confine in
+          // comune rosso e blu stanno affiancati e nessuno copre l'altro
           for (const [o, col] of [[fw[0], "#ff4b4b"], [fw[1], "#4d8dff"]]) for (const e of imperi()) if (e.o === o) {
-            Xc.beginPath(); pathC(semplice(e)); Xc.strokeStyle = col; Xc.lineWidth = 2.4; Xc.lineJoin = "round"; Xc.stroke();
+            Xc.save(); Xc.beginPath(); pathC(semplice(e)); Xc.clip();
+            Xc.strokeStyle = col; Xc.lineWidth = 4.4; Xc.lineJoin = "round"; Xc.stroke(); Xc.restore();
           }
           cacheFronte.chiave = chiave;
         }
@@ -1206,8 +1210,9 @@ void main(){
       else { X.fillStyle = fe.dom || fe.avg || "#6a8a5a"; X.fill(); }
       X.beginPath(); path(e.geo);
       const inF = fw && (e.o === fw[0] || e.o === fw[1]);
-      X.strokeStyle = inF ? (e.o === fw[0] ? "#ff4b4b" : "#4d8dff") : e.o === spot && !spotTerritorio ? "#ffd36b" : colori.get(e.o) || "rgba(10,20,30,0.75)";
-      X.lineWidth = inF || (e.o === spot && !spotTerritorio) ? 2.4 : 0.7; X.lineJoin = "round"; X.stroke();
+      X.strokeStyle = inF ? (e.o === fw[0] ? "#ff4b4b" : "#4d8dff") : e.o === spot && !spotTerritorio ? "#ffd36b" : "rgba(10,20,30,0.75)";
+      X.lineWidth = inF ? 4.4 : e.o === spot && !spotTerritorio ? 2.4 : 0.7; X.lineJoin = "round";
+      if (inF) { X.save(); X.clip(); X.stroke(); X.restore(); } else X.stroke(); // contorno del fronte solo dentro il paese
     }
     const sh = X.createRadialGradient(cx - R * 0.4, cy - R * 0.4, R * 0.2, cx, cy, R * 1.02);
     sh.addColorStop(0, "rgba(255,255,255,0.10)"); sh.addColorStop(0.65, "rgba(0,0,0,0)"); sh.addColorStop(1, "rgba(0,0,30,0.45)");
