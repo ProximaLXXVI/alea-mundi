@@ -191,7 +191,7 @@ async function main() {
     G.buildAdj();
   }
   if (!G.storia()) throw new Error("La partita pubblica deve essere in modalità Storia");
-  // --live15: Live a 15 minuti (uno scontro ogni 15 minuti, fine con il 60% dei territori o dopo 7 giorni). Implica --live.
+  // --live15: Live a battaglie fisse (uno scontro ogni 3 minuti, stagione di un'ora o fino al 75% dei territori). Implica --live.
   const LIVE15 = process.argv.includes("--live15");
   const LIVE = LIVE15 || process.argv.includes("--live");
   if (LIVE15) genera.regoleLive15(G);
